@@ -151,8 +151,28 @@ export function wireSidebar(root: ParentNode): void {
   burger.className = "icon-btn sb-burger";
   burger.title = t("nav.menu");
   burger.innerHTML = icon("menu");
-  const shut = () => document.body.classList.remove("sb-open");
-  burger.addEventListener("click", () => document.body.classList.toggle("sb-open"));
+  burger.setAttribute("aria-controls", "sidebar");
+  burger.setAttribute("aria-expanded", "false");
+  const shut = () => {
+    document.body.classList.remove("sb-open");
+    burger.setAttribute("aria-expanded", "false");
+    burger.focus();
+  };
+  burger.addEventListener("click", () => {
+    if (document.body.classList.contains("sb-open")) {
+      shut();
+      return;
+    }
+    document.body.classList.add("sb-open");
+    burger.setAttribute("aria-expanded", "true");
+    sb?.querySelector<HTMLElement>(".sb-item.active, .sb-item")?.focus();
+  });
+  sb?.closest<HTMLElement>(".shell")?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && document.body.classList.contains("sb-open")) {
+      event.preventDefault();
+      shut();
+    }
+  });
   const bar = root.querySelector(".shell-main > .topbar");
   if (bar) bar.prepend(burger);
   else root.querySelector(".shell-main")?.prepend(burger);
@@ -161,7 +181,7 @@ export function wireSidebar(root: ParentNode): void {
   scrim.addEventListener("click", shut);
   sb?.after(scrim);
   sb?.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest("a")) shut();
+    if ((e.target as HTMLElement).closest("a") && document.body.classList.contains("sb-open")) shut();
   });
   // Ungelesen-Zähler (Chat + System-Feed)
   const badge = root.querySelector<HTMLElement>("#sbBadge");

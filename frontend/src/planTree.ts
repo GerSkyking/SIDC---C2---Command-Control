@@ -14,6 +14,7 @@ interface TreeOpts {
   onSelectFolder?: (id: string | null) => void; // gewählter Ordner = Ziel für „Neuer Plan"
   /** Projekt-Pläne, auf die der Nutzer per Plan-Freigabe Zugriff hat (schreibgeschützt unter „Projekte") */
   projectPlans?: ProjectPlanItem[];
+  emptyRootText?: string;
   mapName?: (id: string) => string;
   /** Projekt-Ansicht: neue Ordner entstehen im Projekt, die Auswahl wird getrennt gemerkt */
   projectId?: string;
@@ -94,6 +95,7 @@ export function renderPlanTree(
   canCreateFolders: boolean,
   opts: TreeOpts,
 ): void {
+  host.replaceChildren();
   const open = openSet();
   const subFolders = new Map<string, PlanFolder[]>();
   for (const f of folders) {
@@ -229,9 +231,10 @@ export function renderPlanTree(
     row.innerHTML =
       `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>` +
       `<img class="tree-thumb" src="/plans/${p.id}/thumbnail" alt="" data-hide-on-error="none" />` +
-      `<a href="#/plans/${p.id}" class="tree-name" title="${t("plans.open")}">${esc(p.name)}</a>` +
-      `<span class="badge" title="${t("tip.plan.level")}">${t("acl.role." + p.level)}</span>` +
+      `<span class="tree-plan-label"><a href="#/plans/${p.id}" class="tree-name" title="${t("plans.open")}">${esc(p.name)}</a>` +
       (opts.mapName ? `<span class="tree-map" title="${t("plans.map")}">${icon("map", 12)} ${esc(opts.mapName(p.map_id))}</span>` : "") +
+      `</span>` +
+      `<span class="badge" title="${t("tip.plan.level")}">${t("acl.role." + p.level)}</span>` +
       `<span class="tree-actions">` +
       (pid ? copyBtn("plan", p.id, "icon-btn", 16) : "") +
       (canManage
@@ -293,8 +296,17 @@ export function renderPlanTree(
         if (isOpen) po.delete(key);
         else po.add(key);
         savePgroupOpen(po);
-        paint();
+        const hadFocus = r.contains(document.activeElement);
+        const replacement = document.createElement("div");
+        renderProjectPlans(replacement);
+        const nextGroup = replacement.firstElementChild!;
+        group.replaceWith(nextGroup);
+        if (hadFocus) {
+          [...nextGroup.querySelectorAll<HTMLButtonElement>("[data-project-folder]")]
+            .find((button) => button.dataset.projectFolder === key)?.focus({ preventScroll: true });
+        }
       });
+      r.querySelector<HTMLButtonElement>(".tree-tw")!.dataset.projectFolder = key;
       return r;
     };
     const readRow = (p: ProjectPlanItem, depth: number): HTMLElement => {
@@ -315,8 +327,10 @@ export function renderPlanTree(
       row.querySelector("[data-shares]")?.addEventListener("click", () => opts.onOpenShares(p));
       return row;
     };
+    const group = document.createElement("div");
     const topOpen = po.has("");
-    box.appendChild(folderRow("", t("folder.projects"), pp.length, 1, topOpen));
+    group.appendChild(folderRow("", t("folder.projects"), pp.length, 1, topOpen));
+    box.appendChild(group);
     if (!topOpen) return;
     const kids = document.createElement("div");
     kids.className = "tree-kids";
@@ -330,12 +344,25 @@ export function renderPlanTree(
         kids.appendChild(inner);
       }
     }
-    box.appendChild(kids);
+    group.appendChild(kids);
   };
 
   const select = (id: string | null) => {
     setSelectedFolder(id, pid);
     opts.onSelectFolder?.(id);
+  };
+
+  const syncToggle = (button: HTMLButtonElement, expanded: boolean) => {
+    button.title = t(expanded ? "common.collapse" : "common.expand");
+    button.setAttribute("aria-expanded", String(expanded));
+    button.querySelector(".tree-folder-icons")!.innerHTML =
+      icon(expanded ? "chevronDown" : "chevron", 16) + icon(expanded ? "folderOpen" : "folder", 16);
+  };
+
+  const markSelected = (row: HTMLElement, id: string | null) => {
+    host.querySelector(".tree-folder.selected, .tree-root.selected")?.classList.remove("selected");
+    row.classList.add("selected");
+    select(id);
   };
 
   const renderChildren = (parentId: string, box: HTMLElement, depth: number) => {
@@ -345,11 +372,10 @@ export function renderPlanTree(
       fRow.className = "tree-row tree-folder" + (selectedFolder(pid) === f.id ? " selected" : "");
       fRow.style.paddingLeft = `${0.6 + depth * 1.4}rem`;
       fRow.draggable = true;
-      const toggleTitle = isOpen ? t("common.collapse") : t("common.expand");
       fRow.innerHTML =
         `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>` +
-        `<button class="tree-tw icon-btn" title="${toggleTitle}" aria-label="${toggleTitle}">${icon(isOpen ? "chevronDown" : "chevron", 16)}</button>` +
-        `<span class="tree-ico">${icon(isOpen ? "folderOpen" : "folder", 16)}</span><span class="tree-name">${esc(f.name)}</span>` +
+        `<button type="button" class="tree-folder-toggle tree-name">` +
+        `<span class="tree-folder-icons" aria-hidden="true"></span><span>${esc(f.name)}</span></button>` +
         `<span class="tree-count" title="${t("folder.count")}">${deepCount(f.id)}</span>` +
         (canManageFolder(f)
           ? `<span class="tree-actions">` +
@@ -357,11 +383,16 @@ export function renderPlanTree(
             `<button class="icon-btn" data-ren title="${t("common.rename")}" aria-label="${t("common.rename")}">${icon("edit", 16)}</button>` +
             `<button class="icon-btn" data-delf title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 16)}</button></span>`
           : "");
+      const toggle = fRow.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
+      syncToggle(toggle, isOpen);
+      let kids: HTMLDivElement | undefined;
       const setOpen = (v: boolean) => {
         if (v) open.add(f.id);
         else open.delete(f.id);
         saveOpen(open);
-        paint();
+        syncToggle(toggle, v);
+        if (v) kids ??= renderFolderContents();
+        if (kids) kids.hidden = !v;
       };
       startDrag(fRow, `folder:${f.id}`);
       wireDropzone(fRow, f.id, () => {
@@ -370,8 +401,8 @@ export function renderPlanTree(
       // Klick auf die Zeile: Ordner wählen (Ziel für „Neuer Plan") und auf-/zuklappen
       fRow.addEventListener("click", (e) => {
         if ((e.target as HTMLElement).closest(".tree-actions")) return;
-        select(f.id);
-        setOpen(!isOpen);
+        markSelected(fRow, f.id);
+        setOpen(!open.has(f.id));
       });
       fRow.querySelector("[data-newsub]")?.addEventListener("click", async () => {
         const name = await promptDialog(t("folder.namePrompt"));
@@ -393,7 +424,7 @@ export function renderPlanTree(
       });
       box.appendChild(fRow);
 
-      if (isOpen) {
+      const renderFolderContents = () => {
         const kids = document.createElement("div");
         kids.className = "tree-kids";
         renderChildren(f.id, kids, depth + 1);
@@ -405,44 +436,46 @@ export function renderPlanTree(
         if (!kids.childElementCount) {
           kids.innerHTML = `<div class="tree-empty" style="padding-left:${0.6 + (depth + 1) * 1.4}rem">${t("folder.empty")}</div>`;
         }
-        box.appendChild(kids);
-      }
+        fRow.after(kids);
+        return kids;
+      };
+      if (isOpen) kids = renderFolderContents();
     }
   };
 
-  const paint = () => {
-    window.clearTimeout(hoverTimer);
-    host.innerHTML = "";
-    const isRootOpen = rootOpen();
-    const rootHead = document.createElement("div");
-    rootHead.className = "tree-row tree-root" + (selectedFolder(pid) === null ? " selected" : "");
-    const rootToggle = isRootOpen ? t("common.collapse") : t("common.expand");
-    rootHead.innerHTML =
-      `<button class="tree-tw icon-btn" title="${rootToggle}" aria-label="${rootToggle}">${icon(isRootOpen ? "chevronDown" : "chevron", 16)}</button>` +
-      `<span class="tree-ico">${icon(isRootOpen ? "folderOpen" : "folder", 16)}</span><span class="tree-name">${t("folder.root")}</span>` +
-      `<span class="tree-count" title="${t("folder.count")}">${plans.length}</span>` +
-      (canCreateFolders
-        ? `<span class="tree-actions"><button id="tree-newfolder" title="${t("folder.newHint")}">${icon("plus", 14)} ${t("folder.new")}</button></span>`
-        : "");
-    wireDropzone(rootHead, null, () => {
-      if (!rootOpen()) {
-        setRootOpen(true);
-        paint();
-      }
-    });
-    rootHead.addEventListener("click", (e) => {
-      if ((e.target as HTMLElement).closest(".tree-actions")) return;
-      select(null);
-      setRootOpen(!isRootOpen);
-      paint();
-    });
-    host.appendChild(rootHead);
-    rootHead.querySelector("#tree-newfolder")?.addEventListener("click", async () => {
-      const name = await promptDialog(t("folder.namePrompt"));
-      if (name && name.trim()) void guard(() => mkFolder(name.trim(), null));
-    });
+  const rootHead = document.createElement("div");
+  rootHead.className = "tree-row tree-root" + (selectedFolder(pid) === null ? " selected" : "");
+  rootHead.innerHTML =
+    `<button type="button" class="tree-folder-toggle tree-name">` +
+    `<span class="tree-folder-icons" aria-hidden="true"></span><span>${t("folder.root")}</span></button>` +
+    `<span class="tree-count" title="${t("folder.count")}">${plans.length}</span>` +
+    (canCreateFolders
+      ? `<span class="tree-actions"><button id="tree-newfolder" title="${t("folder.newHint")}">${icon("plus", 14)} ${t("folder.new")}</button></span>`
+      : "");
+  const toggle = rootHead.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
+  syncToggle(toggle, rootOpen());
+  let body: HTMLDivElement | undefined;
+  const showRoot = (expanded: boolean) => {
+    setRootOpen(expanded);
+    syncToggle(toggle, expanded);
+    if (expanded) body ??= renderRootContents();
+    if (body) body.hidden = !expanded;
+  };
+  wireDropzone(rootHead, null, () => {
+    if (!rootOpen()) showRoot(true);
+  });
+  rootHead.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest(".tree-actions")) return;
+    markSelected(rootHead, null);
+    showRoot(!rootOpen());
+  });
+  host.appendChild(rootHead);
+  rootHead.querySelector("#tree-newfolder")?.addEventListener("click", async () => {
+    const name = await promptDialog(t("folder.namePrompt"));
+    if (name && name.trim()) void guard(() => mkFolder(name.trim(), null));
+  });
 
-    if (!isRootOpen) return;
+  const renderRootContents = () => {
     const body = document.createElement("div");
     body.className = "tree-body";
     // Freie Fläche im Baum = oberste Ebene
@@ -456,17 +489,20 @@ export function renderPlanTree(
     const hadOwn = body.childElementCount > 0;
     renderProjectPlans(body);
     if (!body.childElementCount) {
-      body.innerHTML = `<div class="tree-empty">${t("folder.emptyRoot")}</div>`;
+      const empty = document.createElement("div");
+      empty.className = "tree-empty";
+      empty.textContent = opts.emptyRootText ?? t("folder.emptyRoot");
+      body.append(empty);
     } else if (hadOwn) {
       const hint = document.createElement("div");
       hint.className = "tree-hint";
       hint.textContent = t("folder.dropHint");
       body.appendChild(hint);
     }
-    host.appendChild(body);
+    rootHead.after(body);
+    return body;
   };
-
-  paint();
+  if (rootOpen()) body = renderRootContents();
 }
 
 function cloneDialog(

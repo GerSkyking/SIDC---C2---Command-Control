@@ -130,6 +130,23 @@ a { color: var(--accent); }
 .tree-folder { background: var(--surface-2); }
 .tree-name { flex: 1; }
 .tree-plan .tree-name { font-weight: 400; }
+.tree-plan-label {
+  display: flex;
+  flex: 1 1 9rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .2rem;
+  min-width: 0;
+}
+.tree-plan-label .tree-name {
+  color: var(--fg);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.tree-plan-label .tree-name:hover { text-decoration: underline; }
+.tree-plan-label .tree-map { white-space: normal; overflow-wrap: anywhere; }
+.tree-plan:has(.tree-plan-label) { flex-wrap: wrap; }
 .tree-ico { opacity: 0.85; }
 .tree-tw { border: none; background: transparent; padding: 0 0.2rem; width: 1.2rem; }
 .tree-count { font-size: 0.75rem; color: var(--muted); min-width: 1.2rem; text-align: center; }
@@ -1052,9 +1069,9 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   body:has(#map) { height: 100dvh; overflow: hidden; }
   .sb-burger { display: inline-grid; place-items: center; flex: none; }
   .sidebar, .sidebar.collapsed { position: fixed; z-index: 90; top: 0; bottom: 0; left: 0; width: min(18rem, 84vw);
-    max-width: none; min-width: 0; overflow-y: auto; transform: translateX(-100%); transition: transform 0.18s;
+    max-width: none; min-width: 0; overflow-y: auto; visibility: hidden; transform: translateX(-100%); transition: transform 0.18s;
     padding-top: calc(0.6rem + env(safe-area-inset-top)); box-shadow: var(--shadow); }
-  body.sb-open .sidebar { transform: none; }
+  body.sb-open .sidebar { visibility: visible; transform: none; }
   .sidebar.collapsed .sb-brand, .sidebar.collapsed .sb-item span, .sidebar.collapsed .sb-user span { display: revert; }
   .sidebar.collapsed .sb-legal { display: flex; }
   .sidebar.collapsed .sb-group { display: block; }
@@ -1084,6 +1101,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   /* Plan-Liste: Name + Vorschau oben, Aktionen in eigener Zeile */
   .tree-plan .tree-thumb { width: 3.6rem; height: 2.3rem; }
   .tree-plan .tree-name { flex: 1 1 6rem; min-width: 0; overflow-wrap: anywhere; }
+  .tree-plan-label .tree-name { flex: none; }
   .tree-plan .tree-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 0.4rem; }
   .tree-plan .tree-actions button { padding: 0.4rem 0.7rem; font-size: 0.9rem; }
   .tree-plan .tree-actions .icon-btn { padding: 0; }
@@ -1095,8 +1113,81 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 }
 
 /* ── Pläne-Seite: Erstellen-Karte + Baum ── */
+.plans-shell {
+  --bg: #17191e;
+  --surface: #121419;
+  --surface-2: #1b1e25;
+  --elevated: #262a33;
+  --border: #373c47;
+  --fg: #f1f3f8;
+  --muted: #aeb7c8;
+  --accent: #ffd34f;
+  --primary-bg: var(--accent);
+  --primary-border: #d3a92f;
+  --focus: #ffd34f;
+  --accent-weak: #292d37;
+  --panel: var(--surface-2);
+  background: var(--bg);
+  color: var(--fg);
+}
+:root[data-theme="light"] .plans-shell {
+  --bg: #f7faf7;
+  --surface: #f9fcf9;
+  --surface-2: #f2f6f2;
+  --elevated: #e7ede8;
+  --border: #c0c9c2;
+  --fg: #18201c;
+  --muted: #48564e;
+  --accent: #2f6f5f;
+  --accent-fg: #fff;
+  --primary-border: var(--accent);
+  --focus: var(--accent);
+  --accent-weak: var(--elevated);
+}
+.plans-shell button.primary,
+.plans-shell button.primary:hover:not(:disabled) {
+  background: var(--primary-bg);
+  border-color: var(--primary-border);
+  color: var(--accent-fg);
+}
+.plans-shell .sb-item.active { color: var(--fg); }
+.plans-shell .sb-item.active .ic-a { fill: currentColor; }
+.plans-shell .plan-tree :is(.tree-root, .tree-folder).selected {
+  box-shadow: none;
+  background: var(--elevated);
+}
+
 .create-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; box-shadow: var(--shadow); }
 .create-card h2 { margin: 0 0 .15rem; font-size: 1.05rem; }
+.shell-main .plan-workspace {
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: 1.75rem clamp(1rem, 4vw, 2.5rem);
+}
+.plan-workspace-heading {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 1.25rem;
+  padding-bottom: 1rem;
+}
+.plan-workspace-heading h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.025em;
+}
+.plan-workspace .create-card {
+  box-shadow: none;
+  border-radius: var(--r-sm);
+  margin-bottom: 1.25rem;
+}
+.plan-workspace-notice {
+  margin: 0 0 1rem;
+  font-size: .9rem;
+}
+@media (max-width: 760px) {
+  .shell-main .plan-workspace { padding-top: 1.25rem; }
+  .plan-workspace-heading h1 { font-size: 1.5rem; }
+}
 .create-card > p { margin: 0 0 .8rem; font-size: .85rem; }
 .create-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
 .create-grid .field { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
@@ -1111,6 +1202,26 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 .plan-tree { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--panel); }
 .tree-root { cursor: pointer; }
 .tree-folder { cursor: pointer; }
+.tree-folder-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: .5rem;
+  min-width: 0;
+  padding: .3rem .25rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
+}
+.tree-folder-toggle span { overflow-wrap: anywhere; }
+.tree-folder-icons {
+  display: inline-flex;
+  flex: none;
+  gap: .5rem;
+}
+html:has(.plans-shell) { scrollbar-gutter: stable; }
 .tree-row.selected { box-shadow: inset 3px 0 0 var(--accent); }
 .tree-row:hover { background: var(--accent-weak); }
 .tree-root .tree-actions button { display: inline-flex; align-items: center; gap: .25rem; }

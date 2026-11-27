@@ -296,7 +296,7 @@ async function renderPlanList(): Promise<void> {
       .join("");
 
   app.innerHTML = `
-   <div class="shell">
+   <div class="shell plans-shell">
     ${sidebar("plans", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar">
@@ -307,7 +307,10 @@ async function renderPlanList(): Promise<void> {
       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
       <span class="muted">${esc(me!.display_name || me!.username)} (${esc(me!.role)})</span>
     </div>
-    <div class="list stack">
+    <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
+      <header class="plan-workspace-heading">
+        <h1 id="planWorkspaceTitle">${t("plans.listTitle")}</h1>
+      </header>
       ${
         canCreate
           ? `<section class="create-card">
@@ -339,13 +342,12 @@ async function renderPlanList(): Promise<void> {
                  <span class="create-msg" id="cmsg" role="status"></span>
                </div>
              </section>`
-          : `<div class="muted">${
+          : `<p class="plan-workspace-notice muted">${
               me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")
-            }</div>`
+            }</p>`
       }
-      <h2 class="plans-title">${t("plans.listTitle")}</h2>
       <div class="plan-tree" id="planTree"></div>
-    </div>
+    </main>
     </div>
    </div>`;
   wireLangSelect(app);
@@ -356,6 +358,7 @@ async function renderPlanList(): Promise<void> {
   renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans_effective, {
     user: { id: me!.id, isAdmin: me!.role === "admin" },
     projectPlans,
+    emptyRootText: t(canCreate ? "folder.emptyRoot" : "plans.emptyList"),
     mapName: (id) => maps.find((m) => m.id === id)?.name ?? id,
     onChanged: () => renderPlanList(),
     onSelectFolder: (id) => {

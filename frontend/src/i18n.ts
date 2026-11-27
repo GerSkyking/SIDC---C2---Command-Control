@@ -114,6 +114,7 @@ const DE: Record<string, string> = {
   "plans.cloneHint": "Kopie dieses Plans anlegen",
   "plans.sharesHint": "Festlegen, wer diesen Plan sehen oder bearbeiten darf",
   "plans.listTitle": "Meine Pläne",
+  "plans.emptyList": "Noch keine Pläne vorhanden.",
   "plans.noMap": "Keine importierte Karte vorhanden.",
   "plans.noPerm": "Keine Berechtigung, Pläne zu erstellen.",
   "plans.confirmDelete": "Plan wirklich löschen?",
@@ -1601,6 +1602,7 @@ const EN: Record<string, string> = {
   "plans.cloneHint": "Create a copy of this plan",
   "plans.sharesHint": "Choose who may view or edit this plan",
   "plans.listTitle": "My plans",
+  "plans.emptyList": "No plans yet.",
   "plans.noMap": "No imported map available.",
   "plans.noPerm": "Not allowed to create plans.",
   "plans.confirmDelete": "Really delete this plan?",
@@ -3001,6 +3003,7 @@ export function setLang(l: Lang): void {
 }
 
 const _lang = getLang();
+document.documentElement.lang = _lang;
 
 export function t(key: string): string {
   return DICTS[_lang][key] ?? DE[key] ?? key;
