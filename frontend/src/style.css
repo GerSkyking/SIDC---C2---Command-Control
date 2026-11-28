@@ -863,17 +863,27 @@ label.chk input { width: auto; }
 .orbat-main .orb-row .tree-row-actions { flex: none; margin-inline-start: auto; }
 /* Zeile: Name eingerückt, Stärke/Status/Aufklärung in festen Spalten untereinander */
 .orbat-main { container-type: inline-size; }
-.orbat-main .orb-row { display: grid; grid-template-columns: minmax(0, 19rem) auto minmax(0, 1fr); align-items: center; column-gap: 1.25rem; min-height: 2.6rem; }
-.orbat-main .orb-row > .tree-row-actions { justify-self: end; }
 .orb-lead { display: flex; align-items: center; gap: .5rem; min-width: 0; padding-inline-start: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem)); }
-.orbat-main .orb-facts { display: grid; grid-template-columns: 5.5rem 7rem 10.5rem; align-items: center; column-gap: .75rem; }
 .orb-facts > * { min-width: 0; justify-self: start; }
 .orbat-main .orb-node.is-match .orb-name { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .2em; }
+/* Gemeinsames Spaltenraster für alle Zeilen (Subgrid): Name so breit wie nötig (max. 28 rem),
+   Stärke direkt daneben, eine flexible Lücke, dann Status, Aufklärung und Menü rechts. */
+.orbat-main .orb-tree { display: grid; grid-template-columns: fit-content(28rem) auto minmax(1rem, 1fr) auto auto auto; column-gap: 1.25rem; }
+.orbat-main .orb-tree > :not(.orb-node) { grid-column: 1 / -1; }
+.orbat-main .orb-node { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.orbat-main .orb-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 2.6rem; }
+.orbat-main .orb-facts { display: contents; }
+.orbat-main .orb-qty { grid-column: 2; }
+.orbat-main .orb-status { grid-column: 4; }
+.orbat-main .orb-rel { grid-column: 5; }
+.orbat-main .orb-row > .tree-row-actions { grid-column: 6; justify-self: end; }
 @container (max-width: 42rem) {
+  .orbat-main .orb-tree, .orbat-main .orb-node { display: block; }
   .orbat-main .orb-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: .1rem; padding-block: .3rem; }
+  .orbat-main .orb-facts > * { grid-column: auto; }
   .orbat-main .orb-facts { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; gap: .2rem .6rem;
     padding-inline-start: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem) + 5rem); }
-  .orbat-main .orb-row .tree-row-actions { grid-column: 2; grid-row: 1 / span 2; }
+  .orbat-main .orb-row > .tree-row-actions { grid-column: 2; grid-row: 1 / span 2; }
 }
 .orb-tree-empty { margin: .5rem; }
 .st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--border); }
