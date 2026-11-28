@@ -2848,3 +2848,7 @@ a.login-oidc:hover { background: var(--elevated); }
 }
 .orbat-main .orb-tree { border: 0; border-block: 1px solid var(--border); border-radius: 0; background: transparent; padding-bottom: 0; }
 .orbat-main .orb-node:first-child .orb-row { border-radius: 0; }
+/* Speicher: Gesamtverbrauch dezent hervorgehoben, mit mehr Abstand zu den Listen darunter */
+.storage-total { margin-bottom: 1rem; }
+.storage-total .storage-section-head { padding-block: .7rem; margin-bottom: 0; background: var(--elevated); border-radius: var(--r-md); }
+.storage-total .storage-section-head > strong { color: var(--accent); font-size: 1.1rem; }

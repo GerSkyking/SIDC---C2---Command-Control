@@ -58,7 +58,7 @@ function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[], fi
   const projectTotal = projects.reduce((sum, row) => sum + row.total_bytes, 0);
   const mapTotal = maps.reduce((sum, row) => sum + row.bytes, 0);
   return `${systemStorage(filesystems)}
-    <section aria-labelledby="storage-total">
+    <section class="storage-total" aria-labelledby="storage-total">
       <div class="admin-section-head storage-section-head">
         <div class="admin-section-title" data-storage-heading><h2 id="storage-total" class="admin-section-h">${t("admin.storage.grand")}</h2></div>
         <strong>${fmtBytes(projectTotal + mapTotal)}</strong>
