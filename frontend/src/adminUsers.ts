@@ -6,7 +6,7 @@ import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
-import { creationChoice } from "./ui";
+import { creationChoice, hoverHint } from "./ui";
 
 type RightKey = "can_create_plans" | "is_mission_builder" | "is_zeus" | "is_technician" | "can_manage_maps";
 const RIGHTS: { key: RightKey; label: string; tip: string }[] = [
@@ -117,10 +117,6 @@ export function usersPageHtml(ctx: UsersContext): string {
   return `<main class="plan-workspace admin-workspace" aria-labelledby="adminTitle">
       <header class="plan-workspace-heading">
         <h1 id="adminTitle" tabindex="-1">${t("common.overview")}</h1>
-        <div class="proj-list-actions">
-          <button type="button" id="ng-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newGroup")}</button>
-          ${ctx.canGrant ? `<button type="button" class="primary" id="nu-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newUser")}</button>` : ""}
-        </div>
       </header>
       <div class="proj-load-state" id="au-load">
         <p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>
@@ -128,14 +124,21 @@ export function usersPageHtml(ctx: UsersContext): string {
         <button type="button" hidden>${t("plans.wizardRetry")}</button>
       </div>
       <div class="admin-lists" id="au-lists" hidden>
-        <section aria-labelledby="au-users-h">
-          <h2 class="admin-section-h" id="au-users-h">${t("admin.users")}</h2>
-          <div class="plan-tree workspace-explorer admin-list" id="au-users"></div>
+        <section class="plan-tree workspace-explorer admin-list" aria-labelledby="au-users-h">
+          <div class="tree-row tree-root admin-root">
+            <h2 class="admin-root-h" id="au-users-h">${t("admin.users")}</h2>
+            <span class="tree-count" id="au-users-count" title="${t("admin.countUsers")}"></span>
+            ${ctx.canGrant ? `<span class="tree-actions"><button type="button" id="nu-open" aria-haspopup="dialog">${icon("plus", 14)} ${t("admin.newUser")}</button></span>` : ""}
+          </div>
+          <div id="au-users"></div>
         </section>
-        <section aria-labelledby="au-groups-h">
-          <h2 class="admin-section-h" id="au-groups-h">${t("admin.groups")}</h2>
-          <p class="muted admin-hint">${t("admin.groupsHint")}</p>
-          <div class="plan-tree workspace-explorer admin-list" id="au-groups"></div>
+        <section class="plan-tree workspace-explorer admin-list" aria-labelledby="au-groups-h">
+          <div class="tree-row tree-root admin-root" id="au-groups-root">
+            <h2 class="admin-root-h" id="au-groups-h">${t("admin.groups")}</h2>
+            <span class="tree-count" id="au-groups-count" title="${t("admin.countGroups")}"></span>
+            <span class="tree-actions"><button type="button" id="ng-open" aria-haspopup="dialog">${icon("plus", 14)} ${t("admin.newGroup")}</button></span>
+          </div>
+          <div id="au-groups"></div>
         </section>
       </div>
     </main>`;
@@ -169,7 +172,14 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     }
   };
 
+  // Hinweis zu Gruppen wie in der Planübersicht hinter dem Info-Symbol
+  const groupsHint = hoverHint(t("admin.groupsHint"));
+  groupsHint.classList.add("tree-actions");
+  $("#au-groups-count").before(groupsHint);
+
   const paint = () => {
+    $("#au-users-count").textContent = String(users.length);
+    $("#au-groups-count").textContent = String(groups.length);
     const uHost = $("#au-users");
     uHost.replaceChildren();
     for (const u of users) uHost.append(userRow(u));
