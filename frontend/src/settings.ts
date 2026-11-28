@@ -291,17 +291,17 @@ export function openSettings(tab?: unknown): void {
   const active: SettingsTab = tabs.find((x) => x.id === wanted)?.id ?? "account";
 
   const LABEL = hotLabels();
+  // Tastenkürzel: eine Gruppe zur Zeit (Untertabs), Zeilen zweispaltig – so passt jede Gruppe ohne Scrollen.
+  let kbGroup = 0;
   const rows = () =>
-    HOT_GROUPS.map(
-      (g) => `<section class="kb-group"><h5>${t(g.key)}</h5>${g.actions
-        .map(
-          (a) => `<div class="set-row">
+    HOT_GROUPS[kbGroup].actions
+      .map(
+        (a) => `<div class="set-row">
         <span>${LABEL[a]}</span>
         <button class="kb-key" data-kb="${a}" title="${t("tip.set.kbKey")}">${keyLabel(binds[a])}</button>
       </div>`,
-        )
-        .join("")}</section>`,
-    ).join("");
+      )
+      .join("");
 
   const lang = getLang();
   back.innerHTML = `<div class="card set-card ws-palette">
@@ -353,9 +353,13 @@ export function openSettings(tab?: unknown): void {
           <p class="muted set-hint">${t("settings.languageHint")}</p>
         </section>
         <section class="set-panel" role="tabpanel" id="set-panel-keys" aria-labelledby="set-tab-keys">
-          <div class="row set-kb-head"><p class="muted set-hint">${t("settings.keybindsHint")}</p>
+          <p class="muted set-hint set-kb-hint">${t("settings.keybindsHint")}</p>
+          <div class="row set-kb-head">
+            <div class="segmented kb-subtabs" role="tablist" aria-label="${t("settings.keybinds")}">
+              ${HOT_GROUPS.map((g, i) => `<button type="button" class="seg-btn${i === 0 ? " active" : ""}" role="tab" data-kbg="${i}" aria-selected="${i === 0}" aria-controls="kbRows" tabindex="${i === 0 ? 0 : -1}">${t(g.key)}</button>`).join("")}
+            </div>
             <button data-reset title="${t("tip.set.kbReset")}">${t("settings.reset")}</button></div>
-          <div id="kbRows" class="kb-groups">${rows()}</div>
+          <div id="kbRows" class="set-kb-list" role="tabpanel">${rows()}</div>
         </section>
         <section class="set-panel" role="tabpanel" id="set-panel-notify" aria-labelledby="set-tab-notify">
           <div id="notifyBox"></div>
@@ -489,6 +493,30 @@ export function openSettings(tab?: unknown): void {
     );
   };
   wireKb();
+
+  const kbTabs = [...back.querySelectorAll<HTMLButtonElement>("[data-kbg]")];
+  const selectKb = (i: number, focus = false) => {
+    cancelGrab?.();
+    kbGroup = i;
+    kbTabs.forEach((b, k) => {
+      b.classList.toggle("active", k === i);
+      b.setAttribute("aria-selected", String(k === i));
+      b.tabIndex = k === i ? 0 : -1;
+      if (k === i && focus) b.focus();
+    });
+    back.querySelector("#kbRows")!.innerHTML = rows();
+    wireKb();
+  };
+  kbTabs.forEach((b, i) => {
+    b.addEventListener("click", () => selectKb(i));
+    b.addEventListener("keydown", (e) => {
+      const n = kbTabs.length;
+      const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      selectKb(j, true);
+    });
+  });
 
   back.querySelector("[data-reset]")!.addEventListener("click", () => {
     binds = { ...DEFAULTS };

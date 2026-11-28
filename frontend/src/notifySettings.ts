@@ -79,7 +79,7 @@ export function mountNotifySettings(host: HTMLElement): void {
               .join("")
           : `<p class="muted" style="font-size:.82rem">${t("ntf.none")}</p>`
       }</div>
-      <div class="row" style="gap:.4rem;margin-top:.5rem;flex-wrap:wrap">
+      <div class="ntf-actions">
         ${pushSupported() ? `<button data-push title="${t("tip.ntf.push")}">${t("ntf.addPush")}</button>` : `<span class="muted" style="font-size:.78rem">${t("ntf.pushUnsupported")}</span>`}
         <select id="ntf-type" title="${t("tip.ntf.type")}" aria-label="${t("tip.ntf.type")}">${formTypes.map((x) => `<option value="${esc(x.type)}" ${x.available ? "" : "disabled"}>${esc(x.label)}${x.available ? "" : " – " + t("ntf.unavailable")}</option>`).join("")}</select>
         <button data-add>${t("ntf.add")}</button>
