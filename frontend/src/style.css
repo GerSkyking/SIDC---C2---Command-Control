@@ -591,10 +591,15 @@ select:disabled { cursor: default; opacity: .55; }
 .set-tok-new input { flex: 1 1 10rem; min-width: 0; }
 .set-danger { margin-top: 1.5rem; padding-top: .25rem; border-top: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); }
 .set-danger h4 { color: var(--danger); }
-.set-kb-hint { margin: 1rem 0 .6rem; }
-.set-kb-head { gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: .5rem; }
-.kb-subtabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.kb-subtabs .seg-btn { white-space: nowrap; padding: .4rem .8rem; }
+.set-kb-hint { margin: 1rem 0 .5rem; }
+/* Tastenkürzel: Reiterleiste wie in Projekten, „Zurücksetzen“ rechts auf derselben Linie */
+.set-kb-head { display: flex; align-items: flex-end; gap: .75rem; border-bottom: 1px solid var(--border); margin-bottom: .4rem; }
+.set-kb-head .kb-subtabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; scrollbar-width: none; }
+.kb-subtabs .proj-tab { background: transparent; border-top: 0; border-left: 0; border-right: 0; font: inherit; cursor: pointer; margin-bottom: -1px; }
+.kb-subtabs .proj-tab:hover { background: var(--elevated); }
+.set-kb-head > [data-reset] { margin-bottom: .35rem; flex: none; }
+.set-kb-list .set-row { padding: .2rem 0; }
+.set-kb-list .kb-key { padding: .2rem .5rem; }
 .set-kb-list { columns: 2 15rem; column-gap: 1.5rem; }
 .set-kb-list .set-row { break-inside: avoid; }
 .linklike { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

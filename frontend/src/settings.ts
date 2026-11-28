@@ -354,9 +354,9 @@ export function openSettings(tab?: unknown): void {
         </section>
         <section class="set-panel" role="tabpanel" id="set-panel-keys" aria-labelledby="set-tab-keys">
           <p class="muted set-hint set-kb-hint">${t("settings.keybindsHint")}</p>
-          <div class="row set-kb-head">
-            <div class="segmented kb-subtabs" role="tablist" aria-label="${t("settings.keybinds")}">
-              ${HOT_GROUPS.map((g, i) => `<button type="button" class="seg-btn${i === 0 ? " active" : ""}" role="tab" data-kbg="${i}" aria-selected="${i === 0}" aria-controls="kbRows" tabindex="${i === 0 ? 0 : -1}">${t(g.key)}</button>`).join("")}
+          <div class="set-kb-head">
+            <div class="proj-tabs kb-subtabs" role="tablist" aria-label="${t("settings.keybinds")}">
+              ${HOT_GROUPS.map((g, i) => `<button type="button" class="proj-tab${i === 0 ? " active" : ""}" role="tab" data-kbg="${i}" aria-selected="${i === 0}" aria-controls="kbRows" tabindex="${i === 0 ? 0 : -1}">${t(g.key)}</button>`).join("")}
             </div>
             <button data-reset title="${t("tip.set.kbReset")}">${t("settings.reset")}</button></div>
           <div id="kbRows" class="set-kb-list" role="tabpanel">${rows()}</div>
