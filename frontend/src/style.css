@@ -2852,3 +2852,5 @@ a.login-oidc:hover { background: var(--elevated); }
 .storage-total { margin-bottom: 1rem; }
 .storage-total .storage-section-head { padding-block: .7rem; margin-bottom: 0; background: var(--elevated); border-radius: var(--r-md); }
 .storage-total .storage-section-head > strong { color: var(--accent); font-size: 1.1rem; }
+.storage-db-table { padding-block: .15rem; font-size: .85rem; }
+.storage-db-table code { font-size: .8rem; }

@@ -428,6 +428,10 @@ export interface StorageFilesystem {
   available_bytes: number;
   app_bytes: number;
 }
+export interface DbStorage {
+  total_bytes: number;
+  tables: { name: string; bytes: number }[];
+}
 export interface MapStorageRow {
   map_id: string;
   name: string;
@@ -947,4 +951,5 @@ export const api = {
   adminProjectStorage: () => req<ProjectStorageRow[]>("GET", "/api/admin/projects/storage"),
   adminMapStorage: () => req<MapStorageRow[]>("GET", "/api/admin/maps/storage"),
   adminSystemStorage: () => req<StorageFilesystem[]>("GET", "/api/admin/system/storage"),
+  adminDbStorage: () => req<DbStorage>("GET", "/api/admin/db/storage"),
 };

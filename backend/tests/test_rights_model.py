@@ -36,10 +36,13 @@ def test_technician_sees_users_but_cannot_change_rights(admin):
     assert t.get("/api/admin/users").status_code == 200
     assert t.get("/api/admin/groups").status_code == 200
     assert t.get("/api/admin/maps/storage").status_code == 200
+    dbs = t.get("/api/admin/db/storage")
+    assert dbs.status_code == 200 and dbs.json()["total_bytes"] > 0
     assert t.patch(f"/api/admin/users/{uid}", json={"is_zeus": True}).status_code == 403
     assert t.post("/api/admin/users", json={"username": _name(), "password": PW}).status_code == 403
     assert t.get("/api/admin/audit").status_code == 403
     assert u.get("/api/admin/users").status_code == 403
+    assert u.get("/api/admin/db/storage").status_code == 403
 
 
 def test_non_local_admin_cannot_grant_rights(admin):

@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, text
 
 from .. import audit, oidc_access
 from ..deps import AdminUser, DbDep, StaffUser
@@ -337,6 +337,31 @@ async def maps_storage(admin: StaffUser, db: DbDep) -> list[dict]:
     out = [{"map_id": m.id, "name": m.name, "status": m.status, "bytes": int((m.meta or {}).get("bytes") or 0)} for m in maps]
     out.sort(key=lambda r: r["bytes"], reverse=True)
     return out
+
+
+class DbTableSize(BaseModel):
+    name: str
+    bytes: int
+
+
+class DbStorage(BaseModel):
+    total_bytes: int
+    tables: list[DbTableSize]
+
+
+@router.get("/db/storage", response_model=DbStorage)
+def db_storage(admin: StaffUser, db: DbDep) -> DbStorage:
+    """Größe der Datenbank und ihrer größten Tabellen (inkl. Indizes und TOAST). Unter SQLite nur die Dateigröße."""
+    if db.bind.dialect.name == "postgresql":
+        total = int(db.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0)
+        rows = db.execute(text(
+            "SELECT relname, pg_total_relation_size(relid) AS b FROM pg_catalog.pg_statio_user_tables "
+            "ORDER BY b DESC LIMIT 8"
+        )).all()
+        return DbStorage(total_bytes=total, tables=[DbTableSize(name=r[0], bytes=int(r[1])) for r in rows])
+    pages = int(db.execute(text("PRAGMA page_count")).scalar() or 0)
+    size = int(db.execute(text("PRAGMA page_size")).scalar() or 0)
+    return DbStorage(total_bytes=pages * size, tables=[])
 
 
 class StorageFilesystem(BaseModel):
