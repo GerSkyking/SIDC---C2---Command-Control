@@ -167,11 +167,19 @@ function mountConversation(
       ${conv.kind === "group" ? `<button class="icon-btn" data-members title="${t("chat.members")}" aria-label="${t("chat.members")}">${icon("users", 16)}<span class="chat-count">${conv.member_count}</span></button>` : ""}
     </header>
     <div class="chat-msgs" aria-live="polite"></div>
-    <div class="chat-compose"><textarea rows="2" maxlength="5000" placeholder="${esc(t("chat.ph"))}" aria-label="${esc(t("chat.ph"))}"></textarea>
-      <button class="primary" data-send>${t("thread.send")}</button></div>`;
+    <div class="chat-compose">
+      <div class="chat-compose-row"><textarea rows="1" maxlength="5000" placeholder="${esc(t("chat.phShort"))}" aria-label="${esc(t("chat.phShort"))}" aria-describedby="chat-compose-hint"></textarea>
+        <button class="primary" data-send>${t("thread.send")}</button></div>
+      <p class="chat-compose-hint muted" id="chat-compose-hint">${t("chat.hint")}</p></div>`;
   const list = host.querySelector<HTMLElement>(".chat-msgs")!;
   const ta = host.querySelector<HTMLTextAreaElement>(".chat-compose textarea")!;
   attachMentions(ta, () => cands);
+  // Feld wächst mit dem Text (bis zur CSS-Höchsthöhe) und schrumpft nach dem Senden wieder
+  const fit = () => {
+    ta.style.height = "auto";
+    ta.style.height = `${ta.scrollHeight + (ta.offsetHeight - ta.clientHeight)}px`;
+  };
+  ta.addEventListener("input", fit);
   host.querySelector(".chat-back")!.addEventListener("click", back);
 
   const paint = (force = false) => {
@@ -237,6 +245,7 @@ function mountConversation(
     try {
       await api.postChatMessage(conv.id, text);
       ta.value = "";
+      fit();
       editing = null;
       msgs = await api.chatMessages(conv.id);
       paint(true);
