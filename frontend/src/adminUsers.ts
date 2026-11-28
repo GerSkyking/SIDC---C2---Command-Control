@@ -195,7 +195,8 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     ].join("");
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("users", 16)}</span>
       <span class="tree-leaf-label">
-        <span class="admin-row-title"><span class="tree-name">${esc(u.username)}</span>${badges}</span>
+        <span class="tree-name">${esc(u.username)}</span>
+        ${badges}
         ${u.display_name && u.display_name !== u.username ? `<span class="tree-map">${esc(u.display_name)}</span>` : ""}
         ${rightsSummary(u)}
       </span>`;
@@ -301,9 +302,8 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       ? t("admin.memberOne") : t("admin.memberCount").replace("{n}", String(g.member_ids.length)));
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("groups", 16)}</span>
       <span class="tree-leaf-label">
-        <span class="admin-row-title"><span class="tree-name">${esc(g.name)}</span>
-          ${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}
-        </span>
+        <span class="tree-name">${esc(g.name)}</span>
+        ${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}
         <span class="tree-map">${membership}</span>
         ${rightsSummary(g)}
       </span>`;
