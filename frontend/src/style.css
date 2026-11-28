@@ -1880,9 +1880,23 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .wb-hint { flex: 1 1 14rem; min-width: 0; font-size: .78rem; }
 
 /* Aktivitätsfeed */
-.act-grid { grid-template-columns: minmax(16rem, 22rem) 1fr; align-items: start; }
+.act-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem); gap: .8rem; align-items: start; }
+.act-panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); }
+.act-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .65rem .8rem; border-bottom: 1px solid var(--border); }
+.act-panel-head h2 { flex: 1 1 auto; margin: 0; font-size: 1rem; }
+.act-panel-head select { max-width: 100%; }
+.act-state { margin: 0; padding: .8rem; overflow-wrap: anywhere; }
+.act-day { margin: 0; padding: .45rem .8rem; background: var(--surface-2); color: var(--muted); font-size: .8rem; }
+.act-panel .act-i { padding: .55rem .8rem; }
+.act-feed-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .65rem .8rem; border-top: 1px solid var(--border); }
+.act-feed-foot[hidden], .act-feed-foot .error:empty { display: none; }
+.act-people { list-style: none; padding: 0; margin: 0; }
+.act-people li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .15rem .5rem; padding: .55rem .8rem; overflow-wrap: anywhere; }
+.act-people li + li { border-top: 1px solid var(--border); }
+.act-count { font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 .act-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.act-i { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: .5rem; align-items: baseline; padding: .4rem 0; border-bottom: 1px solid var(--border); font-size: .85rem; }
+.act-i { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; align-items: baseline; padding: .4rem 0; border-bottom: 1px solid var(--border); font-size: .85rem; }
+.act-tx { overflow-wrap: anywhere; }
 .act-i:last-child { border-bottom: 0; }
 .act-ic { color: var(--muted); display: inline-flex; align-self: center; }
 .act-t { font-size: .75rem; white-space: nowrap; }
@@ -1890,6 +1904,10 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .kb-hist summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
 .kb-hist .act-list { max-height: 14rem; overflow: auto; }
 @media (max-width: 720px) { .act-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) {
+  .act-i { grid-template-columns: auto minmax(0, 1fr); row-gap: .15rem; }
+  .act-i .act-t { grid-column: 2; }
+}
 
 /* Aufgaben-Thread + @-Erwähnungen */
 .th-title { margin: .6rem 0 .2rem; font-size: .9rem; }
