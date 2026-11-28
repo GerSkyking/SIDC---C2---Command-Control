@@ -878,6 +878,9 @@ label.chk input { width: auto; }
 .orb-search { flex: 1 1 12rem; min-width: 0; }
 .orb-search-count:empty { display: none; }
 .orb-toolbar-group { display: inline-flex; gap: .25rem; }
+.orb-toggle-all svg { transition: transform .18s ease; }
+.orb-toggle-all[aria-expanded="true"] svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .orb-toggle-all svg { transition: none; } }
 .orb-search-count { font-size: .85rem; }
 /* Einheitenbaum wie der Explorer: gleiche Fläche, Rand, Ecken und Hover (ohne Trennlinien) */
 .orbat-main .orb-tree { padding: 0 0 .5rem; background: var(--panel); border-radius: 10px; overflow: visible; }

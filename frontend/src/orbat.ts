@@ -392,8 +392,7 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
       <input type="search" class="orb-search" placeholder="${t("orbat.searchPh")}" aria-label="${t("orbat.search")}" value="${esc(query)}" />
       <span class="orb-search-count muted" role="status"></span>
       <span class="orb-toolbar-group">
-        <button type="button" class="icon-btn" data-expand-all title="${t("orbat.expandAll")}" aria-label="${t("orbat.expandAll")}">${icon("chevronDown", 16)}</button>
-        <button type="button" class="icon-btn" data-collapse-all title="${t("orbat.collapseAll")}" aria-label="${t("orbat.collapseAll")}">${icon("chevron", 16)}</button>
+        <button type="button" class="icon-btn orb-toggle-all" data-toggle-all aria-expanded="false">${icon("chevron", 16)}</button>
       </span>
       ${canEdit ? `<button type="button" id="orb-add-root">${icon("plus", 14)} ${t("orbat.addRoot")}</button>` : ""}
     </div>
@@ -433,12 +432,27 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   const search = host.querySelector<HTMLInputElement>(".orb-search")!;
   const searchCount = host.querySelector<HTMLElement>(".orb-search-count")!;
 
+  // Ein Schalter für alle: zeigt wie die Zeilen-Pfeile den Zustand (rechts = zu, unten = alles offen)
+  // und kippt beim Klick in die Gegenrichtung.
+  const toggleAll = host.querySelector<HTMLButtonElement>("[data-toggle-all]")!;
+  const parents = nodes.filter((n) => byParent.has(n.id));
+  const allOpen = () => parents.length > 0 && parents.every((n) => open.has(n.id));
+  const syncToggleAll = () => {
+    const expanded = allOpen();
+    const label = t(expanded ? "orbat.collapseAll" : "orbat.expandAll");
+    toggleAll.setAttribute("aria-expanded", String(expanded));
+    toggleAll.title = label;
+    toggleAll.setAttribute("aria-label", label);
+    toggleAll.disabled = parents.length === 0;
+  };
+
   const paintTree = (focusToggle?: string) => {
     const view = searchView(search.value);
     tree.innerHTML = roots.map((r) => nodeHtml(r, 0, view)).join("") ||
       `<p class="muted orb-tree-empty">${view ? t("orbat.noMatch") : canEdit ? t("orbat.noNodes") : t("orbat.noNodesRead")}</p>`;
     searchCount.textContent = view ? t("orbat.matches").replace("{n}", String(view.matches.size)) : "";
     wireTree();
+    syncToggleAll();
     if (focusToggle) tree.querySelector<HTMLElement>(`[data-tw="${focusToggle}"]`)?.focus();
   };
 
@@ -492,12 +506,9 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
     searchState.query = search.value;
     paintTree();
   });
-  host.querySelector("[data-expand-all]")!.addEventListener("click", () => {
-    for (const n of nodes) if (byParent.has(n.id)) open.add(n.id);
-    paintTree();
-  });
-  host.querySelector("[data-collapse-all]")!.addEventListener("click", () => {
-    for (const n of nodes) open.delete(n.id);
+  toggleAll.addEventListener("click", () => {
+    if (allOpen()) for (const n of nodes) open.delete(n.id);
+    else for (const n of parents) open.add(n.id);
     paintTree();
   });
   host.querySelector("#orb-add-root")?.addEventListener("click", () => editNode(o.id, null, null, () => void reload()));
