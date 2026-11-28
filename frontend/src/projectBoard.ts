@@ -1,13 +1,15 @@
 // Aufgaben-Board (Kanban): Spalten Offen / In Arbeit / Review / Erledigt. Karten per Maus oder Touch ziehbar.
 import { api, type PlanItem, type ProjectMember, type ProjectTask, type TaskPriority, type TaskStatus } from "./api";
 import { esc } from "./esc";
+import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { renderMarkdown } from "./md";
 import { attachMdToolbar } from "./mdtoolbar";
 import { a11yModal, confirmDialog, toast, toastError } from "./notify";
-import { copyBtn, mountBacklinks, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
+import { codeOf, copyBtn, copyCode, mountBacklinks, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
 import { type ProjCtx, dragWith, fmtDate, modalOpen, startPolling, todayStr } from "./projectUtil";
+import { hoverHint } from "./ui";
 
 const COLS: TaskStatus[] = ["open", "doing", "review", "done"];
 const PRIOS: TaskPriority[] = ["low", "normal", "high"];
@@ -31,12 +33,12 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
           <button type="button" class="seg-btn" data-flt="all" title="${t("proj.task.filterAll")}">${t("proj.task.filterAll")}</button>
           <button type="button" class="seg-btn" data-flt="me" title="${t("proj.task.filterMine")}">${t("proj.task.filterMine")}</button>
         </div>
-        <span class="muted kb-hint">${ctx.canEdit ? t("proj.task.hint") : t("proj.task.hintRo")}</span>
+        ${ctx.canEdit ? "" : `<span class="muted">${t("proj.task.hintRo")}</span>`}
       </div>
       <div class="kb-cols" id="kbCols"></div>
     </div>`;
   const cols = host.querySelector<HTMLElement>("#kbCols")!;
-  wireCopyButtons(cols);
+  if (ctx.canEdit) host.querySelector(".kb-bar")!.append(hoverHint(t("proj.task.hint")));
 
   // Deep-Link ?task=<id> (aus Verweis-Chips/Suche): Aufgabe im Detaildialog öffnen
   let wantTask = takeDeepLink().get("task") ?? "";
@@ -58,15 +60,18 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   const sorted = (st: TaskStatus) => tasks.filter((x) => x.status === st).sort((a, b) => a.ordering - b.ordering);
 
   const paintBar = () =>
-    host.querySelectorAll<HTMLElement>("[data-flt]").forEach((b) => b.classList.toggle("active", (b.dataset.flt === "me") === mineOnly));
+    host.querySelectorAll<HTMLElement>("[data-flt]").forEach((b) => {
+      const active = (b.dataset.flt === "me") === mineOnly;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
 
   const cardHtml = (x: ProjectTask): string => {
     const late = !!x.due_date && x.status !== "done" && x.due_date < todayStr();
     const who = assigneeName(x);
-    return `<div class="kb-card prio-${x.priority}" data-id="${esc(x.id)}" tabindex="0" role="button" title="${t("proj.task.open")}">
+    return `<article class="kb-card ${ctx.canEdit ? "can-drag" : ""}" data-id="${esc(x.id)}">
       ${ctx.canEdit ? `<span class="kb-grip" title="${t("proj.task.drag")}">${icon("drag", 14)}</span>` : ""}
-      ${copyBtn("task", x.id, "icon-btn kb-copy", 13)}
-      <div class="kb-title">${esc(x.title)}</div>
+      <div class="kb-card-head"><button type="button" class="kb-title">${esc(x.title)}</button></div>
       <div class="kb-meta">
         ${x.priority !== "normal" ? `<span class="kb-prio p-${x.priority}">${t("proj.prio." + x.priority)}</span>` : ""}
         ${x.due_date ? `<span class="kb-due ${late ? "due-late" : ""}" title="${t("proj.task.due")}">${icon("calendar", 12)} ${esc(fmtDate(x.due_date))}</span>` : ""}
@@ -79,7 +84,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
             }</div>`
           : ""
       }
-    </div>`;
+    </article>`;
   };
 
   const paint = () => {
@@ -88,14 +93,14 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
     cols.innerHTML = COLS.map((st) => {
       const list = sorted(st);
       return `<section class="kb-col col-${st}" data-st="${st}" aria-label="${t("proj.col." + st)}">
-        <header><strong>${t("proj.col." + st)}</strong><span class="kb-count">${list.length}</span></header>
+        <header><h2>${t("proj.col." + st)}</h2><span class="kb-count">${list.length}</span></header>
         <div class="kb-list">${list.map(cardHtml).join("")}${
-          list.length ? "" : `<div class="kb-empty muted">${ctx.canEdit ? t("proj.task.emptyCol") : t("proj.task.emptyColRo")}</div>`
+          list.length ? "" : `<div class="kb-empty muted">${t("proj.task.emptyColRo")}</div>`
         }</div>
         ${
           ctx.canEdit
-            ? `<div class="kb-add"><input maxlength="200" placeholder="${t("proj.task.titlePh")}" aria-label="${t("proj.task.titlePh")}" />
-                <button class="icon-btn" title="${t("proj.task.add")}" aria-label="${t("proj.task.add")}">${icon("plus", 16)}</button></div>`
+            ? `<form class="kb-add"><input required maxlength="200" placeholder="${t("proj.task.titlePh")}" aria-label="${t("proj.task.titlePh")}" />
+                <button type="submit" class="icon-btn" title="${t("proj.task.add")}" aria-label="${t("proj.task.add")}">${icon("plus", 16)}</button></form>`
             : ""
         }
       </section>`;
@@ -110,35 +115,39 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   };
 
   const wire = () => {
-    cols.querySelectorAll<HTMLElement>(".kb-add").forEach((add) => {
+    cols.querySelectorAll<HTMLFormElement>(".kb-add").forEach((add) => {
       const st = (add.closest(".kb-col") as HTMLElement).dataset.st as TaskStatus;
       const inp = add.querySelector("input")!;
-      const go = async () => {
+      const submit = add.querySelector("button")!;
+      add.addEventListener("submit", async (event) => {
+        event.preventDefault();
         const title = inp.value.trim();
-        if (!title) return;
-        inp.value = "";
+        if (!title || submit.disabled) return;
+        submit.disabled = true;
+        inp.readOnly = true;
         try {
           await api.createProjectTask(ctx.id, { title, status: st, ordering: sorted(st).length });
+          inp.value = "";
           await reload();
+          cols.querySelector<HTMLElement>(`.kb-col[data-st="${st}"] .kb-add input`)?.focus({ preventScroll: true });
         } catch (e) {
           toastError(e);
+        } finally {
+          submit.disabled = false;
+          inp.readOnly = false;
         }
-      };
-      inp.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") void go();
       });
-      add.querySelector("button")!.addEventListener("click", () => void go());
     });
     cols.querySelectorAll<HTMLElement>(".kb-card").forEach((card) => {
       const task = tasks.find((x) => x.id === card.dataset.id)!;
-      const open = () => openTaskDialog(ctx, task, members, plans, reload);
+      const head = card.querySelector<HTMLElement>(".kb-card-head")!;
+      rowActions(head, task.title, action(t("ref.copyCode"), "link", "data-task-copy"));
+      const open = () => void openTaskDialog(ctx, task, members, plans, reload);
       card.addEventListener("click", (e) => {
-        if ((e.target as HTMLElement).closest("a")) return;
+        if ((e.target as HTMLElement).closest("[data-task-copy]")) return void copyCode(codeOf("task", task.id));
+        if ((e.target as HTMLElement).closest("a, .tree-row-actions")) return;
         if (suppressClick) return;
         open();
-      });
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && e.target === card) open();
       });
       if (ctx.canEdit) card.addEventListener("pointerdown", (e) => startDrag(card, task, e));
     });
@@ -147,7 +156,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   let suppressClick = false;
 
   const startDrag = (card: HTMLElement, task: ProjectTask, e: PointerEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("a,input,select,button")) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("a, .tree-row-actions")) return;
     // Touch: nur am Griff ziehen (sonst scrollt die Seite/das Board); Maus: überall nach 5 px
     if (e.pointerType !== "mouse" && !(e.target as HTMLElement).closest(".kb-grip")) return;
     let ghost: HTMLElement | null = null;
@@ -267,7 +276,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   startPolling(
     host,
     reload,
-    () => dragging || modalOpen() || !!cols.querySelector(".kb-add input:focus") || !!cols.querySelector(".kb-add input:not(:placeholder-shown)"),
+    () => dragging || modalOpen() || !!cols.querySelector(".tree-menu:popover-open, .kb-add input:focus, .kb-add input:not(:placeholder-shown)"),
   );
 }
 
