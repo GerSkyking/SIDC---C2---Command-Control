@@ -52,6 +52,7 @@ def test_group_chat_mentions_and_system_feed(admin):
     g = a.post("/chat/conversations", json={"kind": "group", "name": "Team", "member_ids": [bid]}).json()
     assert g["member_count"] == 2
     assert c.get(f"/chat/conversations/{g['id']}/messages").status_code == 404
+
     # Mitglieder verwalten: nur Ersteller
     assert b.put(f"/chat/conversations/{g['id']}/members", json={"add": [cid]}).status_code == 403
     assert len(a.put(f"/chat/conversations/{g['id']}/members", json={"add": [cid]}).json()) == 3
@@ -72,6 +73,32 @@ def test_group_chat_mentions_and_system_feed(admin):
     assert c.post(f"/chat/conversations/{g['id']}/leave").status_code == 200
     assert c.get(f"/chat/conversations/{g['id']}/messages").status_code == 404
 
+
+def test_hide_direct_chat_and_delete_owned_group(admin):
+    ((a, aid), (b, bid), (c, _)), _ = _trio(admin)
+    dm = a.post("/chat/conversations", json={"kind": "dm", "user_id": bid}).json()
+    path = f"/chat/conversations/{dm['id']}"
+    assert a.post(f"{path}/messages", json={"text": "Original"}).status_code == 201
+    assert c.post(f"{path}/hide").status_code == 404
+    assert a.delete(path).status_code == 403
+    assert b.post(f"{path}/hide").status_code == 200
+    assert b.get("/chat/conversations").json() == []
+    assert b.get("/chat/unread").json()["chats"] == 0
+    assert a.get("/chat/conversations").json()[0]["id"] == dm["id"]
+    assert a.post(f"{path}/messages", json={"text": "New"}).status_code == 201
+    assert b.get("/chat/conversations").json()[0]["unread"] == 1
+    assert b.post(f"{path}/hide").status_code == 200
+    assert b.post("/chat/conversations", json={"kind": "dm", "user_id": aid}).json()["id"] == dm["id"]
+    assert b.get("/chat/conversations").json()[0]["id"] == dm["id"]
+    assert [m["text"] for m in b.get(f"{path}/messages").json()] == ["Original", "New"]
+
+    group = a.post("/chat/conversations", json={"kind": "group", "name": "Team", "member_ids": [bid]}).json()
+    path = f"/chat/conversations/{group['id']}"
+    assert a.post(f"{path}/messages", json={"text": "Team message"}).status_code == 201
+    assert b.delete(path).status_code == 403
+    assert a.delete(path).status_code == 200
+    assert b.get(f"{path}/messages").status_code == 404
+    assert all(row["id"] != group["id"] for row in b.get("/chat/conversations").json())
 
 def test_group_source_and_task_notifications(admin):
     ((a, aid), (b, bid), (c, cid)), k = _trio(admin)

@@ -50,8 +50,15 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
   let sysUnread = 0;
   let sel: string | null = selIn ?? null;
   let stopMain: (() => void) | null = null;
+  let listVersion = 0;
 
   const bump = () => window.dispatchEvent(new Event("chat-unread-changed"));
+  const conversationAction = (c: ChatConversation) => {
+    if (c.kind === "dm") return { label: "chat.hide", symbol: "eye", run: api.chatHide };
+    if (c.is_owner) return { label: "chat.deleteGroup", symbol: "trash", run: api.chatDelete, confirm: "chat.deleteGroupConfirm" };
+    if (!c.source_type) return { label: "chat.leave", symbol: "unlink", run: api.chatLeave, confirm: "chat.leaveConfirm" };
+    return null;
+  };
 
   // ── Seitenliste ──
   const paintList = () => {
@@ -63,29 +70,58 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     listEl.innerHTML =
       row(SYSTEM, icon("audit", 18), t("chat.system"), t("chat.systemSub"), sysUnread) +
       convs
-        .map((c) =>
-          row(
+        .map((c) => {
+          const action = conversationAction(c);
+          return `<div class="chat-list-entry${sel === c.id ? " sel" : ""}">${row(
             c.id,
             c.kind === "dm" ? icon("users", 18) : icon("groups", 18),
             c.name || "?",
             c.last ? `${c.last.user_label ? c.last.user_label + ": " : ""}${c.last.text}` : t("chat.noMessages"),
             c.unread,
             c.last ? relTime(c.last.created_at) : "",
-          ),
-        )
+          )}${action ? `<button type="button" class="icon-btn chat-row-action${action.confirm ? " danger" : ""}"
+              data-chat-action="${esc(c.id)}" title="${t(action.label)}" aria-label="${t(action.label)} · ${esc(c.name)}">${icon(action.symbol, 16)}</button>` : ""}</div>`;
+        })
         .join("");
   };
   listEl.addEventListener("click", (e) => {
+    const action = (e.target as Element).closest<HTMLButtonElement>("[data-chat-action]");
+    if (action) {
+      const c = convs.find((item) => item.id === action.dataset.chatAction);
+      if (c) void removeFromList(c, action);
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
     if (b) void select(b.dataset.id!);
   });
 
   const loadList = async () => {
+    const version = ++listVersion;
     const [c, u] = await Promise.all([api.chatConversations(), api.chatUnread()]);
+    if (version !== listVersion) return;
     convs = c;
     sysUnread = u.notifications;
     paintList();
   };
+
+  async function removeFromList(c: ChatConversation, button: HTMLButtonElement): Promise<void> {
+    const action = conversationAction(c);
+    if (!action) return;
+    button.disabled = true;
+    try {
+      if (action.confirm && !(await confirmDialog(t(action.confirm), { danger: true, trash: action.symbol === "trash" }))) return;
+      await action.run(c.id);
+      listVersion++;
+      convs = convs.filter((item) => item.id !== c.id);
+      if (sel === c.id) await select(null);
+      else paintList();
+      bump();
+    } catch (error) {
+      toastError(error);
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   async function select(id: string | null): Promise<void> {
     stopMain?.();

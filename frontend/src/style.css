@@ -2252,6 +2252,11 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .chat-row { display: flex; gap: .6rem; align-items: center; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; padding: .55rem .8rem; }
 .chat-row:hover { background: var(--elevated); }
 .chat-row.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.chat-list-entry { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+.chat-list-entry:hover { background: var(--elevated); }
+.chat-list-entry.sel { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.chat-list-entry .chat-row { flex: 1; min-width: 0; border: 0; background: transparent; }
+.chat-row-action { flex: none; margin-inline-end: .5rem; }
 .chat-ic { display: inline-flex; color: var(--muted); }
 .chat-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .chat-meta strong, .chat-meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -168,7 +168,11 @@ def _msg_out(m: Message, labels: dict[str, str], user: User) -> dict:
 
 @router.get("/conversations")
 def list_conversations(user: CurrentUser, db: DbDep) -> list[dict]:
-    mems = list(db.scalars(select(ConversationMember).where(ConversationMember.user_id == user.id)))
+    mems = list(db.scalars(
+        select(ConversationMember).join(Conversation, Conversation.id == ConversationMember.conversation_id)
+        .where(ConversationMember.user_id == user.id,
+               or_(ConversationMember.hidden_at.is_(None), Conversation.updated_at > ConversationMember.hidden_at))
+    ))
     out = []
     for mem in mems:
         conv = db.get(Conversation, mem.conversation_id)
@@ -205,8 +209,6 @@ def chat_users(user: CurrentUser, db: DbDep, q: str = "") -> dict:
 
 @router.post("/conversations", status_code=status.HTTP_201_CREATED)
 def create_conversation(body: ConvCreateIn, user: CurrentUser, db: DbDep) -> dict:
-    if len(list(db.scalars(select(ConversationMember.conversation_id).where(ConversationMember.user_id == user.id)))) >= _MAX_CONVS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zu viele Unterhaltungen")
     if body.kind == "dm":
         other = db.get(User, body.user_id) if body.user_id else None
         if other is None or not other.is_active or other.id == user.id:
@@ -214,14 +216,20 @@ def create_conversation(body: ConvCreateIn, user: CurrentUser, db: DbDep) -> dic
         key = ":".join(sorted((user.id, other.id)))
         conv = db.scalar(select(Conversation).where(Conversation.dm_key == key))
         if conv is None:
+            _check_conversation_limit(db, user)
             conv = Conversation(kind="dm", dm_key=key, created_by=user.id)
             db.add(conv)
             db.flush()
             for uid in (user.id, other.id):
                 db.add(ConversationMember(conversation_id=conv.id, user_id=uid, last_read_at=now()))
             db.commit()
-        return _conv_out(db, user, conv, db.get(ConversationMember, (conv.id, user.id)))
+        mem = db.get(ConversationMember, (conv.id, user.id))
+        if mem.hidden_at is not None:
+            mem.hidden_at = None
+            db.commit()
+        return _conv_out(db, user, conv, mem)
 
+    _check_conversation_limit(db, user)
     name = body.name.strip()
     src_name = ""
     if body.source_type == "group":
@@ -252,6 +260,12 @@ def create_conversation(body: ConvCreateIn, user: CurrentUser, db: DbDep) -> dic
         _sync_members(db, conv)
     conv, mem = _conv_for(db, user, conv.id)
     return _conv_out(db, user, conv, mem)
+
+
+def _check_conversation_limit(db: Session, user: User) -> None:
+    count = db.scalar(select(func.count()).select_from(ConversationMember).where(ConversationMember.user_id == user.id))
+    if count >= _MAX_CONVS:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zu viele Unterhaltungen")
 
 
 @router.patch("/conversations/{cid}")
@@ -301,6 +315,27 @@ def leave_conversation(cid: str, user: CurrentUser, db: DbDep) -> dict:
     if conv.kind != "group" or conv.source_type:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Hier kann man nicht austreten")
     db.delete(mem)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/conversations/{cid}/hide")
+def hide_conversation(cid: str, user: CurrentUser, db: DbDep) -> dict:
+    conv, mem = _conv_for(db, user, cid)
+    if conv.kind != "dm":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nur Direktchats können ausgeblendet werden")
+    mem.hidden_at = conv.updated_at
+    mem.last_read_at = conv.updated_at
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/conversations/{cid}")
+def delete_conversation(cid: str, user: CurrentUser, db: DbDep) -> dict:
+    conv, _ = _conv_for(db, user, cid)
+    if conv.kind != "group" or conv.created_by != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur der Ersteller kann den Gruppenchat löschen")
+    db.delete(conv)
     db.commit()
     return {"ok": True}
 
