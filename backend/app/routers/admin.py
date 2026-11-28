@@ -342,6 +342,7 @@ async def maps_storage(admin: StaffUser, db: DbDep) -> list[dict]:
 class StorageFilesystem(BaseModel):
     areas: list[Literal["maps", "uploads"]]
     total_bytes: int
+    used_bytes: int
     available_bytes: int
 
 
@@ -361,7 +362,7 @@ def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
             continue
         if usage.total > 0:
             filesystems[device] = StorageFilesystem(
-                areas=[area], total_bytes=usage.total, available_bytes=usage.free,
+                areas=[area], total_bytes=usage.total, used_bytes=usage.used, available_bytes=usage.free,
             )
     return list(filesystems.values())
 

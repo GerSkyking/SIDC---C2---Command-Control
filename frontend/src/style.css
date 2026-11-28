@@ -1790,8 +1790,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 }
 .storage-section-head > strong, .storage-size, .storage-metrics dd { font-variant-numeric: tabular-nums; }
 .storage-section-head { padding-inline: calc(.85rem + 1px); }
-.storage-list.storage-system { padding: .85rem; }
-.storage-filesystem + .storage-filesystem { border-top: 1px solid var(--border); margin-top: .85rem; padding-top: .85rem; }
+.storage-filesystem { padding: .85rem; }
+.storage-filesystem + .storage-filesystem { border-top: 1px solid var(--border); }
 .storage-system-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem .75rem; font-variant-numeric: tabular-nums; }
 .storage-system-meta { font-size: .8rem; }
 .storage-capacity, .storage-loading-track { height: .45rem; border-radius: 999px; background: var(--elevated); overflow: hidden; }

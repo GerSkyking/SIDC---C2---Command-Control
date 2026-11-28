@@ -32,15 +32,15 @@ function systemStorage(filesystems: StorageFilesystem[]): string {
     <div class="storage-list storage-system">
       ${filesystems.length ? filesystems.map((fs) => {
         const areas = fs.areas.map((area) => t("admin.storage." + area)).join(" / ");
-        const available = Math.max(0, Math.min(1, fs.available_bytes / fs.total_bytes));
+        const usedShare = Math.max(0, Math.min(1, fs.used_bytes / fs.total_bytes));
         return `<div class="storage-filesystem">
           <div class="storage-system-line">
             <strong>${esc(areas)}</strong>
-            <span><strong>${fmtBytes(fs.available_bytes)}</strong> ${t("admin.storage.available")}</span>
+            <span><strong>${fmtBytes(fs.used_bytes)}</strong> ${t("admin.storage.used")}</span>
           </div>
-          <div class="storage-capacity" aria-hidden="true"><span style="--storage-share:${available}"></span></div>
+          <div class="storage-capacity" aria-hidden="true"><span style="--storage-share:${usedShare}"></span></div>
           <div class="storage-system-line storage-system-meta muted">
-            <span>${t("admin.storage.filesystem")}</span><span>${fmtBytes(fs.total_bytes)} ${t("admin.storage.total").toLocaleLowerCase()}</span>
+            <span>${fmtBytes(fs.available_bytes)} ${t("admin.storage.available")}</span><span>${fmtBytes(fs.total_bytes)} ${t("admin.storage.total").toLocaleLowerCase()}</span>
           </div>
         </div>`;
       }).join("") : `<p class="tree-empty">${t("admin.storage.capacityUnavailable")}</p>`}

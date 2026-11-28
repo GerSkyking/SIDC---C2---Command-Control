@@ -419,6 +419,7 @@ export interface ProjectStorageRow {
 export interface StorageFilesystem {
   areas: ("maps" | "uploads")[];
   total_bytes: number;
+  used_bytes: number;
   available_bytes: number;
 }
 export interface MapStorageRow {
