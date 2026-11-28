@@ -106,7 +106,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             .map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`)
             .join("")}</select><button id="orb-link">${t("orbat.addToPlan")}</button></div>`
         : "") +
-      (isMB ? `<a href="#/orbat" class="muted">${t("nav.orbat")} →</a>` : "");
+      (isMB ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
 
     orbatPanel.querySelectorAll<HTMLButtonElement>("[data-otw]").forEach((b) =>
       b.addEventListener("click", () => {
