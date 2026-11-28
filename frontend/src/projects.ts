@@ -32,7 +32,7 @@ function shell(me: Me, title: string, body: string, crumbs = ""): string {
     ${sidebar("projects", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar">
-      ${crumbs || `<strong>${esc(title)}</strong>`}
+      ${crumbs || (title ? `<strong>${esc(title)}</strong>` : "")}
       <span class="grow"></span>
       ${themeSwitch()}${langSelect()}
       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
@@ -127,15 +127,18 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
 
   app.innerHTML = shell(
     me,
-    t("proj.heading"),
-    `<div class="list stack proj-list">
-      ${loadErr ? `<p class="error">${esc(loadErr)}</p>` : ""}
-      <p class="muted">${t("proj.intro")}</p>
+    "",
+    `<main class="plan-workspace proj-list">
+      <header class="plan-workspace-heading">
+        <h1>${t("proj.heading")}</h1>
+        ${canCreate ? `<button class="primary" id="pj-new" aria-expanded="false" aria-controls="pj-form">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
+      </header>
+      <div class="list stack proj-list-content">
+      ${loadErr ? `<p class="error" role="alert">${esc(loadErr)}</p>` : ""}
       ${
         canCreate
-          ? `<section class="create-card">
+          ? `<form class="create-card" id="pj-form" hidden>
                <h2>${t("proj.newTitle")}</h2>
-               <p class="muted">${t("proj.newHint")}</p>
                <div class="create-grid">
                  <div class="field"><label for="pj-name">${t("proj.name")}</label>
                    <input id="pj-name" maxlength="120" placeholder="${t("proj.namePh")}" autocomplete="off" /></div>
@@ -143,11 +146,12 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
                    <input id="pj-desc" placeholder="${t("proj.descPh")}" autocomplete="off" /></div>
                </div>
                <div class="create-actions">
-                 <button class="primary" id="pj-go" title="${t("proj.create")}">${icon("plus", 14)} ${t("proj.create")}</button>
+                 <button class="primary" type="submit" id="pj-go">${icon("plus", 14)} ${t("proj.create")}</button>
+                 <button type="button" id="pj-cancel">${t("common.cancel")}</button>
                  <span class="create-target" id="pj-target"></span>
                  <span class="create-msg" id="pj-msg" role="status"></span>
                </div>
-             </section>`
+             </form>`
           : ""
       }
       <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
@@ -169,7 +173,8 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
               }</section>`
           : ""
       }
-    </div>`,
+      </div>
+    </main>`,
   );
   wireShell(app);
   paint();
@@ -182,14 +187,32 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     }
     paint();
   });
-  const go = async () => {
-    const name = app.querySelector<HTMLInputElement>("#pj-name")!.value.trim();
+  if (!canCreate) return;
+  const form = app.querySelector<HTMLFormElement>("#pj-form")!;
+  const nameInput = form.querySelector<HTMLInputElement>("#pj-name")!;
+  const toggle = app.querySelector<HTMLButtonElement>("#pj-new")!;
+  const submit = form.querySelector<HTMLButtonElement>("#pj-go")!;
+  const showForm = (open: boolean) => {
+    form.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    (open ? nameInput : toggle).focus();
+  };
+  toggle.addEventListener("click", () => showForm(form.hidden));
+  form.querySelector("#pj-cancel")!.addEventListener("click", () => showForm(false));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const name = nameInput.value.trim();
     const msg = app.querySelector<HTMLElement>("#pj-msg")!;
     if (!name) {
       msg.textContent = t("proj.needName");
-      app.querySelector("#pj-name")!.classList.add("invalid");
+      nameInput.classList.add("invalid");
+      nameInput.focus();
       return;
     }
+    msg.textContent = "";
+    nameInput.classList.remove("invalid");
+    submit.disabled = true;
     try {
       const sel = selectedProjectFolder();
       const p = await api.createProject(
@@ -200,11 +223,9 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
       location.hash = `#/projects/${p.id}`;
     } catch (e) {
       toastError(e);
+    } finally {
+      submit.disabled = false;
     }
-  };
-  app.querySelector("#pj-go")?.addEventListener("click", go);
-  app.querySelector("#pj-name")?.addEventListener("keydown", (e) => {
-    if ((e as KeyboardEvent).key === "Enter") void go();
   });
 }
 
@@ -241,18 +262,21 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   let tab: Tab = (tabs.find((x) => x.id === tabIn)?.id ?? "overview") as Tab;
   if (tabIn && !tabs.some((x) => x.id === tabIn)) tab = "overview";
 
-  const crumbs = `<a class="proj-back icon-btn" href="#/projects" title="${t("proj.backToList")}" aria-label="${t("proj.backToList")}">${icon("back", 18)}</a>
-    <strong class="proj-title" title="${esc(project.name)}">${esc(project.name)}</strong>
-    <span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + project.role))}</span>
-    ${project.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : ""}`;
+  const crumbs = `<a class="proj-back" href="#/projects">${icon("back", 16)} <span>${t("proj.backToList")}</span></a>`;
 
   app.innerHTML = shell(
     me,
     project.name,
     `<div class="proj-frame">
        ${project.archived ? `<div class="proj-banner">${icon("lock", 14)} ${t("proj.archivedBanner")}</div>` : ""}
-       <div class="proj-head">
-         <p class="proj-desc">${project.description ? esc(project.description) : `<span class="muted">${t("proj.noDesc")}</span>`}</p>
+       <header class="proj-head">
+         <div class="proj-identity">
+           <div class="proj-title-row">
+             <h1>${esc(project.name)}</h1>
+             <span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + project.role))}</span>
+           </div>
+           ${project.description ? `<p class="proj-desc">${esc(project.description)}</p>` : ""}
+         </div>
          <span class="proj-head-actions">
            <button id="pjFind" class="pj-find" title="${t("rp.searchHint")}" aria-label="${t("rp.searchHint")}" aria-keyshortcuts="/" aria-haspopup="dialog">${icon("search", 15)} <span class="pj-find-lbl">${t("rp.searchBtn")}</span> <kbd>/</kbd></button>
            ${
@@ -263,13 +287,13 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
                : ""
            }
          </span>
-       </div>
-       <nav class="proj-tabs" role="tablist" aria-label="${esc(project.name)}">${tabs
+       </header>
+       <nav class="proj-tabs" aria-label="${esc(project.name)}">${tabs
          // „Öffentlich" ist kein eigener Reiter mehr (Dateiarbeit = Missionsbau); alte Links/Verweise öffnen ihn weiterhin
          .filter((x) => x.id !== "public" || tab === "public")
          .map(
            (x) =>
-             `<a role="tab" class="proj-tab ${x.id === tab ? "active" : ""}" aria-selected="${x.id === tab}" href="#/projects/${id}/${x.id}" title="${t(x.key + "Hint")}">${icon(x.ic, 15)}<span>${t(x.key)}</span>${x.id === "feedback" ? '<span class="proj-tab-badge" hidden></span>' : ""}</a>`,
+             `<a class="proj-tab ${x.id === tab ? "active" : ""}" ${x.id === tab ? 'aria-current="page"' : ""} href="#/projects/${id}/${x.id}" title="${t(x.key + "Hint")}">${icon(x.ic, 15)}<span>${t(x.key)}</span>${x.id === "feedback" ? '<span class="proj-tab-badge" hidden></span>' : ""}</a>`,
          )
          .join("")}</nav>
        <div class="proj-body" id="projBody"></div>
