@@ -1613,6 +1613,10 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .proj-card-stats .grow { flex: 1; }
 .proj-arch { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); width: fit-content; }
 .proj-arch[hidden] { display: none; }
+.proj-list-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.proj-load-state { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.proj-load-state[hidden], .proj-load-state > [hidden], #projTree[hidden] { display: none; }
+.proj-load-state .plan-workspace-notice { margin: 0; }
 
 .proj-back { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
 .proj-back:hover { color: var(--fg); }

@@ -62,13 +62,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
   const canCreate = me.is_mission_builder_effective;
   let list: ProjectItem[] = [];
   let folders: ProjectFolder[] = [];
-  let loadErr = "";
-  folders = await api.projectFolderList().catch((): ProjectFolder[] => []);
-  try {
-    list = await api.projects();
-  } catch (e) {
-    loadErr = e instanceof Error ? e.message : String(e);
-  }
+  let loadRequest = 0;
   let showArchived = false;
   try {
     showArchived = localStorage.getItem("sidc_proj_archived") === "1";
@@ -76,43 +70,37 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     /* ignore */
   }
 
-  const reloadTree = async () => {
-    try {
-      [list, folders] = await Promise.all([api.projects(), api.projectFolderList().catch((): ProjectFolder[] => [])]);
-    } catch (e) {
-      toastError(e);
-    }
-    if (app.querySelector("#projTree")) paint();
-  };
-
   const paint = () => {
     const vis = list.filter((p) => showArchived || !p.archived);
     const nArch = list.filter((p) => p.archived).length;
-    const host = app.querySelector<HTMLElement>("#projTree")!;
-    renderProjectTree(host, vis, folders, {
+    renderProjectTree(tree, vis, folders, {
       canCreateFolders: canCreate,
       user: { id: me.id, isAdmin },
       onChanged: () => void reloadTree(),
       onEditProject: (project) => editProjectDialog(project, () => void reloadTree()),
     });
-    const tg = app.querySelector<HTMLElement>("#projArch");
-    if (tg) {
-      tg.hidden = nArch === 0;
-      tg.querySelector("input")!.checked = showArchived;
-      tg.querySelector("span")!.textContent = `${t("proj.showArchived")} (${nArch})`;
-    }
+    archiveFilter.hidden = nArch === 0;
+    archiveFilter.querySelector("input")!.checked = showArchived;
+    archiveFilter.querySelector("span")!.textContent = `${t("proj.showArchived")} (${nArch})`;
   };
 
   app.innerHTML = shell(
     me,
     t("nav.projects"),
-    `<main class="plan-workspace proj-list">
+    `<main class="plan-workspace proj-list" aria-labelledby="proj-list-title">
       <header class="plan-workspace-heading">
-        <h1>${t("proj.heading")}</h1>
-        ${canCreate ? `<button type="button" class="primary" id="pj-new" aria-haspopup="dialog" aria-controls="pj-dialog">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
+        <h1 id="proj-list-title">${t("proj.heading")}</h1>
+        <div class="proj-list-actions">
+          <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
+          ${canCreate ? `<button type="button" class="primary" id="pj-new" disabled aria-haspopup="dialog" aria-controls="pj-dialog">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
+        </div>
       </header>
       <div class="list stack proj-list-content">
-      ${loadErr ? `<p class="error" role="alert">${esc(loadErr)}</p>` : ""}
+      <div class="proj-load-state" id="proj-load-state">
+        <p class="plan-workspace-notice muted" id="proj-loading" role="status">${t("common.loading")}</p>
+        <p class="plan-workspace-notice error" id="proj-load-error" role="alert" hidden>${t("proj.listLoadFailed")}</p>
+        <button type="button" id="proj-retry" hidden>${t("plans.wizardRetry")}</button>
+      </div>
       ${
         canCreate
           ? `<dialog class="plan-create" id="pj-dialog" aria-labelledby="pj-title">
@@ -139,14 +127,51 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
              </dialog>`
           : ""
       }
-      <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
-      <div class="plan-tree workspace-explorer proj-tree" id="projTree" aria-label="${t("pt.treeLabel")}"></div>
+      <div class="plan-tree workspace-explorer proj-tree" id="projTree" aria-label="${t("pt.treeLabel")}" hidden></div>
       </div>
     </main>`, "", true,
   );
   wireShell(app);
-  paint();
-  app.querySelector("#projArch input")?.addEventListener("change", (e) => {
+  const tree = app.querySelector<HTMLElement>("#projTree")!;
+  const archiveFilter = app.querySelector<HTMLLabelElement>("#projArch")!;
+  const createButton = app.querySelector<HTMLButtonElement>("#pj-new");
+  const loadState = app.querySelector<HTMLElement>("#proj-load-state")!;
+  const loading = app.querySelector<HTMLElement>("#proj-loading")!;
+  const loadError = app.querySelector<HTMLElement>("#proj-load-error")!;
+  const retry = app.querySelector<HTMLButtonElement>("#proj-retry")!;
+  const reloadTree = async () => {
+    const request = ++loadRequest;
+    const returnFocus = document.activeElement === retry;
+    retry.disabled = true;
+    try {
+      const [nextList, nextFolders] = await Promise.all([api.projects(), api.projectFolderList()]);
+      if (!tree.isConnected || request !== loadRequest) return;
+      list = nextList;
+      folders = nextFolders;
+      paint();
+      tree.hidden = false;
+      loadState.hidden = true;
+      if (createButton) createButton.disabled = false;
+      if (returnFocus) tree.querySelector<HTMLButtonElement>(".tree-folder-toggle")?.focus();
+    } catch {
+      if (!tree.isConnected || request !== loadRequest) return;
+      loadState.hidden = false;
+      loadError.hidden = false;
+      retry.hidden = false;
+      if (returnFocus) {
+        retry.disabled = false;
+        retry.focus();
+      }
+    } finally {
+      if (request === loadRequest) {
+        loading.hidden = true;
+        retry.disabled = false;
+      }
+    }
+  };
+  retry.addEventListener("click", () => void reloadTree());
+  void reloadTree();
+  archiveFilter.querySelector("input")!.addEventListener("change", (e) => {
     showArchived = (e.target as HTMLInputElement).checked;
     try {
       localStorage.setItem("sidc_proj_archived", showArchived ? "1" : "0");
@@ -155,14 +180,14 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     }
     paint();
   });
-  if (!canCreate) return;
+  if (!createButton) return;
   const dialog = app.querySelector<HTMLDialogElement>("#pj-dialog")!;
   const form = app.querySelector<HTMLFormElement>("#pj-form")!;
   const nameInput = form.querySelector<HTMLInputElement>("#pj-name")!;
   const descriptionInput = form.querySelector<HTMLTextAreaElement>("#pj-desc")!;
   const folderInput = form.querySelector<HTMLFieldSetElement>("#pj-folder")!;
   const msg = form.querySelector<HTMLElement>("#pj-msg")!;
-  const toggle = app.querySelector<HTMLButtonElement>("#pj-new")!;
+  const toggle = createButton;
   const submit = form.querySelector<HTMLButtonElement>("#pj-go")!;
   const closeButtons = form.querySelectorAll<HTMLButtonElement>("[data-pj-close]");
   toggle.addEventListener("click", () => {
