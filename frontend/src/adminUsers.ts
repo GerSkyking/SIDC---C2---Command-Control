@@ -186,8 +186,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const hasOidc = u.has_oidc ?? !u.is_local;
     const row = document.createElement("div");
     row.className = "tree-row tree-leaf";
-    const badges = [
-      `<span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>`,
+    const statuses = [
       hasOidc ? `<span class="badge" title="${t("tip.admin.oidc")}">OIDC</span>` : "",
       u.protected ? `<span class="badge" title="${t("admin.protectedHint")}">${icon("lock", 11)} ${t("admin.protected")}</span>` : "",
       u.is_active ? "" : `<span class="badge admin-off">${t("admin.inactive")}</span>`,
@@ -195,9 +194,11 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     ].join("");
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("users", 16)}</span>
       <span class="tree-leaf-label">
-        <span class="tree-name">${esc(u.username)}</span>
-        ${badges}
-        ${u.display_name && u.display_name !== u.username ? `<span class="tree-map">${esc(u.display_name)}</span>` : ""}
+        <span class="admin-identity"><span class="tree-name">${esc(u.username)}</span>
+          ${u.display_name && u.display_name !== u.username ? `<span class="tree-map">${esc(u.display_name)}</span>` : ""}
+        </span>
+        <span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>
+        <span class="admin-statuses">${statuses}</span>
         ${rightsSummary(u)}
       </span>`;
     const canReset = u.is_local && !u.protected;
@@ -303,8 +304,8 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("groups", 16)}</span>
       <span class="tree-leaf-label">
         <span class="tree-name">${esc(g.name)}</span>
-        ${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}
         <span class="tree-map">${membership}</span>
+        <span class="admin-statuses">${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}</span>
         ${rightsSummary(g)}
       </span>`;
     rowActions(row, g.name,
