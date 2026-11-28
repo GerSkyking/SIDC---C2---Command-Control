@@ -22,15 +22,16 @@ const SYSTEM = "system";
 
 export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Promise<void> {
   app.innerHTML = `
-   <div class="shell">
+   <div class="shell workspace-shell">
     ${sidebar("chat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
     <div class="shell-main">
      <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
-       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button></div>
+       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
+       <span class="muted">${esc(me.display_name || me.username)} (${esc(me.role)})</span></div>
      <div class="chat" id="chat">
       <aside class="chat-side">
         <div class="chat-side-h"><strong>${t("chat.conversations")}</strong>
-          <button class="icon-btn" id="chNew" title="${t("chat.new")}" aria-label="${t("chat.new")}">${icon("plus", 16)}</button></div>
+          <button type="button" class="primary chat-new" id="chNew" aria-haspopup="dialog">${icon("plus", 14)} ${t("chat.newShort")}</button></div>
         <div id="chList" class="chat-list"></div>
       </aside>
       <section class="chat-main" id="chMain"></section>
@@ -122,12 +123,23 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     });
   });
 
-  mainEl.innerHTML = `<div class="chat-empty muted">${t("common.loading")}</div>`;
-  try {
-    await loadList();
-  } catch (e) {
-    mainEl.innerHTML = `<p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>`;
-    return;
+  mainEl.innerHTML = `<div class="chat-empty muted" role="status">${t("common.loading")}</div>`;
+  for (;;) {
+    try {
+      await loadList();
+      break;
+    } catch {
+      // In der Liste anzeigen: auf schmalen Bildschirmen ist ohne Auswahl nur sie sichtbar.
+      if (!listEl.isConnected) return;
+      mainEl.innerHTML = "";
+      listEl.innerHTML = `<div class="chat-load-error proj-load-state">
+        <p class="plan-workspace-notice error" role="alert">${t("chat.loadFailed")}</p>
+        <button type="button">${t("plans.wizardRetry")}</button></div>`;
+      const retry = listEl.querySelector("button")!;
+      retry.focus();
+      await new Promise<void>((resolve) => retry.addEventListener("click", () => resolve(), { once: true }));
+      listEl.innerHTML = `<p class="chat-load-error muted" role="status">${t("common.loading")}</p>`;
+    }
   }
   await select(sel && (sel === SYSTEM || convs.some((c) => c.id === sel)) ? sel : null);
   startPolling(root, loadList, () => !!document.querySelector(".edit-modal"), 6000);
@@ -152,7 +164,7 @@ function mountConversation(
     <header class="chat-head"><button class="icon-btn chat-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back", 18)}</button>
       <strong class="grow">${esc(conv.name)}</strong>
       ${conv.kind === "group" && conv.is_owner ? `<button class="icon-btn" data-bridge title="${t("brg.title")}" aria-label="${t("brg.title")}">${icon("channel", 16)}</button>` : ""}
-      ${conv.kind === "group" ? `<button class="icon-btn" data-members title="${t("chat.members")}" aria-label="${t("chat.members")}">${icon("users", 16)} <span class="muted">${conv.member_count}</span></button>` : ""}
+      ${conv.kind === "group" ? `<button class="icon-btn" data-members title="${t("chat.members")}" aria-label="${t("chat.members")}">${icon("users", 16)}<span class="chat-count">${conv.member_count}</span></button>` : ""}
     </header>
     <div class="chat-msgs" aria-live="polite"></div>
     <div class="chat-compose"><textarea rows="2" maxlength="5000" placeholder="${esc(t("chat.ph"))}" aria-label="${esc(t("chat.ph"))}"></textarea>
