@@ -607,14 +607,16 @@ select:disabled { cursor: default; opacity: .55; }
 }
 .sidebar.collapsed { width: 3.4rem; }
 .sb-top { display: flex; align-items: center; gap: 0.5rem; }
-.sb-home { display: flex; align-items: center; gap: 0.55rem; min-width: 0; padding: 0.2rem 0.3rem;
+.sb-home { display: flex; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.2rem 0.3rem;
   border-radius: var(--r-sm); color: var(--fg); text-decoration: none; }
 .sb-home:hover { background: var(--elevated); }
 .sb-home:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .sb-toggle { margin-left: auto; }
 .sidebar.collapsed .sb-top { flex-direction: column; gap: 0.3rem; }
 .sidebar.collapsed .sb-toggle { margin-left: 0; }
-.sb-brand { font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+.sb-brand { font-weight: 700; font-size: 1.05rem; letter-spacing: 0.01em; white-space: nowrap; }
+.sidebar.collapsed .sb-home { padding: 0.15rem 0; }
+.sidebar.collapsed .sb-home .app-logo { width: 32px; height: 32px; }
 /* App-Logo (logo.ts): Bernstein auf Dunkel, Grün des hellen Designs auf Hell */
 .app-logo { flex: none; display: block; color: #ffd34f; }
 :root[data-theme="light"] .app-logo { color: #2f6f5f; }
