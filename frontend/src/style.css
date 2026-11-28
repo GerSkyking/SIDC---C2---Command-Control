@@ -1907,8 +1907,14 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .plan-create-body .admin-rights { margin: 0; }
 .plan-create-body .admin-rights .plan-create-flags { margin-top: .25rem; }
 .plan-create-body .admin-rights .admin-hint { margin: .5rem 0 0; }
-.audit-presets, .audit-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-bottom: .85rem; }
-.audit-presets [aria-pressed="true"] { background: var(--elevated); border-color: var(--focus); }
+.audit-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-bottom: .85rem; }
+/* Schnellfilter als Reiterleiste wie in Projekten/Einstellungen (bleiben Umschaltknöpfe mit aria-pressed) */
+.audit-presets { display: flex; gap: .15rem; margin-bottom: .85rem; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.audit-presets button { flex: none; padding: .5rem .8rem; margin-bottom: -1px; background: transparent; border: 0; border-bottom: 2px solid transparent;
+  border-radius: var(--r-sm) var(--r-sm) 0 0; color: var(--muted); font: inherit; white-space: nowrap; cursor: pointer; }
+.audit-presets button:hover { color: var(--fg); background: var(--elevated); }
+.audit-presets [aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.audit-presets button:focus-visible { outline-offset: -2px; }
 .audit-filter label { display: grid; flex: 1 1 11rem; max-width: 16rem; gap: .25rem; font-size: .85rem; }
 .audit-filter input { width: 100%; }
 .audit-list, .storage-list { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); }
