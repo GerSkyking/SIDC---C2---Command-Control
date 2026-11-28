@@ -6,6 +6,11 @@ import { icon } from "./icons";
 import { esc } from "./esc";
 import { iconSrc, symbolFigure } from "./sidc/symbol";
 
+/** Einheitenname, der nur an Leerzeichen umbricht – Bezeichner wie „A/2-506IR“ bleiben ganz. */
+function nameWords(name: string): string {
+  return name.split(/\s+/).filter(Boolean).map((w) => `<span class="orb-word">${esc(w)}</span>`).join(" ");
+}
+
 /** Anzeigegröße: Bildpixel von milsymbol (size 28) auf die Zeilenhöhe. */
 const SYMBOL_SCALE = 0.72;
 
@@ -355,7 +360,7 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
                    aria-label="${label}: ${esc(n.name)}" title="${label}" ${forced ? "disabled" : ""}>${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>`
               : `<span class="orb-tw"></span>`}
             ${symbolSlot(n.sidc)}
-            <span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>
+            <span class="orb-name" title="${esc(n.name)}">${nameWords(n.name)}</span>
           </span>
           <span class="orb-facts">
             <span class="orb-qty" title="${t("orbat.qtyCurrent")} / ${t("orbat.maxStrength")}${kids.length ? ` (+ ${t("orbat.subUnits")})` : ""}">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}${kids.length ? ` <span class="orb-sub-sum">+${descSum(n.id)}</span>` : ""}</span>
