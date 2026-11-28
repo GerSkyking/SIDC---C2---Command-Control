@@ -1709,6 +1709,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-section-head .admin-section-h { margin: 0; }
 .admin-section-title { display: flex; align-items: center; gap: .35rem; }
 .config-map-list .tree-leaf-icon { padding-inline-start: 0; }
+.config-map-list [data-map-error][hidden] { display: none; }
+.config-map-status { display: inline-flex; flex: none; }
 .config-repos { margin-top: .75rem; }
 .config-repos .badge { display: inline-flex; align-items: center; gap: .25rem; }
 .config-map-origin { flex: 0 0 10.5rem; }

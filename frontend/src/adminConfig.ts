@@ -20,6 +20,19 @@ export const LEGAL_PAGES: { key: "imprint" | "privacy"; label: string }[] = [
   { key: "privacy", label: "legal.privacy" },
 ];
 
+function mapStatusBadge(status: string): string {
+  const classes: Record<string, string> = { ready: "badge-success", importing: "config-map-importing", error: "badge-error" };
+  const badgeClass = Object.hasOwn(classes, status) ? classes[status] : "";
+  return `<span class="badge ${badgeClass}" title="${t("tip.cfg.mapStatus")}">
+    ${status === "importing" ? '<span class="config-map-spinner" aria-hidden="true"></span>' : ""}
+    ${esc(badgeClass ? t("admin.mapStatus." + status) : status)}
+  </span>`;
+}
+
+function mapOriginLabel(method: string | undefined): string {
+  return `${t("admin.mapOriginLabel")} ${t("admin.mapOrigin." + (method ?? "unknown"))}`;
+}
+
 export function configMapsHtml(
   maps: MapItem[],
   sources: MapSource[],
@@ -39,15 +52,12 @@ export function configMapsHtml(
           <span class="tree-leaf-label">
             <span class="tree-name">${esc(m.name)}</span>
             <span class="tree-map">${esc(m.id)}</span>
-            ${m.error ? `<span class="tree-map error">${esc(m.error)}</span>` : ""}
+            <span class="tree-map error" data-map-error ${m.error ? "" : "hidden"}>${esc(m.error ?? "")}</span>
           </span>
           <span class="config-map-origin tree-map" title="${t("admin.mapOrigin")}">
-            ${t("admin.mapOriginLabel")} ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
+            ${mapOriginLabel(methods[m.id])}
           </span>
-          <span class="badge${m.status === "ready" ? " badge-success" : m.status === "importing" ? " config-map-importing" : m.status === "error" ? " badge-error" : ""}" title="${t("tip.cfg.mapStatus")}">
-            ${m.status === "importing" ? '<span class="config-map-spinner" aria-hidden="true"></span>' : ""}
-            ${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}
-          </span>
+          <span class="config-map-status" role="status" data-map-status="${esc(m.status)}">${mapStatusBadge(m.status)}</span>
           ${canMaps ? `<input type="file" accept=".zip,application/zip" data-upd="${esc(m.id)}" hidden />` : ""}
         </div>`).join("") || `<div class="tree-empty">${t("admin.storage.mapsEmpty")}</div>`}
       </div>
@@ -210,6 +220,7 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
       action(t("common.delete"), "trash", `data-delmap="${id}"`, true));
   });
   if (editSource) wireMapSource(root, editSource);
+  watchMapImports(root);
 
   root.querySelectorAll<HTMLButtonElement>("[data-reimport]").forEach((b) =>
     b.addEventListener("click", async () => {
@@ -410,6 +421,52 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
     }
     setTimeout(() => location.reload(), 6000);
   });
+}
+
+function watchMapImports(root: HTMLElement): void {
+  const rows = [...root.querySelectorAll<HTMLElement>("[data-config-map]")]
+    .filter((row) => row.querySelector('[data-map-status="importing"]'));
+  if (!rows.length) return;
+  const pending = new Map(rows.map((row) => [row.dataset.configMap!, row]));
+
+  async function poll(): Promise<void> {
+    if (!root.isConnected) return;
+    try {
+      const maps = new Map((await api.maps()).map((map) => [map.id, map]));
+      if (!root.isConnected) return;
+      const ready: HTMLElement[] = [];
+      for (const [id, row] of pending) {
+        const map = maps.get(id);
+        if (!map) {
+          pending.delete(id);
+          const list = row.parentElement;
+          row.remove();
+          if (list && !list.children.length) list.innerHTML = `<div class="tree-empty">${t("admin.storage.mapsEmpty")}</div>`;
+          continue;
+        }
+        if (map.status === "importing") continue;
+        pending.delete(id);
+        const status = row.querySelector<HTMLElement>("[data-map-status]")!;
+        status.dataset.mapStatus = map.status;
+        status.innerHTML = mapStatusBadge(map.status);
+        const error = row.querySelector<HTMLElement>("[data-map-error]")!;
+        error.textContent = map.error ?? "";
+        error.hidden = !map.error;
+        if (map.status === "ready") ready.push(row);
+      }
+      if (ready.length) {
+        const methods = await api.mapImportMethods();
+        for (const row of ready) {
+          row.querySelector(".config-map-origin")!.textContent = mapOriginLabel(methods[row.dataset.configMap!]);
+        }
+      }
+    } catch {
+      // Der nächste Abruf übernimmt nach vorübergehenden Netzwerkfehlern.
+    }
+    if (pending.size && root.isConnected) setTimeout(poll, 1500);
+  }
+
+  setTimeout(poll, 1500);
 }
 
 function wireMapImport(root: HTMLElement, dialog: HTMLDialogElement, reload: () => void): void {
