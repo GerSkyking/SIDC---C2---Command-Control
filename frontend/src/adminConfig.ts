@@ -44,7 +44,7 @@ export function configMapsHtml(
           <span class="config-map-origin tree-map" title="${t("admin.mapOrigin")}">
             ${t("admin.mapOriginLabel")} ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
           </span>
-          <span class="badge${m.status === "ready" ? " badge-success" : m.status === "importing" ? " config-map-importing" : ""}" title="${t("tip.cfg.mapStatus")}">
+          <span class="badge${m.status === "ready" ? " badge-success" : m.status === "importing" ? " config-map-importing" : m.status === "error" ? " badge-error" : ""}" title="${t("tip.cfg.mapStatus")}">
             ${m.status === "importing" ? '<span class="config-map-spinner" aria-hidden="true"></span>' : ""}
             ${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}
           </span>
@@ -159,7 +159,7 @@ export function configCatalogsHtml(catStatus: Record<string, boolean>): string {
     <table><tbody>${CATALOGS.map(
       (c) => `<tr>
         <td>${c.label} <span class="muted">${c.file}</span></td>
-        <td><span class="badge">${catStatus[c.key] ? t("admin.loaded") : t("admin.missing")}</span></td>
+        <td><span class="badge ${catStatus[c.key] ? "badge-success" : "badge-error"}">${t(catStatus[c.key] ? "admin.loaded" : "admin.missing")}</span></td>
         <td>
           <input type="file" accept="${c.key === "translations" ? ".xlsx,application/json,.json" : "application/json,.json"}" data-cat="${c.key}" style="display:none" />
           <button data-catbtn="${c.key}">${catStatus[c.key] ? t("admin.update") : t("admin.upload")}</button>
@@ -181,7 +181,7 @@ export function configSystemHtml(legalStatus: Record<string, boolean>): string {
     <table><tbody>${LEGAL_PAGES.map(
       (p) => `<tr>
         <td>${t(p.label)}</td>
-        <td><span class="badge">${legalStatus[p.key] ? t("admin.loaded") : t("admin.missing")}</span></td>
+        <td><span class="badge ${legalStatus[p.key] ? "badge-success" : "badge-error"}">${t(legalStatus[p.key] ? "admin.loaded" : "admin.missing")}</span></td>
         <td>
           <input type="file" accept=".md,.txt,text/markdown,text/plain" data-legal="${p.key}" style="display:none" />
           <button data-legalbtn="${p.key}">${legalStatus[p.key] ? t("admin.update") : t("admin.upload")}</button>

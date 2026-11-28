@@ -204,7 +204,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     row.className = "tree-row tree-leaf";
     const statuses = [
       hasOidc ? `<span class="badge" title="${t("tip.admin.oidc")}">OIDC</span>` : "",
-      u.is_active ? "" : `<span class="badge admin-off">${t("admin.inactive")}</span>`,
+      u.is_active ? "" : `<span class="badge badge-error">${t("admin.inactive")}</span>`,
       discordIds[u.id] ? `<span class="badge" title="${esc(t("tip.admin.discordOn").replace("{id}", discordIds[u.id]))}">Discord</span>` : "",
     ].join("");
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("users", 16)}</span>

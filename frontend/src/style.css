@@ -19,7 +19,8 @@
   --accent: #c99900;
   --accent-fg: #141414;
   --accent-weak: rgba(201, 153, 0, 0.18);
-  --danger: #ef4444;
+  --status-error: #e88e9a;
+  --danger: var(--status-error);
   --ok: #46c26a;
   --badge-success: #70c9a1;
   --badge-success-text: var(--badge-success);
@@ -43,7 +44,7 @@
   --accent: #a67c00;
   --accent-fg: #ffffff;
   --accent-weak: rgba(166, 124, 0, 0.14);
-  --danger: #d63b3b;
+  --danger: #95374a;
   --ok: #2f9e51;
   --badge-success-text: #265940;
   --warn: #b9791a;
@@ -900,7 +901,10 @@ label.chk input { width: auto; }
   border-color: var(--badge-success);
 }
 .st-damaged { color: var(--warn); border-color: var(--warn); }
-.st-destroyed { color: var(--danger); border-color: var(--danger); opacity: 0.8; }
+.badge-error, .st-destroyed, .fb-kind.k-bug {
+  color: var(--danger);
+  border-color: var(--status-error);
+}
 .chk-lbl { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; margin-top: 0.5rem; color: var(--muted); }
 .chk-lbl input, .chk-lbl select, .chk-lbl textarea { color: var(--fg); }
 
@@ -1769,7 +1773,6 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-memberships .ic { flex: none; }
 .admin-memberships .badge > span { min-width: 0; }
 .admin-list .admin-row-badges:last-child { grid-column: 4; }
-.admin-list .admin-off { color: var(--warn); border-color: var(--warn); }
 @container (max-width: 42rem) {
   .admin-list .tree-leaf-label { display: flex; flex-flow: row wrap; align-items: baseline; gap: .25rem .65rem; }
   #au-users .admin-row-badges { flex: 0 0 100%; max-width: 100%; }
@@ -2454,7 +2457,6 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .fb-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .78rem; }
 .fb-head .grow { flex: 1; }
 .fb-kind { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border-radius: 999px; border: 1px solid var(--border); font-weight: 600; }
-.fb-kind.k-bug { color: var(--danger); border-color: var(--danger); }
 .fb-kind.k-idea { color: var(--accent); border-color: var(--accent); }
 .fb-src.ext { border-color: var(--warn); color: var(--warn); }
 .fb-date { font-size: .75rem; }
