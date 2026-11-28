@@ -44,7 +44,7 @@ export function configMapsHtml(
           <span class="config-map-origin tree-map" title="${t("admin.mapOrigin")}">
             ${t("admin.mapOriginLabel")} ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
           </span>
-          <span class="badge${m.status === "importing" ? " config-map-importing" : ""}" title="${t("tip.cfg.mapStatus")}">
+          <span class="badge${m.status === "ready" ? " badge-success" : m.status === "importing" ? " config-map-importing" : ""}" title="${t("tip.cfg.mapStatus")}">
             ${m.status === "importing" ? '<span class="config-map-spinner" aria-hidden="true"></span>' : ""}
             ${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}
           </span>

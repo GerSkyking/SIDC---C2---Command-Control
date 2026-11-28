@@ -21,6 +21,8 @@
   --accent-weak: rgba(201, 153, 0, 0.18);
   --danger: #ef4444;
   --ok: #46c26a;
+  --badge-success: #70c9a1;
+  --badge-success-text: var(--badge-success);
   --warn: #ffce3a;
   --focus: #e3ac00;
   --shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
@@ -43,6 +45,7 @@
   --accent-weak: rgba(166, 124, 0, 0.14);
   --danger: #d63b3b;
   --ok: #2f9e51;
+  --badge-success-text: #265940;
   --warn: #b9791a;
   --focus: #a67c00;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
@@ -892,7 +895,10 @@ label.chk input { width: auto; }
 }
 .orb-tree-empty { margin: .5rem; }
 .st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--border); }
-.st-active { color: var(--ok); border-color: var(--ok); }
+.badge-success, .st-active, .fb-kind.k-praise {
+  color: var(--badge-success-text);
+  border-color: var(--badge-success);
+}
 .st-damaged { color: var(--warn); border-color: var(--warn); }
 .st-destroyed { color: var(--danger); border-color: var(--danger); opacity: 0.8; }
 .chk-lbl { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; margin-top: 0.5rem; color: var(--muted); }
@@ -2450,7 +2456,6 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .fb-kind { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border-radius: 999px; border: 1px solid var(--border); font-weight: 600; }
 .fb-kind.k-bug { color: var(--danger); border-color: var(--danger); }
 .fb-kind.k-idea { color: var(--accent); border-color: var(--accent); }
-.fb-kind.k-praise { color: var(--ok); border-color: var(--ok); }
 .fb-src.ext { border-color: var(--warn); color: var(--warn); }
 .fb-date { font-size: .75rem; }
 .fb-new { color: var(--accent); font-weight: 700; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
