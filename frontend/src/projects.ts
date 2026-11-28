@@ -382,34 +382,78 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
 }
 
 function editProjectDialog(project: Pick<ProjectItem, "id" | "name" | "description">, done: () => void): void {
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack" style="width:min(28rem,94vw)">
-    <h1 style="margin:0;font-size:1.05rem">${t("proj.edit")}</h1>
-    <label class="muted" for="pe-n">${t("proj.name")}</label>
-    <input id="pe-n" maxlength="120" value="${esc(project.name)}" placeholder="${t("proj.namePh")}" />
-    <label class="muted" for="pe-d">${t("proj.desc")}</label>
-    <textarea id="pe-d" rows="4" placeholder="${t("proj.descPh")}">${esc(project.description)}</textarea>
-    <div class="row" style="justify-content:flex-end">
-      <button data-c>${t("common.cancel")}</button>
-      <button class="primary" data-ok>${t("common.save")}</button>
-    </div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, t("proj.edit"));
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
-  back.querySelector("[data-ok]")!.addEventListener("click", async () => {
-    const name = back.querySelector<HTMLInputElement>("#pe-n")!.value.trim();
-    if (!name) return;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create";
+  dialog.setAttribute("aria-labelledby", "pe-title");
+  dialog.innerHTML = `<form class="plan-create-form" novalidate>
+      <header class="plan-create-head"><h2 id="pe-title">${t("proj.edit")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body project-create-fields">
+        <div class="field"><label for="pe-n">${t("proj.name")}</label>
+          <input id="pe-n" maxlength="120" placeholder="${t("proj.namePh")}" autocomplete="off" aria-required="true" aria-describedby="pe-msg" /></div>
+        <div class="field"><label for="pe-d">${t("proj.desc")}</label>
+          <textarea id="pe-d" rows="4" placeholder="${t("proj.descPh")}"></textarea></div>
+        <p class="create-msg" id="pe-msg" role="status"></p>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.cancel")}</button>
+        <button class="primary" type="submit" data-save>${t("common.save")}</button>
+      </footer>
+    </form>`;
+  // Im Arbeitsbereich einhängen, damit der Dialog dessen Palette übernimmt
+  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  const form = dialog.querySelector("form")!;
+  const name = dialog.querySelector<HTMLInputElement>("#pe-n")!;
+  const desc = dialog.querySelector<HTMLTextAreaElement>("#pe-d")!;
+  const msg = dialog.querySelector<HTMLElement>("#pe-msg")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+  const closers = dialog.querySelectorAll<HTMLButtonElement>("[data-close]");
+  name.value = project.name;
+  desc.value = project.description ?? "";
+  let saved = false;
+  closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("cancel", (e) => { if (save.disabled) e.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (saved) done();
+    else if (opener?.isConnected) opener.focus();
+  });
+  name.addEventListener("input", () => {
+    if (!name.hasAttribute("aria-invalid")) return;
+    name.removeAttribute("aria-invalid");
+    name.classList.remove("invalid");
+    msg.textContent = "";
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    const value = name.value.trim();
+    if (!value) {
+      msg.textContent = t("proj.needName");
+      name.classList.add("invalid");
+      name.setAttribute("aria-invalid", "true");
+      name.focus();
+      return;
+    }
+    save.disabled = true;
+    closers.forEach((b) => (b.disabled = true));
+    msg.textContent = "";
     try {
-      await api.patchProject(project.id, { name, description: back.querySelector<HTMLTextAreaElement>("#pe-d")!.value.trim() });
-      close();
-      done();
-    } catch (e) {
-      toastError(e);
+      await api.patchProject(project.id, { name: value, description: desc.value.trim() });
+      saved = true;
+      toast(t("proj.saved"), { kind: "success" });
+      dialog.close();
+    } catch (err) {
+      msg.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      save.disabled = false;
+      closers.forEach((b) => (b.disabled = false));
     }
   });
+  dialog.showModal();
+  name.focus();
 }
 
 // ─── Tab „Pläne" ──────────────────────────────────────────────────────────
