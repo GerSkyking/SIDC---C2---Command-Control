@@ -25,7 +25,7 @@ export interface UsersContext {
 /** Kurzfassung der Rechte für die Zeile. */
 function rightsSummary(o: Partial<Record<RightKey, boolean | undefined>>): string {
   const on = RIGHTS.filter((r) => o[r.key]).map((r) => t(r.label));
-  return on.length ? esc(on.join(" · ")) : `<span class="muted">${t("admin.noRights")}</span>`;
+  return `<span class="tree-map"><strong>${t("admin.rights")}</strong> ${on.length ? esc(on.join(" · ")) : t("admin.noRights")}</span>`;
 }
 
 /** Dialog im Arbeitsbereich (Palette), Fokus zurück an den Auslöser. */
@@ -185,7 +185,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const userRow = (u: AdminUser): HTMLElement => {
     const hasOidc = u.has_oidc ?? !u.is_local;
     const row = document.createElement("div");
-    row.className = "tree-row tree-leaf admin-row";
+    row.className = "tree-row tree-leaf";
     const badges = [
       `<span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>`,
       hasOidc ? `<span class="badge" title="${t("tip.admin.oidc")}">OIDC</span>` : "",
@@ -194,9 +194,11 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       discordIds[u.id] ? `<span class="badge" title="${esc(t("tip.admin.discordOn").replace("{id}", discordIds[u.id]))}">Discord</span>` : "",
     ].join("");
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("users", 16)}</span>
-      <span class="tree-leaf-label"><span class="tree-name">${esc(u.username)}</span>
-        <span class="tree-map">${u.display_name ? esc(u.display_name) + " · " : ""}${rightsSummary(u)}</span></span>
-      <span class="admin-badges">${badges}</span>`;
+      <span class="tree-leaf-label">
+        <span class="admin-row-title"><span class="tree-name">${esc(u.username)}</span>${badges}</span>
+        ${u.display_name && u.display_name !== u.username ? `<span class="tree-map">${esc(u.display_name)}</span>` : ""}
+        ${rightsSummary(u)}
+      </span>`;
     const canReset = u.is_local && !u.protected;
     const canLink = oidcOn && !hasOidc && !u.is_bootstrap && !u.protected;
     rowActions(row, u.username,
@@ -294,11 +296,17 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const membersLocked = sys || !ctx.staff || (hasRights && !ctx.canGrant);
     const canDelete = !sys && ctx.staff && !(hasRights && !ctx.canGrant);
     const row = document.createElement("div");
-    row.className = "tree-row tree-leaf admin-row";
+    row.className = "tree-row tree-leaf";
+    const membership = sys ? t("admin.allUsers") : (g.member_ids.length === 1
+      ? t("admin.memberOne") : t("admin.memberCount").replace("{n}", String(g.member_ids.length)));
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("groups", 16)}</span>
-      <span class="tree-leaf-label"><span class="tree-name">${esc(g.name)}</span>
-        <span class="tree-map">${sys ? t("admin.allUsers") : (g.member_ids.length === 1 ? t("admin.memberOne") : t("admin.memberCount").replace("{n}", String(g.member_ids.length)))} · ${rightsSummary(g)}</span></span>
-      <span class="admin-badges">${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}</span>`;
+      <span class="tree-leaf-label">
+        <span class="admin-row-title"><span class="tree-name">${esc(g.name)}</span>
+          ${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}
+        </span>
+        <span class="tree-map">${membership}</span>
+        ${rightsSummary(g)}
+      </span>`;
     rowActions(row, g.name,
       action(t("admin.editGroup"), "edit", "data-edit") +
       (sys ? "" : action(t("admin.editMembers"), "users", "data-members")) +
