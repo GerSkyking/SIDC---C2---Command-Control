@@ -11,6 +11,8 @@ import { openSettings } from "./settings";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
 const OPEN_KEY = "sidc_orbat_open";
+/** Suchbegriff je ORBAT, bleibt über Neuaufbauten nach Änderungen erhalten. */
+const searchState = { id: "", query: "" };
 
 function openSet(): Set<string> {
   try {
@@ -256,9 +258,12 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   const descSum = (id: string): number =>
     (byParent.get(id) ?? []).reduce((a, n) => a + (n.qty_current ?? 0) + descSum(n.id), 0);
 
-  const reload = async () => {
+  /** Detail neu laden; danach den Fokus auf die Aktionen von focusId (bzw. den Baum) setzen. */
+  const reload = async (focusId?: string | null) => {
     const fresh = await api.orbat(o.id).catch(() => null);
-    if (fresh) renderDetail(host, fresh, onChanged);
+    if (!fresh || !host.isConnected) return;
+    renderDetail(host, fresh, onChanged);
+    focusNode(host, focusId);
   };
   const fail = (e: unknown) => toastError(e);
 
@@ -271,31 +276,44 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
     return `<span class="rel-sum">${parts.join(" · ")}</span>`;
   };
 
-  const nodeHtml = (n: OrbatNode, depth: number): string => {
+  // Suche: Treffer samt ihren Vorfahren zeigen, dabei alles aufgeklappt.
+  const query = searchState.id === o.id ? searchState.query : "";
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const visibleIds = (q: string): Set<string> | null => {
+    const needle = q.trim().toLocaleLowerCase();
+    if (!needle) return null;
+    const ids = new Set<string>();
+    for (const n of nodes) {
+      if (!n.name.toLocaleLowerCase().includes(needle)) continue;
+      for (let x: OrbatNode | undefined = n; x && !ids.has(x.id); x = x.parent_id ? byId.get(x.parent_id) : undefined) ids.add(x.id);
+    }
+    return ids;
+  };
+
+  const nodeHtml = (n: OrbatNode, depth: number, visible: Set<string> | null): string => {
+    if (visible && !visible.has(n.id)) return "";
     const kids = byParent.get(n.id) ?? [];
-    const isOpen = open.has(n.id);
+    const isOpen = visible ? kids.some((k) => visible.has(k.id)) : open.has(n.id);
     return `
-      <div class="orb-node" data-n="${esc(n.id)}" draggable="${canEdit}" style="margin-left:${depth * 1.2}rem">
+      <div class="orb-node" data-n="${esc(n.id)}" draggable="${canEdit}" style="--orb-depth:${depth}">
         <div class="orb-row">
-          ${kids.length ? `<button class="orb-tw" data-tw="${n.id}" title="${t("common.expand")}">${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>` : `<span class="orb-tw"></span>`}
+          ${kids.length
+            ? `<button type="button" class="orb-tw" data-tw="${n.id}" aria-expanded="${isOpen}"
+                 aria-label="${t(isOpen ? "common.collapse" : "common.expand")}: ${esc(n.name)}" title="${t(isOpen ? "common.collapse" : "common.expand")}"
+                 ${visible ? "disabled" : ""}>${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>`
+            : `<span class="orb-tw"></span>`}
           <img class="orb-ico" src="${n.sidc ? iconSrc(n.sidc) : ""}" alt="" data-hide-on-error />
-          <span class="orb-name">${esc(n.name)}</span>
-          <span class="orb-qty" title="${t("orbat.qtyCurrent")} / ${t("orbat.maxStrength")}${kids.length ? " (+ Untergliederungen)" : ""}">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}${kids.length ? ` <span class="orb-sub-sum">+${descSum(n.id)}</span>` : ""}</span>
-          ${statusPill(n.status)}
-          <span class="orb-rel" title="${t("tip.orb.rel")}">${relSummary(n)}</span>
-          ${
-            canEdit
-              ? `<span class="orb-actions">
-                   <button class="icon-btn" data-add="${n.id}" title="${t("tip.orb.addChild")}" aria-label="${t("tip.orb.addChild")}">${icon("plus", 14)}</button>
-                   <button class="icon-btn" data-clone="${n.id}" title="${t("orbat.clone")}">${icon("clone", 14)}</button>
-                   <button class="icon-btn" data-edit="${n.id}" title="${t("tip.orb.edit")}" aria-label="${t("tip.orb.edit")}">${icon("edit", 14)}</button>
-                   <button class="icon-btn" data-del="${n.id}" title="${t("common.delete")}">${icon("x", 14)}</button>
-                 </span>`
-              : ""
-          }
+          <span class="orb-main">
+            <span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>
+            <span class="orb-facts">
+              <span class="orb-qty" title="${t("orbat.qtyCurrent")} / ${t("orbat.maxStrength")}${kids.length ? ` (+ ${t("orbat.subUnits")})` : ""}">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}${kids.length ? ` <span class="orb-sub-sum">+${descSum(n.id)}</span>` : ""}</span>
+              ${statusPill(n.status)}
+              <span class="orb-rel" title="${t("tip.orb.rel")}">${relSummary(n)}</span>
+            </span>
+          </span>
         </div>
       </div>
-      ${isOpen ? kids.map((k) => nodeHtml(k, depth + 1)).join("") : ""}`;
+      ${isOpen ? kids.map((k) => nodeHtml(k, depth + 1, visible)).join("") : ""}`;
   };
 
   const roots = byParent.get("") ?? [];
@@ -316,10 +334,16 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
       </div>
     </header>
     ${o.notes?.trim() ? `<p class="orb-notes-text">${esc(o.notes)}</p>` : ""}
-    <div class="orb-tree" data-drop-root>
-      ${roots.map((r) => nodeHtml(r, 0)).join("") || `<p class="muted">${t("orbat.noNodes")}</p>`}
+    <div class="orb-toolbar">
+      <input type="search" class="orb-search" placeholder="${t("orbat.searchPh")}" aria-label="${t("orbat.search")}" value="${esc(query)}" />
+      <span class="orb-search-count muted" role="status"></span>
+      <span class="orb-toolbar-group">
+        <button type="button" class="icon-btn" data-expand-all title="${t("orbat.expandAll")}" aria-label="${t("orbat.expandAll")}">${icon("chevronDown", 16)}</button>
+        <button type="button" class="icon-btn" data-collapse-all title="${t("orbat.collapseAll")}" aria-label="${t("orbat.collapseAll")}">${icon("chevron", 16)}</button>
+      </span>
+      ${canEdit ? `<button type="button" id="orb-add-root">${icon("plus", 14)} ${t("orbat.addRoot")}</button>` : ""}
     </div>
-    ${canEdit ? `<button id="orb-add-root">${t("orbat.addRoot")}</button>` : ""}`;
+    <div class="orb-tree" data-drop-root aria-label="${t("orbat.unitsLabel")}"></div>`;
 
   // Kopf: Bearbeiten im Dialog, übrige Aktionen im Drei-Punkte-Menü
   const headActions = host.querySelector<HTMLElement>(".orb-head-actions")!;
@@ -349,37 +373,85 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   });
   host.querySelector("[data-acl]")?.addEventListener("click", () => openOrbatAcl(o.id));
 
-  // Baum
-  host.querySelectorAll<HTMLButtonElement>("[data-tw]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const id = b.dataset.tw!;
-      open.has(id) ? open.delete(id) : open.add(id);
-      saveOpen(open);
-      renderDetail(host, o, onChanged);
-    }),
-  );
-  host.querySelectorAll<HTMLButtonElement>("[data-add]").forEach((b) =>
-    b.addEventListener("click", () => editNode(o.id, null, b.dataset.add!, reload)),
-  );
-  host.querySelector("#orb-add-root")?.addEventListener("click", () =>
-    editNode(o.id, null, null, reload),
-  );
-  host.querySelectorAll<HTMLButtonElement>("[data-edit]").forEach((b) =>
-    b.addEventListener("click", () => editNode(o.id, nodes.find((n) => n.id === b.dataset.edit)!, undefined, reload)),
-  );
-  host.querySelectorAll<HTMLButtonElement>("[data-clone]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      await api.cloneNode(o.id, b.dataset.clone!).catch(fail);
-      void reload();
-    }),
-  );
-  host.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!(await confirmDialog(t("orbat.confirmDeleteNode"), { danger: true, trash: true }))) return;
-      await api.deleteNode(o.id, b.dataset.del!).catch(fail);
-      void reload();
-    }),
-  );
+  // Baum: wird bei Auf-/Zuklappen und Suche allein neu aufgebaut, der übrige Detailbereich bleibt.
+  const tree = host.querySelector<HTMLElement>(".orb-tree")!;
+  const search = host.querySelector<HTMLInputElement>(".orb-search")!;
+  const searchCount = host.querySelector<HTMLElement>(".orb-search-count")!;
+
+  const paintTree = (focusToggle?: string) => {
+    const visible = visibleIds(search.value);
+    tree.innerHTML = roots.map((r) => nodeHtml(r, 0, visible)).join("") ||
+      `<p class="muted orb-tree-empty">${visible ? t("orbat.noMatch") : canEdit ? t("orbat.noNodes") : t("orbat.noNodesRead")}</p>`;
+    searchCount.textContent = visible
+      ? t("orbat.matches").replace("{n}", String(nodes.filter((n) => visible.has(n.id) && n.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())).length))
+      : "";
+    wireTree();
+    if (focusToggle) tree.querySelector<HTMLElement>(`[data-tw="${focusToggle}"]`)?.focus();
+  };
+
+  const wireTree = () => {
+    tree.querySelectorAll<HTMLButtonElement>("[data-tw]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const id = b.dataset.tw!;
+        open.has(id) ? open.delete(id) : open.add(id);
+        saveOpen(open);
+        paintTree(id);
+      }),
+    );
+    if (!canEdit) return;
+    tree.querySelectorAll<HTMLElement>(".orb-node").forEach((el) => {
+      const id = el.dataset.n!;
+      const n = byId.get(id)!;
+      rowActions(el.querySelector<HTMLElement>(".orb-row")!, n.name,
+        action(t("orbat.addChild"), "plus", "data-add") +
+        action(t("orbat.editNode"), "edit", "data-edit") +
+        action(t("orbat.cloneShort"), "clone", "data-clone") +
+        action(t("common.delete"), "trash", "data-del", true));
+      el.querySelector("[data-add]")!.addEventListener("click", () => {
+        open.add(id);
+        saveOpen(open);
+        editNode(o.id, null, id, () => void reload(id));
+      });
+      el.querySelector("[data-edit]")!.addEventListener("click", () => editNode(o.id, n, undefined, () => void reload(id)));
+      el.querySelector("[data-clone]")!.addEventListener("click", async () => {
+        try {
+          await api.cloneNode(o.id, id);
+        } catch (e) {
+          fail(e);
+          return;
+        }
+        void reload(id);
+      });
+      el.querySelector("[data-del]")!.addEventListener("click", async () => {
+        if (!(await confirmDialog(t("orbat.confirmDeleteNode"), { danger: true, trash: true, okLabel: t("common.delete") }))) return;
+        try {
+          await api.deleteNode(o.id, id);
+        } catch (e) {
+          fail(e);
+          return;
+        }
+        void reload(n.parent_id);
+      });
+      wireDrag(el);
+    });
+  };
+
+  search.addEventListener("input", () => {
+    searchState.id = o.id;
+    searchState.query = search.value;
+    paintTree();
+  });
+  host.querySelector("[data-expand-all]")!.addEventListener("click", () => {
+    for (const n of nodes) if (byParent.has(n.id)) open.add(n.id);
+    saveOpen(open);
+    paintTree();
+  });
+  host.querySelector("[data-collapse-all]")!.addEventListener("click", () => {
+    for (const n of nodes) open.delete(n.id);
+    saveOpen(open);
+    paintTree();
+  });
+  host.querySelector("#orb-add-root")?.addEventListener("click", () => editNode(o.id, null, null, () => void reload()));
 
   // Drag & Drop zum Umhängen bzw. Umsortieren innerhalb einer Gruppe.
   // Ziehen auf die obere/untere Kante eines Knotens sortiert ihn als Geschwister
@@ -398,52 +470,65 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
         return Object.keys(body).length ? api.patchNode(o.id, id, body).catch(fail) : Promise.resolve();
       }),
     );
-    void reload();
+    void reload(srcId);
+  };
+  const wireDrag = (el: HTMLElement) => {
+    el.addEventListener("dragstart", (e) => {
+      e.stopPropagation();
+      e.dataTransfer?.setData("text/plain", el.dataset.n!);
+    });
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      const row = el.querySelector(".orb-row") as HTMLElement;
+      const r = (row ?? el).getBoundingClientRect();
+      const frac = ((e as DragEvent).clientY - r.top) / r.height;
+      el.classList.remove("drop-hi", "drop-before", "drop-after");
+      el.classList.add(frac < 0.3 ? "drop-before" : frac > 0.7 ? "drop-after" : "drop-hi");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drop-hi", "drop-before", "drop-after"));
+    el.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const before = el.classList.contains("drop-before");
+      const after = el.classList.contains("drop-after");
+      el.classList.remove("drop-hi", "drop-before", "drop-after");
+      const src = e.dataTransfer?.getData("text/plain");
+      const tgtId = el.dataset.n!;
+      if (!src || src === tgtId) return;
+      if (before || after) {
+        const tgt = nodes.find((n) => n.id === tgtId);
+        await reorderTo(src, tgt?.parent_id ?? null, tgtId, before);
+      } else {
+        await api.patchNode(o.id, src, { parent_id: tgtId }).catch(fail);
+        open.add(tgtId);
+        saveOpen(open);
+        void reload(src);
+      }
+    });
   };
   if (canEdit) {
-    host.querySelectorAll<HTMLElement>(".orb-node").forEach((el) => {
-      el.addEventListener("dragstart", (e) => {
-        e.stopPropagation();
-        e.dataTransfer?.setData("text/plain", el.dataset.n!);
-      });
-      el.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        const row = el.querySelector(".orb-row") as HTMLElement;
-        const r = (row ?? el).getBoundingClientRect();
-        const frac = ((e as DragEvent).clientY - r.top) / r.height;
-        el.classList.remove("drop-hi", "drop-before", "drop-after");
-        el.classList.add(frac < 0.3 ? "drop-before" : frac > 0.7 ? "drop-after" : "drop-hi");
-      });
-      el.addEventListener("dragleave", () => el.classList.remove("drop-hi", "drop-before", "drop-after"));
-      el.addEventListener("drop", async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const before = el.classList.contains("drop-before");
-        const after = el.classList.contains("drop-after");
-        el.classList.remove("drop-hi", "drop-before", "drop-after");
-        const src = e.dataTransfer?.getData("text/plain");
-        const tgtId = el.dataset.n!;
-        if (!src || src === tgtId) return;
-        if (before || after) {
-          const tgt = nodes.find((n) => n.id === tgtId);
-          await reorderTo(src, tgt?.parent_id ?? null, tgtId, before);
-        } else {
-          await api.patchNode(o.id, src, { parent_id: tgtId }).catch(fail);
-          void reload();
-        }
-      });
-    });
-    const rootZone = host.querySelector<HTMLElement>("[data-drop-root]")!;
-    rootZone.addEventListener("dragover", (e) => e.preventDefault());
-    rootZone.addEventListener("drop", async (e) => {
+    tree.addEventListener("dragover", (e) => e.preventDefault());
+    tree.addEventListener("drop", async (e) => {
       if ((e.target as HTMLElement).closest(".orb-node")) return;
       e.preventDefault();
       const src = e.dataTransfer?.getData("text/plain");
       if (src) {
         await api.patchNode(o.id, src, { parent_id: null }).catch(fail);
-        void reload();
+        void reload(src);
       }
     });
+  }
+  paintTree();
+}
+
+/** Nach dem Neuaufbau: Aktionen der Einheit fokussieren (sichtbar gemacht), sonst den Baum. */
+function focusNode(host: HTMLElement, id?: string | null): void {
+  if (!id) return;
+  const row = host.querySelector<HTMLElement>(`.orb-node[data-n="${CSS.escape(id)}"]`);
+  const target = row?.querySelector<HTMLElement>(".tree-more") ?? row?.querySelector<HTMLElement>("[data-tw]");
+  if (target) {
+    target.focus({ preventScroll: true });
+    row!.scrollIntoView({ block: "nearest" });
   }
 }
 

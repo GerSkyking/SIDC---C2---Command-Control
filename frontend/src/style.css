@@ -846,8 +846,24 @@ label.chk input { width: auto; }
 .orb-qty { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.85rem; }
 .orb-rel { font-size: 0.78rem; }
 .rel-sum { color: var(--accent); }
-.orb-actions { display: none; gap: 0.2rem; margin-left: auto; }
-.orb-row:hover .orb-actions { display: flex; }
+/* ORBAT-Bibliothek: Werkzeugleiste und Zeilen (Panel in der Kartenansicht bleibt unberührt) */
+.orb-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.orb-toolbar > button { display: inline-flex; align-items: center; gap: .3rem; }
+.orb-search { flex: 1 1 12rem; min-width: 0; }
+.orb-search-count:empty { display: none; }
+.orb-toolbar-group { display: inline-flex; gap: .25rem; }
+.orb-search-count { font-size: .85rem; }
+.orbat-main .orb-tree { padding: .35rem; }
+.orbat-main .orb-node { margin-left: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem)); }
+@media (max-width: 760px) { .orbat-main { --orb-indent: .7rem; } }
+.orbat-main .orb-row { min-height: 2.6rem; }
+.orbat-main .orb-row .orb-tw { flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-sm); }
+.orbat-main .orb-row .orb-tw:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.orb-main { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; flex: 1; min-width: 0; }
+.orbat-main .orb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.orb-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; }
+.orbat-main .orb-row .tree-row-actions { flex: none; margin-inline-start: auto; }
+.orb-tree-empty { margin: .5rem; }
 .st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--border); }
 .st-active { color: var(--ok); border-color: var(--ok); }
 .st-damaged { color: var(--warn); border-color: var(--warn); }
@@ -1532,7 +1548,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .workspace-explorer .tree-leaf .tree-name { flex: none; font-weight: 600; }
 .workspace-explorer .tree-leaf .badge { flex: none; }
 .workspace-explorer .tree-row-actions { flex: none; margin-inline-start: .125rem; }
-.workspace-explorer .tree-more {
+.workspace-explorer .tree-more,
+.orbat-main .tree-more {
   width: 2rem;
   height: 2rem;
   padding: 0;
@@ -1541,7 +1558,9 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   color: var(--muted);
 }
 .workspace-explorer .tree-more:hover,
-.workspace-explorer .tree-more:has(+ :popover-open) {
+.workspace-explorer .tree-more:has(+ :popover-open),
+.orbat-main .tree-more:hover,
+.orbat-main .tree-more:has(+ :popover-open) {
   border-color: var(--border);
   background: var(--elevated);
   color: var(--fg);
@@ -1585,7 +1604,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 @media (max-width: 760px) {
   .workspace-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
   .workspace-explorer .tree-row { min-height: 3rem; }
-  .workspace-explorer .tree-more { width: 2.5rem; height: 2.5rem; }
+  .workspace-explorer .tree-more, .orbat-main .tree-more { width: 2.5rem; height: 2.5rem; }
 }
 @media (max-width: 800px) {
   .create-grid { grid-template-columns: 1fr; }
