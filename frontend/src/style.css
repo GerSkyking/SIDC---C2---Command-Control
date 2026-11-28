@@ -1617,6 +1617,17 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .proj-load-state { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 .proj-load-state[hidden], .proj-load-state > [hidden], #projTree[hidden] { display: none; }
 .proj-load-state .plan-workspace-notice { margin: 0; }
+/* Papierkorb: Auswahl und Sammelaktionen */
+.trash-list .trash-bar { cursor: default; flex-wrap: wrap; row-gap: .4rem; font-weight: 600; }
+.trash-list .trash-bar[hidden], .trash-bulk[hidden], #trashList[hidden] { display: none; }
+.trash-check { display: flex; align-items: center; gap: .625rem; flex: 1; min-width: 0; cursor: pointer; }
+.trash-check input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; }
+.trash-list .tree-leaf-icon { padding-inline-start: 0; }
+.trash-list .tree-leaf.selected:not(.drop-hi) { background: var(--elevated); }
+.trash-bulk { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
+.trash-bar .trash-check { flex: 1 1 11rem; }
+.trash-bar .trash-check span { white-space: nowrap; }
+.trash-bulk button, #trashEmptyAll { display: inline-flex; align-items: center; gap: .35rem; }
 
 .proj-back { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
 .proj-back:hover { color: var(--fg); }

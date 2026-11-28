@@ -8,7 +8,7 @@ import { renderPlanTree } from "./planTree";
 import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
 import { langSelect, t, wireLangSelect } from "./i18n";
-import { confirmDialog, toastError } from "./notify";
+import { confirmDialog } from "./notify";
 import { initSettings, openSettings } from "./settings";
 import { renderLegal } from "./legal";
 import { esc } from "./esc";
@@ -86,7 +86,10 @@ async function route(): Promise<void> {
       return;
     }
   }
-  if (location.hash === "#/trash") return renderTrash();
+  if (location.hash === "#/trash") {
+    const { renderTrash } = await import("./trash");
+    return renderTrash(app, me);
+  }
   const projMatch = location.hash.match(/^#\/projects(?:\/([0-9a-f]{32})(?:\/([a-z]+))?)?(?:\?[^#]*)?$/); // optionaler Deep-Link (?doc=, ?task=, ?note=, ?img=) – liest der jeweilige Tab selbst
   if (projMatch) {
     const { renderProjects } = await import("./projects");
@@ -327,55 +330,6 @@ async function renderPlanList(): Promise<void> {
   });
 }
 
-async function renderTrash(): Promise<void> {
-  const items = await api.trash().catch(() => []);
-  app.innerHTML = `
-   <div class="shell">
-    ${sidebar("trash", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
-    <div class="shell-main">
-    <div class="topbar"><strong>${t("nav.trash")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}</div>
-    <div class="list stack">
-      <p class="muted">${t("trash.hint")}</p>
-      ${
-        items.length
-          ? `<table><tbody>${items
-              .map(
-                (p) => `<tr data-p="${p.id}">
-                  <td>${esc(p.name)}</td>
-                  <td><button data-restore title="${t("tip.trash.restore")}">${t("trash.restore")}</button>
-                      <button class="danger" data-purge title="${t("tip.trash.purge")}">${t("trash.purge")}</button></td>
-                </tr>`,
-              )
-              .join("")}</tbody></table>`
-          : `<div class="muted">${t("trash.empty")}</div>`
-      }
-    </div>
-    </div>
-   </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
-  wireSidebar(app);
-  app.querySelectorAll<HTMLElement>("[data-p]").forEach((row) => {
-    const id = row.dataset.p!;
-    row.querySelector("[data-restore]")!.addEventListener("click", async () => {
-      try {
-        await api.undeletePlan(id);
-        renderTrash();
-      } catch (e) {
-        toastError(e);
-      }
-    });
-    row.querySelector("[data-purge]")!.addEventListener("click", async () => {
-      if (!(await confirmDialog(t("trash.purgeConfirm"), { danger: true, trash: true }))) return;
-      try {
-        await api.purgePlan(id);
-        renderTrash();
-      } catch (e) {
-        toastError(e);
-      }
-    });
-  });
-}
 window.addEventListener("hashchange", route);
 route();
 
