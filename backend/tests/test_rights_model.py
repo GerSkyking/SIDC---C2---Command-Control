@@ -88,10 +88,10 @@ def test_group_rights_rules(admin):
     # Mitglieder rechtefreier Gruppen darf der Techniker setzen
     _, uid = _user(admin)
     assert t.put(f"/api/admin/groups/{gid}/members", json=[uid]).status_code == 200
-    # Gruppenrechte nur lokaler Admin, der selbst Mitglied ist
-    assert admin.patch(f"/api/admin/groups/{gid}", json={"name": "umbenannt", "is_zeus": True}).status_code == 403
+    # Gruppenrechte setzt ein lokaler Admin, auch ohne selbst Mitglied der Gruppe zu sein
     me = admin.get("/auth/me").json()
-    assert admin.put(f"/api/admin/groups/{gid}/members", json=[uid, me["id"]]).status_code == 200
+    groups = {g["id"]: g for g in admin.get("/api/admin/groups").json()}
+    assert me["id"] not in groups[gid]["member_ids"]
     assert admin.patch(f"/api/admin/groups/{gid}", json={"name": "umbenannt", "is_zeus": True}).status_code == 200
     # Mitglieder einer Gruppe mit Rechten: Techniker darf nicht (Selbst-Eskalation)
     assert t.put(f"/api/admin/groups/{gid}/members", json=[uid, tid]).status_code == 403

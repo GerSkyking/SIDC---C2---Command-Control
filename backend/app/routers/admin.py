@@ -418,10 +418,8 @@ def patch_group(group_id: str, body: GroupIn, admin: StaffUser, db: DbDep) -> Gr
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     _no_system(g)
     if any(getattr(body, f) != getattr(g, f) for f in GROUP_RIGHTS):
-        # Gruppenrechte: nur lokaler Admin, der selbst Mitglied der Gruppe ist
+        # Gruppenrechte: nur lokaler Admin (Mitgliedschaft in der Gruppe ist nicht nötig)
         _require_local_admin(db, admin)
-        if not db.scalar(select(GroupMember.user_id).where(GroupMember.group_id == g.id, GroupMember.user_id == admin.id)):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Gruppenrechte setzt nur ein Mitglied der Gruppe")
     if db.scalar(select(Group.id).where(Group.name == body.name, Group.id != group_id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
     g.name = body.name
