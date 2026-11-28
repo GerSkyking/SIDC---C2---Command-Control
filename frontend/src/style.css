@@ -236,6 +236,20 @@ select:disabled { cursor: default; opacity: .55; }
 .presence { display: flex; gap: 0.4rem; }
 .topbar button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .topbar select { padding: 0.3rem 0.4rem; }
+.shell-main > .topbar { --shell-control-size: 2.2rem; }
+.shell-main > .topbar > :is(.theme-switch, #globalLang, .icon-btn) {
+  block-size: var(--shell-control-size);
+}
+.shell-main > .topbar > .icon-btn { inline-size: var(--shell-control-size); }
+.shell-main > .topbar > .theme-switch > .seg-btn { padding-block: 0; }
+.shell-main > .topbar > #globalLang {
+  align-items: center;
+  padding-block: 0;
+  line-height: 1;
+}
+.shell-main > .topbar > #globalLang::picker-icon { translate: 0 -.08rem; }
+.shell-main > .topbar > #globalLang:open::picker-icon { translate: 0 .08rem; }
+.shell-main > .topbar > #settingsBtn > .ic { width: 16px; height: 16px; }
 .topbar input[type="datetime-local"] { padding: 0.3rem 0.4rem; max-width: 12rem; font-size: 0.8rem; }
 
 .timeline { display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap; }
@@ -1102,6 +1116,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   .topbar.tb-open { align-items: center; row-gap: 0.5rem; }
   .topbar.tb-open input[type="datetime-local"] { max-width: 100%; }
   .topbar .icon-btn { width: 2.4rem; height: 2.4rem; }
+  .shell-main > .topbar { --shell-control-size: 2.4rem; }
   .shot-opts { right: auto; left: 0; max-width: 92vw; }
 
   /* Werkzeugleiste: waagerecht am unteren Rand, seitlich scrollbar */
