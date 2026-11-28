@@ -1,5 +1,6 @@
 // Eigenes Benachrichtigungs-/Dialog-System — ersetzt native alert/confirm/prompt.
 import { t } from "./i18n";
+import { esc } from "./esc";
 import { icon } from "./icons";
 
 export type ToastKind = "info" | "success" | "error" | "warn";
@@ -90,37 +91,67 @@ interface ConfirmOpts {
   trash?: boolean; // Lösch-Dialog: Papierkorb-Icon (rot) im OK-Button
 }
 
+/**
+ * Kleiner modaler Dialog im Stil der Arbeitsbereich-Dialoge (plan-create). Er hängt in der
+ * .workspace-shell, falls vorhanden, und übernimmt so deren Palette; sonst im body.
+ * Gibt beim Schließen den Fokus an das vorher fokussierte Element zurück.
+ */
+function smallDialog(inner: string): { dialog: HTMLDialogElement; finish: () => void } {
+  const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create app-dialog";
+  dialog.innerHTML = inner;
+  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  const finish = () => {
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    if (prev?.isConnected) prev.focus();
+  };
+  return { dialog, finish };
+}
+
+let dialogSeq = 0;
+
 export function confirmDialog(message: string, opts: ConfirmOpts = {}): Promise<boolean> {
   return new Promise((resolve) => {
-    const back = document.createElement("div");
-    back.className = "edit-modal";
-    back.innerHTML = `<div class="card stack" style="width:min(24rem,94vw)">
-      ${opts.title ? `<h1 style="margin:0;font-size:1.05rem">${opts.title}</h1>` : ""}
-      <p class="nd-msg" style="margin:0;white-space:pre-line"></p>
-      <div class="row" style="justify-content:flex-end;gap:.5rem">
-        <button data-c>${opts.cancelLabel ?? t("common.cancel")}</button>
-        <button class="${opts.danger ? "danger" : "primary"}" data-ok>${opts.trash ? icon("trash", 16) + " " : ""}${opts.okLabel ?? t("common.ok")}</button>
-      </div></div>`;
-    back.querySelector(".nd-msg")!.textContent = message;
-    document.body.appendChild(back);
-    a11yModal(back, opts.title ?? message);
+    const id = `app-dlg-${++dialogSeq}`;
+    const { dialog, finish } = smallDialog(`<form class="plan-create-form" method="dialog">
+      ${opts.title ? `<header class="plan-create-head"><h2 id="${id}-t"></h2></header>` : ""}
+      <div class="plan-create-body app-dialog-body"><p class="app-dialog-msg" id="${id}-m"></p></div>
+      <footer class="plan-create-foot">
+        <button type="button" data-c>${esc(opts.cancelLabel ?? t("common.cancel"))}</button>
+        <button type="button" class="${opts.danger ? "danger" : "primary"}" data-ok>${opts.trash ? icon("trash", 16) + " " : ""}${esc(opts.okLabel ?? t("common.ok"))}</button>
+      </footer></form>`);
+    if (opts.title) dialog.querySelector(`#${id}-t`)!.textContent = opts.title;
+    dialog.querySelector(`#${id}-m`)!.textContent = message;
+    dialog.setAttribute("aria-labelledby", opts.title ? `${id}-t` : `${id}-m`);
+    if (opts.title) dialog.setAttribute("aria-describedby", `${id}-m`);
+    const cancel = dialog.querySelector<HTMLButtonElement>("[data-c]")!;
+    const ok = dialog.querySelector<HTMLButtonElement>("[data-ok]")!;
+    let settled = false;
     const done = (v: boolean) => {
-      document.removeEventListener("keydown", onKey, true);
-      back.remove();
+      if (settled) return;
+      settled = true;
+      finish();
       resolve(v);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") done(false);
-      if (e.key === "Enter") {
-        e.preventDefault(); // sonst löst der Enter-Tastendruck den Knopf aus, der nach dem Schließen den Fokus erhält
+    dialog.addEventListener("keydown", (e) => {
+      // Enter bestätigt (außer auf „Abbrechen"); verhindert, dass der Tastendruck nach dem
+      // Schließen den Auslöser erneut betätigt.
+      if (e.key === "Enter" && document.activeElement !== cancel) {
+        e.preventDefault();
         done(true);
       }
-    };
-    document.addEventListener("keydown", onKey, true);
-    back.addEventListener("mousedown", (e) => e.target === back && done(false));
-    back.querySelector("[data-c]")!.addEventListener("click", () => done(false));
-    back.querySelector("[data-ok]")!.addEventListener("click", () => done(true));
-    setTimeout(() => (back.querySelector("[data-ok]") as HTMLButtonElement).focus(), 0);
+    });
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      done(false);
+    });
+    dialog.addEventListener("mousedown", (e) => e.target === dialog && done(false));
+    cancel.addEventListener("click", () => done(false));
+    ok.addEventListener("click", () => done(true));
+    dialog.showModal();
+    ok.focus();
   });
 }
 
@@ -133,40 +164,42 @@ interface PromptOpts {
 
 export function promptDialog(message: string, opts: PromptOpts = {}): Promise<string | null> {
   return new Promise((resolve) => {
-    const back = document.createElement("div");
-    back.className = "edit-modal";
-    back.innerHTML = `<div class="card stack" style="width:min(26rem,94vw)">
-      ${opts.title ? `<h1 style="margin:0;font-size:1.05rem">${opts.title}</h1>` : ""}
-      <p class="nd-msg" style="margin:0;white-space:pre-line"></p>
-      <input data-in />
-      <div class="row" style="justify-content:flex-end;gap:.5rem">
-        <button data-c>${t("common.cancel")}</button>
-        <button class="primary" data-ok>${opts.okLabel ?? t("common.ok")}</button>
-      </div></div>`;
-    back.querySelector(".nd-msg")!.textContent = message;
-    back.querySelector("[data-in]")!.setAttribute("aria-label", message); // Eingabefeld nach der Frage benennen
-    document.body.appendChild(back);
-    a11yModal(back, opts.title ?? message);
-    const inp = back.querySelector<HTMLInputElement>("[data-in]")!;
+    const id = `app-dlg-${++dialogSeq}`;
+    const { dialog, finish } = smallDialog(`<form class="plan-create-form" method="dialog">
+      ${opts.title ? `<header class="plan-create-head"><h2 id="${id}-t"></h2></header>` : ""}
+      <div class="plan-create-body app-dialog-body project-create-fields">
+        <div class="field"><label for="${id}-in" id="${id}-m"></label><input id="${id}-in" autocomplete="off" /></div>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-c>${esc(t("common.cancel"))}</button>
+        <button type="submit" class="primary" data-ok>${esc(opts.okLabel ?? t("common.ok"))}</button>
+      </footer></form>`);
+    if (opts.title) dialog.querySelector(`#${id}-t`)!.textContent = opts.title;
+    dialog.querySelector(`#${id}-m`)!.textContent = message;
+    dialog.setAttribute("aria-labelledby", opts.title ? `${id}-t` : `${id}-m`);
+    const inp = dialog.querySelector<HTMLInputElement>(`#${id}-in`)!;
     inp.value = opts.value ?? "";
     if (opts.placeholder) inp.placeholder = opts.placeholder;
+    let settled = false;
     const done = (v: string | null) => {
-      back.remove();
+      if (settled) return;
+      settled = true;
+      finish();
       resolve(v);
     };
-    back.addEventListener("mousedown", (e) => e.target === back && done(null));
-    back.querySelector("[data-c]")!.addEventListener("click", () => done(null));
-    back.querySelector("[data-ok]")!.addEventListener("click", () => done(inp.value));
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault(); // verhindert, dass der Fokus-Rückgabe-Knopf (z. B. „Neu") denselben Tastendruck erhält und den Dialog neu öffnet
-        done(inp.value);
-      }
-      if (e.key === "Escape") done(null);
+    dialog.querySelector("form")!.addEventListener("submit", (e) => {
+      // Enter im Feld sendet; preventDefault, damit der Auslöser den Tastendruck nicht erneut erhält
+      e.preventDefault();
+      done(inp.value);
     });
-    setTimeout(() => {
-      inp.focus();
-      inp.select();
-    }, 0);
+    dialog.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      done(null);
+    });
+    dialog.addEventListener("mousedown", (e) => e.target === dialog && done(null));
+    dialog.querySelector("[data-c]")!.addEventListener("click", () => done(null));
+    dialog.showModal();
+    inp.focus();
+    inp.select();
   });
 }

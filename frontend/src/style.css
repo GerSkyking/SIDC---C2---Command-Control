@@ -1342,6 +1342,12 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   box-shadow: var(--shadow);
 }
 .plan-create::backdrop { background: rgb(0 0 0 / .55); }
+/* Bestätigen/Eingabe (notify.ts) im Stil der Arbeitsbereich-Dialoge */
+.app-dialog { width: min(28rem, calc(100% - 2rem)); }
+.app-dialog .plan-create-body.app-dialog-body { min-height: 0; padding-block: 1.25rem; }
+.app-dialog-body .app-dialog-msg { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
+.app-dialog-body input { width: 100%; min-width: 0; }
+.app-dialog .plan-create-foot button { display: inline-flex; align-items: center; gap: .35rem; }
 .plan-create-form { --wizard-gutter: clamp(.875rem, 4vw, 1.5rem); }
 .plan-create-head,
 .plan-create-foot {
