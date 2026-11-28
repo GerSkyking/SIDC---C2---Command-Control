@@ -113,6 +113,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
         canCreateFolders: canCreate,
         user: { id: me.id, isAdmin },
         onChanged: () => void reloadTree(),
+        onEditProject: (project) => editProjectDialog(project, () => void reloadTree()),
         onSelectFolder: () => showTarget(),
       });
     }
@@ -333,7 +334,7 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   document.addEventListener("keydown", searchKey);
 
   if (ctx.isOwner) {
-    app.querySelector("#pjEdit")?.addEventListener("click", () => editProjectDialog(ctx, () => void renderProject(app, me, id, tab)));
+    app.querySelector("#pjEdit")?.addEventListener("click", () => editProjectDialog(project, () => void renderProject(app, me, id, tab)));
     app.querySelector("#pjArch")?.addEventListener("click", async () => {
       try {
         await api.patchProject(id, { archived: !project.archived });
@@ -370,15 +371,15 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   }
 }
 
-function editProjectDialog(ctx: ProjCtx, done: () => void): void {
+function editProjectDialog(project: Pick<ProjectItem, "id" | "name" | "description">, done: () => void): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
   back.innerHTML = `<div class="card stack" style="width:min(28rem,94vw)">
     <h1 style="margin:0;font-size:1.05rem">${t("proj.edit")}</h1>
     <label class="muted" for="pe-n">${t("proj.name")}</label>
-    <input id="pe-n" maxlength="120" value="${esc(ctx.project.name)}" placeholder="${t("proj.namePh")}" />
+    <input id="pe-n" maxlength="120" value="${esc(project.name)}" placeholder="${t("proj.namePh")}" />
     <label class="muted" for="pe-d">${t("proj.desc")}</label>
-    <textarea id="pe-d" rows="4" placeholder="${t("proj.descPh")}">${esc(ctx.project.description)}</textarea>
+    <textarea id="pe-d" rows="4" placeholder="${t("proj.descPh")}">${esc(project.description)}</textarea>
     <div class="row" style="justify-content:flex-end">
       <button data-c>${t("common.cancel")}</button>
       <button class="primary" data-ok>${t("common.save")}</button>
@@ -392,7 +393,7 @@ function editProjectDialog(ctx: ProjCtx, done: () => void): void {
     const name = back.querySelector<HTMLInputElement>("#pe-n")!.value.trim();
     if (!name) return;
     try {
-      await api.patchProject(ctx.id, { name, description: back.querySelector<HTMLTextAreaElement>("#pe-d")!.value.trim() });
+      await api.patchProject(project.id, { name, description: back.querySelector<HTMLTextAreaElement>("#pe-d")!.value.trim() });
       close();
       done();
     } catch (e) {

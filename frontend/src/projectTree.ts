@@ -5,11 +5,13 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
+import { action, rowActions } from "./explorerActions";
 import { relTime } from "./projectUtil";
 import { hoverHint } from "./ui";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
+  onEditProject: (project: ProjectItem) => void;
   onSelectFolder?: (id: string | null) => void; // gewählter Ordner = Ziel für „Neues Projekt"
   /** Admin oder Missionsbauer: darf Ordner anlegen */
   canCreateFolders: boolean;
@@ -206,6 +208,24 @@ export function renderProjectTree(
       `<span class="${p.my_open_tasks ? "proj-mine" : ""}" title="${t("proj.stat.mine")}">${icon("users", 13)} ${p.my_open_tasks}</span>` +
       `<span class="muted tree-when">${esc(relTime(p.updated_at))}</span>` +
       `</span>`;
+    const ownerActions = p.role === "owner"
+      ? action(t("proj.edit"), "edit", "data-edit-project") +
+        action(t(p.archived ? "proj.unarchive" : "proj.archive"), "lock", "data-archive-project") +
+        action(t("proj.delete"), "trash", "data-delete-project", true)
+      : "";
+    rowActions(row, p.name, action(t("proj.open"), "compass", "data-open-project") + ownerActions);
+    row.querySelector("[data-open-project]")?.addEventListener("click", () => {
+      location.hash = `#/projects/${p.id}`;
+    });
+    row.querySelector("[data-edit-project]")?.addEventListener("click", () => opts.onEditProject(p));
+    row.querySelector("[data-archive-project]")?.addEventListener("click", () => {
+      void guard(() => api.patchProject(p.id, { archived: !p.archived }));
+    });
+    row.querySelector("[data-delete-project]")?.addEventListener("click", async () => {
+      if (await confirmDialog(t("proj.deleteConfirm"), { danger: true, trash: true })) {
+        void guard(() => api.deleteProject(p.id));
+      }
+    });
     if (movable) {
       startDrag(row, `project:${p.id}`);
       // Auf ein Projekt fallen lassen = in dessen Ordner einsortieren
@@ -234,13 +254,13 @@ export function renderProjectTree(
           : `<span class="tree-grip tree-grip-off"></span>`) +
         `<button class="tree-tw icon-btn" title="${toggleTitle}" aria-label="${toggleTitle}">${icon(isOpen ? "chevronDown" : "chevron", 16)}</button>` +
         `<span class="tree-ico">${icon(isOpen ? "folderOpen" : "folder", 16)}</span><span class="tree-name">${esc(f.name)}</span>` +
-        `<span class="tree-count" title="${t("pt.count")}">${deepCount(f.id)}</span>` +
-        (manage
-          ? `<span class="tree-actions">` +
-            `<button class="icon-btn" data-newsub title="${t("pt.newSub")}" aria-label="${t("pt.newSub")}">${icon("plus", 16)}</button>` +
-            `<button class="icon-btn" data-ren title="${t("common.rename")}" aria-label="${t("common.rename")}">${icon("edit", 16)}</button>` +
-            `<button class="icon-btn" data-delf title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 16)}</button></span>`
-          : "");
+        `<span class="tree-count" title="${t("pt.count")}">${deepCount(f.id)}</span>`;
+      if (manage) {
+        rowActions(fRow, f.name,
+          action(t("pt.newSub"), "plus", "data-newsub") +
+          action(t("common.rename"), "edit", "data-ren") +
+          action(t("common.delete"), "trash", "data-delf", true));
+      }
       const setOpen = (v: boolean) => {
         if (v) open.add(f.id);
         else open.delete(f.id);

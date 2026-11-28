@@ -1527,8 +1527,8 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 .plan-explorer .tree-plan-label { flex: 1; }
 .plan-explorer .tree-plan .tree-name { flex: none; font-weight: 600; }
 .plan-explorer .tree-plan .badge { flex: none; }
-.plan-explorer .tree-row-actions { flex: none; margin-inline-start: .125rem; }
-.plan-explorer .tree-more {
+:is(.plan-explorer, .proj-tree) .tree-row-actions { flex: none; margin-inline-start: .125rem; }
+:is(.plan-explorer, .proj-tree) .tree-more {
   width: 2rem;
   height: 2rem;
   padding: 0;
@@ -1536,8 +1536,8 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
   background: transparent;
   color: var(--muted);
 }
-.plan-explorer .tree-more:hover,
-.plan-explorer .tree-more:has(+ :popover-open) {
+:is(.plan-explorer, .proj-tree) .tree-more:hover,
+:is(.plan-explorer, .proj-tree) .tree-more:has(+ :popover-open) {
   border-color: var(--border);
   background: var(--elevated);
   color: var(--fg);
@@ -1582,7 +1582,7 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 @media (max-width: 760px) {
   .plan-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
   .plan-explorer .tree-row { min-height: 3rem; }
-  .plan-explorer .tree-more { width: 2.5rem; height: 2.5rem; }
+  :is(.plan-explorer, .proj-tree) .tree-more { width: 2.5rem; height: 2.5rem; }
 }
 @media (max-width: 800px) {
   .create-grid { grid-template-columns: 1fr; }
