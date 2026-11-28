@@ -1,6 +1,7 @@
 // Bereich „Öffentlich" / „Missionsbau" eines Projekts: Dateibaum + Markdown-Editor (mit Vorschau) und Bilder-Raster.
 import { api, ApiError, type ProjectDoc, type ProjectDocNode, type ProjectImage, type ProjectSpace } from "./api";
 import { esc } from "./esc";
+import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { openLightbox } from "./lightbox";
@@ -8,9 +9,10 @@ import { renderMarkdown } from "./md";
 import { type DocSideHooks, type SideTab, mountSideTab } from "./projectDocExtras";
 import { attachMdToolbar } from "./mdtoolbar";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
-import { clearRefCache, copyBtn, mountBacklinks, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
+import { clearRefCache, codeOf, copyBtn, copyCode, mountBacklinks, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
 import { type DocType, DOC_TYPES, DOC_TYPE_ICON, askNewDoc, docTypeLabel, isDocType, templateContent } from "./projectTemplates";
 import { type ProjCtx, fmtBytes, modalOpen, relTime, startPolling } from "./projectUtil";
+import { hoverHint } from "./ui";
 
 type Mode = "edit" | "split" | "preview";
 
@@ -75,19 +77,25 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
 
   host.innerHTML = `
     <div class="pd">
-      <p class="muted pd-intro">${space === "builder" ? t("proj.docs.introBuilder") : t("proj.docs.intro")}</p>
-      <div class="segmented pd-sub" role="tablist">
+      <div class="pd-section-bar">
+      <div class="segmented pd-sub" role="group">
         <button type="button" class="seg-btn" data-sub="docs" title="${t("proj.docs.tabDocsHint")}">${icon("notes", 15)} ${t("proj.docs.tabDocs")}</button>
         <button type="button" class="seg-btn" data-sub="images" title="${t("proj.docs.tabImagesHint")}">${icon("image", 15)} ${t("proj.docs.tabImages")}</button>
+      </div>
       </div>
       <div class="pd-main" id="pdMain"></div>
     </div>`;
   const main = host.querySelector<HTMLElement>("#pdMain")!;
+  host.querySelector(".pd-section-bar")!.append(hoverHint(t(space === "builder" ? "proj.docs.introBuilder" : "proj.docs.intro")));
   let stopPoll: (() => void) | null = null;
   const showSub = () => {
     stopPoll?.();
     stopPoll = null;
-    host.querySelectorAll<HTMLElement>("[data-sub]").forEach((b) => b.classList.toggle("active", b.dataset.sub === sub));
+    host.querySelectorAll<HTMLElement>("[data-sub]").forEach((b) => {
+      const active = b.dataset.sub === sub;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
     if (sub === "docs") stopPoll = mountTree();
     else mountImages();
   };
@@ -134,7 +142,6 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
     const split = main.querySelector<HTMLElement>(".pd-split")!;
     const treeEl = main.querySelector<HTMLElement>("#pdTree")!;
     const edEl = main.querySelector<HTMLElement>("#pdEd")!;
-    wireCopyButtons(treeEl);
     wireCopyButtons(edEl);
 
     const byId = () => new Map(nodes.map((n) => [n.id, n]));
@@ -174,26 +181,16 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
     const rowHtml = (n: ProjectDocNode, depth: number): string => {
       const isOpen = open.has(n.id);
       const sel = doc?.id === n.id;
-      const edit = ctx.canEdit
-        ? `${
-            n.kind === "folder"
-              ? `<button class="icon-btn" data-a="newdoc" title="${t("proj.docs.newDocIn")}" aria-label="${t("proj.docs.newDocIn")}">${icon("plus", 14)}</button>
-                 <button class="icon-btn" data-a="newfolder" title="${t("proj.docs.newFolderIn")}" aria-label="${t("proj.docs.newFolderIn")}">${icon("folder", 14)}</button>`
-              : ""
-          }<button class="icon-btn" data-a="ren" title="${t("common.rename")}" aria-label="${t("common.rename")}">${icon("edit", 14)}</button>
-            <button class="icon-btn" data-a="del" title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 14)}</button>`
-        : "";
-      const acts = n.kind === "doc" || edit ? `<span class="pd-acts">${n.kind === "doc" ? copyBtn("doc", n.id) : ""}${edit}</span>` : "";
       const dt = n.doc_type ? docTypeLabel(n.doc_type) : "";
       return `<div class="pd-row ${n.kind} ${sel ? "selected" : ""}" data-id="${esc(n.id)}" style="padding-left:${0.4 + depth * 1.1}rem" ${ctx.canEdit ? 'draggable="true"' : ""}>
         ${
           n.kind === "folder"
-            ? `<button class="tree-tw icon-btn" data-a="tw" title="${isOpen ? t("common.collapse") : t("common.expand")}" aria-label="${isOpen ? t("common.collapse") : t("common.expand")}">${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>${icon(isOpen ? "folderOpen" : "folder", 15)}`
+            ? `<span class="pd-sp">${icon(isOpen ? "chevronDown" : "chevron", 14)}</span>${icon(isOpen ? "folderOpen" : "folder", 15)}`
             : `<span class="pd-sp"></span>${
                 dt ? `<span class="pd-type" role="img" title="${esc(dt)}" aria-label="${esc(dt)}">${icon(DOC_TYPE_ICON[n.doc_type!] ?? "notes", 15)}</span>` : icon("notes", 15)
               }`
         }
-        <span class="pd-name" title="${esc(n.name)}">${esc(n.name)}</span>${acts}</div>`;
+        <button type="button" class="pd-name" title="${esc(n.name)}" ${n.kind === "folder" ? `aria-expanded="${isOpen}"` : sel ? 'aria-current="true"' : ""}>${esc(n.name)}</button></div>`;
     };
     const branch = (pid: string | null, depth: number): string =>
       kids(pid)
@@ -213,20 +210,40 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
       treeEl.querySelectorAll<HTMLElement>(".pd-row").forEach((row) => {
         const id = row.dataset.id!;
         const n = byId().get(id)!;
+        const actions = n.kind === "doc"
+          ? action(t("ref.copyCode"), "link", 'data-a="copy"')
+          : ctx.canEdit
+            ? action(t("proj.docs.newDocIn"), "plus", 'data-a="newdoc"') + action(t("proj.docs.newFolderIn"), "folder", 'data-a="newfolder"')
+            : "";
+        rowActions(row, n.name, actions + (ctx.canEdit
+          ? action(t("common.rename"), "edit", 'data-a="ren"') + action(t("common.delete"), "trash", 'data-a="del"', true)
+          : ""));
         row.addEventListener("click", async (e) => {
-          const a = (e.target as HTMLElement).closest<HTMLElement>("[data-a]")?.dataset.a;
-          if (a === "tw" || (!a && n.kind === "folder")) {
+          const target = e.target as Element;
+          const a = target.closest<HTMLElement>("[data-a]")?.dataset.a;
+          if (!a && target.closest(".tree-row-actions")) return;
+          if (!a && n.kind === "folder") {
+            const hadFocus = row.contains(document.activeElement);
             if (open.has(id)) open.delete(id);
             else open.add(id);
             saveOpen();
             paintTree();
+            if (hadFocus) treeEl.querySelector<HTMLElement>(`.pd-row[data-id="${CSS.escape(id)}"] .pd-name`)?.focus({ preventScroll: true });
             return;
           }
+          if (a === "copy") return void copyCode(codeOf("doc", id));
           if (a === "ren") return void rename(n);
           if (a === "del") return void remove(n);
           if (a === "newdoc") return void create("doc", id);
           if (a === "newfolder") return void create("folder", id);
-          if (n.kind === "doc") await select(id);
+          if (n.kind === "doc") {
+            await select(id);
+            if (doc?.id === id) {
+              const back = edEl.querySelector<HTMLElement>("#pdBack");
+              if (back?.getClientRects().length) back.focus({ preventScroll: true });
+              else treeEl.querySelector<HTMLElement>(`.pd-row[data-id="${CSS.escape(id)}"] .pd-name`)?.focus({ preventScroll: true });
+            }
+          }
         });
         if (!ctx.canEdit) return;
         row.addEventListener("dragstart", (e) => {
@@ -398,11 +415,13 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
       const ro = !ctx.canEdit;
       edEl.innerHTML = `
         <div class="pd-ed-head">
+          <div class="pd-ed-title">
           <button class="icon-btn pd-back" id="pdBack" title="${t("proj.docs.backToTree")}" aria-label="${t("proj.docs.backToTree")}">${icon("back", 18)}</button>
           <strong class="pd-docname" title="${esc(doc.name)}">${esc(doc.name)}</strong>
           <span class="pd-dirty" id="pdDirty" hidden title="${t("proj.docs.unsaved")}">●</span>
           ${copyBtn("doc", doc.id, "icon-btn", 15)}
-          <span class="grow"></span>
+          </div>
+          <div class="pd-ed-tools">
           ${
             ro
               ? doc.doc_type
@@ -432,6 +451,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
                 </div>
                 <button class="primary" id="pdSave" title="${t("proj.docs.saveHint")}" disabled>${t("common.save")}</button>`
           }
+          </div>
         </div>
         <div class="pd-conflict" id="pdConflict" hidden></div>
         <div class="pd-ed-body mode-${mode}">
@@ -508,10 +528,12 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
       };
       edEl.querySelector("#pdBack")!.addEventListener("click", async () => {
         if (!(await leave())) return;
+        const previousId = doc?.id;
         doc = null;
         ls.set("sidc_proj_doc", null);
         paintEditor();
         paintTree();
+        if (previousId) treeEl.querySelector<HTMLElement>(`.pd-row[data-id="${CSS.escape(previousId)}"] .pd-name`)?.focus({ preventScroll: true });
       });
       edEl.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode as Mode)));
       if (ta) {
