@@ -1984,7 +1984,6 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   padding: .65rem .85rem;
   min-height: 2.75rem;
 }
-.storage-row + .storage-row { border-top: 1px solid var(--border); }
 .storage-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
 .storage-name .ic { flex: none; color: var(--muted); }
 .storage-name span { min-width: 0; }

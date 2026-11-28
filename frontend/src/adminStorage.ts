@@ -64,6 +64,15 @@ function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[], fi
         <strong>${fmtBytes(projectTotal + mapTotal)}</strong>
       </div>
     </section>
+    <section aria-labelledby="storage-maps">
+      <div class="admin-section-head storage-section-head">
+        <h2 id="storage-maps" class="admin-section-h">${t("admin.storage.maps")}</h2><strong>${fmtBytes(mapTotal)}</strong>
+      </div>
+      ${maps.length ? `<ul class="storage-list">${maps.map((row) => `<li class="storage-row">
+        <span class="storage-name">${icon("map", 16)}<span>${esc(row.name)}</span></span>
+        <strong class="storage-size">${fmtBytes(row.bytes)}</strong>
+      </li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.mapsEmpty")}</p>`}
+    </section>
     <section aria-labelledby="storage-projects">
       <div class="admin-section-head storage-section-head">
         <h2 id="storage-projects" class="admin-section-h">${t("admin.storage.projects")}</h2><strong>${fmtBytes(projectTotal)}</strong>
@@ -77,15 +86,6 @@ function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[], fi
         </dl>
         <strong class="storage-size">${fmtBytes(row.total_bytes)}</strong>
       </li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.empty")}</p>`}
-    </section>
-    <section aria-labelledby="storage-maps">
-      <div class="admin-section-head storage-section-head">
-        <h2 id="storage-maps" class="admin-section-h">${t("admin.storage.maps")}</h2><strong>${fmtBytes(mapTotal)}</strong>
-      </div>
-      ${maps.length ? `<ul class="storage-list">${maps.map((row) => `<li class="storage-row">
-        <span class="storage-name">${icon("map", 16)}<span>${esc(row.name)}</span></span>
-        <strong class="storage-size">${fmtBytes(row.bytes)}</strong>
-      </li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.mapsEmpty")}</p>`}
     </section>`;
 }
 
