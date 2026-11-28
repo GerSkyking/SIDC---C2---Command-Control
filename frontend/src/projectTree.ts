@@ -198,16 +198,17 @@ export function renderProjectTree(
         ? `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>`
         : `<span class="tree-grip tree-grip-off"></span>`) +
       `<span class="tree-ico">${icon("compass", 16)}</span>` +
-      `<a href="#/projects/${esc(p.id)}" class="tree-name" title="${esc(t("proj.open"))}: ${esc(p.name)}">${esc(p.name)}</a>` +
+      `<div class="tree-project-label"><a href="#/projects/${esc(p.id)}" class="tree-name">${esc(p.name)}</a>` +
+      (p.description ? `<span class="tree-desc muted">${esc(p.description)}</span>` : "") +
+      `</div><div class="tree-project-meta">` +
       `<span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + p.role))}</span>` +
       (p.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : "") +
-      `<span class="tree-desc muted" title="${esc(p.description)}">${esc(p.description)}</span>` +
       `<span class="tree-stats">` +
       `<span title="${t("proj.stat.plans")}">${icon("map", 13)} ${p.plan_count}</span>` +
       `<span title="${t("proj.stat.open")}">${icon("check", 13)} ${p.open_tasks}</span>` +
       `<span class="${p.my_open_tasks ? "proj-mine" : ""}" title="${t("proj.stat.mine")}">${icon("users", 13)} ${p.my_open_tasks}</span>` +
       `<span class="muted tree-when">${esc(relTime(p.updated_at))}</span>` +
-      `</span>`;
+      `</span></div>`;
     const ownerActions = p.role === "owner"
       ? action(t("proj.edit"), "edit", "data-edit-project") +
         action(t(p.archived ? "proj.unarchive" : "proj.archive"), "lock", "data-archive-project") +
