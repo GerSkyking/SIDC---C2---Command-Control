@@ -607,7 +607,25 @@ select:disabled { cursor: default; opacity: .55; }
 }
 .sidebar.collapsed { width: 3.4rem; }
 .sb-top { display: flex; align-items: center; gap: 0.5rem; }
+.sb-home { display: flex; align-items: center; gap: 0.55rem; min-width: 0; padding: 0.2rem 0.3rem;
+  border-radius: var(--r-sm); color: var(--fg); text-decoration: none; }
+.sb-home:hover { background: var(--elevated); }
+.sb-home:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sb-toggle { margin-left: auto; }
+.sidebar.collapsed .sb-top { flex-direction: column; gap: 0.3rem; }
+.sidebar.collapsed .sb-toggle { margin-left: 0; }
 .sb-brand { font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+/* App-Logo (logo.ts): Bernstein auf Dunkel, Ocker auf Hell */
+.app-logo { flex: none; display: block; color: #ffd34f; }
+:root[data-theme="light"] .app-logo { color: #a87800; }
+.app-logo-anim .app-logo-m { transform-box: view-box; transform-origin: 32px 32px; animation: logo-mid .35s ease-out both; }
+.app-logo-anim .app-logo-l { transform-box: view-box; transform-origin: 22.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
+.app-logo-anim .app-logo-r { transform-box: view-box; transform-origin: 41.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
+@keyframes logo-mid { from { opacity: 0; transform: scaleY(.85); } }
+@keyframes logo-unfold { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .app-logo-anim .app-logo-m, .app-logo-anim .app-logo-l, .app-logo-anim .app-logo-r { animation: none; }
+}
 .sb-toggle .ic { transform: rotate(180deg); transition: transform 0.12s; }
 .sidebar.collapsed .sb-toggle .ic { transform: rotate(0deg); }
 .sidebar.collapsed .sb-brand, .sidebar.collapsed .sb-item span, .sidebar.collapsed .sb-user span { display: none; }
@@ -1244,6 +1262,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   .sb-open .sidebar { visibility: visible; }
   .sidebar.collapsed .sb-brand, .sidebar.collapsed .sb-item span, .sidebar.collapsed .sb-user span { display: revert; }
   .sidebar.collapsed .sb-legal { display: flex; }
+  .sidebar.collapsed .sb-top { flex-direction: row; }
   .sidebar.collapsed .sb-group { display: block; }
   .sidebar.collapsed .sb-item.sb-sub { padding-left: 1.1rem; }
   .sb-toggle { display: none; }
@@ -2709,3 +2728,35 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .mk-info-rows { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0; font-size: 0.88rem; }
 .mk-info-rows dt { color: var(--muted); }
 .mk-info-rows dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ── Anmeldeseite ─────────────────────────────────────────────────────── */
+.login-page { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+.login-tools { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
+.login-main { display: grid; align-content: center; justify-items: center; gap: 1.75rem; padding: 2rem 0; }
+.login-brand { display: flex; align-items: center; gap: 1rem; }
+.login-name { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: 0.02em; line-height: 1.1; }
+.login-sub { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.95rem; letter-spacing: 0.02em; }
+.login-card { width: min(24rem, 100%); background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 12px; padding: 1.5rem; display: grid; gap: 1rem; }
+.login-card h1 { margin: 0; font-size: 1.15rem; }
+.login-card > p { margin: 0; }
+.login-form { display: grid; gap: 0.85rem; }
+.login-form .field { display: grid; gap: 0.3rem; }
+.login-form label { font-size: 0.85rem; font-weight: 600; }
+.login-form input { width: 100%; }
+.login-error { margin: 0; }
+.login-error:empty { display: none; }
+.login-form button[type="submit"], .login-oidc { width: 100%; justify-content: center; }
+a.login-oidc { display: flex; align-items: center; min-height: 2.4rem; border: 1px solid var(--border);
+  border-radius: var(--r-sm); color: var(--fg); text-decoration: none; font-weight: 600; background: var(--surface); }
+a.login-oidc:hover { background: var(--elevated); }
+.login-or { display: flex; align-items: center; gap: 0.75rem; color: var(--muted); font-size: 0.8rem; }
+.login-or::before, .login-or::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.login-back { justify-self: center; color: var(--muted); font-size: 0.85rem; }
+.login-legal { justify-content: center; }
+@media (max-width: 30rem) {
+  .login-main { align-content: start; padding-top: 1.5rem; }
+  .login-brand .app-logo { width: 64px; height: 64px; }
+  .login-name { font-size: 1.4rem; }
+}

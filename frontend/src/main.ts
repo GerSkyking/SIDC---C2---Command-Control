@@ -13,6 +13,7 @@ import { initSettings, openSettings } from "./settings";
 import { renderLegal } from "./legal";
 import { esc } from "./esc";
 import { icon } from "./icons";
+import { logoSvg } from "./logo";
 import { initTheme } from "./theme";
 import { installIconFallback } from "./sidc/symbol";
 import { LOGGED_OUT_KEY, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
@@ -190,53 +191,76 @@ async function renderLogin(): Promise<void> {
   const showLocal = !emergencyOnly || params.has("local");
   const localForm = `
       ${emergencyOnly ? providerText("auth.emergencyHint", "p", 'class="muted"') : ""}
-      <input id="u" placeholder="${t("auth.username")}" autocomplete="username" />
-      <input id="p" type="password" placeholder="${t("auth.password")}" autocomplete="current-password" />
-      <button class="primary" id="go">${t("auth.login")}</button>`;
+      <form class="login-form" id="loginForm" novalidate>
+        <div class="field"><label for="u">${t("auth.username")}</label>
+          <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required /></div>
+        <div class="field"><label for="p">${t("auth.password")}</label>
+          <input id="p" name="password" type="password" autocomplete="current-password" required /></div>
+        <p class="error login-error" id="err" role="alert"></p>
+        <button class="primary" type="submit" id="go">${t("auth.login")}</button>
+      </form>`;
   const oidcLink = emergencyOnly
     ? showLocal
-      ? `<a href="/">${t("auth.backToOidc")}</a>`
-      : providerText("auth.oidc", "button", 'class="primary" id="oidcGo"')
+      ? `<a class="login-back" href="/">${t("auth.backToOidc")}</a>`
+      : providerText("auth.oidc", "button", 'type="button" class="primary login-oidc" id="oidcGo"')
     : oidc
-      ? providerText("auth.oidc", "a", 'href="/auth/oidc/login"')
+      ? `${showLocal ? `<div class="login-or"><span>${t("auth.or")}</span></div>` : ""}${providerText("auth.oidc", "a", 'class="login-oidc" href="/auth/oidc/login"')}`
       : "";
   app.innerHTML = `
-    <div class="center"><div class="card stack">
-      <div class="row"><h1 style="flex:1">${t("app.title")}</h1>${themeSwitch()}${langSelect()}</div>
-      ${loginNotice(oidc)}
-      ${showLocal ? localForm : ""}
-      ${oidcLink}
-      <div class="error" id="err"></div>
-      <div class="sb-legal" style="justify-content:center">
+    <div class="workspace-shell login-page">
+      <header class="login-tools">${themeSwitch()}${langSelect()}</header>
+      <main class="login-main">
+        <div class="login-brand">
+          ${logoSvg(88, { animate: true })}
+          <div><p class="login-name">SIDC – C2</p><p class="login-sub">Command &amp; Control</p></div>
+        </div>
+        <section class="login-card" aria-labelledby="loginTitle">
+          <h1 id="loginTitle">${t("auth.login")}</h1>
+          ${loginNotice(oidc)}
+          ${showLocal ? localForm : ""}
+          ${oidcLink}
+        </section>
+      </main>
+      <footer class="login-legal sb-legal">
         <a href="#/impressum">${t("legal.imprint")}</a>
         <a href="#/datenschutz">${t("legal.privacy")}</a>
-      </div>
-    </div></div>`;
+      </footer>
+    </div>`;
   fillProviderTexts(app, providerName);
   wireLangSelect(app);
   wireThemeSwitch(app);
 
-  const err = app.querySelector<HTMLDivElement>("#err")!;
-  const submit = async () => {
+  const err = app.querySelector<HTMLElement>("#err");
+  const go = app.querySelector<HTMLButtonElement>("#go");
+  app.querySelector("#loginForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!err || !go || go.disabled) return;
+    const user = app.querySelector<HTMLInputElement>("#u")!;
+    const pass = app.querySelector<HTMLInputElement>("#p")!;
     err.textContent = "";
+    const empty = !user.value.trim() ? user : !pass.value ? pass : null;
+    if (empty) {
+      err.textContent = t(empty === user ? "auth.needUsername" : "auth.needPassword");
+      empty.focus();
+      return;
+    }
+    go.disabled = true;
     try {
-      await api.login(
-        app.querySelector<HTMLInputElement>("#u")!.value,
-        app.querySelector<HTMLInputElement>("#p")!.value,
-      );
+      await api.login(user.value.trim(), pass.value);
       location.hash = "#/";
       route();
     } catch (e) {
       err.textContent = e instanceof ApiError ? e.message : t("auth.error");
+      pass.select();
+      pass.focus();
+    } finally {
+      go.disabled = false;
     }
-  };
+  });
   app.querySelector("#oidcGo")?.addEventListener("click", () => {
     location.href = "/auth/oidc/login";
   });
-  app.querySelector("#go")?.addEventListener("click", submit);
-  app.querySelector("#p")?.addEventListener("keydown", (e) => {
-    if ((e as KeyboardEvent).key === "Enter") submit();
-  });
+  if (showLocal) app.querySelector<HTMLInputElement>("#u")?.focus();
 }
 
 // ─── Konto mit dem Anmeldedienst verbinden (AUTH-R-014) ───────────────────

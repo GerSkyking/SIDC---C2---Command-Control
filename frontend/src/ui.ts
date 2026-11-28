@@ -1,5 +1,6 @@
 // Kleine UI-Helfer, damit die innerHTML-Templates nicht dupliziert werden.
 import { icon } from "./icons";
+import { logoSvg } from "./logo";
 import { getTheme, setTheme, type ThemeChoice } from "./theme";
 import { t } from "./i18n";
 import { esc } from "./esc";
@@ -135,8 +136,8 @@ export function sidebar(
     `<a class="sb-item ${sub ? "sb-sub" : ""} ${active === id ? "active" : ""}" href="${href}" title="${label}" aria-label="${label}" ${active === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "chat" ? '<i class="sb-badge" id="sbBadge" hidden></i>' : ""}</a>`;
   return `<nav class="sidebar ${collapsed ? "collapsed" : ""}" id="sidebar" aria-label="${t("nav.menu")}">
     <div class="sb-top">
+      <a class="sb-home" href="#/" title="SIDC – C2" aria-label="SIDC – C2">${logoSvg(28)}<span class="sb-brand">SIDC – C2</span></a>
       <button class="sb-toggle icon-btn" id="sbToggle" title="${t("common.menu")}" aria-label="${t("common.menu")}">${icon("chevron")}</button>
-      <span class="sb-brand">SIDC – C2</span>
     </div>
     <div class="sb-nav">
       ${item("plans", "plan", t("nav.plans"), "#/")}
