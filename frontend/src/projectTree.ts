@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
-import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
+import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 import { relTime } from "./projectUtil";
 import { hoverHint } from "./ui";
 
@@ -208,11 +208,16 @@ export function renderProjectTree(
         action(t(p.archived ? "proj.unarchive" : "proj.archive"), "lock", "data-archive-project") +
         action(t("proj.delete"), "trash", "data-delete-project", true)
       : "";
-    rowActions(row, p.name, action(t("proj.open"), "compass", "data-open-project") + ownerActions);
+    rowActions(row, p.name, action(t("proj.open"), "compass", "data-open-project") +
+      (movable ? action(t("plans.moveTo"), "move", "data-move-project") : "") + ownerActions);
     row.querySelector("[data-open-project]")?.addEventListener("click", () => {
       location.hash = `#/projects/${p.id}`;
     });
     row.querySelector("[data-edit-project]")?.addEventListener("click", () => opts.onEditProject(p));
+    row.querySelector("[data-move-project]")?.addEventListener("click", () => {
+      chooseExplorerDestination(host, subFolders, t("pt.root"), p.folder_id ?? null,
+        (target) => applyDrop(`project:${p.id}`, target));
+    });
     row.querySelector("[data-archive-project]")?.addEventListener("click", () => {
       void guard(() => api.patchProject(p.id, { archived: !p.archived }));
     });
@@ -255,6 +260,7 @@ export function renderProjectTree(
         rowActions(fRow, f.name,
           action(t("pt.newSub"), "plus", "data-newsub") +
           action(t("common.rename"), "edit", "data-ren") +
+          action(t("plans.moveTo"), "move", "data-move-folder") +
           action(t("common.delete"), "trash", "data-delf", true));
       }
       const setOpen = (v: boolean) => {
@@ -286,6 +292,10 @@ export function renderProjectTree(
       fRow.querySelector("[data-ren]")?.addEventListener("click", async () => {
         const name = await promptDialog(t("pt.renamePrompt"), { value: f.name });
         if (name && name.trim() && name.trim() !== f.name) void guard(() => api.renameProjectFolder(f.id, name.trim()));
+      });
+      fRow.querySelector("[data-move-folder]")?.addEventListener("click", () => {
+        chooseExplorerDestination(host, subFolders, t("pt.root"), f.parent_id ?? null,
+          (target) => applyDrop(`folder:${f.id}`, target), f.id);
       });
       fRow.querySelector("[data-delf]")?.addEventListener("click", async () => {
         if (await confirmDialog(t("pt.confirmDelete"), { danger: true, trash: true })) {

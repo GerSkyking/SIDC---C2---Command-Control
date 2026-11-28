@@ -19,6 +19,40 @@ export function explorerLeafLabel(href: string, label: string, symbol: string, d
     <span class="tree-leaf-label"><a href="${esc(href)}" class="tree-name">${esc(label)}</a>${details}</span>`;
 }
 
+export function chooseExplorerDestination(
+  host: HTMLElement,
+  foldersByParent: ReadonlyMap<string, readonly { id: string; name: string }[]>,
+  rootLabel: string,
+  current: string | null,
+  onMove: (target: string | null) => void,
+  excludedFolder?: string,
+): void {
+  const options = (parent: string, prefix = ""): string =>
+    (foldersByParent.get(parent) ?? []).filter((folder) => folder.id !== excludedFolder).map((folder) => {
+      const path = prefix + folder.name;
+      return `<option value="${esc(folder.id)}">${esc(path)}</option>` + options(folder.id, path + " / ");
+    }).join("");
+  const dialog = document.createElement("dialog");
+  dialog.className = "tree-destination";
+  dialog.setAttribute("aria-label", t("plans.moveTo"));
+  dialog.innerHTML = `<form method="dialog" class="stack">
+    <label for="tree-destination-folder">${t("plans.moveTo")}</label>
+    <select id="tree-destination-folder" autofocus><option value="">${esc(rootLabel)}</option>${options("")}</select>
+    <div class="row">
+      <button class="primary" value="move">${t("common.move")}</button>
+      <button value="cancel">${t("common.cancel")}</button>
+    </div></form>`;
+  const select = dialog.querySelector("select")!;
+  if (current && Array.from(select.options).some((option) => option.value === current)) select.value = current;
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    const target = select.value || null;
+    if (dialog.returnValue === "move" && target !== current) onMove(target);
+  });
+  host.append(dialog);
+  dialog.showModal();
+}
+
 export function action(label: string, symbol: string, attr: string, danger = false): string {
   return `<button type="button" ${attr} ${danger ? 'class="danger"' : ""}>${icon(symbol, 16)}<span>${label}</span></button>`;
 }

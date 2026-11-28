@@ -8,7 +8,7 @@ import { esc } from "./esc";
 import { codeOf, copyCode } from "./projectRefs";
 import { hoverHint } from "./ui";
 
-import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
+import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
@@ -131,32 +131,8 @@ export function renderPlanTree(
     }
     return false;
   };
-  const chooseDestination = (current: string | null, move: (target: string | null) => Promise<unknown>, folderId?: string) => {
-    const options = (parent: string, prefix = ""): string =>
-      (subFolders.get(parent) ?? []).filter((f) => f.id !== folderId).map((f) => {
-        const path = prefix + f.name;
-        return `<option value="${f.id}">${esc(path)}</option>` + options(f.id, path + " / ");
-      }).join("");
-    const dialog = document.createElement("dialog");
-    dialog.className = "tree-destination";
-    dialog.setAttribute("aria-label", t("plans.moveTo"));
-    dialog.innerHTML = `<form method="dialog" class="stack">
-      <label for="tree-destination-folder">${t("plans.moveTo")}</label>
-      <select id="tree-destination-folder" autofocus><option value="">${t("folder.root")}</option>${options("")}</select>
-      <div class="row">
-        <button class="primary" value="move">${t("common.move")}</button>
-        <button value="cancel">${t("common.cancel")}</button>
-      </div></form>`;
-    const select = dialog.querySelector("select")!;
-    select.value = current ?? "";
-    dialog.addEventListener("close", () => {
-      dialog.remove();
-      const target = select.value || null;
-      if (dialog.returnValue === "move" && target !== current) void guard(() => move(target));
-    });
-    host.append(dialog);
-    dialog.showModal();
-  };
+  const chooseDestination = (current: string | null, move: (target: string | null) => Promise<unknown>, folderId?: string) =>
+    chooseExplorerDestination(host, subFolders, t("folder.root"), current, (target) => void guard(() => move(target)), folderId);
 
   // Anzahl Pläne inkl. aller Unterordner
   const deepCount = (id: string): number =>
