@@ -392,7 +392,7 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
       <input type="search" class="orb-search" placeholder="${t("orbat.searchPh")}" aria-label="${t("orbat.search")}" value="${esc(query)}" />
       <span class="orb-search-count muted" role="status"></span>
       <span class="orb-toolbar-group">
-        <button type="button" class="icon-btn orb-toggle-all" data-toggle-all aria-expanded="false">${icon("chevron", 16)}</button>
+        <button type="button" class="icon-btn orb-toggle-all" data-toggle-all aria-expanded="false">${icon("chevronDown", 16)}</button>
       </span>
       ${canEdit ? `<button type="button" id="orb-add-root">${icon("plus", 14)} ${t("orbat.addRoot")}</button>` : ""}
     </div>
@@ -432,8 +432,8 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   const search = host.querySelector<HTMLInputElement>(".orb-search")!;
   const searchCount = host.querySelector<HTMLElement>(".orb-search-count")!;
 
-  // Ein Schalter für alle: zeigt wie die Zeilen-Pfeile den Zustand (rechts = zu, unten = alles offen)
-  // und kippt beim Klick in die Gegenrichtung.
+  // Ein Schalter für alle: Pfeil nach unten = alles aufklappen, nach oben = alles zuklappen;
+  // dreht sich beim Umschalten.
   const toggleAll = host.querySelector<HTMLButtonElement>("[data-toggle-all]")!;
   const parents = nodes.filter((n) => byParent.has(n.id));
   const allOpen = () => parents.length > 0 && parents.every((n) => open.has(n.id));

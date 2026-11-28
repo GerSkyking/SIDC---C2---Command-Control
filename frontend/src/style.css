@@ -879,7 +879,7 @@ label.chk input { width: auto; }
 .orb-search-count:empty { display: none; }
 .orb-toolbar-group { display: inline-flex; gap: .25rem; }
 .orb-toggle-all svg { transition: transform .18s ease; }
-.orb-toggle-all[aria-expanded="true"] svg { transform: rotate(90deg); }
+.orb-toggle-all[aria-expanded="true"] svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .orb-toggle-all svg { transition: none; } }
 .orb-search-count { font-size: .85rem; }
 /* Einheitenbaum wie der Explorer: gleiche Fläche, Rand, Ecken und Hover (ohne Trennlinien) */
