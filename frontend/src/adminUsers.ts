@@ -179,7 +179,16 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const paint = () => {
     const uHost = $("#au-users");
     uHost.replaceChildren();
-    for (const u of users) uHost.append(userRow(u));
+    const memberships = new Map<string, string[]>();
+    for (const group of groups) {
+      if (group.is_system) continue;
+      for (const userId of group.member_ids) {
+        const names = memberships.get(userId) ?? [];
+        names.push(group.name);
+        memberships.set(userId, names);
+      }
+    }
+    for (const u of users) uHost.append(userRow(u, memberships.get(u.id) ?? []));
     const gHost = $("#au-groups");
     gHost.replaceChildren();
     if (!groups.length) gHost.innerHTML = `<div class="tree-empty">${t("admin.noGroups")}</div>`;
@@ -187,7 +196,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   };
 
   // ── Benutzer ──
-  const userRow = (u: AdminUser): HTMLElement => {
+  const userRow = (u: AdminUser, memberships: string[]): HTMLElement => {
     const hasOidc = u.has_oidc ?? !u.is_local;
     const row = document.createElement("div");
     row.className = "tree-row tree-leaf";
@@ -204,6 +213,9 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
           ${statuses}
         </span>
         <span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>
+        ${memberships.length ? `<span class="admin-row-badges admin-memberships" role="group" aria-label="${esc(t("admin.groups"))}">
+          ${memberships.map((name) => `<span class="badge">${icon("groups", 12)}<span>${esc(name)}</span></span>`).join("")}
+        </span>` : ""}
         ${rightsSummary(u)}
       </span>`;
     const canReset = u.is_local && !u.protected;
