@@ -126,7 +126,7 @@ export function configMapsHtml(
         </header>
         <div class="plan-create-body project-create-fields">
           <div class="field"><label for="src-url">${t("src.url")}</label>
-            <input type="url" id="src-url" required placeholder="https://git.example.org/team/maps" />
+            <input type="url" id="src-url" required placeholder="${t("src.urlPlaceholder")}" />
           </div>
           <div class="field"><label for="src-token">${t("src.token")}</label>
             <input id="src-token" type="password" autocomplete="off" title="${t("tip.cfg.srcTokenIn")}" />
