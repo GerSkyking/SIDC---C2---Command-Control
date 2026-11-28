@@ -6,7 +6,7 @@ import { icon } from "./icons";
 import { langSelect, t, wireLangSelect } from "./i18n";
 import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
-import { projectFolderPath, renderProjectTree, selectedProjectFolder } from "./projectTree";
+import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
 import { openSettings } from "./settings";
 import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
@@ -162,8 +162,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
   const cancel = form.querySelector<HTMLButtonElement>("#pj-cancel")!;
   toggle.addEventListener("click", () => {
     folderInput.replaceChildren(new Option(t("pt.root"), ""), ...folders.map((f) => new Option(projectFolderPath(folders, f.id), f.id)));
-    const selected = selectedProjectFolder();
-    folderInput.value = selected && folders.some((f) => f.id === selected) ? selected : "";
+    folderInput.value = "";
     dialog.showModal();
   });
   cancel.addEventListener("click", () => dialog.close());
