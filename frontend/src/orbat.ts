@@ -4,7 +4,22 @@ import { langSelect, t, wireLangSelect } from "./i18n";
 import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { icon } from "./icons";
 import { esc } from "./esc";
-import { iconSrc } from "./sidc/symbol";
+import { iconSrc, symbolFigure } from "./sidc/symbol";
+
+/** Anzeigegröße: Bildpixel von milsymbol (size 28) auf die Zeilenhöhe. */
+const SYMBOL_SCALE = 0.72;
+
+/**
+ * Symbol in einem festen Feld, am Rahmen zentriert und für alle Einheiten im selben Maßstab,
+ * damit Führungsstab oder Größenpunkte den Rahmen nicht verkleinern oder verschieben.
+ */
+function symbolSlot(sidc: string): string {
+  const fig = sidc ? symbolFigure(sidc) : null;
+  if (!fig) return `<span class="orb-sym"><img src="${sidc ? iconSrc(sidc) : ""}" alt="" data-hide-on-error /></span>`;
+  const k = SYMBOL_SCALE;
+  return `<span class="orb-sym"><img src="${fig.src}" alt="" class="is-placed"
+    style="width:${(fig.width * k).toFixed(1)}px;height:${(fig.height * k).toFixed(1)}px;left:calc(50% - ${(fig.cx * k).toFixed(1)}px);top:calc(50% - ${(fig.cy * k).toFixed(1)}px)" /></span>`;
+}
 import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
 import { action, explorerLeafLabel, rowActions } from "./explorerActions";
 import { openSettings } from "./settings";
@@ -302,7 +317,7 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
                  aria-label="${t(isOpen ? "common.collapse" : "common.expand")}: ${esc(n.name)}" title="${t(isOpen ? "common.collapse" : "common.expand")}"
                  ${visible ? "disabled" : ""}>${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>`
             : `<span class="orb-tw"></span>`}
-          <img class="orb-ico" src="${n.sidc ? iconSrc(n.sidc) : ""}" alt="" data-hide-on-error />
+          ${symbolSlot(n.sidc)}
           <span class="orb-main">
             <span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>
             <span class="orb-facts">

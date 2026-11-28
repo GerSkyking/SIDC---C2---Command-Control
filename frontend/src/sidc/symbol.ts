@@ -101,6 +101,41 @@ export function iconSrc(sidc: string, size = 28, tint?: string): string {
   return src;
 }
 
+export interface SymbolFigure {
+  src: string;
+  /** Bildgröße in Pixeln */
+  width: number;
+  height: number;
+  /** Mitte des Symbolrahmens im Bild – Zusätze wie Führungsstab oder Größenpunkte liegen außerhalb. */
+  cx: number;
+  cy: number;
+}
+const figureCache = new Map<string, SymbolFigure | null>();
+
+/**
+ * milsymbol-Bild samt Maßen für Listen: Symbole lassen sich so im gleichen Maßstab zeichnen
+ * und am Rahmen statt am Bildrand ausrichten. null, wenn milsymbol den SIDC nicht kennt.
+ */
+export function symbolFigure(sidc: string, size = 28): SymbolFigure | null {
+  if (figureCache.has(sidc)) return figureCache.get(sidc) ?? null;
+  let out: SymbolFigure | null = null;
+  try {
+    const sym = new ms.Symbol(sidc, { size, standard: "APP6" });
+    if (sym.isValid()) {
+      const canvas = sym.asCanvas() as HTMLCanvasElement;
+      const { width } = sym.getSize();
+      const scale = width > 0 ? canvas.width / width : 1;
+      const anchor = sym.getOctagonAnchor();
+      if (canvas.width > 0 && canvas.height > 0)
+        out = { src: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height, cx: anchor.x * scale, cy: anchor.y * scale };
+    }
+  } catch {
+    /* unbekannter SIDC */
+  }
+  figureCache.set(sidc, out);
+  return out;
+}
+
 /**
  * Lädt ein SIDC-Icon in die MapLibre-Karte (milsymbol → PNG → nichts).
  * Gibt true zurück, wenn ein Icon registriert wurde, sonst false
