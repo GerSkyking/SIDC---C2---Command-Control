@@ -1702,20 +1702,21 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-list .tree-leaf-icon { padding-inline-start: 0; }
 .admin-list .tree-leaf-label {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 2.5fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 4fr);
   align-items: center;
   justify-items: start;
   gap: .25rem 1rem;
 }
-.admin-identity, .admin-statuses { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .5rem; min-width: 0; }
+.admin-identity, .admin-row-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-width: 0; }
+.admin-row-lock { display: inline-flex; color: var(--danger); }
 .admin-list .tree-name { min-width: 0; }
 .admin-list .tree-leaf-label .tree-map { display: block; min-width: 0; }
-.admin-list .tree-map strong { font-weight: 600; margin-inline-end: .3rem; }
 .admin-list .tree-leaf-label .badge { display: inline-flex; align-items: center; gap: .2rem; }
+.admin-row-badges .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .admin-list .admin-off { color: var(--warn); border-color: var(--warn); }
 @container (max-width: 42rem) {
   .admin-list .tree-leaf-label { display: flex; flex-flow: row wrap; align-items: baseline; gap: .25rem .65rem; }
-  .admin-statuses:empty { display: none; }
+  .admin-row-badges:empty { display: none; }
 }
 .admin-check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
 .admin-check input { margin: 0; }

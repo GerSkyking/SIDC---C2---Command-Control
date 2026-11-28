@@ -24,8 +24,13 @@ export interface UsersContext {
 
 /** Kurzfassung der Rechte für die Zeile. */
 function rightsSummary(o: Partial<Record<RightKey, boolean | undefined>>): string {
-  const on = RIGHTS.filter((r) => o[r.key]).map((r) => t(r.label));
-  return `<span class="tree-map"><strong>${t("admin.rights")}</strong> ${on.length ? esc(on.join(" · ")) : t("admin.noRights")}</span>`;
+  const badges = RIGHTS.filter((r) => o[r.key])
+    .map((r) => `<span class="badge">${esc(t(r.label))}</span>`).join("");
+  return `<span class="admin-row-badges">${badges}</span>`;
+}
+
+function protectedLock(hint: string): string {
+  return `<span class="admin-row-lock" role="img" aria-label="${esc(hint)}" title="${esc(hint)}">${icon("lock", 14)}</span>`;
 }
 
 /** Dialog im Arbeitsbereich (Palette), Fokus zurück an den Auslöser. */
@@ -188,17 +193,17 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     row.className = "tree-row tree-leaf";
     const statuses = [
       hasOidc ? `<span class="badge" title="${t("tip.admin.oidc")}">OIDC</span>` : "",
-      u.protected ? `<span class="badge" title="${t("admin.protectedHint")}">${icon("lock", 11)} ${t("admin.protected")}</span>` : "",
       u.is_active ? "" : `<span class="badge admin-off">${t("admin.inactive")}</span>`,
       discordIds[u.id] ? `<span class="badge" title="${esc(t("tip.admin.discordOn").replace("{id}", discordIds[u.id]))}">Discord</span>` : "",
     ].join("");
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("users", 16)}</span>
       <span class="tree-leaf-label">
         <span class="admin-identity"><span class="tree-name">${esc(u.username)}</span>
+          ${u.protected ? protectedLock(t("admin.protectedHint")) : ""}
           ${u.display_name && u.display_name !== u.username ? `<span class="tree-map">${esc(u.display_name)}</span>` : ""}
+          ${statuses}
         </span>
         <span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>
-        <span class="admin-statuses">${statuses}</span>
         ${rightsSummary(u)}
       </span>`;
     const canReset = u.is_local && !u.protected;
@@ -303,9 +308,10 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       ? t("admin.memberOne") : t("admin.memberCount").replace("{n}", String(g.member_ids.length)));
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("groups", 16)}</span>
       <span class="tree-leaf-label">
-        <span class="tree-name">${esc(g.name)}</span>
+        <span class="admin-identity"><span class="tree-name">${esc(g.name)}</span>
+          ${sys ? protectedLock(t("admin.publicHint")) : ""}
+        </span>
         <span class="tree-map">${membership}</span>
-        <span class="admin-statuses">${sys ? `<span class="badge" title="${t("admin.publicHint")}">${icon("lock", 11)} ${t("admin.system")}</span>` : ""}</span>
         ${rightsSummary(g)}
       </span>`;
     rowActions(row, g.name,
