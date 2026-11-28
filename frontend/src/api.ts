@@ -563,6 +563,7 @@ export const api = {
     req<{ ok: boolean; valid: boolean; account: string | null; owner_session: boolean }>("POST", "/auth/oidc/link", { code }),
 
   maps: () => req<MapItem[]>("GET", "/api/maps"),
+  mapImportMethods: () => req<Record<string, string>>("GET", "/api/maps/import-methods"),
   importMap: (id: string, name: string, url: string) =>
     req<MapItem>("POST", "/api/maps", { id, name, url }),
   reimportMap: (id: string) => req<MapItem>("POST", `/api/maps/${id}/reimport`),

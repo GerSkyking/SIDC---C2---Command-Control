@@ -23,6 +23,7 @@ export const LEGAL_PAGES: { key: "imprint" | "privacy"; label: string }[] = [
 export function configMapsHtml(
   maps: MapItem[],
   sources: MapSource[],
+  methods: Record<string, string>,
   canMaps: boolean,
 ): string {
   // Techniker ohne „Karten verwalten“ sieht die Kartenliste nur zum Lesen (kein Import, keine Quellen).
@@ -39,6 +40,9 @@ export function configMapsHtml(
             <span class="tree-name">${esc(m.name)}</span>
             <span class="tree-map">${esc(m.id)}</span>
             ${m.error ? `<span class="tree-map error">${esc(m.error)}</span>` : ""}
+          </span>
+          <span class="config-map-origin tree-map" title="${t("admin.mapOrigin")}">
+            ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
           </span>
           <span class="badge" title="${t("tip.cfg.mapStatus")}">${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}</span>
           ${canMaps ? `<input type="file" accept=".zip,application/zip" data-upd="${esc(m.id)}" hidden />` : ""}

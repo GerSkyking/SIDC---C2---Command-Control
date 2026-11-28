@@ -55,11 +55,12 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
     const panel = app.querySelector<HTMLElement>(".admin-config-panel")!;
     let content: string;
     if (current === "maps") {
-      const [maps, sources] = await Promise.all([
+      const [maps, sources, methods] = await Promise.all([
         api.maps().catch(() => []),
         canMaps ? api.mapSources().catch(() => []) : Promise.resolve([]),
+        api.mapImportMethods().catch(() => ({})),
       ]);
-      content = configMapsHtml(maps, sources, canMaps);
+      content = configMapsHtml(maps, sources, methods, canMaps);
     } else if (current === "catalogs") {
       const status = await api.catalogStatus().catch(() => ({}));
       content = configCatalogsHtml(status);

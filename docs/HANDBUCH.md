@@ -328,7 +328,8 @@ Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
 - **Speicher** (Admin + Techniker): belegter, verfügbarer und gesamter Dateisystemspeicher für Karten und Uploads. Im Belegungsbalken sind die Dateien in diesen App-Verzeichnissen farbig markiert. Ein gemeinsam genutztes Dateisystem erscheint einmal. Darunter steht der erfasste Verbrauch je Projekt (Bilder, Dateien) und je Karte.
 - **Einstellungen:** SIDC-Kataloge hochladen (`SIDC_AllMarkersCatalog.json`, `SIDC_QuickMarkerMenuCatalog.json`,
   `SIDC_PhaseLineStyleCatalog.json`, `SIDC_ModifierCatalog.json`, Übersetzungen `SIDC_Translations.xlsx`),
-  **Karten** importieren (Download-Link, Direkt-Upload oder Gitea-Quelle). Im Kartenmenü lässt sich der
+  **Karten** importieren (Download-Link, Direkt-Upload oder Gitea-Quelle). Die Kartenliste zeigt die letzte
+  erfolgreiche Importart. Im Kartenmenü lässt sich der
   gespeicherte Download-Link unter **Quelle bearbeiten** ändern oder entfernen. Ein ZIP-Upload wird
   entpackt und als Archiv entfernt. Der Dateiname neuer Uploads bleibt in den Karteninformationen sichtbar.
   **Mit ZIP-Datei aktualisieren** ersetzt den Karteninhalt durch einen neuen Upload.

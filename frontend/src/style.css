@@ -1695,6 +1695,12 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-section-head .admin-section-h { margin: 0; }
 .admin-section-title { display: flex; align-items: center; gap: .35rem; }
 .config-map-list .tree-leaf-icon { padding-inline-start: 0; }
+.config-map-origin { flex: 0 0 9rem; }
+.config-map-list .badge { min-width: 5rem; text-align: center; }
+@media (max-width: 620px) {
+  .config-map-origin { flex: 0 0 auto; white-space: normal; }
+  .config-map-list .badge { min-width: 0; }
+}
 .admin-config-panel.list { max-width: none; min-width: 0; margin: 1rem 0 0; padding: 0; }
 .admin-config-panel > h2, .admin-config-panel > p { margin: 0; }
 .config-map-progress:empty { display: none; }

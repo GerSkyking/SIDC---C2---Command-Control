@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 from .. import audit
 from ..config import get_settings
 from ..deps import MapManager, DbDep, MapsReader
-from ..models import Map, MapSource, Plan, now
+from ..models import AuditLog, Map, MapSource, Plan, now
 from ..schemas import MapImportFromSourceIn, MapImportIn, MapOut
 from .map_sources import _list_files
 from .tiles import invalidate_map
@@ -43,6 +43,27 @@ def _map_import_source(m: Map) -> MapImportSource:
 @router.get("", response_model=list[MapOut])
 def list_maps(auth: MapsReader, db: DbDep) -> list[Map]:
     return list(db.scalars(select(Map).order_by(Map.name)))
+
+
+@router.get("/import-methods")
+def map_import_methods(auth: MapsReader, db: DbDep) -> dict[str, str]:
+    # Bei älteren Karten stammt die Importart aus dem Audit-Eintrag vor dem letzten erfolgreichen Import.
+    previous_import = (
+        select(AuditLog.detail)
+        .where(
+            AuditLog.target_type == "map", AuditLog.target_id == Map.id,
+            AuditLog.action.in_(("map.import", "map.update")), AuditLog.ts <= Map.imported_at,
+        )
+        .order_by(AuditLog.ts.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    methods = {}
+    for map_id, meta, detail in db.execute(select(Map.id, Map.meta, previous_import)):
+        method = (meta or {}).get("import_method") or (detail or {}).get("via")
+        if method in ("upload", "url", "source"):
+            methods[map_id] = method
+    return methods
 
 
 @router.get("/{map_id}/source", response_model=MapImportSource)
@@ -171,7 +192,7 @@ def import_from_source(
     audit.record(db, "map.update" if existing is not None else "map.import", user_id=admin.id,
                  target_type="map", target_id=body.id, request=request, name=body.name,
                  via="source", source=src.repo)
-    bg.add_task(run_import, body.id, url=entry.download_url, headers=headers)
+    bg.add_task(run_import, body.id, url=entry.download_url, headers=headers, import_method="source")
     return m
 
 
