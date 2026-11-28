@@ -183,7 +183,7 @@ export function configSystemHtml(legalStatus: Record<string, boolean>): string {
   return `<section aria-labelledby="cfg-system-heading">
       <div class="admin-section-head">
         <h2 id="cfg-system-heading" class="admin-section-h">${t("admin.configSystem")}</h2>
-        <button id="restart" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>
+        <button id="restart" class="warning" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>
       </div>
     </section>
     <h2>${t("admin.legal")}</h2>
