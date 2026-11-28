@@ -20,13 +20,10 @@ export const LEGAL_PAGES: { key: "imprint" | "privacy"; label: string }[] = [
   { key: "privacy", label: "legal.privacy" },
 ];
 
-export function configHtml(
+export function configMapsHtml(
   maps: MapItem[],
   sources: MapSource[],
-  catStatus: Record<string, boolean>,
-  legalStatus: Record<string, boolean>,
-  staff = true,
-  canMaps = true,
+  canMaps: boolean,
 ): string {
   // Techniker ohne „Karten verwalten“ sieht die Kartenliste nur zum Lesen (kein Import, keine Quellen).
   return `
@@ -90,9 +87,11 @@ export function configHtml(
         <input id="src-token" type="password" placeholder="${t("src.token")}" title="${t("tip.cfg.srcTokenIn")}" style="width:11rem" />
         <button id="src-add">${t("src.add")}</button>
       </div>
-    </div>` : ""}
+    </div>` : ""}`;
+}
 
-    ${staff ? `<h2>${t("admin.catalog")}</h2>
+export function configCatalogsHtml(catStatus: Record<string, boolean>): string {
+  return `<h2>${t("admin.catalog")}</h2>
     <p class="muted">${t("admin.catalogHint")}</p>
     <table><tbody>${CATALOGS.map(
       (c) => `<tr>
@@ -104,8 +103,16 @@ export function configHtml(
           ${catStatus[c.key] ? `<button class="icon-btn" data-delcat="${c.key}" title="${t("common.delete")}">${icon("trash", 16)}</button>` : ""}
         </td>
       </tr>`,
-    ).join("")}</tbody></table>
+    ).join("")}</tbody></table>`;
+}
 
+export function configSystemHtml(legalStatus: Record<string, boolean>): string {
+  return `<section aria-labelledby="cfg-system-heading">
+      <div class="admin-section-head">
+        <h2 id="cfg-system-heading" class="admin-section-h">${t("admin.configSystem")}</h2>
+        <button id="restart" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>
+      </div>
+    </section>
     <h2>${t("admin.legal")}</h2>
     <p class="muted">${t("admin.legalHint")}</p>
     <table><tbody>${LEGAL_PAGES.map(
@@ -119,12 +126,7 @@ export function configHtml(
         </td>
       </tr>`,
     ).join("")}</tbody></table>
-    <section aria-labelledby="cfg-system-heading">
-      <div class="admin-section-head">
-        <h2 id="cfg-system-heading" class="admin-section-h">${t("admin.configSystem")}</h2>
-        <button id="restart" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>
-      </div>
-    </section>` : ""}`;
+    <section id="cfg-bridge" class="stack"></section>`;
 }
 
 export function wireConfig(root: HTMLElement, reload: () => void): void {

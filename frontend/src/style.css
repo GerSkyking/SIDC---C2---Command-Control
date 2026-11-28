@@ -1695,6 +1695,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-section-head .admin-section-h { margin: 0; }
 .admin-section-title { display: flex; align-items: center; gap: .35rem; }
 .config-map-list .tree-leaf-icon { padding-inline-start: 0; }
+.admin-config-panel.list { max-width: none; min-width: 0; margin: 1rem 0 0; padding: 0; }
+.admin-config-panel > h2, .admin-config-panel > p { margin: 0; }
 .config-map-progress:empty { display: none; }
 .config-map-method { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
 .config-map-method .field { flex: 1 1 14rem; }

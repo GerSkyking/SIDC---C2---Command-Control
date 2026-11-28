@@ -3,7 +3,7 @@ import { api } from "./api";
 import { adminLogHtml, mountAdminLog } from "./adminLog";
 import { adminStorageHtml, mountAdminStorage } from "./adminStorage";
 import { mountUsersPage, usersPageHtml } from "./adminUsers";
-import { configHtml, wireConfig } from "./adminConfig";
+import { configCatalogsHtml, configMapsHtml, configSystemHtml, wireConfig } from "./adminConfig";
 import { mountBridgeAdmin } from "./bridgeUi";
 import { langSelect, t, wireLangSelect } from "./i18n";
 import { icon } from "./icons";
@@ -12,9 +12,12 @@ import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch, type NavS
 import { esc } from "./esc";
 
 export type AdminSection = "users" | "log" | "config" | "storage";
+export type ConfigTab = "maps" | "catalogs" | "system";
 
-export async function renderAdmin(app: HTMLElement, section: AdminSection = "users"): Promise<void> {
+export async function renderAdmin(app: HTMLElement, section: AdminSection = "users", configTab: ConfigTab = "maps"): Promise<void> {
+  const route = location.hash;
   const me = await api.me().catch(() => null);
+  if (location.hash !== route) return;
   const staff = !!me && navAdmin(me).isStaff;
   const fullAdmin = me?.role === "admin";
   const canGrant = !!me?.can_grant_rights;
@@ -22,48 +25,68 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
   // Ansichten je Rolle: Benutzer/Speicher = Staff, Log = Admin, Konfiguration (Karten) = Kartenverwalter
   if ((section === "users" || section === "storage") && !staff) section = "config";
   if (section === "log" && !fullAdmin) section = staff ? "users" : "config";
-  // workspace: Inhalt bringt sein eigenes <main class="plan-workspace"> mit (neu gestaltete Seiten)
-  const shell = (body: string, title: string, workspace = false) => `
+  const shell = (body: string, title: string) => `
    <div class="shell workspace-shell">
     ${sidebar(section as NavSection, { ...navAdmin(me ?? { role: "user" }), username: me?.display_name || me?.username || "", isMissionBuilder: !!me?.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar"><strong>${title}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
       ${me ? `<span class="muted">${esc(me.display_name || me.username)} (${esc(me.role)})</span>` : ""}</div>
-    ${workspace ? body : `<div class="list stack">${body}</div>`}
+    ${body}
     </div>
    </div>`;
 
-  const reload = () => renderAdmin(app, section);
-
   if (section === "config") {
-    const [maps, sources, catStatus, imprint, privacy] = await Promise.all([
-      api.maps().catch(() => []),
-      canMaps ? api.mapSources().catch(() => []) : Promise.resolve([]),
-      api.catalogStatus().catch(() => ({}) as Record<string, boolean>),
-      api.legal("imprint").catch(() => ({ content: null })),
-      api.legal("privacy").catch(() => ({ content: null })),
-    ]);
-    const legalStatus = { imprint: !!imprint.content, privacy: !!privacy.content };
-    app.innerHTML = shell(configHtml(maps, sources, catStatus, legalStatus, staff, canMaps), t("admin.config"));
+    const current = staff ? configTab : "maps";
+    const tabs = [
+      { id: "maps", label: "admin.maps", symbol: "map", href: "#/admin/config" },
+      { id: "catalogs", label: "admin.catalog", symbol: "layers", href: "#/admin/config/catalogs" },
+      { id: "system", label: "admin.configSystem", symbol: "settings", href: "#/admin/config/system" },
+    ];
+    app.innerHTML = shell(`<main class="plan-workspace admin-workspace" aria-labelledby="adminTitle">
+      <header class="plan-workspace-heading"><h1 id="adminTitle">${t("common.overview")}</h1></header>
+      ${staff ? `<nav class="proj-tabs" aria-label="${t("admin.config")}">
+        ${tabs.map((tab) => `<a href="${tab.href}" class="proj-tab${tab.id === current ? " active" : ""}"
+          ${tab.id === current ? 'aria-current="page"' : ""}>${icon(tab.symbol, 16)} ${t(tab.label)}</a>`).join("")}
+      </nav>` : ""}
+      <div class="list stack admin-config-panel"><p class="muted" role="status">${t("common.loading")}</p></div>
+    </main>`, t("admin.config"));
     postShell(app);
-    wireConfig(app.querySelector<HTMLElement>(".list")!, reload);
-    const brg = document.createElement("div");
-    brg.className = "stack";
-    app.querySelector<HTMLElement>(".list")!.appendChild(brg);
-    mountBridgeAdmin(brg);
+    const panel = app.querySelector<HTMLElement>(".admin-config-panel")!;
+    let content: string;
+    if (current === "maps") {
+      const [maps, sources] = await Promise.all([
+        api.maps().catch(() => []),
+        canMaps ? api.mapSources().catch(() => []) : Promise.resolve([]),
+      ]);
+      content = configMapsHtml(maps, sources, canMaps);
+    } else if (current === "catalogs") {
+      const status = await api.catalogStatus().catch(() => ({}));
+      content = configCatalogsHtml(status);
+    } else {
+      const [imprint, privacy] = await Promise.all([
+        api.legal("imprint").catch(() => ({ content: null })),
+        api.legal("privacy").catch(() => ({ content: null })),
+      ]);
+      content = configSystemHtml({ imprint: !!imprint.content, privacy: !!privacy.content });
+    }
+    if (!panel.isConnected || location.hash !== route) return;
+    panel.innerHTML = content;
+    wireConfig(panel, () => { if (panel.isConnected && location.hash === route) void renderAdmin(app, section, current); });
+    const bridge = panel.querySelector<HTMLElement>("#cfg-bridge");
+    if (bridge) mountBridgeAdmin(bridge);
     return;
   }
 
   if (section === "log") {
-    app.innerHTML = shell(adminLogHtml(), t("admin.log"), true);
+    app.innerHTML = shell(adminLogHtml(), t("admin.log"));
     postShell(app);
     mountAdminLog(app);
     return;
   }
 
   if (section === "storage") {
-    app.innerHTML = shell(adminStorageHtml(), t("admin.storage"), true);
+    app.innerHTML = shell(adminStorageHtml(), t("admin.storage"));
     postShell(app);
     mountAdminStorage(app);
     return;
@@ -71,7 +94,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
 
   // section === "users"
   const ctx = { staff, canGrant };
-  app.innerHTML = shell(usersPageHtml(ctx), t("admin.usersGroups"), true);
+  app.innerHTML = shell(usersPageHtml(ctx), t("admin.usersGroups"));
   postShell(app);
   await mountUsersPage(app, ctx);
 }

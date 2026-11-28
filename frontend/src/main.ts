@@ -2,7 +2,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
-import { renderAdmin } from "./admin";
+import { renderAdmin, type AdminSection } from "./admin";
 import { openAclEditor } from "./acl";
 import { renderPlanTree } from "./planTree";
 import { openPlanCreate } from "./planCreate";
@@ -119,8 +119,10 @@ async function route(): Promise<void> {
   }
 
   const adminMatch = location.hash.match(/^#\/admin(?:\/(users|log|config|storage))?$/);
-  if (adminMatch && (me.is_staff || me.role === "admin" || me.can_manage_maps_effective)) {
-    return renderAdmin(app, (adminMatch[1] as "users" | "log" | "config" | "storage") || "users");
+  const configMatch = location.hash.match(/^#\/admin\/config\/(catalogs|system)$/);
+  if ((adminMatch || configMatch) && (me.is_staff || me.role === "admin" || me.can_manage_maps_effective)) {
+    if (configMatch) return renderAdmin(app, "config", configMatch[1] === "system" ? "system" : "catalogs");
+    return renderAdmin(app, (adminMatch?.[1] as AdminSection) || "users");
   }
   return renderPlanList();
 }
