@@ -7,6 +7,11 @@ import { api } from "./api";
 
 let hintId = 0;
 
+export function creationChoice(name: string, value: string, label: string, checked = false, attributes = ""): string {
+  return `<label class="plan-create-choice"><input type="radio" name="${esc(name)}" value="${esc(value)}" ${checked ? "checked" : ""} ${attributes} />
+    <span>${esc(label)}</span></label>`;
+}
+
 export function hoverHint(text: string): HTMLElement {
   const hint = document.createElement("span");
   hint.className = "ui-hint";

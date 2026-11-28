@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
-import { action, rowActions } from "./explorerActions";
+import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 import { relTime } from "./projectUtil";
 import { hoverHint } from "./ui";
 
@@ -190,24 +190,19 @@ export function renderProjectTree(
   const projectRow = (p: ProjectItem): HTMLElement => {
     const row = document.createElement("div");
     const movable = canMoveProject(p);
-    row.className = "tree-row tree-project" + (p.archived ? " is-archived" : "");
+    row.className = "tree-row tree-leaf tree-project" + (p.archived ? " is-archived" : "");
     row.draggable = movable;
-    row.innerHTML =
-      (movable
-        ? `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>`
-        : `<span class="tree-grip tree-grip-off"></span>`) +
-      `<span class="tree-ico">${icon("compass", 16)}</span>` +
-      `<div class="tree-project-label"><a href="#/projects/${esc(p.id)}" class="tree-name">${esc(p.name)}</a>` +
-      (p.description ? `<span class="tree-desc muted">${esc(p.description)}</span>` : "") +
-      `</div><div class="tree-project-meta">` +
-      `<span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + p.role))}</span>` +
-      (p.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : "") +
+    const details = `<span class="tree-project-details">` +
+      (p.description ? `<span class="tree-map muted">${esc(p.description)}</span>` : "") +
       `<span class="tree-stats">` +
       `<span title="${t("proj.stat.plans")}">${icon("map", 13)} ${p.plan_count}</span>` +
       `<span title="${t("proj.stat.open")}">${icon("check", 13)} ${p.open_tasks}</span>` +
       `<span class="${p.my_open_tasks ? "proj-mine" : ""}" title="${t("proj.stat.mine")}">${icon("users", 13)} ${p.my_open_tasks}</span>` +
       `<span class="muted tree-when">${esc(relTime(p.updated_at))}</span>` +
-      `</span></div>`;
+      `</span></span>`;
+    row.innerHTML = explorerLeafLabel(`#/projects/${p.id}`, p.name, "compass", details) +
+      `<span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + p.role))}</span>` +
+      (p.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : "");
     const ownerActions = p.role === "owner"
       ? action(t("proj.edit"), "edit", "data-edit-project") +
         action(t(p.archived ? "proj.unarchive" : "proj.archive"), "lock", "data-archive-project") +
@@ -241,14 +236,7 @@ export function renderProjectTree(
     });
   };
 
-  const folderButton = (name: string) => `<button type="button" class="tree-folder-toggle tree-name">
-    <span class="tree-folder-icons" aria-hidden="true"></span><span>${esc(name)}</span></button>`;
-  const updateToggle = (toggle: HTMLButtonElement, expanded: boolean) => {
-    toggle.setAttribute("aria-expanded", String(expanded));
-    toggle.querySelector(".tree-folder-icons")!.innerHTML =
-      icon(expanded ? "chevronDown" : "chevron", 16) + icon(expanded ? "folderOpen" : "folder", 16);
-  };
-  const setDepth = (row: HTMLElement, depth: number) => row.style.setProperty("--project-depth", String(depth));
+  const setDepth = (row: HTMLElement, depth: number) => row.style.setProperty("--tree-depth", String(depth));
 
   const renderChildren = (parentId: string, box: HTMLElement, depth: number) => {
     for (const f of subFolders.get(parentId) ?? []) {
@@ -260,10 +248,7 @@ export function renderProjectTree(
       setDepth(fRow, depth);
       fRow.draggable = manage;
       fRow.innerHTML =
-        (manage
-          ? `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>`
-          : `<span class="tree-grip tree-grip-off"></span>`) +
-        folderButton(f.name) +
+        explorerFolderLabel(f.name) +
         `<span class="tree-count" title="${t("pt.count")}">${deepCount(f.id)}</span>`;
       const toggle = fRow.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
       if (manage) {
@@ -276,7 +261,7 @@ export function renderProjectTree(
         if (v) open.add(f.id);
         else open.delete(f.id);
         saveOpen(open);
-        updateToggle(toggle, v);
+        syncExplorerFolderToggle(toggle, v);
         kids.hidden = !v;
         if (v) mountKids();
       };
@@ -326,7 +311,7 @@ export function renderProjectTree(
         }
       };
       kids.hidden = !isOpen;
-      updateToggle(toggle, isOpen);
+      syncExplorerFolderToggle(toggle, isOpen);
       box.appendChild(kids);
       if (isOpen) mountKids();
     }
@@ -340,12 +325,12 @@ export function renderProjectTree(
     rootHead.className = "tree-row tree-root" + (selectedProjectFolder() === null ? " selected" : "");
     rootHead.dataset.projectFolder = "";
     rootHead.innerHTML =
-      folderButton(t("pt.root")) +
+      explorerFolderLabel(t("pt.root")) +
       `<span class="tree-count" title="${t("pt.count")}">${projects.length}</span>` +
       (opts.canCreateFolders || opts.user.isAdmin
         ? `<span class="tree-actions"><button id="ptree-newfolder" title="${t("pt.newHint")}">${icon("plus", 14)} ${t("pt.new")}</button></span>`
         : "");
-    if ((opts.canCreateFolders || opts.user.isAdmin) && (folders.length || projects.length > 1)) {
+    if ((opts.canCreateFolders || opts.user.isAdmin) && (folders.length || projects.length)) {
       const hint = hoverHint(t("pt.dropHint"));
       hint.classList.add("tree-actions");
       rootHead.querySelector(".tree-count")!.before(hint);
@@ -354,7 +339,7 @@ export function renderProjectTree(
     const setExpanded = (expanded: boolean) => {
       isRootOpen = expanded;
       setRootOpen(expanded);
-      updateToggle(toggle, expanded);
+      syncExplorerFolderToggle(toggle, expanded);
       body.hidden = !expanded;
       if (expanded) mountBody();
     };
@@ -384,7 +369,7 @@ export function renderProjectTree(
       if (!body.childElementCount) body.innerHTML = `<div class="tree-empty">${t("pt.emptyRoot")}</div>`;
     };
     body.hidden = !isRootOpen;
-    updateToggle(toggle, isRootOpen);
+    syncExplorerFolderToggle(toggle, isRootOpen);
     host.appendChild(body);
     if (isRootOpen) mountBody();
   };

@@ -200,8 +200,8 @@ select:disabled { cursor: default; opacity: .55; }
 .tree-root { background: var(--panel); font-weight: 600; }
 .tree-folder { background: var(--surface-2); }
 .tree-name { flex: 1; }
-.tree-plan .tree-name { font-weight: 400; }
-.tree-plan-label {
+.tree-leaf .tree-name { font-weight: 400; }
+.tree-leaf-label {
   display: flex;
   flex: 1 1 9rem;
   flex-direction: column;
@@ -209,15 +209,15 @@ select:disabled { cursor: default; opacity: .55; }
   gap: .2rem;
   min-width: 0;
 }
-.tree-plan-label .tree-name {
+.tree-leaf-label .tree-name {
   color: var(--fg);
   font-weight: 600;
   overflow-wrap: anywhere;
   text-decoration: none;
 }
-.tree-plan-label .tree-name:hover { text-decoration: underline; }
-.tree-plan-label .tree-map { white-space: normal; overflow-wrap: anywhere; }
-.tree-plan:has(.tree-plan-label) { flex-wrap: wrap; }
+.tree-leaf-label .tree-name:hover { text-decoration: underline; }
+.tree-leaf-label .tree-map { white-space: normal; overflow-wrap: anywhere; }
+.tree-leaf:has(.tree-leaf-label) { flex-wrap: wrap; }
 .tree-ico { opacity: 0.85; }
 .tree-tw { border: none; background: transparent; padding: 0 0.2rem; width: 1.2rem; }
 .tree-count { font-size: 0.75rem; color: var(--muted); min-width: 1.2rem; text-align: center; }
@@ -1207,12 +1207,12 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   .topbar:has(#tbMore) > :not(a, strong, #undo, #redo, #tbMore, .grow) { order: 5; }
   .topbar:has(#tbMore) > .timeline { order: 20; }
   /* Plan-Liste: Name + Vorschau oben, Aktionen in eigener Zeile */
-  .tree-plan .tree-thumb { width: 3.6rem; height: 2.3rem; }
-  .tree-plan .tree-name { flex: 1 1 6rem; min-width: 0; overflow-wrap: anywhere; }
-  .tree-plan-label .tree-name { flex: none; }
-  .tree-plan .tree-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 0.4rem; }
-  .tree-plan .tree-actions button { padding: 0.4rem 0.7rem; font-size: 0.9rem; }
-  .tree-plan .tree-actions .icon-btn { padding: 0; }
+  .tree-leaf .tree-thumb { width: 3.6rem; height: 2.3rem; }
+  .tree-leaf .tree-name { flex: 1 1 6rem; min-width: 0; overflow-wrap: anywhere; }
+  .tree-leaf-label .tree-name { flex: none; }
+  .tree-leaf .tree-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 0.4rem; }
+  .tree-leaf .tree-actions button { padding: 0.4rem 0.7rem; font-size: 0.9rem; }
+  .tree-leaf .tree-actions .icon-btn { padding: 0; }
   .tree-folder .tree-name { min-width: 0; overflow-wrap: anywhere; }
   .list > .stack > .row, .list .row:has(> input) { flex-wrap: wrap; }
   .list .row > input, .list .row > select { flex: 1 1 100%; min-width: 0; }
@@ -1220,7 +1220,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 }
 
 /* ── Pläne-Seite: Erstellen-Karte + Baum ── */
-.plans-shell {
+.workspace-shell {
   --bg: #17191e;
   --surface: #121419;
   --surface-2: #1b1e25;
@@ -1237,7 +1237,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   background: var(--bg);
   color: var(--fg);
 }
-:root[data-theme="light"] .plans-shell {
+:root[data-theme="light"] .workspace-shell {
   --bg: #f7faf7;
   --surface: #f9fcf9;
   --surface-2: #f2f6f2;
@@ -1251,13 +1251,13 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   --focus: var(--accent);
   --accent-weak: var(--elevated);
 }
-.plans-shell button.primary,
-.plans-shell button.primary:hover:not(:disabled) {
+.workspace-shell button.primary,
+.workspace-shell button.primary:hover:not(:disabled) {
   background: var(--primary-bg);
   border-color: var(--primary-border);
   color: var(--accent-fg);
 }
-.plans-shell .plan-tree :is(.tree-root, .tree-folder).selected {
+.workspace-shell .plan-tree :is(.tree-root, .tree-folder).selected {
   box-shadow: none;
   background: var(--elevated);
 }
@@ -1450,7 +1450,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   flex: none;
   gap: .5rem;
 }
-html:has(.plans-shell) { scrollbar-gutter: stable; }
+html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .tree-row.selected { box-shadow: inset 3px 0 0 var(--accent); }
 .tree-row:hover { background: var(--accent-weak); }
 .tree-root .tree-actions button { display: inline-flex; align-items: center; gap: .25rem; }
@@ -1497,38 +1497,38 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 .plan-create-field-label .ui-hint:not([data-dismissed]) button:focus + .ui-hint-text { visibility: visible; }
 .tree-body { min-height: 3rem; }
 
-.plan-explorer {
+.workspace-explorer {
   --tree-indent: 1.125rem;
   --tree-indent-limit: 6rem;
   background: var(--surface-2);
 }
-.plan-explorer :is(.tree-row, .tree-empty) {
+.workspace-explorer :is(.tree-row, .tree-empty) {
   padding-inline-start: calc(.75rem + min(var(--tree-indent-limit), var(--tree-depth, 0) * var(--tree-indent)));
 }
-.plan-explorer .tree-row {
+.workspace-explorer .tree-row {
   min-height: 2.85rem;
   flex-wrap: nowrap;
   gap: .5rem;
   border-bottom: 1px solid var(--border);
 }
-.plan-explorer .tree-root { min-height: 3rem; }
-.plan-explorer .tree-folder:not(.selected):not(:hover):not(.drop-hi),
-.plan-explorer .tree-plan:not(:hover):not(.drop-hi) { background: transparent; }
-.plan-explorer .tree-row.selected { box-shadow: none; background: var(--elevated); }
-.plan-explorer .tree-folder-toggle { padding-inline: 0; }
-.plan-explorer .tree-folder-icons { gap: .375rem; }
-.plan-explorer .tree-kids { border-top: 0; }
-.plan-explorer .tree-leaf-icon {
+.workspace-explorer .tree-root { min-height: 3rem; }
+.workspace-explorer .tree-folder:not(.selected):not(:hover):not(.drop-hi),
+.workspace-explorer .tree-leaf:not(:hover):not(.drop-hi) { background: transparent; }
+.workspace-explorer .tree-row.selected { box-shadow: none; background: var(--elevated); }
+.workspace-explorer .tree-folder-toggle { padding-inline: 0; }
+.workspace-explorer .tree-folder-icons { gap: .375rem; }
+.workspace-explorer .tree-kids { border-top: 0; }
+.workspace-explorer .tree-leaf-icon {
   display: inline-flex;
   flex: none;
   padding-inline-start: 1.375rem;
   color: var(--muted);
 }
-.plan-explorer .tree-plan-label { flex: 1; }
-.plan-explorer .tree-plan .tree-name { flex: none; font-weight: 600; }
-.plan-explorer .tree-plan .badge { flex: none; }
-:is(.plan-explorer, .proj-tree) .tree-row-actions { flex: none; margin-inline-start: .125rem; }
-:is(.plan-explorer, .proj-tree) .tree-more {
+.workspace-explorer .tree-leaf-label { flex: 1; }
+.workspace-explorer .tree-leaf .tree-name { flex: none; font-weight: 600; }
+.workspace-explorer .tree-leaf .badge { flex: none; }
+.workspace-explorer .tree-row-actions { flex: none; margin-inline-start: .125rem; }
+.workspace-explorer .tree-more {
   width: 2rem;
   height: 2rem;
   padding: 0;
@@ -1536,8 +1536,8 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
   background: transparent;
   color: var(--muted);
 }
-:is(.plan-explorer, .proj-tree) .tree-more:hover,
-:is(.plan-explorer, .proj-tree) .tree-more:has(+ :popover-open) {
+.workspace-explorer .tree-more:hover,
+.workspace-explorer .tree-more:has(+ :popover-open) {
   border-color: var(--border);
   background: var(--elevated);
   color: var(--fg);
@@ -1580,9 +1580,9 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 .tree-destination::backdrop { background: rgb(0 0 0 / .5); }
 .tree-destination select { width: 100%; }
 @media (max-width: 760px) {
-  .plan-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
-  .plan-explorer .tree-row { min-height: 3rem; }
-  :is(.plan-explorer, .proj-tree) .tree-more { width: 2.5rem; height: 2.5rem; }
+  .workspace-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
+  .workspace-explorer .tree-row { min-height: 3rem; }
+  .workspace-explorer .tree-more { width: 2.5rem; height: 2.5rem; }
 }
 @media (max-width: 800px) {
   .create-grid { grid-template-columns: 1fr; }
@@ -1594,13 +1594,11 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 .stor-bar { height: .5rem; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .stor-bar i { display: block; height: 100%; background: var(--accent); }
 .shell-main .proj-list-content { max-width: none; margin: 0; padding: 0; }
-.project-create { width: min(32rem, calc(100% - 2rem)); }
-.project-create-fields { grid-template-columns: minmax(0, 1fr); padding: 0 var(--wizard-gutter) 1rem; }
+.project-create-fields, .project-create-fields .field { display: grid; gap: .5rem; min-width: 0; }
+.project-create-fields { gap: .85rem; }
 .project-create-fields textarea { min-height: 4.5rem; resize: vertical; }
-.project-create-fields select { width: 100%; }
 .project-create-fields .create-msg { margin: 0; overflow-wrap: anywhere; }
 .project-create-fields .create-msg:empty { display: none; }
-.project-create .plan-create-foot button { display: inline-flex; align-items: center; gap: .35rem; }
 .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
 .proj-card { display: flex; flex-direction: column; gap: .5rem; padding: .85rem 1rem; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--r-md); color: var(--fg); text-decoration: none; box-shadow: var(--shadow); transition: border-color .12s, transform .12s; }
@@ -1865,48 +1863,16 @@ a.wb-chip:hover { background: rgba(0,0,0,.28); }
 .proj-frame, .proj-body, .pd, .pd-main, .pd-editor, .kb-wrap, .wb-wrap { min-width: 0; }
 
 /* ───────── Projekt-Baum (Projektliste als Ordnerstruktur) ───────── */
-.proj-tree :is(.tree-row, .tree-empty) {
-  padding-inline-start: calc(.65rem + min(5rem, var(--project-depth, 0) * 1rem));
-}
-.proj-tree :is(.tree-folder, .tree-root) { min-height: 3rem; flex-wrap: nowrap; }
-.proj-tree .tree-folder-toggle { padding-inline: 0; }
-.proj-tree .tree-folder:not(.selected):not(:hover):not(.drop-hi) { background: transparent; }
-.proj-tree .tree-row.selected { box-shadow: none; background: var(--elevated); }
 .proj-tree :is(.tree-body, .tree-kids)[hidden] { display: none; }
-.proj-tree .tree-project {
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: .35rem .55rem;
-  min-height: 3rem;
-  padding-block: .55rem;
-}
 .proj-tree .tree-project.is-archived { opacity: .6; }
-.tree-project-label { display: grid; gap: .15rem; min-width: 0; overflow-wrap: anywhere; }
-.proj-tree .tree-project .tree-name { font-weight: 600; white-space: normal; }
-.proj-tree .tree-desc { font-size: .8rem; }
-.tree-project-meta, .proj-tree .tree-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .65rem; }
-.proj-tree .tree-stats { font-size: .78rem; color: var(--muted); white-space: nowrap; }
-.proj-tree .tree-stats > span { display: inline-flex; align-items: center; gap: .25rem; }
+.tree-project-details, .proj-tree .tree-stats { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .65rem; }
+.tree-project-details { max-width: 100%; }
+.proj-tree .tree-stats { font-size: .75rem; color: var(--muted); }
+.proj-tree .tree-stats > span { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
 .proj-tree .tree-stats .proj-mine { color: var(--accent); font-weight: 700; }
-.tree-grip-off { width: 14px; height: 14px; cursor: default; }
-.tree-row:hover .tree-grip-off { opacity: .35; }
+.proj-list, .proj-tree { min-width: 0; max-width: 100%; }
 .proj-hint { display: flex; align-items: center; gap: .45rem; margin: 0; padding: .5rem .75rem; font-size: .85rem; color: var(--muted);
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
-@media (max-width: 1000px) {
-  .proj-tree :is(.tree-row, .tree-empty) { padding-inline-start: calc(.65rem + min(2rem, var(--project-depth, 0) * .75rem)); }
-  .proj-tree .tree-project { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .proj-tree .tree-project > .tree-grip { display: none; }
-  .tree-project-meta { grid-area: 2 / 2; }
-  .proj-tree .tree-project > .tree-row-actions { grid-area: 1 / 3; }
-}
-@media (max-width: 800px) {
-  .tree-grip-off { display: none; }
-}
-
-.proj-list, .proj-tree { min-width: 0; max-width: 100%; }
-.proj-tree .tree-project .tree-name { color: inherit; text-decoration: none; }
-.proj-tree .tree-project .tree-name:hover { color: var(--accent); text-decoration: underline; }
 
 /* Whiteboard: Seite fixiert (kein Seiten-Scroll); die Fläche füllt den Rest und wird per Verschieben/Zoom bedient */
 html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }

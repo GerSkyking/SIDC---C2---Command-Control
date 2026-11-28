@@ -8,7 +8,7 @@ import { esc } from "./esc";
 import { codeOf, copyCode } from "./projectRefs";
 import { hoverHint } from "./ui";
 
-import { action, rowActions } from "./explorerActions";
+import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
@@ -100,7 +100,7 @@ export function renderPlanTree(
   opts: TreeOpts,
 ): void {
   host.replaceChildren();
-  host.classList.add("plan-explorer");
+  host.classList.add("workspace-explorer");
   const open = openSet();
   const subFolders = new Map<string, PlanFolder[]>();
   for (const f of folders) {
@@ -238,7 +238,7 @@ export function renderPlanTree(
 
   const planRow = (p: PlanItem): HTMLElement => {
     const row = document.createElement("div");
-    row.className = "tree-row tree-plan";
+    row.className = "tree-row tree-leaf";
     row.draggable = true;
     const canManage = p.level === "owner" || p.level === "editor";
     row.innerHTML =
@@ -273,10 +273,8 @@ export function renderPlanTree(
   };
 
   const planLabel = (p: PlanItem): string =>
-    `<span class="tree-leaf-icon" aria-hidden="true">${icon("map", 16)}</span>
-    <span class="tree-plan-label"><a href="#/plans/${p.id}" class="tree-name">${esc(p.name)}</a>` +
-    (opts.mapName ? `<span class="tree-map" title="${t("plans.map")}">${esc(opts.mapName(p.map_id))}</span>` : "") +
-    `</span>`;
+    explorerLeafLabel(`#/plans/${p.id}`, p.name, "map",
+      opts.mapName ? `<span class="tree-map" title="${t("plans.map")}">${esc(opts.mapName(p.map_id))}</span>` : "");
 
   /** Virtueller Ordner „Projekte → Projektname → Pläne": nur Lesen/Öffnen, Rechte regelt die Plan-Freigabe. */
   const renderProjectPlans = (box: HTMLElement) => {
@@ -296,13 +294,13 @@ export function renderPlanTree(
       r.className = "tree-row tree-folder";
       setDepth(r, depth);
       r.innerHTML =
-        folderLabel(label) +
+        explorerFolderLabel(label) +
         `<span class="tree-count" title="${t("folder.count")}">${count}</span>`;
       group.append(r);
       const toggle = r.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
       let kids: HTMLElement | undefined;
       const show = (expanded: boolean) => {
-        syncToggle(toggle, expanded);
+        syncExplorerFolderToggle(toggle, expanded);
         if (expanded && !kids) {
           kids = contents();
           group.append(kids);
@@ -321,7 +319,7 @@ export function renderPlanTree(
     };
     const readRow = (p: ProjectPlanItem, depth: number): HTMLElement => {
       const row = document.createElement("div");
-      row.className = "tree-row tree-plan";
+      row.className = "tree-row tree-leaf";
       setDepth(row, depth);
       row.innerHTML = planLabel(p) + `<span class="badge" title="${t("tip.plan.level")}">${t("acl.role." + p.level)}</span>`;
       if (p.level === "owner") rowActions(row, p.name, action(t("plans.shares"), "users", "data-shares"));
@@ -348,17 +346,6 @@ export function renderPlanTree(
     opts.onSelectFolder?.(id);
   };
 
-  const syncToggle = (button: HTMLButtonElement, expanded: boolean) => {
-    button.title = t(expanded ? "common.collapse" : "common.expand");
-    button.setAttribute("aria-expanded", String(expanded));
-    button.querySelector(".tree-folder-icons")!.innerHTML =
-      icon(expanded ? "chevronDown" : "chevron", 16) + icon(expanded ? "folderOpen" : "folder", 16);
-  };
-
-  const folderLabel = (label: string) =>
-    `<button type="button" class="tree-folder-toggle tree-name">
-      <span class="tree-folder-icons" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
-
   const setDepth = (row: HTMLElement, depth: number) =>
     row.style.setProperty("--tree-depth", String(depth));
 
@@ -376,7 +363,7 @@ export function renderPlanTree(
       setDepth(fRow, depth);
       fRow.draggable = true;
       fRow.innerHTML =
-        folderLabel(f.name) +
+        explorerFolderLabel(f.name) +
         `<span class="tree-count" title="${t("folder.count")}">${deepCount(f.id)}</span>`;
       if (canManageFolder(f)) rowActions(fRow, f.name,
         action(t("folder.new"), "plus", "data-newsub") +
@@ -384,13 +371,13 @@ export function renderPlanTree(
         action(t("plans.moveTo"), "move", "data-move-folder") +
         action(t("common.delete"), "trash", "data-delf", true));
       const toggle = fRow.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
-      syncToggle(toggle, isOpen);
+      syncExplorerFolderToggle(toggle, isOpen);
       let kids: HTMLDivElement | undefined;
       const setOpen = (v: boolean) => {
         if (v) open.add(f.id);
         else open.delete(f.id);
         saveOpen(open);
-        syncToggle(toggle, v);
+        syncExplorerFolderToggle(toggle, v);
         if (v) kids ??= renderFolderContents();
         if (kids) kids.hidden = !v;
       };
@@ -448,7 +435,7 @@ export function renderPlanTree(
   const rootHead = document.createElement("div");
   rootHead.className = "tree-row tree-root" + (selectedFolder(pid) === null ? " selected" : "");
   rootHead.innerHTML =
-    folderLabel(t("folder.root")) +
+    explorerFolderLabel(t("folder.root")) +
     `<span class="tree-count" title="${t("folder.count")}">${plans.length}</span>` +
     (canCreateFolders
       ? `<span class="tree-actions"><button id="tree-newfolder" title="${t("folder.newHint")}">${icon("plus", 14)} ${t("folder.new")}</button></span>`
@@ -459,11 +446,11 @@ export function renderPlanTree(
     hint.classList.add("tree-actions");
     rootHead.querySelector(".tree-count")!.before(hint);
   }
-  syncToggle(toggle, rootOpen());
+  syncExplorerFolderToggle(toggle, rootOpen());
   let body: HTMLDivElement | undefined;
   const showRoot = (expanded: boolean) => {
     setRootOpen(expanded);
-    syncToggle(toggle, expanded);
+    syncExplorerFolderToggle(toggle, expanded);
     if (expanded) body ??= renderRootContents();
     if (body) body.hidden = !expanded;
   };

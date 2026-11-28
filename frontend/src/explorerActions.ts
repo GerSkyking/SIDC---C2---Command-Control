@@ -2,6 +2,23 @@ import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
 
+export function explorerFolderLabel(label: string): string {
+  return `<button type="button" class="tree-folder-toggle tree-name">
+    <span class="tree-folder-icons" aria-hidden="true"></span><span>${esc(label)}</span></button>`;
+}
+
+export function syncExplorerFolderToggle(button: HTMLButtonElement, expanded: boolean): void {
+  button.title = t(expanded ? "common.collapse" : "common.expand");
+  button.setAttribute("aria-expanded", String(expanded));
+  button.querySelector(".tree-folder-icons")!.innerHTML =
+    icon(expanded ? "chevronDown" : "chevron", 16) + icon(expanded ? "folderOpen" : "folder", 16);
+}
+
+export function explorerLeafLabel(href: string, label: string, symbol: string, details = ""): string {
+  return `<span class="tree-leaf-icon" aria-hidden="true">${icon(symbol, 16)}</span>
+    <span class="tree-leaf-label"><a href="${esc(href)}" class="tree-name">${esc(label)}</a>${details}</span>`;
+}
+
 export function action(label: string, symbol: string, attr: string, danger = false): string {
   return `<button type="button" ${attr} ${danger ? 'class="danger"' : ""}>${icon(symbol, 16)}<span>${label}</span></button>`;
 }

@@ -9,7 +9,7 @@ import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
 import { openSettings } from "./settings";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
 
 type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
 const TABS: { id: Tab; ic: string; key: string }[] = [
@@ -26,9 +26,9 @@ const TABS: { id: Tab; ic: string; key: string }[] = [
   { id: "members", ic: "users", key: "proj.tab.members" },
 ];
 
-function shell(me: Me, title: string, body: string, crumbs = ""): string {
+function shell(me: Me, title: string, body: string, crumbs = "", workspace = false): string {
   return `
-   <div class="shell">
+   <div class="shell${workspace ? " workspace-shell" : ""}">
     ${sidebar("projects", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar">
@@ -36,6 +36,7 @@ function shell(me: Me, title: string, body: string, crumbs = ""): string {
       <span class="grow"></span>
       ${themeSwitch()}${langSelect()}
       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
+      ${workspace ? `<span class="muted">${esc(me.display_name || me.username)} (${esc(me.role)})</span>` : ""}
     </div>
     ${body}
     </div>
@@ -104,7 +105,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
 
   app.innerHTML = shell(
     me,
-    "",
+    t("nav.projects"),
     `<main class="plan-workspace proj-list">
       <header class="plan-workspace-heading">
         <h1>${t("proj.heading")}</h1>
@@ -114,20 +115,24 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
       ${loadErr ? `<p class="error" role="alert">${esc(loadErr)}</p>` : ""}
       ${
         canCreate
-          ? `<dialog class="plan-create project-create" id="pj-dialog" aria-labelledby="pj-title">
+          ? `<dialog class="plan-create" id="pj-dialog" aria-labelledby="pj-title">
                <form class="plan-create-form" id="pj-form">
-                 <header class="plan-create-head"><h2 id="pj-title">${t("proj.newTitle")}</h2></header>
-                 <div class="create-grid project-create-fields">
+                 <header class="plan-create-head"><h2 id="pj-title">${t("proj.newTitle")}</h2>
+                   <button type="button" class="icon-btn" data-pj-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+                 </header>
+                 <div class="plan-create-body project-create-fields">
                    <div class="field"><label for="pj-name">${t("proj.name")}</label>
                      <input id="pj-name" maxlength="120" placeholder="${t("proj.namePh")}" autocomplete="off" autofocus aria-required="true" aria-describedby="pj-msg" /></div>
                    <div class="field"><label for="pj-desc">${t("proj.desc")}</label>
                      <textarea id="pj-desc" rows="3" placeholder="${t("proj.descPh")}"></textarea></div>
-                   <div class="field"><label for="pj-folder">${t("plans.wizardFolder")}</label>
-                     <select id="pj-folder"></select></div>
+                   <fieldset class="plan-create-options" id="pj-folder">
+                     <legend>${t("plans.wizardFolder")}</legend>
+                     <div class="plan-create-list"></div>
+                   </fieldset>
                    <p class="create-msg" id="pj-msg" role="status"></p>
                  </div>
                  <footer class="plan-create-foot">
-                   <button type="button" id="pj-cancel">${t("common.cancel")}</button>
+                   <button type="button" data-pj-close>${t("common.cancel")}</button>
                    <button class="primary" type="submit" id="pj-go">${icon("plus", 14)} ${t("proj.create")}</button>
                  </footer>
                </form>
@@ -135,9 +140,9 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
           : ""
       }
       <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
-      <div class="plan-tree proj-tree" id="projTree" role="tree" aria-label="${t("pt.treeLabel")}"></div>
+      <div class="plan-tree workspace-explorer proj-tree" id="projTree" aria-label="${t("pt.treeLabel")}"></div>
       </div>
-    </main>`,
+    </main>`, "", true,
   );
   wireShell(app);
   paint();
@@ -155,17 +160,19 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
   const form = app.querySelector<HTMLFormElement>("#pj-form")!;
   const nameInput = form.querySelector<HTMLInputElement>("#pj-name")!;
   const descriptionInput = form.querySelector<HTMLTextAreaElement>("#pj-desc")!;
-  const folderInput = form.querySelector<HTMLSelectElement>("#pj-folder")!;
+  const folderInput = form.querySelector<HTMLFieldSetElement>("#pj-folder")!;
   const msg = form.querySelector<HTMLElement>("#pj-msg")!;
   const toggle = app.querySelector<HTMLButtonElement>("#pj-new")!;
   const submit = form.querySelector<HTMLButtonElement>("#pj-go")!;
-  const cancel = form.querySelector<HTMLButtonElement>("#pj-cancel")!;
+  const closeButtons = form.querySelectorAll<HTMLButtonElement>("[data-pj-close]");
   toggle.addEventListener("click", () => {
-    folderInput.replaceChildren(new Option(t("pt.root"), ""), ...folders.map((f) => new Option(projectFolderPath(folders, f.id), f.id)));
-    folderInput.value = "";
+    const choices = folders.map((f) => ({ id: f.id, label: projectFolderPath(folders, f.id) }));
+    choices.sort((a, b) => a.label.localeCompare(b.label));
+    folderInput.querySelector(".plan-create-list")!.innerHTML =
+      creationChoice("folder", "", t("pt.root"), true) + choices.map((f) => creationChoice("folder", f.id, f.label)).join("");
     dialog.showModal();
   });
-  cancel.addEventListener("click", () => dialog.close());
+  closeButtons.forEach((button) => button.addEventListener("click", () => dialog.close()));
   dialog.addEventListener("cancel", (event) => { if (submit.disabled) event.preventDefault(); });
   dialog.addEventListener("close", () => toggle.focus());
   nameInput.addEventListener("input", () => {
@@ -188,20 +195,21 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     msg.textContent = "";
     nameInput.classList.remove("invalid");
     nameInput.removeAttribute("aria-invalid");
+    const folderId = new FormData(form).get("folder")?.toString() || null;
     submit.disabled = true;
-    cancel.disabled = true;
+    closeButtons.forEach((button) => { button.disabled = true; });
     nameInput.readOnly = true;
     descriptionInput.readOnly = true;
     folderInput.disabled = true;
     try {
-      const p = await api.createProject(name, descriptionInput.value.trim(), folderInput.value || null);
+      const p = await api.createProject(name, descriptionInput.value.trim(), folderId);
       dialog.close();
       if (dialog.isConnected) location.hash = `#/projects/${p.id}`;
     } catch (e) {
       msg.textContent = e instanceof Error ? e.message : String(e);
     } finally {
       submit.disabled = false;
-      cancel.disabled = false;
+      closeButtons.forEach((button) => { button.disabled = false; });
       nameInput.readOnly = false;
       descriptionInput.readOnly = false;
       folderInput.disabled = false;

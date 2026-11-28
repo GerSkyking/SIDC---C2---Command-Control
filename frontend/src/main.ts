@@ -278,7 +278,7 @@ async function renderPlanList(): Promise<void> {
   ]);
   const canCreate = me!.can_create_plans_effective && maps.some((m) => m.status === "ready");
   app.innerHTML = `
-   <div class="shell plans-shell">
+   <div class="shell workspace-shell">
     ${sidebar("plans", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar">
@@ -323,7 +323,7 @@ async function renderPlanList(): Promise<void> {
 
   const create = app.querySelector<HTMLButtonElement>("#planCreateOpen");
   create?.addEventListener("click", () => {
-    openPlanCreate(create.closest<HTMLElement>(".plans-shell")!, maps, folders, me!.id);
+    openPlanCreate(create.closest<HTMLElement>(".workspace-shell")!, maps, folders, me!.id);
   });
 }
 

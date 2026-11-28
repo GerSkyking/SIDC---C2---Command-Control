@@ -2,7 +2,7 @@ import { api, ApiError, type AclCandidate, type AclEntry, type MapItem, type Pla
 import { esc } from "./esc";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { hoverHint } from "./ui";
+import { creationChoice as choice, hoverHint } from "./ui";
 
 type Grant = Omit<AclEntry, "id">;
 const roles = ["viewer", "editor", "owner"] as const;
@@ -11,10 +11,6 @@ const flagLabels = ["acl.place", "acl.move", "acl.deletePerm", "acl.draw"];
 const subjectKey = (entry: Pick<Grant, "subject_type" | "subject_id">) => `${entry.subject_type}:${entry.subject_id}`;
 const subjectLabel = (subject: AclCandidate) =>
   subject.subject_type === "group" ? `${subject.name} ${t("proj.members.group")}` : subject.name;
-const choice = (name: string, value: string, label: string, checked = false, attrs = "") =>
-  `<label class="plan-create-choice"><input type="radio" name="${name}" value="${esc(value)}" ${checked ? "checked" : ""} ${attrs} />
-    <span>${esc(label)}</span></label>`;
-
 export function openPlanCreate(
   host: HTMLElement,
   maps: MapItem[],
