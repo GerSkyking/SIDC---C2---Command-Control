@@ -1788,29 +1788,41 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   .audit-entry > summary > .ic { grid-column: 2; grid-row: 1; }
   .audit-entry dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); }
 }
-.storage-section-head > strong, .storage-size, .storage-metrics dd { font-variant-numeric: tabular-nums; }
-.storage-list { margin: 0; padding: 0; list-style: none; }
+.storage-size, .storage-metrics dd { font-variant-numeric: tabular-nums; }
+.storage-items { margin: 0; padding: 0; list-style: none; }
 .storage-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(5rem, auto);
+  grid-template-columns: minmax(0, 1fr) auto 1rem;
   align-items: center;
-  gap: .4rem 1rem;
-  padding: .65rem .85rem;
+  gap: .4rem .75rem;
+  padding: .6rem .85rem;
   min-height: 2.75rem;
 }
-.storage-row + .storage-row { border-top: 1px solid var(--border); }
+.storage-overview { min-height: 3.5rem; }
+.storage-overview h2 { margin: 0; }
+.storage-overview .storage-size { font-size: 1.25rem; }
+.storage-section-head {
+  border-block: 1px solid var(--border);
+  min-height: 2.2rem;
+  padding-block: .35rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .85rem;
+}
+.storage-section-head h3 { margin: 0; font: inherit; font-weight: 600; }
+.storage-items > li + li { border-top: 1px solid var(--border); }
+.storage-entry > summary { list-style: none; cursor: pointer; }
+.storage-entry > summary::-webkit-details-marker { display: none; }
+.storage-entry > summary:hover, .storage-entry[open] > summary { background: var(--elevated); }
+.storage-entry > summary:focus-visible { outline-offset: -2px; }
+.storage-entry[open] > summary > .ic { transform: rotate(90deg); }
 .storage-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
 .storage-name .ic { flex: none; color: var(--muted); }
 .storage-name span { min-width: 0; }
-.storage-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem .65rem; margin: 0; font-size: .8rem; }
+.storage-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 8rem)); gap: .4rem .65rem; margin: 0; padding: .65rem .85rem .85rem 2.35rem; font-size: .8rem; }
 .storage-metrics dt { color: var(--muted); overflow-wrap: anywhere; }
 .storage-metrics dd { margin: .15rem 0 0; }
-.storage-size { grid-column: 3; justify-self: end; }
-@media (max-width: 760px) {
-  .storage-row { grid-template-columns: minmax(0, 1fr) auto; }
-  .storage-size { grid-column: 2; grid-row: 1; }
-  .storage-metrics { grid-column: 1 / -1; padding-inline-start: 1.5rem; }
-}
+.storage-size { grid-column: 2; justify-self: end; white-space: nowrap; }
 /* Papierkorb: Auswahl und Sammelaktionen */
 .trash-list .trash-bar { cursor: default; flex-wrap: wrap; row-gap: .4rem; font-weight: 600; }
 .trash-list .trash-bar[hidden], .trash-bulk[hidden], #trashList[hidden] { display: none; }

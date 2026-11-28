@@ -13,7 +13,7 @@ export function adminStorageHtml(): string {
       <p class="plan-workspace-notice error" role="alert">${t("admin.storage.loadError")}</p>
       <button type="button" data-storage-retry>${t("plans.wizardRetry")}</button>
     </div>
-    <div class="admin-lists" data-storage-content hidden></div>
+    <section class="storage-list" data-storage-content aria-labelledby="storage-total" hidden></section>
   </main>`;
 }
 
@@ -21,37 +21,37 @@ function metric(label: string, value: string | number): string {
   return `<div><dt>${t("admin.storage." + label)}</dt><dd>${value}</dd></div>`;
 }
 
+function storageRow(symbol: string, name: string, bytes: number, expandable = false): string {
+  return `<span class="storage-name">${icon(symbol, 16)}<span>${esc(name)}</span></span>
+    <strong class="storage-size">${fmtBytes(bytes)}</strong>
+    ${expandable ? icon("chevron", 14) : ""}`;
+}
+
 function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[]): string {
   const projectTotal = projects.reduce((sum, row) => sum + row.total_bytes, 0);
   const mapTotal = maps.reduce((sum, row) => sum + row.bytes, 0);
-  return `<section aria-labelledby="storage-total">
-      <div class="admin-section-head storage-section-head">
+  return `<header class="storage-row storage-overview">
         <div class="admin-section-title" data-storage-heading><h2 id="storage-total" class="admin-section-h">${t("admin.storage.grand")}</h2></div>
-        <strong>${fmtBytes(projectTotal + mapTotal)}</strong>
-      </div>
-    </section>
+        <strong class="storage-size">${fmtBytes(projectTotal + mapTotal)}</strong>
+    </header>
     <section aria-labelledby="storage-projects">
-      <div class="admin-section-head storage-section-head">
-        <h2 id="storage-projects" class="admin-section-h">${t("admin.storage.projects")}</h2><strong>${fmtBytes(projectTotal)}</strong>
+      <div class="storage-row storage-section-head">
+        <h3 id="storage-projects">${t("admin.storage.projects")}</h3><span class="storage-size">${fmtBytes(projectTotal)}</span>
       </div>
-      ${projects.length ? `<ul class="storage-list">${projects.map((row) => `<li class="storage-row">
-        <a class="storage-name" href="#/projects/${esc(encodeURIComponent(row.project_id))}">${icon("compass", 16)}<span>${esc(row.name)}</span></a>
+      ${projects.length ? `<ul class="storage-items">${projects.map((row) => `<li><details class="storage-entry">
+        <summary class="storage-row">${storageRow("compass", row.name, row.total_bytes, true)}</summary>
         <dl class="storage-metrics">
           ${metric("images", fmtBytes(row.images_bytes))}
           ${metric("docs", fmtBytes(row.docs_bytes))}
           ${metric("plans", row.plans_count)}
         </dl>
-        <strong class="storage-size">${fmtBytes(row.total_bytes)}</strong>
-      </li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.empty")}</p>`}
+      </details></li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.empty")}</p>`}
     </section>
     <section aria-labelledby="storage-maps">
-      <div class="admin-section-head storage-section-head">
-        <h2 id="storage-maps" class="admin-section-h">${t("admin.storage.maps")}</h2><strong>${fmtBytes(mapTotal)}</strong>
+      <div class="storage-row storage-section-head">
+        <h3 id="storage-maps">${t("admin.storage.maps")}</h3><span class="storage-size">${fmtBytes(mapTotal)}</span>
       </div>
-      ${maps.length ? `<ul class="storage-list">${maps.map((row) => `<li class="storage-row">
-        <span class="storage-name">${icon("map", 16)}<span>${esc(row.name)}</span></span>
-        <strong class="storage-size">${fmtBytes(row.bytes)}</strong>
-      </li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.mapsEmpty")}</p>`}
+      ${maps.length ? `<ul class="storage-items">${maps.map((row) => `<li class="storage-row">${storageRow("map", row.name, row.bytes)}</li>`).join("")}</ul>` : `<p class="tree-empty">${t("admin.storage.mapsEmpty")}</p>`}
     </section>`;
 }
 
