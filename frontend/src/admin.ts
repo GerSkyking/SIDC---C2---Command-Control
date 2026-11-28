@@ -1,5 +1,6 @@
 // Admin-Bereich, kategorisiert: Benutzer & Gruppen / Log / Config (Karten + Kataloge).
 import { api } from "./api";
+import { adminLogHtml, mountAdminLog } from "./adminLog";
 import { mountUsersPage, usersPageHtml } from "./adminUsers";
 import { configHtml, wireConfig } from "./adminConfig";
 import { mountBridgeAdmin } from "./bridgeUi";
@@ -54,48 +55,9 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
   }
 
   if (section === "log") {
-    app.innerHTML = shell(
-      `<h2>${t("admin.log")}</h2>
-       <div class="row">
-         <input id="lg-action" placeholder="action (login, plan, map, …)" />
-         <input id="lg-user" placeholder="${t("auth.username")}" />
-         <button id="lg-load">${t("admin.logFilter")}</button>
-         <button id="lg-more">${t("admin.logMore")}</button>
-       </div>
-       <div id="lg-out"><table class="acl-tbl"><tbody></tbody></table></div>`,
-      t("admin.log"),
-    );
+    app.innerHTML = shell(adminLogHtml(), t("admin.log"), true);
     postShell(app);
-    let logOffset = 0;
-    const loadLog = async (reset: boolean, count = 30) => {
-      if (reset) logOffset = 0;
-      const r = await api.adminAudit({
-        limit: count,
-        offset: logOffset,
-        action: (app.querySelector("#lg-action") as HTMLInputElement).value.trim(),
-        user: (app.querySelector("#lg-user") as HTMLInputElement).value.trim(),
-      });
-      const tb = app.querySelector("#lg-out tbody")!;
-      if (reset) tb.innerHTML = "";
-      tb.insertAdjacentHTML(
-        "beforeend",
-        r.items
-          .map(
-            (x) => `<tr>
-              <td style="text-align:left">${new Date(x.ts).toLocaleString()}</td>
-              <td>${esc(x.user)}</td><td><code>${esc(x.action)}</code></td><td>${esc(x.target)}</td>
-              <td style="text-align:left;color:var(--muted)">${Object.entries(x.detail)
-                .map(([k, v]) => `${esc(k)}=${esc(String(v))}`)
-                .join(" ")}</td>
-            </tr>`,
-          )
-          .join(""),
-      );
-      logOffset += r.items.length;
-    };
-    app.querySelector("#lg-load")!.addEventListener("click", () => void loadLog(true).catch(() => {}));
-    app.querySelector("#lg-more")!.addEventListener("click", () => void loadLog(false).catch(() => {}));
-    void loadLog(true, 20);
+    mountAdminLog(app);
     return;
   }
 
