@@ -863,7 +863,8 @@ label.chk input { width: auto; }
 .orbat-main .orb-row .tree-row-actions { flex: none; margin-inline-start: auto; }
 /* Zeile: Name eingerückt, Stärke/Status/Aufklärung in festen Spalten untereinander */
 .orbat-main { container-type: inline-size; }
-.orbat-main .orb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 1.25rem; min-height: 2.6rem; }
+.orbat-main .orb-row { display: grid; grid-template-columns: minmax(0, 19rem) auto minmax(0, 1fr); align-items: center; column-gap: 1.25rem; min-height: 2.6rem; }
+.orbat-main .orb-row > .tree-row-actions { justify-self: end; }
 .orb-lead { display: flex; align-items: center; gap: .5rem; min-width: 0; padding-inline-start: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem)); }
 .orbat-main .orb-facts { display: grid; grid-template-columns: 5.5rem 7rem 10.5rem; align-items: center; column-gap: .75rem; }
 .orb-facts > * { min-width: 0; justify-self: start; }
