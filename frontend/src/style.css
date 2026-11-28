@@ -1697,7 +1697,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .config-map-list .tree-leaf-icon { padding-inline-start: 0; }
 .config-repos { margin-top: .75rem; }
 .config-repos .badge { display: inline-flex; align-items: center; gap: .25rem; }
-.config-map-origin { flex: 0 0 9rem; }
+.config-map-origin { flex: 0 0 10.5rem; }
 .config-map-list .badge { min-width: 5rem; text-align: center; }
 .config-map-list .config-map-importing {
   display: inline-flex;

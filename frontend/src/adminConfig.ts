@@ -42,7 +42,7 @@ export function configMapsHtml(
             ${m.error ? `<span class="tree-map error">${esc(m.error)}</span>` : ""}
           </span>
           <span class="config-map-origin tree-map" title="${t("admin.mapOrigin")}">
-            ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
+            ${t("admin.mapOriginLabel")} ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
           </span>
           <span class="badge${m.status === "importing" ? " config-map-importing" : ""}" title="${t("tip.cfg.mapStatus")}">
             ${m.status === "importing" ? '<span class="config-map-spinner" aria-hidden="true"></span>' : ""}
