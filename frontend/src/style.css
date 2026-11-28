@@ -867,16 +867,16 @@ label.chk input { width: auto; }
 .orb-facts > * { min-width: 0; justify-self: start; }
 .orbat-main .orb-node.is-match .orb-name { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .2em; }
 /* Gemeinsames Spaltenraster für alle Zeilen (Subgrid): Name so breit wie nötig (max. 28 rem),
-   Stärke direkt daneben, eine flexible Lücke, dann Status, Aufklärung und Menü rechts. */
-.orbat-main .orb-tree { display: grid; grid-template-columns: fit-content(28rem) auto minmax(1rem, 1fr) auto auto auto; column-gap: 1.25rem; }
+   danach Stärke, Status und Aufklärung gleichmäßig verteilt, Menü rechts. */
+.orbat-main .orb-tree { display: grid; grid-template-columns: fit-content(28rem) repeat(3, minmax(max-content, 1fr)) auto; column-gap: 1.25rem; }
 .orbat-main .orb-tree > :not(.orb-node) { grid-column: 1 / -1; }
 .orbat-main .orb-node { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .orbat-main .orb-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; min-height: 2.6rem; }
 .orbat-main .orb-facts { display: contents; }
 .orbat-main .orb-qty { grid-column: 2; }
-.orbat-main .orb-status { grid-column: 4; }
-.orbat-main .orb-rel { grid-column: 5; }
-.orbat-main .orb-row > .tree-row-actions { grid-column: 6; justify-self: end; }
+.orbat-main .orb-status { grid-column: 3; }
+.orbat-main .orb-rel { grid-column: 4; }
+.orbat-main .orb-row > .tree-row-actions { grid-column: 5; justify-self: end; }
 @container (max-width: 42rem) {
   .orbat-main .orb-tree, .orbat-main .orb-node { display: block; }
   .orbat-main .orb-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: .1rem; padding-block: .3rem; }
