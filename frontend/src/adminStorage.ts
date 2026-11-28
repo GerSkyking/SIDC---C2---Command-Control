@@ -33,7 +33,10 @@ function systemStorage(filesystems: StorageFilesystem[], dbBytes: number): strin
       ${filesystems.length ? filesystems.map((fs, i) => {
         // App-Anteil: Karten- und Upload-Verzeichnisse plus Datenbank (einmal, beim ersten Dateisystem)
         const appBytes = fs.app_bytes + (i === 0 ? dbBytes : 0);
-        const areas = fs.areas.map((area) => t("admin.storage." + area)).join(" / ");
+        // Ein Datenträger: schlicht „Server-Datenträger“; mehrere: mit den Bereichen, die darauf liegen
+        const areas = filesystems.length > 1
+          ? `${t("admin.storage.disk")} (${fs.areas.map((area) => t("admin.storage." + area)).join(", ")})`
+          : t("admin.storage.disk");
         const usedShare = Math.max(0, Math.min(1, fs.used_bytes / fs.total_bytes));
         const appShare = fs.used_bytes > 0 ? Math.max(0, Math.min(1, appBytes / fs.used_bytes)) : 0;
         return `<div class="storage-filesystem">
