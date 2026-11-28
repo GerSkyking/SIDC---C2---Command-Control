@@ -4,6 +4,7 @@ import { api, ApiError, type MapItem, type MapSource } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { esc } from "./esc";
+import { action, rowActions } from "./explorerActions";
 import { confirmDialog, toastError } from "./notify";
 
 export const CATALOGS: { key: string; label: string; file: string }[] = [
@@ -29,38 +30,48 @@ export function configHtml(
 ): string {
   // Techniker ohne „Karten verwalten“ sieht die Kartenliste nur zum Lesen (kein Import, keine Quellen).
   return `
-    <div class="row"><h2 style="margin:0">${t("admin.maps")}</h2><span class="grow"></span>
-      ${staff ? `<button id="restart" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>` : ""}</div>
-    <table><tbody>
-      ${maps
-        .map(
-          (m) => `<tr>
-            <td>${esc(m.name)} <span class="muted">${esc(m.id)}</span></td>
-            <td><span class="badge" title="${t("tip.cfg.mapStatus")}">${esc(m.status)}</span></td>
-            <td class="muted">${esc(m.error ?? "")}</td>
-            ${canMaps ? `<td>
-              <input type="file" accept=".zip" data-upd="${esc(m.id)}" style="display:none" />
-              <button data-updbtn="${esc(m.id)}" title="${t("tip.cfg.mapUpdate")}">${t("admin.update")}</button>
-              <button data-reimport="${esc(m.id)}" title="${t("tip.cfg.mapReimport")}">${t("admin.fromLink")}</button>
-              <button class="icon-btn" data-delmap="${esc(m.id)}" title="${t("common.delete")}">${icon("trash", 16)}</button>
-            </td>` : ""}
-          </tr>`,
-        )
-        .join("")}
-    </tbody></table>
-    ${canMaps ? `<div class="row">
-      <input id="mid" placeholder="${t("admin.mapId")}" />
-      <input id="mname" placeholder="${t("admin.displayName")}" />
-    </div>
-    <div class="row">
-      <input id="murl" placeholder="${t("admin.downloadUrl")}" style="flex:1" />
-      <button id="mi">${t("admin.viaLink")}</button>
-    </div>
-    <div class="row">
-      <input type="file" id="mfile" accept=".zip,application/zip" style="flex:1" />
-      <button id="mu">${t("admin.upload")}</button>
-    </div>
-    <div id="mprogress" class="muted"></div>
+    <section aria-labelledby="cfg-map-heading">
+      <div class="admin-section-head">
+        <h2 id="cfg-map-heading" class="admin-section-h">${t("admin.maps")}</h2>
+        ${canMaps ? `<button type="button" class="primary" id="map-import-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.mapImport")}</button>` : ""}
+      </div>
+      <div class="plan-tree workspace-explorer config-map-list">
+        ${maps.map((m) => `<div class="tree-row tree-leaf" data-config-map="${esc(m.id)}" data-map-name="${esc(m.name)}">
+          <span class="tree-leaf-icon" aria-hidden="true">${icon("map", 16)}</span>
+          <span class="tree-leaf-label">
+            <span class="tree-name">${esc(m.name)}</span>
+            <span class="tree-map">${esc(m.id)}</span>
+            ${m.error ? `<span class="tree-map error">${esc(m.error)}</span>` : ""}
+          </span>
+          <span class="badge" title="${t("tip.cfg.mapStatus")}">${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}</span>
+          ${canMaps ? `<input type="file" accept=".zip,application/zip" data-upd="${esc(m.id)}" hidden />` : ""}
+        </div>`).join("") || `<div class="tree-empty">${t("admin.storage.mapsEmpty")}</div>`}
+      </div>
+      ${canMaps ? `<p id="mprogress" class="muted config-map-progress" role="status"></p>` : ""}
+    </section>
+    ${canMaps ? `<dialog class="plan-create" id="map-import" aria-labelledby="map-import-title">
+      <div class="plan-create-form">
+        <header class="plan-create-head"><h2 id="map-import-title">${t("admin.mapImport")}</h2>
+          <button type="button" class="icon-btn" data-map-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+        </header>
+        <div class="plan-create-body project-create-fields">
+          <div class="admin-user-fields">
+            <div class="field"><label for="mid">${t("admin.mapId")}</label><input id="mid" autocomplete="off" /></div>
+            <div class="field"><label for="mname">${t("admin.displayName")}</label><input id="mname" /></div>
+          </div>
+          <div class="config-map-method">
+            <div class="field"><label for="murl">${t("admin.downloadUrl")}</label><input type="url" id="murl" /></div>
+            <button type="button" id="mi">${t("admin.viaLink")}</button>
+          </div>
+          <div class="config-map-method">
+            <div class="field"><label for="mfile">${t("admin.mapZip")}</label><input type="file" id="mfile" accept=".zip,application/zip" /></div>
+            <button type="button" id="mu">${t("admin.upload")}</button>
+          </div>
+          <p id="map-import-message" class="create-msg" role="status"></p>
+        </div>
+        <footer class="plan-create-foot"><button type="button" data-map-close>${t("common.cancel")}</button></footer>
+      </div>
+    </dialog>
 
     <h2>${t("src.heading")}</h2>
     <div class="stack">
@@ -107,7 +118,13 @@ export function configHtml(
           ${legalStatus[p.key] ? `<button class="icon-btn" data-dellegal="${p.key}" title="${t("common.delete")}">${icon("trash", 16)}</button>` : ""}
         </td>
       </tr>`,
-    ).join("")}</tbody></table>` : ""}`;
+    ).join("")}</tbody></table>
+    <section aria-labelledby="cfg-system-heading">
+      <div class="admin-section-head">
+        <h2 id="cfg-system-heading" class="admin-section-h">${t("admin.configSystem")}</h2>
+        <button id="restart" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>
+      </div>
+    </section>` : ""}`;
 }
 
 export function wireConfig(root: HTMLElement, reload: () => void): void {
@@ -116,29 +133,60 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   const mapName = () => q<HTMLInputElement>("#mname")!.value.trim();
   const prog = () => q<HTMLDivElement>("#mprogress")!;
   const fail = (e: unknown) => toastError(e);
+  const importDialog = q<HTMLDialogElement>("#map-import");
+  const importOpen = q<HTMLButtonElement>("#map-import-open");
+  const importMessage = q<HTMLElement>("#map-import-message");
+  const importButtons = root.querySelectorAll<HTMLButtonElement>("#mi, #mu, [data-map-close]");
+  let importing = false;
 
-  q("#mi")?.addEventListener("click", async () => {
-    const url = q<HTMLInputElement>("#murl")!.value.trim();
-    if (!mapId() || !mapName() || !url) return;
-    try {
-      await api.importMap(mapId(), mapName(), url);
-      setTimeout(reload, 600);
-    } catch (e) {
-      fail(e);
-    }
+  importOpen?.addEventListener("click", () => {
+    importDialog!.showModal();
+    q("#mid")?.focus();
   });
-  q("#mu")?.addEventListener("click", async () => {
-    const f = q<HTMLInputElement>("#mfile")!.files?.[0];
-    if (!mapId() || !mapName() || !f) return;
-    try {
-      await api.uploadMapFile(mapId(), mapName(), f, (p) => (prog().textContent = `Upload ${p.toFixed(0)} %`));
-      prog().textContent = t("admin.processing");
-      setTimeout(reload, 1500);
-    } catch (e) {
-      prog().textContent = "";
-      fail(e);
-    }
+  importDialog?.addEventListener("close", () => importOpen?.focus());
+  importDialog?.addEventListener("cancel", (event) => { if (importing) event.preventDefault(); });
+  root.querySelectorAll("[data-map-close]").forEach((button) => button.addEventListener("click", () => importDialog?.close()));
+
+  root.querySelectorAll<HTMLElement>("[data-config-map]").forEach((row) => {
+    if (!row.querySelector("[data-upd]")) return;
+    const id = esc(row.dataset.configMap!);
+    rowActions(row, row.dataset.mapName!,
+      action(t("admin.mapUpdateFile"), "upload", `data-updbtn="${id}"`) +
+      action(t("admin.mapUpdateLink"), "link", `data-reimport="${id}"`) +
+      action(t("common.delete"), "trash", `data-delmap="${id}"`, true));
   });
+
+  const importMap = async (method: "url" | "file") => {
+    if (importing || !importMessage) return;
+    const source = q<HTMLInputElement>(method === "url" ? "#murl" : "#mfile")!;
+    const missing = !mapId() ? q("#mid") : !mapName() ? q("#mname")
+      : method === "url" ? (source.value.trim() ? null : source) : (source.files?.length ? null : source);
+    if (missing) {
+      importMessage.textContent = t("admin.mapImportRequired");
+      missing.focus();
+      return;
+    }
+    importMessage.textContent = "";
+    importing = true;
+    importButtons.forEach((button) => { button.disabled = true; });
+    try {
+      if (method === "url") {
+        await api.importMap(mapId(), mapName(), source.value.trim());
+      } else {
+        await api.uploadMapFile(mapId(), mapName(), source.files![0], (p) => {
+          importMessage.textContent = `Upload ${p.toFixed(0)} %`;
+        });
+      }
+      importMessage.textContent = t("admin.mapStatus.importing");
+      setTimeout(reload, method === "url" ? 600 : 1500);
+    } catch (e) {
+      importMessage.textContent = e instanceof Error ? e.message : String(e);
+      importing = false;
+      importButtons.forEach((button) => { button.disabled = false; });
+    }
+  };
+  q("#mi")?.addEventListener("click", () => void importMap("url"));
+  q("#mu")?.addEventListener("click", () => void importMap("file"));
   root.querySelectorAll<HTMLButtonElement>("[data-reimport]").forEach((b) =>
     b.addEventListener("click", async () => {
       try {

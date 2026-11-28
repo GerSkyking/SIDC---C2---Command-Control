@@ -1694,6 +1694,11 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .6rem; }
 .admin-section-head .admin-section-h { margin: 0; }
 .admin-section-title { display: flex; align-items: center; gap: .35rem; }
+.config-map-list .tree-leaf-icon { padding-inline-start: 0; }
+.config-map-progress:empty { display: none; }
+.config-map-method { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
+.config-map-method .field { flex: 1 1 14rem; }
+.config-map-method input { width: 100%; }
 .admin-section-head button { display: inline-flex; align-items: center; gap: .35rem; }
 .admin-section-h { margin: 0 0 .6rem; font-size: 1.15rem; letter-spacing: -0.01em; }
 .admin-hint { margin: 0 0 .75rem; font-size: .85rem; max-width: 70ch; }
