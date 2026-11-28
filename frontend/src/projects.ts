@@ -8,8 +8,7 @@ import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
-import { openSettings } from "./settings";
-import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
 
 type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
 const TABS: { id: Tab; ic: string; key: string }[] = [
@@ -35,8 +34,7 @@ function shell(me: Me, title: string, body: string, crumbs = "", workspace = fal
       ${crumbs || (title ? `<strong>${esc(title)}</strong>` : "")}
       <span class="grow"></span>
       ${themeSwitch()}${langSelect()}
-      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      ${workspace ? `<button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button>` : ""}
+      ${workspace ? `${userMenu(me)}` : ""}
     </div>
     ${body}
     </div>
@@ -47,7 +45,6 @@ function wireShell(app: HTMLElement): void {
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")?.addEventListener("click", openSettings);
 }
 
 export async function renderProjects(app: HTMLElement, me: Me, id?: string, tab?: string): Promise<void> {

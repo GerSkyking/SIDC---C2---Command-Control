@@ -25,9 +25,8 @@ function symbolSlot(sidc: string): string {
   return `<span class="orb-sym"><img src="${fig.src}" alt="" class="is-placed"
     style="width:${(fig.width * k).toFixed(1)}px;height:${(fig.height * k).toFixed(1)}px;left:calc(50% - ${(fig.cx * k).toFixed(1)}px);top:calc(50% - ${(fig.cy * k).toFixed(1)}px)" /></span>`;
 }
-import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
 import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
-import { openSettings } from "./settings";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
 const ROOT_OPEN_KEY = "sidc_orbat_root_open";
@@ -57,8 +56,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
       <span class="grow"></span>
       ${themeSwitch()}
       ${langSelect()}
-      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      <button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button>
+      ${userMenu(me)}
     </div>
     <main class="plan-workspace orbat-workspace" aria-labelledby="orbatTitle">
       <header class="plan-workspace-heading">
@@ -104,7 +102,6 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
 
   const $ = <T extends HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
   const layout = $("#o-layout");

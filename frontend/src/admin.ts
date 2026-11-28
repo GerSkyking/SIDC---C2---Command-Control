@@ -7,9 +7,7 @@ import { configCatalogsHtml, configMapsHtml, configSystemHtml, wireConfig } from
 import { mountBridgeAdmin } from "./bridgeUi";
 import { langSelect, t, wireLangSelect } from "./i18n";
 import { icon } from "./icons";
-import { openSettings } from "./settings";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch, type NavSection } from "./ui";
-import { esc } from "./esc";
+import { navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch, type NavSection } from "./ui";
 
 export type AdminSection = "users" | "log" | "config" | "storage";
 export type ConfigTab = "maps" | "catalogs" | "system";
@@ -30,8 +28,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
     ${sidebar(section as NavSection, { ...navAdmin(me ?? { role: "user" }), username: me?.display_name || me?.username || "", isMissionBuilder: !!me?.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar"><strong>${title}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
-      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      ${me ? `<button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button>` : ""}</div>
+      ${me ? `${userMenu(me)}` : ""}</div>
     ${body}
     </div>
    </div>`;
@@ -104,5 +101,4 @@ function postShell(app: HTMLElement): void {
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")?.addEventListener("click", openSettings);
 }

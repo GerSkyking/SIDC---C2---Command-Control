@@ -9,14 +9,14 @@ import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
 import { langSelect, t, wireLangSelect } from "./i18n";
 import { confirmDialog } from "./notify";
-import { initSettings, openSettings } from "./settings";
+import { initSettings } from "./settings";
 import { renderLegal } from "./legal";
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { LOGO_ANIMATION_MS, logoSvg, prefersReducedMotion } from "./logo";
 import { initTheme } from "./theme";
 import { installIconFallback } from "./sidc/symbol";
-import { LOGGED_OUT_KEY, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { LOGGED_OUT_KEY, navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
 
 initTheme();
 installIconFallback();
@@ -368,8 +368,7 @@ async function renderPlanList(): Promise<void> {
       <span class="grow"></span>
       ${themeSwitch()}
       ${langSelect()}
-      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      <button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me!.display_name || me!.username)} (${esc(me!.role)})</button>
+      ${userMenu(me!)}
     </div>
     <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
       <header class="plan-workspace-heading">
@@ -386,7 +385,6 @@ async function renderPlanList(): Promise<void> {
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
 
   renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans_effective, {
     user: { id: me!.id, isAdmin: me!.role === "admin" },

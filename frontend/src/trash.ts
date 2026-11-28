@@ -5,8 +5,7 @@ import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { langSelect, t, wireLangSelect } from "./i18n";
 import { confirmDialog, toast, toastError } from "./notify";
-import { openSettings } from "./settings";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
 
 const fill = (text: string, values: Record<string, string | number>): string =>
   text.replace(/\{(\w+)\}/g, (all, key: string) => (key in values ? String(values[key]) : all));
@@ -21,8 +20,7 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
       <span class="grow"></span>
       ${themeSwitch()}
       ${langSelect()}
-      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      <button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button>
+      ${userMenu(me)}
     </div>
     <main class="plan-workspace trash-workspace" aria-labelledby="trashTitle">
       <header class="plan-workspace-heading">
@@ -50,7 +48,6 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
 
   const $ = <T extends HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
   const list = $("#trashList");

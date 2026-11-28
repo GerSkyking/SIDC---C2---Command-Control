@@ -271,9 +271,10 @@ const TABS: { id: SettingsTab; icon: string; label: string }[] = [
   { id: "map", icon: "map", label: "settings.map" },
 ];
 
-// Name oben rechts bzw. in der Seitenleiste öffnet die Einstellungen direkt im Reiter „Konto“.
+// Benutzermenü oben rechts: „Konto“ öffnet direkt den Reiter Konto, „Einstellungen“ den zuletzt genutzten.
 document.addEventListener("click", (e) => {
-  if ((e.target as HTMLElement | null)?.closest?.("[data-open-account]")) openSettings("account");
+  const el = (e.target as HTMLElement | null)?.closest?.("[data-open-account], [data-open-settings]");
+  if (el) openSettings(el.hasAttribute("data-open-account") ? "account" : undefined);
 });
 
 export function openSettings(tab?: unknown): void {
@@ -303,7 +304,7 @@ export function openSettings(tab?: unknown): void {
     ).join("");
 
   const lang = getLang();
-  back.innerHTML = `<div class="card set-card">
+  back.innerHTML = `<div class="card set-card ws-palette">
     <div class="row set-head"><h1 style="flex:1">${icon("settings")} ${t("settings.title")}</h1>
       <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
     <div class="set-layout">

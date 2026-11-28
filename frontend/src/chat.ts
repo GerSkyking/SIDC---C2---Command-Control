@@ -15,8 +15,7 @@ import { langSelect, t, wireLangSelect } from "./i18n";
 import { attachMentions, renderMentionText } from "./mentionInput";
 import { a11yModal, confirmDialog, promptDialog, toastError } from "./notify";
 import { relTime, startPolling } from "./projectUtil";
-import { openSettings } from "./settings";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
 
 const SYSTEM = "system";
 
@@ -26,8 +25,7 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     ${sidebar("chat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
     <div class="shell-main">
      <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
-       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-       <button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button></div>
+       ${userMenu(me)}</div>
      <div class="chat" id="chat">
       <aside class="chat-side">
         <div class="chat-side-h"><strong>${t("chat.conversations")}</strong>
@@ -41,7 +39,6 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")?.addEventListener("click", openSettings);
 
   const root = app.querySelector<HTMLElement>("#chat")!;
   const listEl = app.querySelector<HTMLElement>("#chList")!;

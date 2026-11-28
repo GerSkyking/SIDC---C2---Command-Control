@@ -102,6 +102,55 @@ export function wireThemeSwitch(root: ParentNode): void {
 export const LOGGED_OUT_KEY = "sidc_logged_out";
 
 /** Sitzung im Tool beenden und zur Anmeldeseite. */
+const REPO_URL = "https://github.com/GerSkyking/SIDC---C2---Command-Control";
+
+/** Benutzermenü oben rechts: Name, Konto, Einstellungen, Abmelden. */
+export function userMenu(me: { username: string; display_name?: string | null; role: string }): string {
+  const name = me.display_name || me.username;
+  return `<div class="user-menu">
+    <button type="button" class="user-menu-btn" aria-haspopup="menu" aria-expanded="false" title="${t("settings.openAccount")}"
+      aria-label="${t("settings.openAccount")}: ${esc(name)}">${icon("users", 16)}<span class="user-menu-name">${esc(name)}</span>${icon("chevronDown", 14)}</button>
+    <div class="tree-menu user-menu-pop" popover role="menu" aria-label="${t("settings.openAccount")}">
+      <div class="user-menu-head"><strong>${esc(name)}</strong><span class="muted">${esc(me.username)} · ${esc(me.role)}</span></div>
+      <button type="button" role="menuitem" data-open-account>${icon("users", 16)}<span>${t("settings.tabAccount")}</span></button>
+      <button type="button" role="menuitem" data-open-settings>${icon("settings", 16)}<span>${t("settings.title")}</span></button>
+      <button type="button" role="menuitem" class="danger" data-logout>${icon("logout", 16)}<span>${t("auth.logout")}</span></button>
+    </div>
+  </div>`;
+}
+
+function wireUserMenu(root: ParentNode): void {
+  const btn = root.querySelector<HTMLButtonElement>(".user-menu-btn");
+  const menu = root.querySelector<HTMLElement>(".user-menu-pop");
+  if (!btn || !menu) return;
+  btn.popoverTargetElement = menu;
+  menu.addEventListener("toggle", (e) => {
+    const open = (e as ToggleEvent).newState === "open";
+    btn.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const a = btn.getBoundingClientRect();
+    const w = menu.getBoundingClientRect().width;
+    menu.style.top = `${a.bottom + 4}px`;
+    menu.style.left = `${Math.max(8, Math.min(a.right, window.innerWidth - 8) - w)}px`;
+    menu.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+  });
+  menu.addEventListener("keydown", (e) => {
+    const items = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const j = e.key === "ArrowDown" ? (i + 1) % items.length : e.key === "ArrowUp" ? (i - 1 + items.length) % items.length
+      : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+    if (j < 0) return;
+    e.preventDefault();
+    items[j].focus();
+  });
+  menu.addEventListener("click", (e) => {
+    if (!(e.target as Element).closest("button")) return;
+    menu.hidePopover();
+    btn.focus({ preventScroll: true });
+  });
+  menu.querySelector("[data-logout]")!.addEventListener("click", logoutAndReload);
+}
+
 export async function logoutAndReload(): Promise<void> {
   await api.logout().catch(() => {});
   try {
@@ -161,12 +210,11 @@ export function sidebar(
       }
     </div>
     <div class="sb-foot">
-      <button type="button" class="sb-user" data-open-account title="${t("settings.openAccount")}" aria-label="${t("settings.openAccount")}: ${esc(opts.username)}">${icon("users", 16)}<span>${esc(opts.username)}</span></button>
       <div class="sb-legal">
         <a href="#/impressum">${t("legal.imprint")}</a>
         <a href="#/datenschutz">${t("legal.privacy")}</a>
+        <a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub</a>
       </div>
-      <button class="sb-item sb-logout" id="sbLogout" title="${t("auth.logout")}">${icon("logout")}<span>${t("auth.logout")}</span></button>
     </div>
   </nav>`;
 }
@@ -244,5 +292,5 @@ export function wireSidebar(root: ParentNode): void {
     window.addEventListener("chat-unread-changed", tick);
     void tick();
   }
-  root.querySelector("#sbLogout")?.addEventListener("click", logoutAndReload);
+  wireUserMenu(root); // jede Arbeitsseite hat Seitenleiste und Kopfleiste mit Benutzermenü
 }
