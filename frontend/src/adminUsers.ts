@@ -261,12 +261,14 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const editable = ctx.canGrant && !u.protected;
     const d = adminDialog("eu-title", t("admin.editUser"), `
       <div class="admin-user-fields">
-        <div class="field"><label for="eu-login">${t("admin.loginName")}</label>
-          <input id="eu-login" value="${esc(u.username)}" readonly ${u.protected ? 'aria-describedby="eu-protected"' : ""} /></div>
+        <div class="field admin-login-name">
+          <span>${t("admin.loginName")}</span>
+          <strong>${esc(u.username)}</strong>
+        </div>
         <div class="field"><label for="eu-name">${t("settings.displayName")}</label>
           <input id="eu-name" maxlength="64" autocomplete="off" ${editable ? "" : "readonly"} /></div>
       </div>
-      ${u.protected ? `<div class="admin-account-note" id="eu-protected">
+      ${u.protected ? `<div class="admin-account-note">
         <span class="admin-row-lock">${icon("lock", 15)}</span>
         <div><strong>${t("admin.protected")}</strong><p class="muted">${t("admin.protectedHint")}</p></div>
       </div>` : ""}
@@ -284,7 +286,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       return Object.keys(body).length ? api.patchUser(u.id, body) : Promise.resolve();
     }, () => { toast(t("admin.saved"), { kind: "success" }); void refresh(u.username); });
     d.show();
-    d.dialog.querySelector<HTMLInputElement>(editable ? "#eu-name" : "#eu-login")?.focus();
+    d.dialog.querySelector<HTMLElement>(editable ? "#eu-name" : "[data-close]")?.focus();
   };
 
   const newUser = () => {
