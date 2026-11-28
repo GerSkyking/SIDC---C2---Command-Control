@@ -23,9 +23,13 @@ export interface UsersContext {
 }
 
 /** Kurzfassung der Rechte für die Zeile. */
+function enabledRightLabels(o: Partial<Record<RightKey, boolean | undefined>>): string[] {
+  return RIGHTS.filter((r) => o[r.key]).map((r) => t(r.label));
+}
+
 function rightsSummary(o: Partial<Record<RightKey, boolean | undefined>>): string {
-  const badges = RIGHTS.filter((r) => o[r.key])
-    .map((r) => `<span class="badge">${esc(t(r.label))}</span>`).join("");
+  const badges = enabledRightLabels(o)
+    .map((label) => `<span class="badge">${esc(label)}</span>`).join("");
   return `<span class="admin-row-badges">${badges}</span>`;
 }
 
@@ -179,13 +183,13 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const paint = () => {
     const uHost = $("#au-users");
     uHost.replaceChildren();
-    const memberships = new Map<string, string[]>();
+    const memberships = new Map<string, AdminGroup[]>();
     for (const group of groups) {
       if (group.is_system) continue;
       for (const userId of group.member_ids) {
-        const names = memberships.get(userId) ?? [];
-        names.push(group.name);
-        memberships.set(userId, names);
+        const memberGroups = memberships.get(userId) ?? [];
+        memberGroups.push(group);
+        memberships.set(userId, memberGroups);
       }
     }
     for (const u of users) uHost.append(userRow(u, memberships.get(u.id) ?? []));
@@ -196,7 +200,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   };
 
   // ── Benutzer ──
-  const userRow = (u: AdminUser, memberships: string[]): HTMLElement => {
+  const userRow = (u: AdminUser, memberships: AdminGroup[]): HTMLElement => {
     const hasOidc = u.has_oidc ?? !u.is_local;
     const row = document.createElement("div");
     row.className = "tree-row tree-leaf";
@@ -214,7 +218,11 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         </span>
         <span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>
         ${memberships.length ? `<span class="admin-row-badges admin-memberships" role="group" aria-label="${esc(t("admin.groups"))}">
-          ${memberships.map((name) => `<span class="badge">${icon("groups", 12)}<span>${esc(name)}</span></span>`).join("")}
+          ${memberships.map((group) => {
+            const rights = enabledRightLabels(group);
+            return `<span class="badge">${icon("groups", 12)}<span>${esc(group.name)}${rights.length
+              ? ` <span class="admin-membership-rights">(${esc(rights.join(" · "))})</span>` : ""}</span></span>`;
+          }).join("")}
         </span>` : ""}
         ${rightsSummary(u)}
       </span>`;

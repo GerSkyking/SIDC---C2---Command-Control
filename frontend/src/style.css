@@ -1715,6 +1715,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-row-badges .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .admin-memberships .ic { flex: none; }
 .admin-memberships .badge > span { min-width: 0; }
+.admin-membership-rights { color: var(--fg); }
 #au-users .tree-leaf-label { grid-template-columns: minmax(0, 1.6fr) minmax(0, .65fr) repeat(2, minmax(0, 2fr)); }
 #au-users .admin-row-badges:last-child { grid-column: 4; }
 .admin-list .admin-off { color: var(--warn); border-color: var(--warn); }
