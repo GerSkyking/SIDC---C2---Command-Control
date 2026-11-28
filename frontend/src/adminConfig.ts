@@ -51,7 +51,7 @@ export function configMapsHtml(
       ${canMaps ? `<p id="mprogress" class="muted config-map-progress" role="status"></p>` : ""}
     </section>
     ${canMaps ? `<dialog class="plan-create" id="map-import" aria-labelledby="map-import-title">
-      <div class="plan-create-form">
+      <form class="plan-create-form" novalidate>
         <header class="plan-create-head"><h2 id="map-import-title">${t("admin.mapImport")}</h2>
           <button type="button" class="icon-btn" data-map-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
         </header>
@@ -60,18 +60,27 @@ export function configMapsHtml(
             <div class="field"><label for="mid">${t("admin.mapId")}</label><input id="mid" autocomplete="off" /></div>
             <div class="field"><label for="mname">${t("admin.displayName")}</label><input id="mname" /></div>
           </div>
-          <div class="config-map-method">
-            <div class="field"><label for="murl">${t("admin.downloadUrl")}</label><input type="url" id="murl" /></div>
-            <button type="button" id="mi">${t("admin.viaLink")}</button>
+          <div class="proj-tabs config-map-tabs" role="tablist" aria-label="${t("admin.mapImportSource")}">
+            <button type="button" class="proj-tab active" role="tab" id="map-link-tab" aria-controls="map-link-panel" aria-selected="true">
+              ${icon("link", 16)} ${t("admin.mapImportLink")}
+            </button>
+            <button type="button" class="proj-tab" role="tab" id="map-file-tab" aria-controls="map-file-panel" aria-selected="false" tabindex="-1">
+              ${icon("upload", 16)} ${t("admin.mapZip")}
+            </button>
           </div>
-          <div class="config-map-method">
+          <div id="map-link-panel" role="tabpanel" aria-labelledby="map-link-tab">
+            <div class="field"><label for="murl">${t("admin.downloadUrl")}</label><input type="url" id="murl" /></div>
+          </div>
+          <div id="map-file-panel" role="tabpanel" aria-labelledby="map-file-tab" hidden>
             <div class="field"><label for="mfile">${t("admin.mapZip")}</label><input type="file" id="mfile" accept=".zip,application/zip" /></div>
-            <button type="button" id="mu">${t("admin.upload")}</button>
           </div>
           <p id="map-import-message" class="create-msg" role="status"></p>
         </div>
-        <footer class="plan-create-foot"><button type="button" data-map-close>${t("common.cancel")}</button></footer>
-      </div>
+        <footer class="plan-create-foot">
+          <button type="button" data-map-close>${t("common.cancel")}</button>
+          <button type="submit" class="primary">${t("admin.mapImportSubmit")}</button>
+        </footer>
+      </form>
     </dialog>
     <dialog class="plan-create" id="map-source-edit" aria-labelledby="map-source-title">
       <form class="plan-create-form">
@@ -182,24 +191,11 @@ export function configSystemHtml(legalStatus: Record<string, boolean>): string {
 
 export function wireConfig(root: HTMLElement, reload: () => void): void {
   const q = <T extends HTMLElement>(s: string) => root.querySelector<T>(s);
-  const mapId = () => q<HTMLInputElement>("#mid")!.value.trim();
-  const mapName = () => q<HTMLInputElement>("#mname")!.value.trim();
   const prog = () => q<HTMLDivElement>("#mprogress")!;
   const fail = (e: unknown) => toastError(e);
   const importDialog = q<HTMLDialogElement>("#map-import");
-  const importOpen = q<HTMLButtonElement>("#map-import-open");
-  const importMessage = q<HTMLElement>("#map-import-message");
-  const importButtons = root.querySelectorAll<HTMLButtonElement>("#mi, #mu, [data-map-close]");
   const editSource = q<HTMLDialogElement>("#map-source-edit");
-  let importing = false;
-
-  importOpen?.addEventListener("click", () => {
-    importDialog!.showModal();
-    q("#mid")?.focus();
-  });
-  importDialog?.addEventListener("close", () => importOpen?.focus());
-  importDialog?.addEventListener("cancel", (event) => { if (importing) event.preventDefault(); });
-  root.querySelectorAll("[data-map-close]").forEach((button) => button.addEventListener("click", () => importDialog?.close()));
+  if (importDialog) wireMapImport(root, importDialog, reload);
 
   root.querySelectorAll<HTMLElement>("[data-config-map]").forEach((row) => {
     if (!row.querySelector("[data-upd]")) return;
@@ -212,37 +208,6 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   });
   if (editSource) wireMapSource(root, editSource);
 
-  const importMap = async (method: "url" | "file") => {
-    if (importing || !importMessage) return;
-    const source = q<HTMLInputElement>(method === "url" ? "#murl" : "#mfile")!;
-    const missing = !mapId() ? q("#mid") : !mapName() ? q("#mname")
-      : method === "url" ? (source.value.trim() ? null : source) : (source.files?.length ? null : source);
-    if (missing) {
-      importMessage.textContent = t("admin.mapImportRequired");
-      missing.focus();
-      return;
-    }
-    importMessage.textContent = "";
-    importing = true;
-    importButtons.forEach((button) => { button.disabled = true; });
-    try {
-      if (method === "url") {
-        await api.importMap(mapId(), mapName(), source.value.trim());
-      } else {
-        await api.uploadMapFile(mapId(), mapName(), source.files![0], (p) => {
-          importMessage.textContent = `Upload ${p.toFixed(0)} %`;
-        });
-      }
-      importMessage.textContent = t("admin.mapStatus.importing");
-      setTimeout(reload, method === "url" ? 600 : 1500);
-    } catch (e) {
-      importMessage.textContent = e instanceof Error ? e.message : String(e);
-      importing = false;
-      importButtons.forEach((button) => { button.disabled = false; });
-    }
-  };
-  q("#mi")?.addEventListener("click", () => void importMap("url"));
-  q("#mu")?.addEventListener("click", () => void importMap("file"));
   root.querySelectorAll<HTMLButtonElement>("[data-reimport]").forEach((b) =>
     b.addEventListener("click", async () => {
       try {
@@ -441,6 +406,81 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
       /* Verbindung bricht beim Neustart erwartungsgemäß ab */
     }
     setTimeout(() => location.reload(), 6000);
+  });
+}
+
+function wireMapImport(root: HTMLElement, dialog: HTMLDialogElement, reload: () => void): void {
+  const open = root.querySelector<HTMLButtonElement>("#map-import-open")!;
+  const form = dialog.querySelector("form")!;
+  const id = form.querySelector<HTMLInputElement>("#mid")!;
+  const name = form.querySelector<HTMLInputElement>("#mname")!;
+  const url = form.querySelector<HTMLInputElement>("#murl")!;
+  const file = form.querySelector<HTMLInputElement>("#mfile")!;
+  const message = form.querySelector<HTMLElement>("#map-import-message")!;
+  const tabs = [...form.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const buttons = form.querySelectorAll<HTMLButtonElement>("button");
+  let active = tabs[0];
+  let importing = false;
+
+  function selectTab(selected: HTMLButtonElement): void {
+    active = selected;
+    for (const tab of tabs) {
+      const current = tab === selected;
+      tab.classList.toggle("active", current);
+      tab.setAttribute("aria-selected", String(current));
+      tab.tabIndex = current ? 0 : -1;
+      form.querySelector<HTMLElement>(`#${tab.getAttribute("aria-controls")}`)!.hidden = !current;
+    }
+    message.textContent = "";
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", (event) => {
+      const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1]
+        : ["ArrowLeft", "ArrowRight"].includes(event.key) ? tabs[1 - index] : null;
+      if (!next) return;
+      event.preventDefault();
+      selectTab(next);
+      next.focus();
+    });
+  });
+  open.addEventListener("click", () => { dialog.showModal(); id.focus(); });
+  dialog.addEventListener("close", () => open.focus());
+  dialog.addEventListener("cancel", (event) => { if (importing) event.preventDefault(); });
+  form.querySelectorAll("[data-map-close]").forEach((button) => button.addEventListener("click", () => dialog.close()));
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (importing) return;
+    const fromUrl = active === tabs[0];
+    const archive = file.files?.[0];
+    const missing = !id.value.trim() ? id : !name.value.trim() ? name
+      : fromUrl ? (!url.value.trim() ? url : null) : (!archive ? file : null);
+    if (missing) {
+      message.textContent = t("admin.mapImportRequired");
+      missing.focus();
+      return;
+    }
+    message.textContent = "";
+    if (fromUrl && !url.reportValidity()) return;
+    importing = true;
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      if (fromUrl) {
+        await api.importMap(id.value.trim(), name.value.trim(), url.value.trim());
+      } else {
+        await api.uploadMapFile(id.value.trim(), name.value.trim(), archive!, (p) => {
+          message.textContent = `Upload ${p.toFixed(0)} %`;
+        });
+      }
+      message.textContent = t("admin.mapStatus.importing");
+      setTimeout(reload, fromUrl ? 600 : 1500);
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : String(error);
+      importing = false;
+      buttons.forEach((button) => { button.disabled = false; });
+    }
   });
 }
 

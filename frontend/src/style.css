@@ -1706,9 +1706,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-config-panel.list { max-width: none; min-width: 0; margin: 1rem 0 0; padding: 0; }
 .admin-config-panel > h2, .admin-config-panel > p { margin: 0; }
 .config-map-progress:empty { display: none; }
-.config-map-method { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-.config-map-method .field { flex: 1 1 14rem; }
-.config-map-method input { width: 100%; }
+.config-map-tabs > button { background: transparent; border: 0; border-bottom: 2px solid transparent; }
+#map-import [role="tabpanel"] input { width: 100%; }
 .admin-section-head button { display: inline-flex; align-items: center; gap: .35rem; }
 .admin-section-h { margin: 0 0 .6rem; font-size: 1.15rem; letter-spacing: -0.01em; }
 .admin-hint { margin: 0 0 .75rem; font-size: .85rem; max-width: 70ch; }
