@@ -67,8 +67,6 @@ export function openPlanCreate(
           </fieldset>
         </section>
         <section data-step hidden>
-          <h3 tabindex="-1">${t("plans.wizardAccess")}</h3>
-          <p class="muted">${t("plans.wizardAccessHint")}</p>
           <div data-candidates></div>
           <div data-grants></div>
         </section>
@@ -201,7 +199,7 @@ export function openPlanCreate(
     back.disabled = step === 0;
     next.textContent = t(step === 3 ? "plans.create" : "common.next");
     (panels[step].querySelector<HTMLElement>("input:checked") ??
-      panels[step].querySelector<HTMLElement>("input, h3"))?.focus();
+      panels[step].querySelector<HTMLElement>("input") ?? next).focus();
     if (step === 3 && !accessLoaded && !candidatesBox.childElementCount) void loadCandidates();
   };
   form.addEventListener("input", () => showError());
