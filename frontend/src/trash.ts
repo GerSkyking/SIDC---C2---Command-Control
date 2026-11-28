@@ -29,7 +29,6 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
         <h1 id="trashTitle" tabindex="-1">${t("nav.trash")}</h1>
         <button type="button" class="danger" id="trashEmptyAll" hidden>${icon("trash", 16)} ${t("trash.emptyAll")}</button>
       </header>
-      <p class="plan-workspace-notice muted">${t("trash.hint")}</p>
       <div class="proj-load-state" id="trashLoadState">
         <p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>
         <p class="plan-workspace-notice error" role="alert" hidden>${t("trash.loadFailed")}</p>
