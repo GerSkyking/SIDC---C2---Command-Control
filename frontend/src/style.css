@@ -1597,6 +1597,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .workspace-explorer .tree-leaf .badge { flex: none; }
 .workspace-explorer .tree-row-actions { flex: none; margin-inline-start: .125rem; }
 .workspace-explorer .tree-more,
+.config-file-list .config-row-action,
 .orbat-main .tree-more {
   width: 2rem;
   height: 2rem;
@@ -1607,6 +1608,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 }
 .workspace-explorer .tree-more:hover,
 .workspace-explorer .tree-more:has(+ :popover-open),
+.config-file-list .config-row-action:hover,
 .orbat-main .tree-more:hover,
 .orbat-main .tree-more:has(+ :popover-open) {
   border-color: var(--border);
@@ -1654,7 +1656,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 @media (max-width: 760px) {
   .workspace-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
   .workspace-explorer .tree-row { min-height: 3rem; }
-  .workspace-explorer .tree-more, .orbat-main .tree-more { width: 2.5rem; height: 2.5rem; }
+  .workspace-explorer .tree-more, .config-file-list .config-row-action, .orbat-main .tree-more { width: 2.5rem; height: 2.5rem; }
 }
 @media (max-width: 800px) {
   .create-grid { grid-template-columns: 1fr; }

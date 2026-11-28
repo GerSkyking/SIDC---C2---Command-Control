@@ -193,6 +193,10 @@ function configFilesHtml(
         </span>
         <span class="badge ${file.loaded ? "badge-success" : "badge-error"}">${t(file.loaded ? "admin.loaded" : "admin.missing")}</span>
         <input type="file" accept="${file.accept}" data-${kind}="${file.key}" hidden />
+        ${file.loaded ? "" : `<div class="tree-row-actions">
+          <button type="button" class="icon-btn config-row-action" data-${kind}btn="${file.key}"
+            title="${t("admin.upload")}" aria-label="${t("admin.upload")} · ${esc(file.name)}">${icon("upload", 16)}</button>
+        </div>`}
       </div>`).join("")}
     </div>
   </section>`;
@@ -370,12 +374,11 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   root.querySelectorAll<HTMLElement>("[data-config-hint]").forEach((heading) =>
     heading.append(hoverHint(t(heading.dataset.configHint!))),
   );
-  root.querySelectorAll<HTMLElement>("[data-config-file]").forEach((row) => {
+  root.querySelectorAll<HTMLElement>("[data-config-file][data-file-loaded]").forEach((row) => {
     const { configFile: kind, fileKey: key } = row.dataset;
-    const loaded = row.hasAttribute("data-file-loaded");
     rowActions(row, row.querySelector(".tree-name")!.textContent!,
-      action(t(loaded ? "admin.update" : "admin.upload"), "upload", `data-${kind}btn="${key}"`) +
-      (loaded ? action(t("common.delete"), "trash", `data-del${kind}="${key}"`, true) : ""));
+      action(t("admin.update"), "upload", `data-${kind}btn="${key}"`) +
+      action(t("common.delete"), "trash", `data-del${kind}="${key}"`, true));
   });
 
   // SIDC-Kataloge

@@ -3,7 +3,6 @@ import { api } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
 import { a11yModal, toast, toastError } from "./notify";
-import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { hoverHint } from "./ui";
 
@@ -119,12 +118,16 @@ export function mountBridgeAdmin(host: HTMLElement): void {
       </div>
       <div class="plan-tree workspace-explorer config-file-list">
         ${ov.enabled ? "" : `<div class="tree-empty">${t("brg.off")}</div>`}
-        ${ov.links.map((l) => `<div class="tree-row tree-leaf" data-bridge-link="${esc(l.id)}">
+        ${ov.links.map((l) => `<div class="tree-row tree-leaf">
           <span class="tree-leaf-icon">${icon("link", 16)}</span>
           <span class="tree-leaf-label">
             <span class="tree-name">${esc(l.conversation_name)}</span>
             <span class="tree-map">${l.channel_name ? `${esc(l.group_name)} #${esc(l.channel_name)}` : esc(l.external_id)}</span>
           </span>
+          <div class="tree-row-actions">
+            <button type="button" class="icon-btn config-row-action danger" data-rm="${esc(l.id)}"
+              title="${t("brg.remove")}" aria-label="${t("brg.remove")} · ${esc(l.conversation_name)}">${icon("unlink", 16)}</button>
+          </div>
         </div>`).join("") || (ov.enabled ? `<div class="tree-empty">${t("brg.none")}</div>` : "")}
       </div>
       ${ov.enabled ? `<div class="config-bridge-fields">
@@ -150,10 +153,6 @@ export function mountBridgeAdmin(host: HTMLElement): void {
         <button type="button" class="primary" data-link ${ov.channels.length && ov.conversations.length ? "" : "disabled"}>${icon("link", 16)} ${t("brg.link")}</button>
       </div>` : ""}`;
     host.querySelector(".admin-section-title")!.append(hoverHint(t("brg.adminHint")));
-    host.querySelectorAll<HTMLElement>("[data-bridge-link]").forEach((row) => {
-      rowActions(row, row.querySelector(".tree-name")!.textContent!,
-        action(t("brg.remove"), "unlink", `data-rm="${esc(row.dataset.bridgeLink!)}"`, true));
-    });
     host.querySelectorAll<HTMLElement>("[data-rm]").forEach((b) =>
       b.addEventListener("click", async () => {
         await api.bridgeAdminUnlink(b.dataset.rm!).catch(toastError);
