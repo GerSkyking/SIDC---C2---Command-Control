@@ -35,6 +35,18 @@ document.addEventListener(
   },
   true,
 );
+// Lädt danach ein Ersatzbild (z. B. das milsymbol-Fallback für fehlende APP-6-Icons), wieder einblenden.
+document.addEventListener(
+  "load",
+  (e) => {
+    const el = e.target;
+    if (el instanceof HTMLImageElement && el.dataset.hideOnError !== undefined) {
+      el.style.removeProperty("visibility");
+      el.style.removeProperty("display");
+    }
+  },
+  true,
+);
 document.addEventListener("click", (e) => {
   const el = e.target as HTMLElement | null;
   if (el instanceof HTMLInputElement && el.dataset.selectOnClick !== undefined) el.select();
