@@ -1707,7 +1707,19 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-config-panel > h2, .admin-config-panel > p { margin: 0; }
 .config-map-progress:empty { display: none; }
 .config-map-tabs > button { background: transparent; border: 0; border-bottom: 2px solid transparent; }
-#map-import [role="tabpanel"] input { width: 100%; }
+#map-import [role="tabpanel"] input { width: 100%; block-size: 2.5rem; }
+#map-import input[type="file"] { padding-block: .25rem; }
+#map-import input::file-selector-button {
+  height: 100%;
+  margin-inline-end: .55rem;
+  padding-inline: .55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--elevated);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
 .admin-section-head button { display: inline-flex; align-items: center; gap: .35rem; }
 .admin-section-h { margin: 0 0 .6rem; font-size: 1.15rem; letter-spacing: -0.01em; }
 .admin-hint { margin: 0 0 .75rem; font-size: .85rem; max-width: 70ch; }
