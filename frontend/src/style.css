@@ -24,7 +24,8 @@
   --ok: #46c26a;
   --badge-success: #70c9a1;
   --badge-success-text: var(--badge-success);
-  --warn: #ffce3a;
+  --status-warning: #ffce3a;
+  --warn: var(--status-warning);
   --focus: #e3ac00;
   --shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
   --panel: var(--surface);
@@ -47,7 +48,7 @@
   --danger: #95374a;
   --ok: #2f9e51;
   --badge-success-text: #265940;
-  --warn: #b9791a;
+  --warn: #765600;
   --focus: #a67c00;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
@@ -900,7 +901,10 @@ label.chk input { width: auto; }
   color: var(--badge-success-text);
   border-color: var(--badge-success);
 }
-.st-damaged { color: var(--warn); border-color: var(--warn); }
+.st-damaged, .config-map-list .config-map-importing {
+  color: var(--warn);
+  border-color: var(--status-warning);
+}
 .badge-error, .st-destroyed, .fb-kind.k-bug {
   color: var(--danger);
   border-color: var(--status-error);
@@ -1714,9 +1718,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   align-items: center;
   justify-content: center;
   gap: .35rem;
-  color: color-mix(in srgb, var(--warn) 70%, var(--fg));
-  background: color-mix(in srgb, var(--warn) 10%, var(--panel));
-  border-color: var(--warn);
+  background: color-mix(in srgb, var(--status-warning) 10%, var(--panel));
 }
 .config-map-spinner {
   width: .75rem;
