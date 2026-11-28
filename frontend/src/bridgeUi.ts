@@ -3,6 +3,9 @@ import { api } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
 import { a11yModal, toast, toastError } from "./notify";
+import { action, rowActions } from "./explorerActions";
+import { icon } from "./icons";
+import { hoverHint } from "./ui";
 
 function codeBox(code: string, mins: number): string {
   return `<div class="brg-code"><div class="row" style="gap:.5rem"><code>${esc(code)}</code><button data-copy="${esc(code)}">${t("brg.copy")}</button></div>
@@ -109,23 +112,29 @@ export function mountBridgeAdmin(host: HTMLElement): void {
       host.innerHTML = "";
       return;
     }
+    if (!host.isConnected) return;
     const groups = [...new Set(ov.channels.map((c) => c.group_name))];
-    host.innerHTML = `<h2>${t("brg.adminTitle")}</h2>
-      <p class="muted" style="font-size:.82rem;margin:0">${t("brg.adminHint")}</p>
-      ${ov.enabled ? "" : `<p class="error">${t("brg.off")}</p>`}
-      <table><tbody>${
-        ov.links.length
-          ? ov.links
-              .map(
-                (l) => `<tr><td>${esc(l.conversation_name)}</td><td>${l.channel_name ? `${esc(l.group_name)} #${esc(l.channel_name)}` : esc(l.external_id)}</td>
-                  <td style="text-align:right"><button class="danger" data-rm="${esc(l.id)}">${t("brg.remove")}</button></td></tr>`,
-              )
-              .join("")
-          : `<tr><td class="muted">${t("brg.none")}</td></tr>`
-      }</tbody></table>
-      <div class="row" style="gap:.4rem;flex-wrap:wrap">
-        <select id="bga-conv" title="${t("tip.brg.conv")}" aria-label="${t("tip.brg.conv")}">${ov.conversations.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
-        <select id="bga-chan" title="${t("tip.brg.chan")}" aria-label="${t("tip.brg.chan")}">${
+    host.innerHTML = `<div class="admin-section-head">
+        <div class="admin-section-title"><h2 class="admin-section-h" id="cfg-bridge-heading">${t("brg.adminTitle")}</h2></div>
+      </div>
+      <div class="plan-tree workspace-explorer config-file-list">
+        ${ov.enabled ? "" : `<div class="tree-empty">${t("brg.off")}</div>`}
+        ${ov.links.map((l) => `<div class="tree-row tree-leaf" data-bridge-link="${esc(l.id)}">
+          <span class="tree-leaf-icon">${icon("link", 16)}</span>
+          <span class="tree-leaf-label">
+            <span class="tree-name">${esc(l.conversation_name)}</span>
+            <span class="tree-map">${l.channel_name ? `${esc(l.group_name)} #${esc(l.channel_name)}` : esc(l.external_id)}</span>
+          </span>
+        </div>`).join("") || (ov.enabled ? `<div class="tree-empty">${t("brg.none")}</div>` : "")}
+      </div>
+      ${ov.enabled ? `<div class="config-bridge-fields">
+        <div class="field">
+          <label for="bga-conv">${t("brg.chatLabel")}</label>
+          <select id="bga-conv" ${ov.conversations.length ? "" : "disabled"}>${ov.conversations.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select>
+        </div>
+        <div class="field">
+          <label for="bga-chan">${t("brg.channelLabel")}</label>
+          <select id="bga-chan" ${ov.channels.length ? "" : "disabled"}>${
           ov.channels.length
             ? groups
                 .map(
@@ -136,8 +145,15 @@ export function mountBridgeAdmin(host: HTMLElement): void {
                 )
                 .join("")
             : `<option value="">${t("brg.noChannels")}</option>`
-        }</select>
-        <button class="primary" data-link ${ov.channels.length && ov.conversations.length ? "" : "disabled"}>${t("brg.link")}</button></div>`;
+          }</select>
+        </div>
+        <button type="button" class="primary" data-link ${ov.channels.length && ov.conversations.length ? "" : "disabled"}>${icon("link", 16)} ${t("brg.link")}</button>
+      </div>` : ""}`;
+    host.querySelector(".admin-section-title")!.append(hoverHint(t("brg.adminHint")));
+    host.querySelectorAll<HTMLElement>("[data-bridge-link]").forEach((row) => {
+      rowActions(row, row.querySelector(".tree-name")!.textContent!,
+        action(t("brg.remove"), "unlink", `data-rm="${esc(row.dataset.bridgeLink!)}"`, true));
+    });
     host.querySelectorAll<HTMLElement>("[data-rm]").forEach((b) =>
       b.addEventListener("click", async () => {
         await api.bridgeAdminUnlink(b.dataset.rm!).catch(toastError);

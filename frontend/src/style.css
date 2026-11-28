@@ -1742,7 +1742,22 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   .config-map-list .badge { min-width: 0; }
 }
 .admin-config-panel.list { max-width: none; min-width: 0; margin: 1rem 0 0; padding: 0; }
-.admin-config-panel > h2, .admin-config-panel > p { margin: 0; }
+.admin-config-panel > section + section { margin-block-start: .75rem; }
+.config-file-list .tree-leaf-icon { padding-inline-start: 0; }
+.config-file-list .tree-leaf .badge { min-inline-size: 4.75rem; text-align: center; }
+.config-bridge-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: .75rem;
+  margin-block-start: .75rem;
+}
+.config-bridge-fields select { width: 100%; }
+.config-bridge-fields button { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; }
+@media (max-width: 620px) {
+  .config-bridge-fields { grid-template-columns: minmax(0, 1fr); }
+  .config-bridge-fields button { justify-self: end; }
+}
 .config-map-progress:empty { display: none; }
 .config-map-tabs > button { background: transparent; border: 0; border-bottom: 2px solid transparent; }
 #map-import [role="tabpanel"] input { width: 100%; block-size: 2.5rem; }

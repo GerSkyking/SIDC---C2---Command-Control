@@ -6,13 +6,14 @@ import { icon } from "./icons";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { confirmDialog, toast, toastError } from "./notify";
+import { hoverHint } from "./ui";
 
 export const CATALOGS: { key: string; label: string; file: string }[] = [
-  { key: "all-markers", label: "Alle Marker", file: "SIDC_AllMarkersCatalog.json" },
-  { key: "quick-menu", label: "QuickMenü", file: "SIDC_QuickMarkerMenuCatalog.json" },
-  { key: "phaseline-style", label: "Phase-Line-Stil", file: "SIDC_PhaseLineStyleCatalog.json" },
-  { key: "modifiers", label: "Modifikatoren", file: "SIDC_ModifierCatalog.json" },
-  { key: "translations", label: "Übersetzungen (#Namen)", file: "SIDC_Translations.json" },
+  { key: "all-markers", label: "admin.catalogName.allMarkers", file: "SIDC_AllMarkersCatalog.json" },
+  { key: "quick-menu", label: "admin.catalogName.quickMenu", file: "SIDC_QuickMarkerMenuCatalog.json" },
+  { key: "phaseline-style", label: "admin.catalogName.phaseLine", file: "SIDC_PhaseLineStyleCatalog.json" },
+  { key: "modifiers", label: "admin.catalogName.modifiers", file: "SIDC_ModifierCatalog.json" },
+  { key: "translations", label: "admin.catalogName.translations", file: "SIDC_Translations.json" },
 ];
 
 export const LEGAL_PAGES: { key: "imprint" | "privacy"; label: string }[] = [
@@ -164,19 +165,37 @@ export function configMapsHtml(
 }
 
 export function configCatalogsHtml(catStatus: Record<string, boolean>): string {
-  return `<h2>${t("admin.catalog")}</h2>
-    <p class="muted">${t("admin.catalogHint")}</p>
-    <table><tbody>${CATALOGS.map(
-      (c) => `<tr>
-        <td>${c.label} <span class="muted">${c.file}</span></td>
-        <td><span class="badge ${catStatus[c.key] ? "badge-success" : "badge-error"}">${t(catStatus[c.key] ? "admin.loaded" : "admin.missing")}</span></td>
-        <td>
-          <input type="file" accept="${c.key === "translations" ? ".xlsx,application/json,.json" : "application/json,.json"}" data-cat="${c.key}" style="display:none" />
-          <button data-catbtn="${c.key}">${catStatus[c.key] ? t("admin.update") : t("admin.upload")}</button>
-          ${catStatus[c.key] ? `<button class="icon-btn" data-delcat="${c.key}" title="${t("common.delete")}">${icon("trash", 16)}</button>` : ""}
-        </td>
-      </tr>`,
-    ).join("")}</tbody></table>`;
+  return configFilesHtml("cat", "admin.catalog", "admin.catalogHint", "layers", CATALOGS.map((c) => ({
+    key: c.key,
+    name: t(c.label),
+    filename: c.file,
+    accept: c.key === "translations" ? ".xlsx,application/json,.json" : "application/json,.json",
+    loaded: !!catStatus[c.key],
+  })));
+}
+
+function configFilesHtml(
+  kind: "cat" | "legal", title: string, hint: string, symbol: string,
+  files: { key: string; name: string; filename?: string; accept: string; loaded: boolean }[],
+): string {
+  return `<section aria-labelledby="cfg-${kind}-heading">
+    <div class="admin-section-head">
+      <div class="admin-section-title" data-config-hint="${hint}">
+        <h2 class="admin-section-h" id="cfg-${kind}-heading">${t(title)}</h2>
+      </div>
+    </div>
+    <div class="plan-tree workspace-explorer config-file-list">
+      ${files.map((file) => `<div class="tree-row tree-leaf" data-config-file="${kind}" data-file-key="${file.key}" ${file.loaded ? "data-file-loaded" : ""}>
+        <span class="tree-leaf-icon" aria-hidden="true">${icon(symbol, 16)}</span>
+        <span class="tree-leaf-label">
+          <span class="tree-name">${esc(file.name)}</span>
+          ${file.filename ? `<span class="tree-map">${esc(file.filename)}</span>` : ""}
+        </span>
+        <span class="badge ${file.loaded ? "badge-success" : "badge-error"}">${t(file.loaded ? "admin.loaded" : "admin.missing")}</span>
+        <input type="file" accept="${file.accept}" data-${kind}="${file.key}" hidden />
+      </div>`).join("")}
+    </div>
+  </section>`;
 }
 
 export function configSystemHtml(legalStatus: Record<string, boolean>): string {
@@ -186,20 +205,10 @@ export function configSystemHtml(legalStatus: Record<string, boolean>): string {
         <button id="restart" class="warning" title="${t("tip.cfg.restart")}">${t("admin.restart")}</button>
       </div>
     </section>
-    <h2>${t("admin.legal")}</h2>
-    <p class="muted">${t("admin.legalHint")}</p>
-    <table><tbody>${LEGAL_PAGES.map(
-      (p) => `<tr>
-        <td>${t(p.label)}</td>
-        <td><span class="badge ${legalStatus[p.key] ? "badge-success" : "badge-error"}">${t(legalStatus[p.key] ? "admin.loaded" : "admin.missing")}</span></td>
-        <td>
-          <input type="file" accept=".md,.txt,text/markdown,text/plain" data-legal="${p.key}" style="display:none" />
-          <button data-legalbtn="${p.key}">${legalStatus[p.key] ? t("admin.update") : t("admin.upload")}</button>
-          ${legalStatus[p.key] ? `<button class="icon-btn" data-dellegal="${p.key}" title="${t("common.delete")}">${icon("trash", 16)}</button>` : ""}
-        </td>
-      </tr>`,
-    ).join("")}</tbody></table>
-    <section id="cfg-bridge" class="stack"></section>`;
+    ${configFilesHtml("legal", "admin.legal", "admin.legalHint", "notes", LEGAL_PAGES.map((p) => ({
+      key: p.key, name: t(p.label), accept: ".md,.txt,text/markdown,text/plain", loaded: !!legalStatus[p.key],
+    })))}
+    <section id="cfg-bridge" aria-labelledby="cfg-bridge-heading"></section>`;
 }
 
 export function wireConfig(root: HTMLElement, reload: () => void): void {
@@ -292,7 +301,7 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
       box.innerHTML = `<span class="muted">${t("src.loading")}</span>`;
       try {
         const files = await api.mapSourceFiles(sid, true);
-        const catOpts = CATALOGS.map((c) => `<option value="${c.key}">${c.label}</option>`).join("");
+        const catOpts = CATALOGS.map((c) => `<option value="${c.key}">${t(c.label)}</option>`).join("");
         box.innerHTML = files.length
           ? files
               .map((f, i) => {
@@ -358,6 +367,17 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
     }),
   );
 
+  root.querySelectorAll<HTMLElement>("[data-config-hint]").forEach((heading) =>
+    heading.append(hoverHint(t(heading.dataset.configHint!))),
+  );
+  root.querySelectorAll<HTMLElement>("[data-config-file]").forEach((row) => {
+    const { configFile: kind, fileKey: key } = row.dataset;
+    const loaded = row.hasAttribute("data-file-loaded");
+    rowActions(row, row.querySelector(".tree-name")!.textContent!,
+      action(t(loaded ? "admin.update" : "admin.upload"), "upload", `data-${kind}btn="${key}"`) +
+      (loaded ? action(t("common.delete"), "trash", `data-del${kind}="${key}"`, true) : ""));
+  });
+
   // SIDC-Kataloge
   root.querySelectorAll<HTMLButtonElement>("[data-catbtn]").forEach((b) =>
     b.addEventListener("click", () => q<HTMLInputElement>(`[data-cat="${b.dataset.catbtn}"]`)!.click()),
@@ -375,6 +395,7 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   );
   root.querySelectorAll<HTMLButtonElement>("[data-delcat]").forEach((b) =>
     b.addEventListener("click", async () => {
+      if (!(await confirmDialog(`${t("common.delete")}?`, { danger: true, trash: true }))) return;
       try {
         await api.deleteCatalog(b.dataset.delcat!);
         reload();
