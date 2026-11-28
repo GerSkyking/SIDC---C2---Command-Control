@@ -319,11 +319,12 @@ export async function renderMarkerBuilder(host: HTMLElement, opts: BuilderOpts):
 }
 
 /** Baukasten in einem eigenständigen Modal (für den ORBAT-Knoten-Editor). */
-export function openMarkerBuilderModal(initialSidc: string, onSidc: (sidc: string) => void): void {
+/** host: Einhängeort, z. B. ein offener <dialog>, damit der Baukasten darüber bedienbar bleibt. */
+export function openMarkerBuilderModal(initialSidc: string, onSidc: (sidc: string) => void, host: ParentNode = document.body): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
   back.innerHTML = `<div class="card" style="width:min(46rem,96vw)"><div data-host></div></div>`;
-  document.body.appendChild(back);
+  host.appendChild(back);
   const close = () => back.remove();
   back.addEventListener("mousedown", (e) => e.target === back && close());
   void renderMarkerBuilder(back.querySelector<HTMLElement>("[data-host]")!, {

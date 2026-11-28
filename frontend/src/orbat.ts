@@ -1,7 +1,7 @@
 // ORBAT-Bibliothek (Missionsbau): globale Kräfteübersichten mit Baumstruktur.
 import { api, type Me, type Orbat, type OrbatNode } from "./api";
 import { langSelect, t, wireLangSelect } from "./i18n";
-import { a11yModal, confirmDialog, toast, toastError } from "./notify";
+import { confirmDialog, toast, toastError } from "./notify";
 import { icon } from "./icons";
 import { esc } from "./esc";
 import { iconSrc, symbolFigure } from "./sidc/symbol";
@@ -630,6 +630,19 @@ function editHead(o: Orbat, opener: HTMLButtonElement, onChanged: () => Promise<
   name.focus();
 }
 
+/** Modaler Dialog im Arbeitsbereich (übernimmt dessen Palette); gibt beim Schließen den Fokus zurück. */
+function workspaceDialog(labelId: string, inner: string): { dialog: HTMLDialogElement; opener: HTMLElement | null } {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create";
+  dialog.setAttribute("aria-labelledby", labelId);
+  dialog.innerHTML = inner;
+  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  return { dialog, opener };
+}
+
+const STATUS = ["active", "damaged", "destroyed"] as const;
+
 function editNode(
   orbatId: string,
   existing: OrbatNode | null,
@@ -639,150 +652,283 @@ function editNode(
   const isNew = !existing;
   const n: Partial<OrbatNode> = existing
     ? { ...existing }
-    : { name: "Einheit", sidc: "", qty_planned: 1, qty_current: 1, status: "active", rel_strength: 50 };
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card" style="width:min(30rem,96vw)">
-    <div class="row"><h1 style="flex:1;margin:0">${isNew ? t("orbat.newNode") : t("orbat.editNode")}</h1>
-      <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-    <label class="chk-lbl">${t("common.name")}<input data-f="name" value="${esc(n.name ?? "")}" /></label>
-    <label class="chk-lbl">${t("marker.heading")}
-      <span class="orb-sym-pick">
-        <img data-sym-prev width="30" height="30" src="${n.sidc ? iconSrc(n.sidc) : ""}" data-hide-on-error/>
-        <button type="button" data-sym-btn>${t("orbat.pickSymbol")}</button>
-        <input data-sym-input placeholder="${t("orbat.sidcManual")}" title="${t("tip.area.sidcRaw")}" value="${n.sidc ?? ""}" size="22" />
-      </span>
-    </label>
-    <div class="row">
-      <label class="chk-lbl" style="flex:1">${t("orbat.maxStrength")}<input type="number" min="0" data-f="qty_planned" value="${n.qty_planned ?? 1}" /></label>
-      <label class="chk-lbl" style="flex:1">${t("orbat.qtyCurrent")}<input type="number" min="0" data-f="qty_current" value="${n.qty_current ?? 1}" /></label>
-    </div>
-    <label class="chk-lbl">${t("orbat.statusLabel")}
-      <select data-f="status">${["active", "damaged", "destroyed"].map((s) => `<option value="${s}" ${s === n.status ? "selected" : ""}>${t("orbat.status." + s)}</option>`).join("")}</select>
-    </label>
-    <hr style="border-color:var(--border)"/>
-    <div class="orb-rel-edit">
-      <label class="chk" title="${t("tip.orb.relVisible")}"><input type="checkbox" data-f="rel_visible" ${existing?.rel_visible ? "checked" : ""}/> ${t("orbat.relVisible")}</label>
-      <label class="chk" title="${t("tip.orb.relType")}"><input type="checkbox" data-f="rel_show_type" ${existing?.rel_show_type ? "checked" : ""}/> ${t("orbat.relShowType")}</label>
-      <label class="chk-lbl" title="${t("tip.orb.relStrength")}">${t("orbat.relStrength")}
-        <input type="range" min="-5" max="100" step="5" data-f="rel_strength" value="${n.rel_strength ?? 50}" />
-        <span data-relv>${(n.rel_strength ?? 50) < 0 ? t("orbat.rel.hidden") : (n.rel_strength ?? 50) + "%"}</span>
-      </label>
-    </div>
-    <label class="chk-lbl">${t("orbat.notes")}<textarea data-f="notes" rows="2">${n.notes ?? ""}</textarea></label>
-    <div class="row" style="margin-top:.6rem"><button class="primary" data-save style="flex:1">${t("common.save")}</button></div>
-  </div>`;
-  document.body.appendChild(back);
-  a11yModal(back);
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.querySelector("[data-x]")!.addEventListener("click", close);
+    : { name: "", sidc: "", qty_planned: 1, qty_current: 1, status: "active", rel_strength: 50 };
+  const relText = (v: number) => (v < 0 ? t("orbat.rel.hidden") : `${v} %`);
+  const { dialog, opener } = workspaceDialog("on-title", `<form class="plan-create-form" novalidate>
+      <header class="plan-create-head"><h2 id="on-title">${isNew ? t("orbat.newNode") : t("orbat.editNode")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body project-create-fields orb-node-form">
+        <div class="field"><label for="on-name">${t("common.name")}</label>
+          <input id="on-name" maxlength="120" autocomplete="off" aria-required="true" aria-describedby="on-msg" placeholder="${t("orbat.nodeNamePh")}" /></div>
+        <div class="field"><span class="field-label" id="on-sym-label">${t("orbat.symbol")}</span>
+          <div class="orb-sym-pick" role="group" aria-labelledby="on-sym-label">
+            <span data-sym-prev></span>
+            <button type="button" data-sym-btn>${t("orbat.pickSymbol")}</button>
+            <input data-sym-input placeholder="${t("orbat.sidcManual")}" title="${t("tip.area.sidcRaw")}" aria-label="${t("orbat.sidcLabel")}" size="22" />
+          </div></div>
+        <div class="orb-node-grid">
+          <div class="field"><label for="on-max">${t("orbat.maxStrength")}</label><input id="on-max" type="number" min="0" inputmode="numeric" /></div>
+          <div class="field"><label for="on-cur">${t("orbat.qtyCurrent")}</label><input id="on-cur" type="number" min="0" inputmode="numeric" /></div>
+          <div class="field"><label for="on-status">${t("orbat.statusLabel")}</label>
+            <select id="on-status">${STATUS.map((s) => `<option value="${s}">${t("orbat.status." + s)}</option>`).join("")}</select></div>
+        </div>
+        <fieldset class="plan-create-grant orb-rel-edit">
+          <legend>${t("orbat.relTitle")}</legend>
+          <div class="plan-create-flags">
+            <label title="${t("tip.orb.relVisible")}"><input type="checkbox" id="on-rel-visible" />${t("orbat.relVisible")}</label>
+            <label title="${t("tip.orb.relType")}"><input type="checkbox" id="on-rel-type" />${t("orbat.relShowType")}</label>
+          </div>
+          <div class="field orb-rel-strength"><label for="on-rel-strength">${t("orbat.relStrength")}</label>
+            <span class="orb-range"><input id="on-rel-strength" type="range" min="-5" max="100" step="5" aria-describedby="on-rel-value" />
+              <output id="on-rel-value" for="on-rel-strength"></output></span>
+            <small class="muted">${t("tip.orb.relStrength")}</small></div>
+        </fieldset>
+        <div class="field"><label for="on-notes">${t("orbat.notes")}</label><textarea id="on-notes" rows="2"></textarea></div>
+        <p class="create-msg" id="on-msg" role="status"></p>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.cancel")}</button>
+        <button class="primary" type="submit" data-save>${isNew ? `${icon("plus", 14)} ${t("common.create")}` : t("common.save")}</button>
+      </footer>
+    </form>`);
+  const $ = <T extends HTMLElement>(s: string) => dialog.querySelector<T>(s)!;
+  const form = $<HTMLFormElement>("form");
+  const name = $<HTMLInputElement>("#on-name");
+  const max = $<HTMLInputElement>("#on-max");
+  const cur = $<HTMLInputElement>("#on-cur");
+  const status = $<HTMLSelectElement>("#on-status");
+  const relVisible = $<HTMLInputElement>("#on-rel-visible");
+  const relType = $<HTMLInputElement>("#on-rel-type");
+  const rel = $<HTMLInputElement>("#on-rel-strength");
+  const relOut = $<HTMLOutputElement>("#on-rel-value");
+  const notes = $<HTMLTextAreaElement>("#on-notes");
+  const msg = $("#on-msg");
+  const save = $<HTMLButtonElement>("[data-save]");
+  const closers = dialog.querySelectorAll<HTMLButtonElement>("[data-close]");
+  const symInput = $<HTMLInputElement>("[data-sym-input]");
+  const symPrev = $("[data-sym-prev]");
+
+  name.value = n.name ?? "";
+  max.value = String(n.qty_planned ?? 1);
+  cur.value = String(n.qty_current ?? 1);
+  status.value = n.status ?? "active";
+  relVisible.checked = !!existing?.rel_visible;
+  relType.checked = !!existing?.rel_show_type;
+  rel.value = String(n.rel_strength ?? 50);
+  relOut.textContent = relText(Number(rel.value));
+  notes.value = n.notes ?? "";
+
   let symSidc = n.sidc ?? "";
-  const symInput = back.querySelector<HTMLInputElement>("[data-sym-input]")!;
-  const symPrev = back.querySelector<HTMLImageElement>("[data-sym-prev]")!;
   const setSym = (s: string) => {
     symSidc = s;
     symInput.value = s;
-    symPrev.src = s ? iconSrc(s) : "";
+    symPrev.innerHTML = s ? symbolSlot(s) : `<span class="orb-sym orb-sym-empty" aria-hidden="true"></span>`;
   };
-  back.querySelector<HTMLButtonElement>("[data-sym-btn]")!.addEventListener("click", () => {
+  setSym(symSidc);
+  $("[data-sym-btn]").addEventListener("click", () => {
     void import("./sidc/builder").then(({ openMarkerBuilderModal }) =>
-      openMarkerBuilderModal(symSidc, (s) => setSym(s)),
+      openMarkerBuilderModal(symSidc, (s) => setSym(s), dialog),
     );
   });
   symInput.addEventListener("change", () => setSym(symInput.value.trim()));
-  const rel = back.querySelector<HTMLInputElement>('[data-f="rel_strength"]')!;
-  const relv = back.querySelector<HTMLSpanElement>("[data-relv]")!;
-  rel.addEventListener("input", () => {
-    relv.textContent = Number(rel.value) < 0 ? t("orbat.rel.hidden") : rel.value + "%";
+  rel.addEventListener("input", () => (relOut.textContent = relText(Number(rel.value))));
+
+  let saved = false;
+  closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
+  // Escape schließt zuerst einen offenen Symbol-Baukasten, erst der nächste den Dialog.
+  dialog.addEventListener("keydown", (e) => {
+    const builder = dialog.querySelector(".edit-modal");
+    if (e.key !== "Escape" || !builder) return;
+    e.preventDefault();
+    e.stopPropagation();
+    builder.remove();
+    $<HTMLButtonElement>("[data-sym-btn]").focus();
+  }, true);
+  dialog.addEventListener("cancel", (e) => {
+    const builder = dialog.querySelector(".edit-modal");
+    if (builder || save.disabled) e.preventDefault();
+    builder?.remove();
   });
-  back.querySelector("[data-save]")!.addEventListener("click", async () => {
-    const g = <T extends HTMLElement>(s: string) => back.querySelector<T>(`[data-f="${s}"]`)!;
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (saved) onDone();
+    else if (opener?.isConnected) opener.focus();
+  });
+  name.addEventListener("input", () => {
+    if (!name.hasAttribute("aria-invalid")) return;
+    name.removeAttribute("aria-invalid");
+    name.classList.remove("invalid");
+    msg.textContent = "";
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    if (!name.value.trim()) {
+      msg.textContent = t("orbat.needNodeName");
+      name.classList.add("invalid");
+      name.setAttribute("aria-invalid", "true");
+      name.focus();
+      return;
+    }
     const body: Record<string, unknown> = {
-      name: (g("name") as HTMLInputElement).value.trim() || "Einheit",
+      name: name.value.trim(),
       sidc: symSidc,
-      qty_planned: Number((g("qty_planned") as HTMLInputElement).value) || 0,
-      qty_current: Number((g("qty_current") as HTMLInputElement).value) || 0,
-      status: (g("status") as HTMLSelectElement).value,
-      notes: (g("notes") as HTMLTextAreaElement).value,
-      rel_visible: (g("rel_visible") as HTMLInputElement).checked,
-      rel_show_type: (g("rel_show_type") as HTMLInputElement).checked,
+      qty_planned: Math.max(0, Number(max.value) || 0),
+      qty_current: Math.max(0, Number(cur.value) || 0),
+      status: status.value,
+      notes: notes.value,
+      rel_visible: relVisible.checked,
+      rel_show_type: relType.checked,
       rel_strength: Number(rel.value),
     };
+    save.disabled = true;
+    closers.forEach((b) => (b.disabled = true));
+    msg.textContent = "";
     try {
       if (isNew) await api.createNode(orbatId, { ...body, parent_id: parentId ?? null });
       else await api.patchNode(orbatId, existing!.id, body);
-      close();
-      onDone();
-    } catch (e) {
-      toastError(e);
+      saved = true;
+      dialog.close();
+    } catch (err) {
+      msg.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      save.disabled = false;
+      closers.forEach((b) => (b.disabled = false));
     }
   });
+  dialog.showModal();
+  name.focus();
+}
+
+interface OrbatGrant {
+  subject_type: string;
+  subject_id: string;
+  level: "viewer" | "editor";
+  can_place: boolean;
+  can_move: boolean;
 }
 
 function openOrbatAcl(orbatId: string): void {
-  void api.orbatAcl(orbatId).then(({ entries, candidates }) => {
-    const back = document.createElement("div");
-    back.className = "edit-modal";
-    let rows: any[] = entries.map((e) => ({ ...e }));
-    const draw = () => {
-      back.innerHTML = `<div class="card" style="width:min(38rem,96vw)">
-        <div class="row"><h1 style="flex:1;margin:0">${t("orbat.aclTitle")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-        <table class="acl-tbl"><thead><tr><th>${t("acl.who")}</th><th>${t("acl.role")}</th><th>${t("orbat.canPlace")}</th><th>${t("orbat.canMove")}</th><th></th></tr></thead><tbody>
-        ${rows
-          .map((r, i) => {
-            const name = candidates.find((c: any) => c.subject_type === r.subject_type && c.subject_id === r.subject_id)?.name ?? r.subject_id.slice(0, 8);
-            return `<tr>
-              <td>${esc(name)}</td>
-              <td><select data-i="${i}" data-f="level" title="${t("tip.orb.aclLevel")}" aria-label="${t("acl.role")}"><option value="viewer" ${r.level === "viewer" ? "selected" : ""}>${t("acl.role.viewer")}</option><option value="editor" ${r.level === "editor" ? "selected" : ""}>${t("acl.role.editor")}</option></select></td>
-              <td><input type="checkbox" data-i="${i}" data-f="can_place" title="${t("tip.orb.canPlace")}" aria-label="${t("tip.orb.canPlace")}" ${r.can_place ? "checked" : ""}/></td>
-              <td><input type="checkbox" data-i="${i}" data-f="can_move" title="${t("tip.orb.canMove")}" aria-label="${t("tip.orb.canMove")}" ${r.can_move ? "checked" : ""}/></td>
-              <td><button class="icon-btn" data-del="${i}" title="${t("common.delete")}">${icon("x", 14)}</button></td>
-            </tr>`;
-          })
-          .join("")}
-        </tbody></table>
-        <div class="row" style="margin-top:.5rem"><select data-add title="${t("tip.acl.add")}" aria-label="${t("acl.addSubject")}"><option value="">${t("acl.addSubject")}</option>
-          ${candidates.filter((c: any) => !rows.some((r) => r.subject_type === c.subject_type && r.subject_id === c.subject_id)).map((c: any) => `<option value="${esc(c.subject_type)}:${esc(c.subject_id)}">${esc(c.name)}</option>`).join("")}
-        </select></div>
-        <p class="muted">${t("orbat.aclHint")}</p>
-        <div class="row" style="margin-top:.6rem"><button class="primary" data-save style="flex:1">${t("common.save")}</button></div>
-      </div>`;
-      back.querySelector("[data-x]")!.addEventListener("click", () => back.remove());
-      back.querySelectorAll<HTMLElement>("[data-f]").forEach((el) =>
-        el.addEventListener("change", () => {
-          const i = Number(el.dataset.i);
-          const f = el.dataset.f!;
-          if (f === "level") rows[i].level = (el as HTMLSelectElement).value;
-          else rows[i][f] = (el as HTMLInputElement).checked;
-          draw();
-        }),
-      );
-      back.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((b) =>
-        b.addEventListener("click", () => {
-          rows.splice(Number(b.dataset.del), 1);
-          draw();
-        }),
-      );
-      back.querySelector<HTMLSelectElement>("[data-add]")!.addEventListener("change", (e) => {
-        const v = (e.target as HTMLSelectElement).value;
-        if (!v) return;
-        const [ty, id] = v.split(":");
-        rows.push({ subject_type: ty, subject_id: id, level: "viewer", can_place: true, can_move: true });
-        draw();
-      });
-      back.querySelector("[data-save]")!.addEventListener("click", async () => {
-        try {
-          await api.putOrbatAcl(orbatId, rows);
-          back.remove();
-        } catch (e) {
-          toastError(e);
-        }
-      });
-    };
-    document.body.appendChild(back);
-    a11yModal(back, t("orbat.aclTitle"));
-    back.addEventListener("mousedown", (e) => e.target === back && back.remove());
-    draw();
+  const { dialog, opener } = workspaceDialog("oa-title", `<form class="plan-create-form">
+      <header class="plan-create-head"><h2 id="oa-title">${t("orbat.aclTitle")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body">
+        <p class="muted orb-acl-hint">${t("orbat.aclHintShort")}</p>
+        <div data-acl-body><p class="muted" role="status">${t("common.loading")}</p></div>
+        <p class="create-msg" data-msg role="status"></p>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.cancel")}</button>
+        <button class="primary" type="submit" data-save disabled>${t("common.save")}</button>
+      </footer>
+    </form>`);
+  const form = dialog.querySelector("form")!;
+  const body = dialog.querySelector<HTMLElement>("[data-acl-body]")!;
+  const msg = dialog.querySelector<HTMLElement>("[data-msg]")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+  const closers = dialog.querySelectorAll<HTMLButtonElement>("[data-close]");
+  const key = (e: { subject_type: string; subject_id: string }) => `${e.subject_type}:${e.subject_id}`;
+  let grants: OrbatGrant[] = [];
+  let candidates: { subject_type: string; subject_id: string; name: string }[] = [];
+  const label = (g: { subject_type: string; subject_id: string }) => {
+    const c = candidates.find((x) => key(x) === key(g));
+    // Der Server liefert Gruppen bereits als „Gruppe: …“
+    return c?.name ?? g.subject_id.slice(0, 8);
+  };
+
+  const draw = (focus?: string) => {
+    body.innerHTML = `
+      <fieldset class="plan-create-options">
+        <legend>${t("plans.wizardSelectAccess")}</legend>
+        <div class="plan-create-list">${candidates.length
+          ? candidates.map((c) => `<label class="plan-create-choice">
+              <input type="checkbox" data-subject value="${esc(key(c))}" ${grants.some((g) => key(g) === key(c)) ? "checked" : ""} />
+              <span>${esc(label(c))}</span></label>`).join("")
+          : `<p class="muted">${t("orbat.aclNoCandidates")}</p>`}</div>
+      </fieldset>
+      <div class="orb-acl-grants">${grants.length ? grants.map((g, i) => `
+        <fieldset class="plan-create-grant">
+          <legend>${esc(label(g))}</legend>
+          <div class="plan-create-grant-role">
+            <div class="plan-create-roles" role="group" aria-label="${t("acl.role")}" title="${t("tip.orb.aclLevel")}">
+              ${(["viewer", "editor"] as const).map((r) => creationChoice(`oa-role-${i}`, r, t("acl.role." + r), g.level === r, `data-role="${i}"`)).join("")}
+            </div>
+            <button type="button" class="icon-btn" data-remove="${i}" aria-label="${t("common.delete")}: ${esc(label(g))}">${icon("x", 16)}</button>
+          </div>
+          <div class="plan-create-flags">
+            <label title="${t("tip.orb.canPlace")}"><input type="checkbox" data-flag="can_place" data-i="${i}" ${g.can_place ? "checked" : ""} />${t("orbat.canPlaceLong")}</label>
+            <label title="${t("tip.orb.canMove")}"><input type="checkbox" data-flag="can_move" data-i="${i}" ${g.can_move ? "checked" : ""} />${t("orbat.canMoveLong")}</label>
+          </div>
+        </fieldset>`).join("") : `<p class="plan-create-private">${t("orbat.aclPrivate")}</p>`}</div>`;
+    if (focus) body.querySelector<HTMLElement>(focus)?.focus();
+  };
+
+  body.addEventListener("change", (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.dataset.subject !== undefined) {
+      const c = candidates.find((x) => key(x) === el.value)!;
+      if (el.checked) grants.push({ subject_type: c.subject_type, subject_id: c.subject_id, level: "viewer", can_place: true, can_move: true });
+      else grants = grants.filter((g) => key(g) !== el.value);
+      draw(`input[data-subject][value="${CSS.escape(el.value)}"]`);
+    } else if (el.dataset.role !== undefined) {
+      grants[Number(el.dataset.role)].level = el.value as OrbatGrant["level"];
+    } else if (el.dataset.flag) {
+      grants[Number(el.dataset.i)][el.dataset.flag as "can_place" | "can_move"] = el.checked;
+    }
   });
+  body.addEventListener("click", (e) => {
+    const rm = (e.target as Element).closest<HTMLButtonElement>("[data-remove]");
+    if (!rm) return;
+    const [g] = grants.splice(Number(rm.dataset.remove), 1);
+    draw(`input[data-subject][value="${CSS.escape(key(g))}"]`);
+  });
+
+  const load = async () => {
+    body.innerHTML = `<p class="muted" role="status">${t("common.loading")}</p>`;
+    save.disabled = true;
+    try {
+      const res = await api.orbatAcl(orbatId);
+      candidates = res.candidates as typeof candidates;
+      grants = (res.entries as OrbatGrant[]).map((e) => ({
+        subject_type: e.subject_type, subject_id: e.subject_id, level: e.level === "editor" ? "editor" : "viewer",
+        can_place: !!e.can_place, can_move: !!e.can_move,
+      }));
+      draw();
+      save.disabled = false;
+    } catch {
+      body.innerHTML = `<p class="error" role="alert">${t("orbat.aclLoadFailed")}</p><button type="button" data-retry>${t("plans.wizardRetry")}</button>`;
+      body.querySelector("[data-retry]")!.addEventListener("click", () => void load());
+    }
+  };
+
+  closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("cancel", (e) => { if (save.dataset.busy) e.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (opener?.isConnected) opener.focus();
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    save.dataset.busy = "1";
+    closers.forEach((b) => (b.disabled = true));
+    msg.textContent = "";
+    try {
+      await api.putOrbatAcl(orbatId, grants);
+      toast(t("orbat.aclSaved"), { kind: "success" });
+      dialog.close();
+    } catch (err) {
+      msg.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      save.disabled = false;
+      delete save.dataset.busy;
+      closers.forEach((b) => (b.disabled = false));
+    }
+  });
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>("[data-close]")!.focus();
+  void load();
 }

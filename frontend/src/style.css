@@ -859,7 +859,7 @@ label.chk input { width: auto; }
 .orbat-main .orb-row { min-height: 2.6rem; }
 .orbat-main .orb-row .orb-tw { flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-sm); }
 .orbat-main .orb-row .orb-tw:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.orb-sym { position: relative; flex: none; width: 2.25rem; height: 1.75rem; }
+.orb-sym { display: inline-block; vertical-align: middle; position: relative; flex: none; width: 2.25rem; height: 1.75rem; }
 .orb-sym img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .orb-sym img.is-placed { inset: auto; max-width: none; }
 .orb-main { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; flex: 1; min-width: 0; }
@@ -1626,6 +1626,22 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .project-create-fields textarea { min-height: 4.5rem; resize: vertical; }
 .project-create-fields .create-msg { margin: 0; overflow-wrap: anywhere; }
 .project-create-fields .create-msg:empty { display: none; }
+/* ORBAT: Dialoge Einheit und Freigaben */
+.orb-node-form .field-label { font-weight: 600; font-size: 1rem; }
+.orb-node-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .75rem; }
+.orb-node-grid .field { display: grid; gap: .5rem; min-width: 0; }
+.orb-node-grid :is(input, select) { width: 100%; min-width: 0; }
+.orb-node-form .orb-sym-pick input { flex: 1 1 12rem; min-width: 0; }
+.orb-sym-empty { border: 1px dashed var(--border); border-radius: var(--r-sm); }
+.orb-node-form .orb-rel-edit { display: grid; gap: .6rem; margin: 0; }
+.orb-node-form .orb-rel-edit .plan-create-flags { margin-top: 0; }
+.orb-range { display: flex; align-items: center; gap: .75rem; }
+.orb-range input { flex: 1; min-width: 0; }
+.orb-range output { flex: none; min-width: 7.5rem; font-variant-numeric: tabular-nums; }
+.orb-rel-strength small { font-size: .8rem; }
+.plan-create-body .orb-acl-hint { margin: 0 0 1rem; font-size: .85rem; }
+.orb-acl-grants { display: grid; gap: .5rem; margin-top: .85rem; }
+.orb-acl-grants .plan-create-grant { margin: 0; }
 .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
 .proj-card { display: flex; flex-direction: column; gap: .5rem; padding: .85rem 1rem; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--r-md); color: var(--fg); text-decoration: none; box-shadow: var(--shadow); transition: border-color .12s, transform .12s; }
