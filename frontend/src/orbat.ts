@@ -30,27 +30,22 @@ import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplore
 import { openSettings } from "./settings";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
-const OPEN_KEY = "sidc_orbat_open";
 const ROOT_OPEN_KEY = "sidc_orbat_root_open";
 /** Suchbegriff je ORBAT, bleibt über Neuaufbauten nach Änderungen erhalten. */
 const searchState = { id: "", query: "" };
-
-function openSet(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]"));
-  } catch {
-    return new Set();
-  }
-}
-function saveOpen(s: Set<string>): void {
-  try {
-    localStorage.setItem(OPEN_KEY, JSON.stringify([...s]));
-  } catch {
-    /* ignore */
-  }
+/**
+ * Aufgeklappte Einheiten nur für den gerade bearbeiteten ORBAT: Beim Auswählen oder Öffnen
+ * startet der Baum zugeklappt, Neuaufbauten nach Änderungen behalten den Zustand.
+ */
+const openState = { id: "", ids: new Set<string>() };
+try {
+  localStorage.removeItem("sidc_orbat_open"); // früher dauerhaft gespeichert
+} catch {
+  /* ignore */
 }
 
 export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: string): Promise<void> {
+  openState.id = ""; // neue Auswahl bzw. neuer Seitenaufruf: Baum zugeklappt
   // Kam die Navigation aus der ORBAT-Liste, landet der Fokus nach dem Neuaufbau wieder dort.
   const fromExplorer = !!document.activeElement?.closest(".orbat-explorer");
   app.innerHTML = `
@@ -294,7 +289,11 @@ function downloadJson(name: string, data: unknown): void {
 /** onChanged: Kopfdaten (Name, Seite) oder Bestand geändert – Liste und Detail neu laden. */
 function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void>): void {
   const canEdit = o.level === "editor";
-  const open = openSet();
+  if (openState.id !== o.id) {
+    openState.id = o.id;
+    openState.ids = new Set();
+  }
+  const open = openState.ids;
   const nodes = o.nodes ?? [];
   const byParent = new Map<string, OrbatNode[]>();
   for (const n of nodes) {
@@ -448,7 +447,6 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
       b.addEventListener("click", () => {
         const id = b.dataset.tw!;
         open.has(id) ? open.delete(id) : open.add(id);
-        saveOpen(open);
         paintTree(id);
       }),
     );
@@ -463,7 +461,6 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
         action(t("common.delete"), "trash", "data-del", true));
       el.querySelector("[data-add]")!.addEventListener("click", () => {
         open.add(id);
-        saveOpen(open);
         editNode(o.id, null, id, () => void reload(id));
       });
       el.querySelector("[data-edit]")!.addEventListener("click", () => editNode(o.id, n, undefined, () => void reload(id)));
@@ -497,12 +494,10 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   });
   host.querySelector("[data-expand-all]")!.addEventListener("click", () => {
     for (const n of nodes) if (byParent.has(n.id)) open.add(n.id);
-    saveOpen(open);
     paintTree();
   });
   host.querySelector("[data-collapse-all]")!.addEventListener("click", () => {
     for (const n of nodes) open.delete(n.id);
-    saveOpen(open);
     paintTree();
   });
   host.querySelector("#orb-add-root")?.addEventListener("click", () => editNode(o.id, null, null, () => void reload()));
@@ -555,7 +550,6 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
       } else {
         await api.patchNode(o.id, src, { parent_id: tgtId }).catch(fail);
         open.add(tgtId);
-        saveOpen(open);
         void reload(src);
       }
     });
