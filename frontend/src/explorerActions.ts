@@ -1,6 +1,7 @@
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
+import { creationChoice } from "./ui";
 
 export function explorerFolderLabel(label: string): string {
   return `<button type="button" class="tree-folder-toggle tree-name">
@@ -27,26 +28,29 @@ export function chooseExplorerDestination(
   onMove: (target: string | null) => void,
   excludedFolder?: string,
 ): void {
-  const options = (parent: string, prefix = ""): string =>
-    (foldersByParent.get(parent) ?? []).filter((folder) => folder.id !== excludedFolder).map((folder) => {
+  const options = (parent: string, prefix = ""): { id: string; path: string }[] =>
+    (foldersByParent.get(parent) ?? []).filter((folder) => folder.id !== excludedFolder).flatMap((folder) => {
       const path = prefix + folder.name;
-      return `<option value="${esc(folder.id)}">${esc(path)}</option>` + options(folder.id, path + " / ");
-    }).join("");
+      return [{ id: folder.id, path }, ...options(folder.id, path + " / ")];
+    });
+  const destinations = [{ id: "", path: rootLabel }, ...options("")];
+  const selectedId = destinations.some(({ id }) => id === current) ? current : "";
   const dialog = document.createElement("dialog");
   dialog.className = "tree-destination";
-  dialog.setAttribute("aria-label", t("plans.moveTo"));
+  dialog.setAttribute("aria-labelledby", "tree-destination-title");
   dialog.innerHTML = `<form method="dialog" class="stack">
-    <label for="tree-destination-folder">${t("plans.moveTo")}</label>
-    <select id="tree-destination-folder" autofocus><option value="">${esc(rootLabel)}</option>${options("")}</select>
+    <fieldset class="plan-create-options">
+      <legend id="tree-destination-title">${t("plans.moveTo")}</legend>
+      <div class="plan-create-list">${destinations.map(({ id, path }) =>
+        creationChoice("destination", id, path, id === selectedId, id === selectedId ? "autofocus" : "")).join("")}</div>
+    </fieldset>
     <div class="row">
       <button class="primary" value="move">${t("common.move")}</button>
       <button value="cancel">${t("common.cancel")}</button>
     </div></form>`;
-  const select = dialog.querySelector("select")!;
-  if (current && Array.from(select.options).some((option) => option.value === current)) select.value = current;
   dialog.addEventListener("close", () => {
+    const target = dialog.querySelector<HTMLInputElement>("input:checked")?.value || null;
     dialog.remove();
-    const target = select.value || null;
     if (dialog.returnValue === "move" && target !== current) onMove(target);
   });
   host.append(dialog);

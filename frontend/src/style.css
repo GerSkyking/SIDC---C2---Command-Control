@@ -1359,7 +1359,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   border-radius: var(--r-sm);
   background: var(--surface);
 }
-.plan-create-body .plan-create-choice {
+:is(.plan-create-body, .tree-destination) .plan-create-choice {
   display: flex;
   align-items: center;
   gap: .6rem;
@@ -1578,7 +1578,6 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   border-radius: var(--r-md);
 }
 .tree-destination::backdrop { background: rgb(0 0 0 / .5); }
-.tree-destination select { width: 100%; }
 @media (max-width: 760px) {
   .workspace-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
   .workspace-explorer .tree-row { min-height: 3rem; }
