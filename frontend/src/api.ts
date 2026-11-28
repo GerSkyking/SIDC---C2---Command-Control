@@ -421,6 +421,7 @@ export interface StorageFilesystem {
   total_bytes: number;
   used_bytes: number;
   available_bytes: number;
+  app_bytes: number;
 }
 export interface MapStorageRow {
   map_id: string;

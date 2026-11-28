@@ -344,6 +344,7 @@ class StorageFilesystem(BaseModel):
     total_bytes: int
     used_bytes: int
     available_bytes: int
+    app_bytes: int = 0
 
 
 @router.get("/system/storage", response_model=list[StorageFilesystem])
@@ -356,6 +357,7 @@ def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
             device = path.stat().st_dev
             if device in filesystems:
                 filesystems[device].areas.append(area)
+                filesystems[device].app_bytes += dir_bytes(path)
                 continue
             usage = shutil.disk_usage(path)
         except OSError:
@@ -363,6 +365,7 @@ def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
         if usage.total > 0:
             filesystems[device] = StorageFilesystem(
                 areas=[area], total_bytes=usage.total, used_bytes=usage.used, available_bytes=usage.free,
+                app_bytes=dir_bytes(path),
             )
     return list(filesystems.values())
 
