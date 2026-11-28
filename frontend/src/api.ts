@@ -416,6 +416,11 @@ export interface ProjectStorageRow {
   plans_count: number;
   total_bytes: number;
 }
+export interface StorageFilesystem {
+  areas: ("maps" | "uploads")[];
+  total_bytes: number;
+  available_bytes: number;
+}
 export interface MapStorageRow {
   map_id: string;
   name: string;
@@ -928,4 +933,5 @@ export const api = {
     req<PlanFolder>("POST", "/folders", { name, parent_id, project_id }),
   adminProjectStorage: () => req<ProjectStorageRow[]>("GET", "/api/admin/projects/storage"),
   adminMapStorage: () => req<MapStorageRow[]>("GET", "/api/admin/maps/storage"),
+  adminSystemStorage: () => req<StorageFilesystem[]>("GET", "/api/admin/system/storage"),
 };

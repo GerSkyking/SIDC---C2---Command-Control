@@ -1,4 +1,4 @@
-import { api, type MapStorageRow, type ProjectStorageRow } from "./api";
+import { api, type MapStorageRow, type ProjectStorageRow, type StorageFilesystem } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
 import { icon } from "./icons";
@@ -8,7 +8,10 @@ import { hoverHint } from "./ui";
 export function adminStorageHtml(): string {
   return `<main class="plan-workspace admin-workspace storage-workspace" aria-labelledby="adminTitle">
     <header class="plan-workspace-heading"><h1 id="adminTitle" tabindex="-1">${t("common.overview")}</h1></header>
-    <p class="plan-workspace-notice muted" role="status" data-storage-loading>${t("common.loading")}</p>
+    <div class="storage-loading" data-storage-loading>
+      <p class="muted" role="status">${t("common.loading")}</p>
+      <div class="storage-loading-track" aria-hidden="true"></div>
+    </div>
     <div data-storage-error hidden>
       <p class="plan-workspace-notice error" role="alert">${t("admin.storage.loadError")}</p>
       <button type="button" data-storage-retry>${t("plans.wizardRetry")}</button>
@@ -21,10 +24,35 @@ function metric(label: string, value: string | number): string {
   return `<div><dt>${t("admin.storage." + label)}</dt><dd>${value}</dd></div>`;
 }
 
-function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[]): string {
+function systemStorage(filesystems: StorageFilesystem[]): string {
+  return `<section aria-labelledby="storage-system">
+    <div class="admin-section-head storage-section-head">
+      <div class="admin-section-title" data-system-heading><h2 id="storage-system" class="admin-section-h">${t("admin.storage.system")}</h2></div>
+    </div>
+    <div class="storage-list storage-system">
+      ${filesystems.length ? filesystems.map((fs) => {
+        const areas = fs.areas.map((area) => t("admin.storage." + area)).join(" / ");
+        const available = Math.max(0, Math.min(1, fs.available_bytes / fs.total_bytes));
+        return `<div class="storage-filesystem">
+          <div class="storage-system-line">
+            <strong>${esc(areas)}</strong>
+            <span><strong>${fmtBytes(fs.available_bytes)}</strong> ${t("admin.storage.available")}</span>
+          </div>
+          <div class="storage-capacity" aria-hidden="true"><span style="--storage-share:${available}"></span></div>
+          <div class="storage-system-line storage-system-meta muted">
+            <span>${t("admin.storage.filesystem")}</span><span>${fmtBytes(fs.total_bytes)} ${t("admin.storage.total").toLocaleLowerCase()}</span>
+          </div>
+        </div>`;
+      }).join("") : `<p class="tree-empty">${t("admin.storage.capacityUnavailable")}</p>`}
+    </div>
+  </section>`;
+}
+
+function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[], filesystems: StorageFilesystem[]): string {
   const projectTotal = projects.reduce((sum, row) => sum + row.total_bytes, 0);
   const mapTotal = maps.reduce((sum, row) => sum + row.bytes, 0);
-  return `<section aria-labelledby="storage-total">
+  return `${systemStorage(filesystems)}
+    <section aria-labelledby="storage-total">
       <div class="admin-section-head storage-section-head">
         <div class="admin-section-title" data-storage-heading><h2 id="storage-total" class="admin-section-h">${t("admin.storage.grand")}</h2></div>
         <strong>${fmtBytes(projectTotal + mapTotal)}</strong>
@@ -68,9 +96,12 @@ export function mountAdminStorage(app: HTMLElement): void {
     retry.disabled = true;
     error.hidden = true;
     try {
-      const [projects, maps] = await Promise.all([api.adminProjectStorage(), api.adminMapStorage()]);
+      const [projects, maps, filesystems] = await Promise.all([
+        api.adminProjectStorage(), api.adminMapStorage(), api.adminSystemStorage().catch(() => []),
+      ]);
       if (!page.isConnected) return;
-      content.innerHTML = storageContent(projects, maps);
+      content.innerHTML = storageContent(projects, maps, filesystems);
+      content.querySelector("[data-system-heading]")!.append(hoverHint(t("admin.storage.capacityHint")));
       content.querySelector("[data-storage-heading]")!.append(hoverHint(t("admin.storage.hint")));
       content.hidden = false;
       if (restoreFocus) page.querySelector<HTMLElement>("#adminTitle")?.focus();

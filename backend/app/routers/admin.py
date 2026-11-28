@@ -4,7 +4,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import shutil
 import signal
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
@@ -335,6 +337,33 @@ async def maps_storage(admin: StaffUser, db: DbDep) -> list[dict]:
     out = [{"map_id": m.id, "name": m.name, "status": m.status, "bytes": int((m.meta or {}).get("bytes") or 0)} for m in maps]
     out.sort(key=lambda r: r["bytes"], reverse=True)
     return out
+
+
+class StorageFilesystem(BaseModel):
+    areas: list[Literal["maps", "uploads"]]
+    total_bytes: int
+    available_bytes: int
+
+
+@router.get("/system/storage", response_model=list[StorageFilesystem])
+def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
+    settings = get_settings()
+    filesystems: dict[int, StorageFilesystem] = {}
+    paths = (("maps", settings.maps_dir), ("uploads", settings.uploads_dir))
+    for area, path in paths:
+        try:
+            device = path.stat().st_dev
+            if device in filesystems:
+                filesystems[device].areas.append(area)
+                continue
+            usage = shutil.disk_usage(path)
+        except OSError:
+            continue
+        if usage.total > 0:
+            filesystems[device] = StorageFilesystem(
+                areas=[area], total_bytes=usage.total, available_bytes=usage.free,
+            )
+    return list(filesystems.values())
 
 
 # ─── Gruppen ───────────────────────────────────────────────────────────────
