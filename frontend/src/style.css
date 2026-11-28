@@ -1730,9 +1730,9 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   gap: .75rem;
 }
 .admin-user-fields input[readonly] { background: var(--surface); color: var(--muted); }
-.admin-login-name { align-content: start; }
-.admin-login-name > span { font-weight: 600; }
-.admin-login-name > strong { padding-block: .5rem; font-weight: 400; overflow-wrap: anywhere; }
+.admin-login-name { cursor: not-allowed; }
+.admin-login-name input:disabled { pointer-events: none; opacity: 1; color: var(--muted); background: var(--surface); }
+.admin-login-name:hover input:disabled { border-color: var(--muted); }
 .admin-account-note {
   display: flex;
   align-items: flex-start;

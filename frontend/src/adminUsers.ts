@@ -261,9 +261,9 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const editable = ctx.canGrant && !u.protected;
     const d = adminDialog("eu-title", t("admin.editUser"), `
       <div class="admin-user-fields">
-        <div class="field admin-login-name">
-          <span>${t("admin.loginName")}</span>
-          <strong>${esc(u.username)}</strong>
+        <div class="field admin-login-name" title="${esc(t("admin.loginNameFixed"))}">
+          <label for="eu-login">${t("admin.loginName")}</label>
+          <input id="eu-login" value="${esc(u.username)}" disabled />
         </div>
         <div class="field"><label for="eu-name">${t("settings.displayName")}</label>
           <input id="eu-name" maxlength="64" autocomplete="off" ${editable ? "" : "readonly"} /></div>
