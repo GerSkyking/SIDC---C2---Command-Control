@@ -13,7 +13,7 @@ import { initSettings, openSettings } from "./settings";
 import { renderLegal } from "./legal";
 import { esc } from "./esc";
 import { icon } from "./icons";
-import { logoSvg } from "./logo";
+import { LOGO_ANIMATION_MS, logoSvg, prefersReducedMotion } from "./logo";
 import { initTheme } from "./theme";
 import { installIconFallback } from "./sidc/symbol";
 import { LOGGED_OUT_KEY, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
@@ -83,6 +83,8 @@ async function route(): Promise<void> {
     me = null;
   }
 
+  // Rückkehr vom Anmeldedienst: erst das Logo mit Namen zeigen, dann die Startseite
+  if (takeOidcPending() && me) await showWelcome();
   if (!me) return renderLogin();
   initSettings(me);
 
@@ -129,6 +131,42 @@ async function route(): Promise<void> {
 }
 
 // ─── Login ────────────────────────────────────────────────────────────────
+
+/** sessionStorage-Merker: Anmeldung beim Anmeldedienst gestartet (der Server leitet danach ohne Kennzeichen auf / zurück). */
+const OIDC_PENDING_KEY = "sidc_oidc_pending";
+
+function markOidcPending(): void {
+  try {
+    sessionStorage.setItem(OIDC_PENDING_KEY, "1");
+  } catch {
+    /* sessionStorage gesperrt: dann ohne Begrüßung */
+  }
+}
+
+/** Liest und löscht den Merker (auch bei abgebrochener Anmeldung, damit er nicht hängen bleibt). */
+function takeOidcPending(): boolean {
+  try {
+    const pending = sessionStorage.getItem(OIDC_PENDING_KEY) === "1";
+    sessionStorage.removeItem(OIDC_PENDING_KEY);
+    return pending;
+  } catch {
+    return false;
+  }
+}
+
+/** Begrüßung nach der Anmeldung über den Anmeldedienst: Logo animiert mittig mit Namen, danach kurze Pause. */
+async function showWelcome(): Promise<void> {
+  app.innerHTML = `
+    <div class="workspace-shell login-page welcome-page" role="status" aria-label="SIDC – C2">
+      <main class="login-main">
+        <div class="login-brand welcome-brand">
+          ${logoSvg(120, { animate: true })}
+          <div><p class="login-name">SIDC – C2</p><p class="login-sub">Command &amp; Control</p></div>
+        </div>
+      </main>
+    </div>`;
+  await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 600 : LOGO_ANIMATION_MS + 450));
+}
 
 /**
  * Platzhalter für einen Text, der den Anmeldedienst nennen kann (AUTH-R-001). Der Text selbst
@@ -258,8 +296,10 @@ async function renderLogin(): Promise<void> {
     }
   });
   app.querySelector("#oidcGo")?.addEventListener("click", () => {
+    markOidcPending();
     location.href = "/auth/oidc/login";
   });
+  app.querySelector("a.login-oidc")?.addEventListener("click", markOidcPending);
   if (showLocal) app.querySelector<HTMLInputElement>("#u")?.focus();
 }
 
@@ -304,6 +344,7 @@ async function renderLink(code: string): Promise<void> {
   app.querySelector("#linkGo")?.addEventListener("click", () => {
     // Code aus der Adresse nehmen, bevor es zum Anmeldedienst geht
     history.replaceState(null, "", "/");
+    markOidcPending();
     location.href = "/auth/oidc/login";
   });
 }

@@ -2762,3 +2762,12 @@ a.login-oidc:hover { background: var(--elevated); }
   .login-brand .app-logo { width: 64px; height: 64px; }
   .login-name { font-size: 1.4rem; }
 }
+/* Begrüßung nach der Anmeldung über den Anmeldedienst */
+.welcome-page { grid-template-rows: 1fr; }
+.welcome-page .login-main { align-content: center; }
+.welcome-brand .login-name { font-size: 2.1rem; }
+@media (max-width: 30rem) {
+  .welcome-page .login-main { align-content: center; padding-top: 0; }
+  .welcome-brand { flex-direction: column; text-align: center; }
+  .welcome-brand .app-logo { width: 96px; height: 96px; }
+}
