@@ -2256,6 +2256,7 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .chat-list-entry > .chat-row { flex: 1; min-width: 0; border: 0; }
 .chat-list-entry > .chat-row:not(:disabled) { background: transparent; }
 .chat-row-action { flex: none; margin-inline-end: .5rem; background: transparent; border-color: transparent; }
+.chat-row-action.danger, .chat-row-action.danger:hover:not(:disabled) { border-color: transparent; }
 .chat-ic { display: inline-flex; color: var(--muted); }
 .chat-meta { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .chat-meta strong, .chat-meta .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
