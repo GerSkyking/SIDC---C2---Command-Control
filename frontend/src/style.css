@@ -1594,8 +1594,13 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 .stor-bar { height: .5rem; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .stor-bar i { display: block; height: 100%; background: var(--accent); }
 .shell-main .proj-list-content { max-width: none; margin: 0; padding: 0; }
-.proj-list .create-card[hidden] { display: none; }
-.proj-list .create-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.project-create { width: min(32rem, calc(100% - 2rem)); }
+.project-create-fields { grid-template-columns: minmax(0, 1fr); padding: 0 var(--wizard-gutter) 1rem; }
+.project-create-fields textarea { min-height: 4.5rem; resize: vertical; }
+.project-create-fields select { width: 100%; }
+.project-create-fields .create-msg { margin: 0; overflow-wrap: anywhere; }
+.project-create-fields .create-msg:empty { display: none; }
+.project-create .plan-create-foot button { display: inline-flex; align-items: center; gap: .35rem; }
 .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
 .proj-card { display: flex; flex-direction: column; gap: .5rem; padding: .85rem 1rem; background: var(--panel); border: 1px solid var(--border);
   border-radius: var(--r-md); color: var(--fg); text-decoration: none; box-shadow: var(--shadow); transition: border-color .12s, transform .12s; }
@@ -1886,7 +1891,6 @@ a.wb-chip:hover { background: rgba(0,0,0,.28); }
 .proj-tree .tree-stats .proj-mine { color: var(--accent); font-weight: 700; }
 .tree-grip-off { width: 14px; height: 14px; cursor: default; }
 .tree-row:hover .tree-grip-off { opacity: .35; }
-.create-target { font-size: .82rem; color: var(--muted); align-self: center; }
 .proj-hint { display: flex; align-items: center; gap: .45rem; margin: 0; padding: .5rem .75rem; font-size: .85rem; color: var(--muted);
   background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; }
 @media (max-width: 1000px) {

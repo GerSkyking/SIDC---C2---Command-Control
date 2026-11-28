@@ -75,14 +75,6 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     /* ignore */
   }
 
-  /** Zielordner für „Projekt anlegen" anzeigen (= im Baum gewählter Ordner) */
-  const showTarget = () => {
-    const el = app.querySelector<HTMLElement>("#pj-target");
-    if (!el) return;
-    const sel = selectedProjectFolder();
-    el.textContent = `${t("pt.target")}: ${sel ? projectFolderPath(folders, sel) : t("pt.targetRoot")}`;
-    el.title = t("pt.targetHint");
-  };
   const reloadTree = async () => {
     try {
       [list, folders] = await Promise.all([api.projects(), api.projectFolderList().catch((): ProjectFolder[] => [])]);
@@ -101,9 +93,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
       user: { id: me.id, isAdmin },
       onChanged: () => void reloadTree(),
       onEditProject: (project) => editProjectDialog(project, () => void reloadTree()),
-      onSelectFolder: () => showTarget(),
     });
-    showTarget();
     const tg = app.querySelector<HTMLElement>("#projArch");
     if (tg) {
       tg.hidden = nArch === 0;
@@ -118,27 +108,30 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     `<main class="plan-workspace proj-list">
       <header class="plan-workspace-heading">
         <h1>${t("proj.heading")}</h1>
-        ${canCreate ? `<button class="primary" id="pj-new" aria-expanded="false" aria-controls="pj-form">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
+        ${canCreate ? `<button type="button" class="primary" id="pj-new" aria-haspopup="dialog" aria-controls="pj-dialog">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
       </header>
       <div class="list stack proj-list-content">
       ${loadErr ? `<p class="error" role="alert">${esc(loadErr)}</p>` : ""}
       ${
         canCreate
-          ? `<form class="create-card" id="pj-form" hidden>
-               <h2>${t("proj.newTitle")}</h2>
-               <div class="create-grid">
-                 <div class="field"><label for="pj-name">${t("proj.name")}</label>
-                   <input id="pj-name" maxlength="120" placeholder="${t("proj.namePh")}" autocomplete="off" /></div>
-                 <div class="field"><label for="pj-desc">${t("proj.desc")}</label>
-                   <input id="pj-desc" placeholder="${t("proj.descPh")}" autocomplete="off" /></div>
-               </div>
-               <div class="create-actions">
-                 <button class="primary" type="submit" id="pj-go">${icon("plus", 14)} ${t("proj.create")}</button>
-                 <button type="button" id="pj-cancel">${t("common.cancel")}</button>
-                 <span class="create-target" id="pj-target"></span>
-                 <span class="create-msg" id="pj-msg" role="status"></span>
-               </div>
-             </form>`
+          ? `<dialog class="plan-create project-create" id="pj-dialog" aria-labelledby="pj-title">
+               <form class="plan-create-form" id="pj-form">
+                 <header class="plan-create-head"><h2 id="pj-title">${t("proj.newTitle")}</h2></header>
+                 <div class="create-grid project-create-fields">
+                   <div class="field"><label for="pj-name">${t("proj.name")}</label>
+                     <input id="pj-name" maxlength="120" placeholder="${t("proj.namePh")}" autocomplete="off" autofocus aria-required="true" aria-describedby="pj-msg" /></div>
+                   <div class="field"><label for="pj-desc">${t("proj.desc")}</label>
+                     <textarea id="pj-desc" rows="3" placeholder="${t("proj.descPh")}"></textarea></div>
+                   <div class="field"><label for="pj-folder">${t("plans.wizardFolder")}</label>
+                     <select id="pj-folder"></select></div>
+                   <p class="create-msg" id="pj-msg" role="status"></p>
+                 </div>
+                 <footer class="plan-create-foot">
+                   <button type="button" id="pj-cancel">${t("common.cancel")}</button>
+                   <button class="primary" type="submit" id="pj-go">${icon("plus", 14)} ${t("proj.create")}</button>
+                 </footer>
+               </form>
+             </dialog>`
           : ""
       }
       <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
@@ -158,43 +151,61 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     paint();
   });
   if (!canCreate) return;
+  const dialog = app.querySelector<HTMLDialogElement>("#pj-dialog")!;
   const form = app.querySelector<HTMLFormElement>("#pj-form")!;
   const nameInput = form.querySelector<HTMLInputElement>("#pj-name")!;
+  const descriptionInput = form.querySelector<HTMLTextAreaElement>("#pj-desc")!;
+  const folderInput = form.querySelector<HTMLSelectElement>("#pj-folder")!;
+  const msg = form.querySelector<HTMLElement>("#pj-msg")!;
   const toggle = app.querySelector<HTMLButtonElement>("#pj-new")!;
   const submit = form.querySelector<HTMLButtonElement>("#pj-go")!;
-  const showForm = (open: boolean) => {
-    form.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    (open ? nameInput : toggle).focus();
-  };
-  toggle.addEventListener("click", () => showForm(form.hidden));
-  form.querySelector("#pj-cancel")!.addEventListener("click", () => showForm(false));
+  const cancel = form.querySelector<HTMLButtonElement>("#pj-cancel")!;
+  toggle.addEventListener("click", () => {
+    folderInput.replaceChildren(new Option(t("pt.root"), ""), ...folders.map((f) => new Option(projectFolderPath(folders, f.id), f.id)));
+    const selected = selectedProjectFolder();
+    folderInput.value = selected && folders.some((f) => f.id === selected) ? selected : "";
+    dialog.showModal();
+  });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", (event) => { if (submit.disabled) event.preventDefault(); });
+  dialog.addEventListener("close", () => toggle.focus());
+  nameInput.addEventListener("input", () => {
+    if (!nameInput.hasAttribute("aria-invalid")) return;
+    nameInput.classList.remove("invalid");
+    nameInput.removeAttribute("aria-invalid");
+    msg.textContent = "";
+  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submit.disabled) return;
     const name = nameInput.value.trim();
-    const msg = app.querySelector<HTMLElement>("#pj-msg")!;
     if (!name) {
       msg.textContent = t("proj.needName");
       nameInput.classList.add("invalid");
+      nameInput.setAttribute("aria-invalid", "true");
       nameInput.focus();
       return;
     }
     msg.textContent = "";
     nameInput.classList.remove("invalid");
+    nameInput.removeAttribute("aria-invalid");
     submit.disabled = true;
+    cancel.disabled = true;
+    nameInput.readOnly = true;
+    descriptionInput.readOnly = true;
+    folderInput.disabled = true;
     try {
-      const sel = selectedProjectFolder();
-      const p = await api.createProject(
-        name,
-        app.querySelector<HTMLInputElement>("#pj-desc")!.value.trim(),
-        sel && folders.some((f) => f.id === sel) ? sel : null,
-      );
-      location.hash = `#/projects/${p.id}`;
+      const p = await api.createProject(name, descriptionInput.value.trim(), folderInput.value || null);
+      dialog.close();
+      if (dialog.isConnected) location.hash = `#/projects/${p.id}`;
     } catch (e) {
-      toastError(e);
+      msg.textContent = e instanceof Error ? e.message : String(e);
     } finally {
       submit.disabled = false;
+      cancel.disabled = false;
+      nameInput.readOnly = false;
+      descriptionInput.readOnly = false;
+      folderInput.disabled = false;
     }
   });
 }

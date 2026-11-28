@@ -12,7 +12,6 @@ import { hoverHint } from "./ui";
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
   onEditProject: (project: ProjectItem) => void;
-  onSelectFolder?: (id: string | null) => void; // gewählter Ordner = Ziel für „Neues Projekt"
   /** Admin oder Missionsbauer: darf Ordner anlegen */
   canCreateFolders: boolean;
   user: { id: string; isAdmin: boolean };
@@ -237,7 +236,6 @@ export function renderProjectTree(
 
   const select = (id: string | null) => {
     setSelected(id);
-    opts.onSelectFolder?.(id);
     host.querySelectorAll<HTMLElement>("[data-project-folder]").forEach((row) => {
       row.classList.toggle("selected", row.dataset.projectFolder === (id ?? ""));
     });
