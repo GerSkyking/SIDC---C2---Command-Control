@@ -345,6 +345,13 @@ def purge_plan(plan_id: str, request: Request, user: CurrentUser, db: DbDep) -> 
     return {"ok": True}
 
 
+@router.get("/acl-candidates", response_model=list[ACLCandidate])
+def create_acl_candidates(user: CurrentUser, db: DbDep) -> list[ACLCandidate]:
+    if not can_create_plans(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    return _acl_candidates(db, group_prefix="")
+
+
 @router.post("", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
 def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbDep) -> Plan:
     project_id = body.project_id or None
@@ -354,11 +361,18 @@ def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbD
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung, Pläne zu erstellen")
     folder_id = body.folder_id or None
     _check_folder_scope(db, folder_id, project_id)
+    subjects = {(e.subject_type, e.subject_id) for e in body.acl}
+    if subjects:
+        allowed = {(c.subject_type, c.subject_id) for c in _acl_candidates(db)}
+        allowed.discard(("user", user.id))
+        if len(subjects) != len(body.acl) or not subjects <= allowed:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or duplicate access entries")
     plan = Plan(name=body.name, map_id=body.map_id, folder_id=folder_id, project_id=project_id,
                 created_by=user.id)
     db.add(plan)
     db.flush()
     db.add(PlanACL(plan_id=plan.id, subject_type="user", subject_id=user.id, level="owner"))
+    db.add_all(PlanACL(plan_id=plan.id, **entry.model_dump()) for entry in body.acl)
     db.add(Layer(plan_id=plan.id, name="Allgemein", is_default=True))
     base = Phase(plan_id=plan.id, name="Base", ordering=0, locked=True)
     db.add(base)
@@ -367,6 +381,9 @@ def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbD
     if project_id is not None:
         db.flush()
         ensure_notes_phase(db, plan)
+    if subjects:
+        recipients = notify.subject_user_ids(db, subjects)
+        notify.send(db, recipients, "plan_shared", actor=user, title=plan.name, plan_id=plan.id)
     db.commit()
     audit.record(db, "plan.create", user_id=user.id, target_type="plan", target_id=plan.id,
                  request=request, name=plan.name, map_id=plan.map_id)
@@ -942,6 +959,10 @@ def get_acl(plan: OwnerPlan, db: DbDep) -> list[PlanACL]:
 @router.get("/{plan_id}/acl/candidates", response_model=list[ACLCandidate])
 def acl_candidates(plan: OwnerPlan, db: DbDep) -> list[ACLCandidate]:
     """User + Gruppen, die als ACL-Subjekt gewählt werden können (nur für Plan-Owner)."""
+    return _acl_candidates(db)
+
+
+def _acl_candidates(db: DbDep, *, group_prefix: str = "Gruppe: ") -> list[ACLCandidate]:
     from ..models import Group, User
 
     out = [
@@ -953,7 +974,7 @@ def acl_candidates(plan: OwnerPlan, db: DbDep) -> list[ACLCandidate]:
         for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username))
     ]
     out += [
-        ACLCandidate(subject_type="group", subject_id=g.id, name=f"Gruppe: {g.name}")
+        ACLCandidate(subject_type="group", subject_id=g.id, name=group_prefix + g.name)
         for g in db.scalars(select(Group).order_by(Group.name))
     ]
     return out

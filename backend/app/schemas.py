@@ -99,6 +99,7 @@ class PlanCreateIn(BaseModel):
     map_id: str
     folder_id: str | None = None
     project_id: str | None = None
+    acl: list[ACLEntryIn] = Field(default_factory=list)
 
 
 class PlanProjectIn(BaseModel):
