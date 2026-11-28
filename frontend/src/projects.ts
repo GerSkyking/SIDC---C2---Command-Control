@@ -3,12 +3,12 @@ import { api, type Me, type PlanFolder, type PlanItem, type ProjectDetail, type 
 import { openAclEditor } from "./acl";
 import { esc } from "./esc";
 import { icon } from "./icons";
-import { langSelect, t, wireLangSelect } from "./i18n";
+import { t } from "./i18n";
 import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
-import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
+import { creationChoice, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
 const TABS: { id: Tab; ic: string; key: string }[] = [
@@ -33,7 +33,6 @@ function shell(me: Me, title: string, body: string, crumbs = "", workspace = fal
     <div class="topbar">
       ${crumbs || (title ? `<strong>${esc(title)}</strong>` : "")}
       <span class="grow"></span>
-      ${themeSwitch()}${langSelect()}
       ${workspace ? `${userMenu(me)}` : ""}
     </div>
     ${body}
@@ -42,8 +41,6 @@ function shell(me: Me, title: string, body: string, crumbs = "", workspace = fal
 }
 
 function wireShell(app: HTMLElement): void {
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
 }
 

@@ -366,8 +366,6 @@ async function renderPlanList(): Promise<void> {
     <div class="topbar">
       <strong>${t("plans.heading")}</strong>
       <span class="grow"></span>
-      ${themeSwitch()}
-      ${langSelect()}
       ${userMenu(me!)}
     </div>
     <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
@@ -382,8 +380,6 @@ async function renderPlanList(): Promise<void> {
     </main>
     </div>
    </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
 
   renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans_effective, {

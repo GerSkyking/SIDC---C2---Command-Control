@@ -3,9 +3,9 @@ import { api, type Me, type PlanItem } from "./api";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
-import { langSelect, t, wireLangSelect } from "./i18n";
+import { t } from "./i18n";
 import { confirmDialog, toast, toastError } from "./notify";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
+import { navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 const fill = (text: string, values: Record<string, string | number>): string =>
   text.replace(/\{(\w+)\}/g, (all, key: string) => (key in values ? String(values[key]) : all));
@@ -18,8 +18,6 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
     <div class="topbar">
       <strong>${t("nav.trash")}</strong>
       <span class="grow"></span>
-      ${themeSwitch()}
-      ${langSelect()}
       ${userMenu(me)}
     </div>
     <main class="plan-workspace trash-workspace" aria-labelledby="trashTitle">
@@ -45,8 +43,6 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
     </main>
     </div>
    </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
 
   const $ = <T extends HTMLElement>(selector: string) => app.querySelector<T>(selector)!;

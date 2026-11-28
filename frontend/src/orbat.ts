@@ -1,6 +1,6 @@
 // ORBAT-Bibliothek (Missionsbau): globale Kräfteübersichten mit Baumstruktur.
 import { api, type Me, type Orbat, type OrbatNode } from "./api";
-import { langSelect, t, wireLangSelect } from "./i18n";
+import { t } from "./i18n";
 import { confirmDialog, toast, toastError } from "./notify";
 import { icon } from "./icons";
 import { esc } from "./esc";
@@ -25,7 +25,7 @@ function symbolSlot(sidc: string): string {
   return `<span class="orb-sym"><img src="${fig.src}" alt="" class="is-placed"
     style="width:${(fig.width * k).toFixed(1)}px;height:${(fig.height * k).toFixed(1)}px;left:calc(50% - ${(fig.cx * k).toFixed(1)}px);top:calc(50% - ${(fig.cy * k).toFixed(1)}px)" /></span>`;
 }
-import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
+import { creationChoice, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
@@ -54,8 +54,6 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
     <div class="topbar">
       <strong>${t("nav.orbat")}</strong>
       <span class="grow"></span>
-      ${themeSwitch()}
-      ${langSelect()}
       ${userMenu(me)}
     </div>
     <main class="plan-workspace orbat-workspace" aria-labelledby="orbatTitle">
@@ -99,8 +97,6 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
     </main>
     </div>
    </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
 
   const $ = <T extends HTMLElement>(selector: string) => app.querySelector<T>(selector)!;

@@ -5,9 +5,9 @@ import { adminStorageHtml, mountAdminStorage } from "./adminStorage";
 import { mountUsersPage, usersPageHtml } from "./adminUsers";
 import { configCatalogsHtml, configMapsHtml, configSystemHtml, wireConfig } from "./adminConfig";
 import { mountBridgeAdmin } from "./bridgeUi";
-import { langSelect, t, wireLangSelect } from "./i18n";
+import { t } from "./i18n";
 import { icon } from "./icons";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch, type NavSection } from "./ui";
+import { navAdmin, sidebar, wireSidebar, userMenu, type NavSection } from "./ui";
 
 export type AdminSection = "users" | "log" | "config" | "storage";
 export type ConfigTab = "maps" | "catalogs" | "system";
@@ -27,7 +27,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
    <div class="shell workspace-shell">
     ${sidebar(section as NavSection, { ...navAdmin(me ?? { role: "user" }), username: me?.display_name || me?.username || "", isMissionBuilder: !!me?.is_mission_builder_effective })}
     <div class="shell-main">
-    <div class="topbar"><strong>${title}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
+    <div class="topbar"><strong>${title}</strong><span class="grow"></span>
       ${me ? `${userMenu(me)}` : ""}</div>
     ${body}
     </div>
@@ -98,7 +98,5 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
 }
 
 function postShell(app: HTMLElement): void {
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
 }

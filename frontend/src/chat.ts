@@ -11,11 +11,11 @@ import {
 import { openBridgeDialog } from "./bridgeUi";
 import { esc } from "./esc";
 import { icon } from "./icons";
-import { langSelect, t, wireLangSelect } from "./i18n";
+import { t } from "./i18n";
 import { attachMentions, renderMentionText } from "./mentionInput";
 import { a11yModal, confirmDialog, promptDialog, toastError } from "./notify";
 import { relTime, startPolling } from "./projectUtil";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
+import { navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 const SYSTEM = "system";
 
@@ -24,7 +24,7 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
    <div class="shell workspace-shell">
     ${sidebar("chat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
     <div class="shell-main">
-     <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
+     <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>
        ${userMenu(me)}</div>
      <div class="chat" id="chat">
       <aside class="chat-side">
@@ -36,8 +36,6 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
      </div>
     </div>
    </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
 
   const root = app.querySelector<HTMLElement>("#chat")!;
