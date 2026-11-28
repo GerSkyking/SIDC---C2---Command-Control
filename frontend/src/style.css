@@ -1569,7 +1569,9 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   position: fixed;
   inset: auto;
   margin: 0;
-  width: min(224px, calc(100vw - 16px));
+  width: max-content;
+  min-width: min(224px, calc(100vw - 16px));
+  max-width: min(20rem, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
   padding: .25rem;
   border: 1px solid var(--border);
