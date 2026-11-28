@@ -13,7 +13,7 @@ export const CATALOGS: { key: string; label: string; file: string }[] = [
   { key: "quick-menu", label: "admin.catalogName.quickMenu", file: "SIDC_QuickMarkerMenuCatalog.json" },
   { key: "phaseline-style", label: "admin.catalogName.phaseLine", file: "SIDC_PhaseLineStyleCatalog.json" },
   { key: "modifiers", label: "admin.catalogName.modifiers", file: "SIDC_ModifierCatalog.json" },
-  { key: "translations", label: "admin.catalogName.translations", file: "SIDC_Translations.json" },
+  { key: "translations", label: "admin.catalogName.translations", file: "SIDC_Translations.xlsx / SIDC_Translations.json" },
 ];
 
 export const LEGAL_PAGES: { key: "imprint" | "privacy"; label: string }[] = [
