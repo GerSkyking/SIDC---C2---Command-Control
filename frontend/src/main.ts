@@ -15,7 +15,7 @@ import { esc } from "./esc";
 import { icon } from "./icons";
 import { initTheme } from "./theme";
 import { installIconFallback } from "./sidc/symbol";
-import { LOGGED_OUT_KEY, navAdmin, setLastProject, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { LOGGED_OUT_KEY, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
 
 initTheme();
 installIconFallback();
@@ -72,7 +72,6 @@ async function route(): Promise<void> {
 
   if (!me) return renderLogin();
   initSettings(me);
-  setLastProject(me.ui_settings?.last_project);
 
   const planMatch = location.hash.match(/^#\/plans\/([0-9a-f]{32})(?:\?[^#]*)?$/);
   if (planMatch) {

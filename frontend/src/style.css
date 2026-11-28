@@ -1609,14 +1609,8 @@ html:has(.plans-shell) { scrollbar-gutter: stable; }
 .proj-card-stats span { display: inline-flex; align-items: center; gap: .25rem; }
 .proj-card-stats .proj-mine { color: var(--accent); font-weight: 700; }
 .proj-card-stats .grow { flex: 1; }
-.proj-empty { grid-column: 1 / -1; text-align: center; padding: 2rem 1rem; border: 2px dashed var(--border); border-radius: var(--r-md); color: var(--muted); }
-.proj-empty h3 { margin: .4rem 0 .2rem; color: var(--fg); }
-.proj-empty > .ic { margin-inline: auto; }
 .proj-arch { display: inline-flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--muted); width: fit-content; }
 .proj-arch[hidden] { display: none; }
-.proj-storage { border: 1px solid var(--border); border-radius: var(--r-md); padding: .7rem 1rem; background: var(--panel); }
-.proj-storage h2 { margin: 0 0 .4rem; font-size: 1rem; display: flex; align-items: center; gap: .4rem; }
-.proj-storage table { width: 100%; }
 
 .proj-back { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
 .proj-back:hover { color: var(--fg); }

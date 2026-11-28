@@ -1,5 +1,5 @@
 // Missionsbau-Projekte: Projektliste (#/projects) und Projektrahmen mit Tabs (#/projects/<id>/<tab>).
-import { api, type Me, type PlanFolder, type PlanItem, type ProjectDetail, type ProjectFolder, type ProjectItem, type ProjectStorageRow } from "./api";
+import { api, type Me, type PlanFolder, type PlanItem, type ProjectDetail, type ProjectFolder, type ProjectItem } from "./api";
 import { openAclEditor } from "./acl";
 import { esc } from "./esc";
 import { icon } from "./icons";
@@ -7,9 +7,9 @@ import { langSelect, t, wireLangSelect } from "./i18n";
 import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree, selectedProjectFolder } from "./projectTree";
-import { type ProjCtx, fmtBytes, modalOpen } from "./projectUtil";
+import { type ProjCtx, modalOpen } from "./projectUtil";
 import { openSettings } from "./settings";
-import { getLastProject, navAdmin, setLastProject, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
 
 type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
 const TABS: { id: Tab; ic: string; key: string }[] = [
@@ -49,13 +49,6 @@ function wireShell(app: HTMLElement): void {
   app.querySelector("#settingsBtn")?.addEventListener("click", openSettings);
 }
 
-/** Zuletzt geöffnetes Projekt beim Nutzer merken (Sidebar-Link „Missionsbau" öffnet es direkt). */
-function rememberProject(id: string): void {
-  if (getLastProject() === id) return;
-  setLastProject(id);
-  void api.saveSettings({ last_project: id || null }).catch(() => {});
-}
-
 export async function renderProjects(app: HTMLElement, me: Me, id?: string, tab?: string): Promise<void> {
   if (!id) return renderList(app, me);
   return renderProject(app, me, id, tab);
@@ -75,7 +68,6 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
   } catch (e) {
     loadErr = e instanceof Error ? e.message : String(e);
   }
-  const storage: ProjectStorageRow[] = navAdmin(me).isStaff ? await api.adminProjectStorage().catch(() => []) : [];
   let showArchived = false;
   try {
     showArchived = localStorage.getItem("sidc_proj_archived") === "1";
@@ -104,19 +96,13 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     const vis = list.filter((p) => showArchived || !p.archived);
     const nArch = list.filter((p) => p.archived).length;
     const host = app.querySelector<HTMLElement>("#projTree")!;
-    if (!vis.length && !folders.length) {
-      host.innerHTML = `<div class="proj-empty">${icon("folder", 36)}<h3>${t("proj.empty")}</h3><p class="muted">${
-        canCreate ? t("proj.emptyCreate") : t("proj.emptyMember")
-      }</p></div>`;
-    } else {
-      renderProjectTree(host, vis, folders, {
-        canCreateFolders: canCreate,
-        user: { id: me.id, isAdmin },
-        onChanged: () => void reloadTree(),
-        onEditProject: (project) => editProjectDialog(project, () => void reloadTree()),
-        onSelectFolder: () => showTarget(),
-      });
-    }
+    renderProjectTree(host, vis, folders, {
+      canCreateFolders: canCreate,
+      user: { id: me.id, isAdmin },
+      onChanged: () => void reloadTree(),
+      onEditProject: (project) => editProjectDialog(project, () => void reloadTree()),
+      onSelectFolder: () => showTarget(),
+    });
     showTarget();
     const tg = app.querySelector<HTMLElement>("#projArch");
     if (tg) {
@@ -157,23 +143,6 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
       }
       <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
       <div class="plan-tree proj-tree" id="projTree" role="tree" aria-label="${t("pt.treeLabel")}"></div>
-      ${
-        navAdmin(me).isStaff
-          ? `<section class="proj-storage"><h2>${icon("download", 16)} ${t("admin.storage")}</h2>
-              ${
-                storage.length
-                  ? `<table class="acl-tbl"><tbody>${storage
-                      .slice(0, 6)
-                      .map(
-                        (r) =>
-                          `<tr><td style="text-align:left"><a href="#/projects/${esc(r.project_id)}">${esc(r.name)}</a></td><td>${fmtBytes(r.total_bytes)}</td></tr>`,
-                      )
-                      .join("")}</tbody></table>
-                    <a href="#/admin/storage">${t("proj.storageAll")}</a>`
-                  : `<p class="muted">${t("admin.storage.empty")}</p>`
-              }</section>`
-          : ""
-      }
       </div>
     </main>`,
   );
@@ -239,7 +208,6 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   try {
     project = await api.project(id);
   } catch (e) {
-    if (getLastProject() === id) rememberProject(""); // Projekt nicht mehr erreichbar: nicht wieder dorthin springen
     app.innerHTML = shell(
       me,
       t("proj.heading"),
@@ -249,7 +217,6 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
     wireShell(app);
     return;
   }
-  rememberProject(id);
   const ctx: ProjCtx = {
     id,
     project,

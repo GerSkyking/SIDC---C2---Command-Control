@@ -92,8 +92,6 @@ export function wireThemeSwitch(root: ParentNode): void {
   );
 }
 
-// Zuletzt geöffnetes Projekt (pro Nutzer im Server gespeichert, me.ui_settings.last_project)
-let lastProject = "";
 /** sessionStorage-Merker: gerade abgemeldet (die Anmeldeseite zeigt dann den Hinweis zu AUTH-R-012). */
 export const LOGGED_OUT_KEY = "sidc_logged_out";
 
@@ -107,13 +105,6 @@ export async function logoutAndReload(): Promise<void> {
   }
   location.hash = "#/";
   location.reload();
-}
-
-export function setLastProject(id: unknown): void {
-  lastProject = typeof id === "string" && /^[0-9a-f]{32}$/.test(id) ? id : "";
-}
-export function getLastProject(): string {
-  return lastProject;
 }
 
 export type NavSection = "plans" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
@@ -144,7 +135,7 @@ export function sidebar(
     </div>
     <div class="sb-nav">
       ${item("plans", "plan", t("nav.plans"), "#/")}
-      ${item("projects", "folder", t("nav.projects"), lastProject ? `#/projects/${lastProject}` : "#/projects")}
+      ${item("projects", "folder", t("nav.projects"), "#/projects")}
       ${item("chat", "channel", t("nav.chat"), "#/chat")}
       ${item("trash", "trash", t("nav.trash"), "#/trash")}
       ${
