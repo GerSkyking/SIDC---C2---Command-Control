@@ -27,7 +27,7 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     <div class="shell-main">
      <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
        <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-       <span class="muted">${esc(me.display_name || me.username)} (${esc(me.role)})</span></div>
+       <button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button></div>
      <div class="chat" id="chat">
       <aside class="chat-side">
         <div class="chat-side-h"><strong>${t("chat.conversations")}</strong>

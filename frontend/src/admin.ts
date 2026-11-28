@@ -31,7 +31,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
     <div class="shell-main">
     <div class="topbar"><strong>${title}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      ${me ? `<span class="muted">${esc(me.display_name || me.username)} (${esc(me.role)})</span>` : ""}</div>
+      ${me ? `<button type="button" class="topbar-user" data-open-account title="${t("settings.openAccount")}">${esc(me.display_name || me.username)} (${esc(me.role)})</button>` : ""}</div>
     ${body}
     </div>
    </div>`;

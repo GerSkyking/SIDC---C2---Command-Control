@@ -25,7 +25,7 @@ function wireCopy(root: ParentNode): void {
   );
 }
 
-/** Einstellungen: „Discord-Konto verknüpfen“ inkl. Code-Anzeige. */
+/** Einstellungen → Konto: „Discord-Konto verknüpfen“ inkl. Code-Anzeige (mit Überschrift, nur wenn die Brücke aktiv ist). */
 export function mountAccountLinks(host: HTMLElement): void {
   const paint = async () => {
     const me = await api.bridgeMe().catch(() => null);
@@ -34,7 +34,7 @@ export function mountAccountLinks(host: HTMLElement): void {
       return;
     }
     const linked = me.identities.some((i) => i.provider === "discord");
-    host.innerHTML = `<div class="ntf-i"><strong>Discord</strong>
+    host.innerHTML = `<h4>${t("settings.linkedAccounts")}</h4><div class="ntf-i"><strong>Discord</strong>
       <span class="muted" style="font-size:.8rem">${linked ? t("brg.linked") : t("brg.notLinked")}</span>
       <div class="row" style="gap:.4rem"><button data-code>${t("brg.linkAccount")}</button>
         ${linked ? `<button class="danger" data-unlink>${t("brg.unlink")}</button>` : ""}</div>

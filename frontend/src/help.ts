@@ -2,7 +2,7 @@
 import { getLang, t } from "./i18n";
 import { icon } from "./icons";
 import { a11yModal } from "./notify";
-import { hotkeyRows } from "./settings";
+import { hotkeyRows, openSettings } from "./settings";
 
 const DE = `
 ### Linke Werkzeugleiste
@@ -161,7 +161,8 @@ function keybindSection(): string {
     .join("");
   return `<h4>${en ? "Your keybinds (tools)" : "Deine Tastenbelegung (Werkzeuge)"}</h4>
     <ul class="help-keys">${rows}<li>${esc(t("search.helpKey"))}</li></ul>
-    <p class="muted" style="font-size:.78rem">${en ? "Ctrl+Z / Ctrl+Y also undo/redo. Change the keys under the gear icon." : "Strg+Z / Strg+Y machen ebenfalls rückgängig/wiederholen. Änderbar unter dem Zahnrad."}</p>`;
+    <p class="muted" style="font-size:.78rem">${en ? "Ctrl+Z / Ctrl+Y also undo/redo." : "Strg+Z / Strg+Y machen ebenfalls rückgängig/wiederholen."}
+      <button type="button" class="linklike" data-change-keys>${esc(t("help.changeKeys"))}</button></p>`;
 }
 
 export function openHelp(): void {
@@ -182,5 +183,9 @@ export function openHelp(): void {
   };
   back.addEventListener("mousedown", (e) => e.target === back && close());
   back.querySelector(".help-x")!.addEventListener("click", close);
+  back.querySelector("[data-change-keys]")!.addEventListener("click", () => {
+    close();
+    openSettings("keys");
+  });
   document.addEventListener("keydown", onKey);
 }

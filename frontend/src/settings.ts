@@ -3,7 +3,8 @@
 import { initUiStore } from "./uiStore";
 import { api, type Me } from "./api";
 import { mountNotifySettings } from "./notifySettings";
-import { t } from "./i18n";
+import { getLang, setLang, t, type Lang } from "./i18n";
+import { mountAccountLinks } from "./bridgeUi";
 import { icon } from "./icons";
 import { themeSwitch, wireThemeSwitch } from "./ui";
 import { a11yModal, confirmDialog, promptDialog, toast, toastError } from "./notify";
@@ -252,63 +253,152 @@ export function hotkeyRows(): { label: string; key: string }[] {
   return HOT_ORDER.map((a) => ({ label: L[a], key: keyLabel(binds[a]) }));
 }
 
-export function openSettings(): void {
+// Gruppen für die Anzeige der Tastenkürzel (Reihenfolge wie HOT_ORDER)
+const HOT_GROUPS: { key: string; actions: HotAction[] }[] = [
+  { key: "settings.kbTools", actions: ["mapMove", "point", "line", "dot", "markermove", "measure", "erase", "text", "fav", "place"] },
+  { key: "settings.kbEdit", actions: ["undo", "redo", "cut", "copy", "paste"] },
+  { key: "settings.kbPhases", actions: ["phasePrev", "phaseNext", "notes"] },
+  { key: "settings.kbMap", actions: ["north", "info"] },
+];
+
+export type SettingsTab = "account" | "display" | "keys" | "notify" | "map";
+const TAB_KEY = "sidc_settings_tab";
+const TABS: { id: SettingsTab; icon: string; label: string }[] = [
+  { id: "account", icon: "users", label: "settings.tabAccount" },
+  { id: "display", icon: "monitor", label: "settings.tabDisplay" },
+  { id: "keys", icon: "keyboard", label: "settings.keybinds" },
+  { id: "notify", icon: "bell", label: "ntf.title" },
+  { id: "map", icon: "map", label: "settings.map" },
+];
+
+// Name oben rechts bzw. in der Seitenleiste öffnet die Einstellungen direkt im Reiter „Konto“.
+document.addEventListener("click", (e) => {
+  if ((e.target as HTMLElement | null)?.closest?.("[data-open-account]")) openSettings("account");
+});
+
+export function openSettings(tab?: unknown): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
+  const tabs = TABS.filter((x) => x.id !== "map" || sections.size > 0);
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(TAB_KEY);
+  } catch {
+    /* ignore */
+  }
+  const wanted = typeof tab === "string" ? tab : saved;
+  const active: SettingsTab = tabs.find((x) => x.id === wanted)?.id ?? "account";
 
   const LABEL = hotLabels();
   const rows = () =>
-    HOT_ORDER.map(
-      (a) => `<div class="set-row">
+    HOT_GROUPS.map(
+      (g) => `<section class="kb-group"><h5>${t(g.key)}</h5>${g.actions
+        .map(
+          (a) => `<div class="set-row">
         <span>${LABEL[a]}</span>
         <button class="kb-key" data-kb="${a}" title="${t("tip.set.kbKey")}">${keyLabel(binds[a])}</button>
       </div>`,
+        )
+        .join("")}</section>`,
     ).join("");
 
+  const lang = getLang();
   back.innerHTML = `<div class="card set-card">
-    <div class="row"><h1 style="flex:1">${icon("settings")} ${t("settings.title")}</h1>
+    <div class="row set-head"><h1 style="flex:1">${icon("settings")} ${t("settings.title")}</h1>
       <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-    <h4>${t("settings.displayName")}</h4>
-    <input id="set-dname" maxlength="64" value="${esc(currentMe?.display_name ?? "")}"
-      placeholder="${esc(currentMe?.username ?? "")}" style="width:100%" ${currentMe?.name_locked ? 'disabled title="' + t("settings.displayNameLocked") + '"' : ""} />
-    <p class="muted" style="font-size:.78rem;margin:.2rem 0 0">${t("settings.displayNameHint")}</p>
-    <h4>${t("theme.label")}</h4>
-    ${themeSwitch()}
-    <h4>${t("settings.topbarScale")}</h4>
-    <div class="row"><input type="range" id="set-tb" min="70" max="160" step="5" value="${Math.round(getTopbarScale() * 100)}" style="flex:1" title="${t("tip.set.topbar")}" aria-label="${t("settings.topbarScale")}" />
-      <span id="set-tbv" class="muted">${Math.round(getTopbarScale() * 100)}%</span></div>
-    <div id="setExtra"></div>
-    <h4>${t("settings.keybinds")}</h4>
-    <p class="muted">${t("settings.keybindsHint")}</p>
-    <div id="kbRows">${rows()}</div>
-    <div class="row" style="margin-top:.8rem">
-      <button data-reset title="${t("tip.set.kbReset")}">${t("settings.reset")}</button>
-    </div>
-    <h4>${t("ntf.title")}</h4>
-    <div id="notifyBox"></div>
-    <h4>${t("tok.title")}</h4>
-    <p class="muted" style="font-size:.78rem;margin:.2rem 0">${t("tok.hint")}</p>
-    <div id="tokBox"></div>
-    <div class="row" style="gap:.4rem;margin-top:.4rem">
-      <input id="tok-name" maxlength="64" placeholder="${esc(t("tok.name"))}" style="flex:1" />
-      <select id="tok-days" title="${t("tip.set.tokDays")}" aria-label="${t("tip.set.tokDays")}">
-        <option value="">${t("tok.never")}</option>
-        <option value="30">30 ${t("tok.days")}</option>
-        <option value="90">90 ${t("tok.days")}</option>
-        <option value="365">365 ${t("tok.days")}</option>
-      </select>
-      <button id="tok-create">${t("tok.create")}</button>
-    </div>
-    <h4>${t("settings.myData")}</h4>
-    <div class="row" style="gap:.5rem">
-      <button data-export title="${t("tip.set.export")}">${icon("download", 16)} ${t("settings.exportData")}</button>
-      <button class="danger" data-delacc>${t("settings.deleteAccount")}</button>
-    </div>
-    <div class="row" style="margin-top:.6rem;gap:.8rem">
-      <a href="#/impressum">${t("legal.imprint")}</a>
-      <a href="#/datenschutz">${t("legal.privacy")}</a>
+    <div class="set-layout">
+      <div class="set-tabs" role="tablist" aria-label="${t("settings.title")}">
+        ${tabs.map((x) => `<button type="button" class="set-tab" role="tab" id="set-tab-${x.id}" data-tab="${x.id}" aria-controls="set-panel-${x.id}">${icon(x.icon, 16)}<span>${t(x.label)}</span></button>`).join("")}
+      </div>
+      <div class="set-panels">
+        <section class="set-panel" role="tabpanel" id="set-panel-account" aria-labelledby="set-tab-account">
+          <h4><label for="set-dname">${t("settings.displayName")}</label></h4>
+          <input id="set-dname" maxlength="64" value="${esc(currentMe?.display_name ?? "")}"
+            placeholder="${esc(currentMe?.username ?? "")}" style="width:100%" ${currentMe?.name_locked ? 'disabled title="' + t("settings.displayNameLocked") + '"' : ""} />
+          <p class="muted set-hint">${t("settings.displayNameHint")}</p>
+          <div id="set-links"></div>
+          <h4>${t("tok.title")}</h4>
+          <p class="muted set-hint">${t("tok.hint")}</p>
+          <div id="tokBox"></div>
+          <div class="row set-tok-new">
+            <input id="tok-name" maxlength="64" placeholder="${esc(t("tok.name"))}" aria-label="${esc(t("tok.name"))}" />
+            <select id="tok-days" title="${t("tip.set.tokDays")}" aria-label="${t("tip.set.tokDays")}">
+              <option value="">${t("tok.never")}</option>
+              <option value="30">30 ${t("tok.days")}</option>
+              <option value="90">90 ${t("tok.days")}</option>
+              <option value="365">365 ${t("tok.days")}</option>
+            </select>
+            <button id="tok-create">${t("tok.create")}</button>
+          </div>
+          <div class="set-danger">
+            <h4>${t("settings.myData")}</h4>
+            <div class="row" style="gap:.5rem;flex-wrap:wrap">
+              <button data-export title="${t("tip.set.export")}">${icon("download", 16)} ${t("settings.exportData")}</button>
+              <button class="danger" data-delacc>${t("settings.deleteAccount")}</button>
+            </div>
+          </div>
+        </section>
+        <section class="set-panel" role="tabpanel" id="set-panel-display" aria-labelledby="set-tab-display">
+          <h4><label for="set-tb">${t("settings.topbarScale")}</label></h4>
+          <div class="row"><input type="range" id="set-tb" min="70" max="160" step="5" value="${Math.round(getTopbarScale() * 100)}" style="flex:1" title="${t("tip.set.topbar")}" />
+            <span id="set-tbv" class="muted">${Math.round(getTopbarScale() * 100)}%</span></div>
+          <h4>${t("theme.label")}</h4>
+          ${themeSwitch()}
+          <h4><label for="set-lang">${t("settings.language")}</label></h4>
+          <select id="set-lang">
+            <option value="de" ${lang === "de" ? "selected" : ""}>Deutsch</option>
+            <option value="en" ${lang === "en" ? "selected" : ""}>English</option>
+          </select>
+          <p class="muted set-hint">${t("settings.languageHint")}</p>
+        </section>
+        <section class="set-panel" role="tabpanel" id="set-panel-keys" aria-labelledby="set-tab-keys">
+          <div class="row set-kb-head"><p class="muted set-hint">${t("settings.keybindsHint")}</p>
+            <button data-reset title="${t("tip.set.kbReset")}">${t("settings.reset")}</button></div>
+          <div id="kbRows" class="kb-groups">${rows()}</div>
+        </section>
+        <section class="set-panel" role="tabpanel" id="set-panel-notify" aria-labelledby="set-tab-notify">
+          <div id="notifyBox"></div>
+        </section>
+        ${sections.size ? `<section class="set-panel" role="tabpanel" id="set-panel-map" aria-labelledby="set-tab-map"><div id="setExtra"></div></section>` : ""}
+      </div>
     </div>
   </div>`;
+
+  const tabBtns = [...back.querySelectorAll<HTMLButtonElement>(".set-tab")];
+  const panels = back.querySelector<HTMLElement>(".set-panels")!;
+  const select = (id: SettingsTab, focus = false) => {
+    for (const b of tabBtns) {
+      const on = b.dataset.tab === id;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+      if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" }); // mobil: Reiterleiste mitscrollen
+    }
+    back.querySelectorAll<HTMLElement>(".set-panel").forEach((p) => (p.hidden = p.id !== `set-panel-${id}`));
+    panels.scrollTop = 0;
+    try {
+      localStorage.setItem(TAB_KEY, id);
+    } catch {
+      /* ignore */
+    }
+  };
+  tabBtns.forEach((b, i) => {
+    b.addEventListener("click", () => select(b.dataset.tab as SettingsTab));
+    b.addEventListener("keydown", (e) => {
+      const n = tabBtns.length;
+      const j = ["ArrowDown", "ArrowRight"].includes(e.key) ? (i + 1) % n
+        : ["ArrowUp", "ArrowLeft"].includes(e.key) ? (i - 1 + n) % n
+        : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      select(tabBtns[j].dataset.tab as SettingsTab, true);
+    });
+  });
+  select(active);
+  back.querySelector<HTMLSelectElement>("#set-lang")!.addEventListener("change", (e) =>
+    setLang((e.target as HTMLSelectElement).value as Lang));
+  mountAccountLinks(back.querySelector<HTMLElement>("#set-links")!);
 
   const close = () => {
     cancelGrab?.();
@@ -326,7 +416,6 @@ export function openSettings(): void {
     if (e.target === back && !capturing) close();
   });
   back.querySelector("[data-x]")!.addEventListener("click", close);
-  back.querySelectorAll<HTMLAnchorElement>('a[href^="#/"]').forEach((a) => a.addEventListener("click", close));
   wireThemeSwitch(back);
 
   const tb = back.querySelector<HTMLInputElement>("#set-tb")!;
@@ -345,8 +434,8 @@ export function openSettings(): void {
     if (currentMe) (currentMe.ui_settings ??= {}).topbar_scale = v;
     void api.saveSettings({ topbar_scale: v }).catch(() => {});
   });
-  const extra = back.querySelector<HTMLElement>("#setExtra")!;
-  for (const fn of sections.values()) fn(extra);
+  const extra = back.querySelector<HTMLElement>("#setExtra");
+  if (extra) for (const fn of sections.values()) fn(extra);
 
   const dn = back.querySelector<HTMLInputElement>("#set-dname")!;
   dn.addEventListener("change", async () => {
