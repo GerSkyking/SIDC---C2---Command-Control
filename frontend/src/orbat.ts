@@ -291,44 +291,51 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
     return `<span class="rel-sum">${parts.join(" · ")}</span>`;
   };
 
-  // Suche: Treffer samt ihren Vorfahren zeigen, dabei alles aufgeklappt.
+  // Suche: Treffer mit ihren Vorfahren zeigen (dieser Pfad ist aufgeklappt);
+  // unterhalb eines Treffers gilt der normale Auf-/Zuklapp-Zustand.
   const query = searchState.id === o.id ? searchState.query : "";
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const visibleIds = (q: string): Set<string> | null => {
+  interface SearchView { path: Set<string>; matches: Set<string> }
+  const searchView = (q: string): SearchView | null => {
     const needle = q.trim().toLocaleLowerCase();
     if (!needle) return null;
-    const ids = new Set<string>();
+    const path = new Set<string>();
+    const matches = new Set<string>();
     for (const n of nodes) {
       if (!n.name.toLocaleLowerCase().includes(needle)) continue;
-      for (let x: OrbatNode | undefined = n; x && !ids.has(x.id); x = x.parent_id ? byId.get(x.parent_id) : undefined) ids.add(x.id);
+      matches.add(n.id);
+      for (let x = n.parent_id ? byId.get(n.parent_id) : undefined; x && !path.has(x.id); x = x.parent_id ? byId.get(x.parent_id) : undefined) path.add(x.id);
     }
-    return ids;
+    return { path, matches };
   };
 
-  const nodeHtml = (n: OrbatNode, depth: number, visible: Set<string> | null): string => {
-    if (visible && !visible.has(n.id)) return "";
+  const nodeHtml = (n: OrbatNode, depth: number, view: SearchView | null, insideMatch = false): string => {
+    const onPath = !!view && !insideMatch && view.path.has(n.id);
+    const isMatch = !!view && !insideMatch && view.matches.has(n.id);
+    if (view && !insideMatch && !onPath && !isMatch) return "";
     const kids = byParent.get(n.id) ?? [];
-    const isOpen = visible ? kids.some((k) => visible.has(k.id)) : open.has(n.id);
+    const forced = onPath; // Pfad zu einem Treffer bleibt während der Suche offen
+    const isOpen = forced || open.has(n.id);
+    const label = t(isOpen ? "common.collapse" : "common.expand");
     return `
-      <div class="orb-node" data-n="${esc(n.id)}" draggable="${canEdit}" style="--orb-depth:${depth}">
+      <div class="orb-node${isMatch ? " is-match" : ""}" data-n="${esc(n.id)}" draggable="${canEdit}" style="--orb-depth:${depth}">
         <div class="orb-row">
-          ${kids.length
-            ? `<button type="button" class="orb-tw" data-tw="${n.id}" aria-expanded="${isOpen}"
-                 aria-label="${t(isOpen ? "common.collapse" : "common.expand")}: ${esc(n.name)}" title="${t(isOpen ? "common.collapse" : "common.expand")}"
-                 ${visible ? "disabled" : ""}>${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>`
-            : `<span class="orb-tw"></span>`}
-          ${symbolSlot(n.sidc)}
-          <span class="orb-main">
+          <span class="orb-lead">
+            ${kids.length
+              ? `<button type="button" class="orb-tw" data-tw="${n.id}" aria-expanded="${isOpen}"
+                   aria-label="${label}: ${esc(n.name)}" title="${label}" ${forced ? "disabled" : ""}>${icon(isOpen ? "chevronDown" : "chevron", 14)}</button>`
+              : `<span class="orb-tw"></span>`}
+            ${symbolSlot(n.sidc)}
             <span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>
-            <span class="orb-facts">
-              <span class="orb-qty" title="${t("orbat.qtyCurrent")} / ${t("orbat.maxStrength")}${kids.length ? ` (+ ${t("orbat.subUnits")})` : ""}">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}${kids.length ? ` <span class="orb-sub-sum">+${descSum(n.id)}</span>` : ""}</span>
-              ${statusPill(n.status)}
-              <span class="orb-rel" title="${t("tip.orb.rel")}">${relSummary(n)}</span>
-            </span>
+          </span>
+          <span class="orb-facts">
+            <span class="orb-qty" title="${t("orbat.qtyCurrent")} / ${t("orbat.maxStrength")}${kids.length ? ` (+ ${t("orbat.subUnits")})` : ""}">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}${kids.length ? ` <span class="orb-sub-sum">+${descSum(n.id)}</span>` : ""}</span>
+            <span class="orb-status">${statusPill(n.status)}</span>
+            <span class="orb-rel" title="${t("tip.orb.rel")}">${relSummary(n)}</span>
           </span>
         </div>
       </div>
-      ${isOpen ? kids.map((k) => nodeHtml(k, depth + 1, visible)).join("") : ""}`;
+      ${isOpen ? kids.map((k) => nodeHtml(k, depth + 1, view, insideMatch || isMatch)).join("") : ""}`;
   };
 
   const roots = byParent.get("") ?? [];
@@ -394,12 +401,10 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   const searchCount = host.querySelector<HTMLElement>(".orb-search-count")!;
 
   const paintTree = (focusToggle?: string) => {
-    const visible = visibleIds(search.value);
-    tree.innerHTML = roots.map((r) => nodeHtml(r, 0, visible)).join("") ||
-      `<p class="muted orb-tree-empty">${visible ? t("orbat.noMatch") : canEdit ? t("orbat.noNodes") : t("orbat.noNodesRead")}</p>`;
-    searchCount.textContent = visible
-      ? t("orbat.matches").replace("{n}", String(nodes.filter((n) => visible.has(n.id) && n.name.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase())).length))
-      : "";
+    const view = searchView(search.value);
+    tree.innerHTML = roots.map((r) => nodeHtml(r, 0, view)).join("") ||
+      `<p class="muted orb-tree-empty">${view ? t("orbat.noMatch") : canEdit ? t("orbat.noNodes") : t("orbat.noNodesRead")}</p>`;
+    searchCount.textContent = view ? t("orbat.matches").replace("{n}", String(view.matches.size)) : "";
     wireTree();
     if (focusToggle) tree.querySelector<HTMLElement>(`[data-tw="${focusToggle}"]`)?.focus();
   };

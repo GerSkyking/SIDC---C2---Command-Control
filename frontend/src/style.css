@@ -774,7 +774,7 @@ label.chk input { width: auto; }
 .orbat-layout.is-empty .orbat-main { display: none; }
 .orbat-explorer .tree-leaf .tree-name { overflow-wrap: anywhere; }
 .orbat-main { min-width: 0; }
-@media (max-width: 760px) { .orbat-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .orbat-layout { grid-template-columns: minmax(0, 1fr); } }
 .badge.aff-own, .badge.aff-friend { border-color: var(--ok); color: var(--ok); }
 .badge.aff-enemy, .badge.aff-hostile { border-color: var(--danger); color: var(--danger); }
 .badge.aff-neutral { border-color: var(--warn); color: var(--warn); }
@@ -853,19 +853,28 @@ label.chk input { width: auto; }
 .orb-search-count:empty { display: none; }
 .orb-toolbar-group { display: inline-flex; gap: .25rem; }
 .orb-search-count { font-size: .85rem; }
-.orbat-main .orb-tree { padding: .35rem; }
-.orbat-main .orb-node { margin-left: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem)); }
+.orbat-main .orb-tree { padding: .35rem .35rem .85rem; }
 @media (max-width: 760px) { .orbat-main { --orb-indent: .7rem; } }
-.orbat-main .orb-row { min-height: 2.6rem; }
 .orbat-main .orb-row .orb-tw { flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--r-sm); }
 .orbat-main .orb-row .orb-tw:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .orb-sym { display: inline-block; vertical-align: middle; position: relative; flex: none; width: 2.25rem; height: 1.75rem; }
 .orb-sym img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .orb-sym img.is-placed { inset: auto; max-width: none; }
-.orb-main { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .6rem; flex: 1; min-width: 0; }
 .orbat-main .orb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.orb-facts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; }
 .orbat-main .orb-row .tree-row-actions { flex: none; margin-inline-start: auto; }
+/* Zeile: Name eingerückt, Stärke/Status/Aufklärung in festen Spalten untereinander */
+.orbat-main { container-type: inline-size; }
+.orbat-main .orb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: 1.25rem; min-height: 2.6rem; }
+.orb-lead { display: flex; align-items: center; gap: .5rem; min-width: 0; padding-inline-start: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem)); }
+.orbat-main .orb-facts { display: grid; grid-template-columns: 5.5rem 7rem 10.5rem; align-items: center; column-gap: .75rem; }
+.orb-facts > * { min-width: 0; justify-self: start; }
+.orbat-main .orb-node.is-match .orb-name { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .2em; }
+@container (max-width: 42rem) {
+  .orbat-main .orb-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: .1rem; padding-block: .3rem; }
+  .orbat-main .orb-facts { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; gap: .2rem .6rem;
+    padding-inline-start: calc(var(--orb-depth, 0) * var(--orb-indent, 1.2rem) + 5rem); }
+  .orbat-main .orb-row .tree-row-actions { grid-column: 2; grid-row: 1 / span 2; }
+}
 .orb-tree-empty { margin: .5rem; }
 .st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--border); }
 .st-active { color: var(--ok); border-color: var(--ok); }
@@ -873,7 +882,6 @@ label.chk input { width: auto; }
 .st-destroyed { color: var(--danger); border-color: var(--danger); opacity: 0.8; }
 .chk-lbl { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; margin-top: 0.5rem; color: var(--muted); }
 .chk-lbl input, .chk-lbl select, .chk-lbl textarea { color: var(--fg); }
-.orb-rel-edit { display: flex; flex-direction: column; gap: 0.3rem; }
 
 /* ── Bilder auf der Karte + rechte Bild-Sidebar ────────────────────── */
 .plan-images { position: absolute; inset: var(--topbar-h, 3.2rem) 0 0 0;
