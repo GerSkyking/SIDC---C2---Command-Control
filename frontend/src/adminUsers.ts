@@ -6,7 +6,7 @@ import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
-import { creationChoice } from "./ui";
+import { creationChoice, hoverHint } from "./ui";
 
 type RightKey = "can_create_plans" | "is_mission_builder" | "is_zeus" | "is_technician" | "can_manage_maps";
 const RIGHTS: { key: RightKey; label: string; tip: string }[] = [
@@ -138,10 +138,11 @@ export function usersPageHtml(ctx: UsersContext): string {
         </section>
         <section aria-labelledby="au-groups-h">
           <div class="admin-section-head">
-            <h2 class="admin-section-h" id="au-groups-h">${t("admin.groups")}</h2>
+            <div class="admin-section-title" id="au-groups-title">
+              <h2 class="admin-section-h" id="au-groups-h">${t("admin.groups")}</h2>
+            </div>
             <button type="button" class="primary" id="ng-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newGroup")}</button>
           </div>
-          <p class="muted admin-hint admin-groups-hint">${t("admin.groupsHint")}</p>
           <div class="plan-tree workspace-explorer admin-list" id="au-groups"></div>
         </section>
       </div>
@@ -154,6 +155,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const loadState = $("#au-load");
   const [loading, loadError] = loadState.querySelectorAll<HTMLElement>("p");
   const retry = loadState.querySelector("button")!;
+  $("#au-groups-title").append(hoverHint(t("admin.groupsHint")));
   let users: AdminUser[] = [];
   let groups: AdminGroup[] = [];
   let discordIds: Record<string, string> = {};
