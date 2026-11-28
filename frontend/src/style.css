@@ -841,7 +841,7 @@ label.chk input { width: auto; }
 .orb-tw { width: 1.15rem; height: 1.3rem; border: none; background: transparent; padding: 0; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
 .orb-tw:hover { color: var(--fg); }
 .orb-row .orb-tw + .orb-tw { margin-left: -0.3rem; }
-.orb-ico { width: 1.6rem; height: 1.6rem; flex: none; }
+.orb-ico { width: 1.6rem; height: 1.6rem; flex: none; object-fit: contain; }
 .orb-name { font-weight: 600; }
 .orb-qty { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.85rem; }
 .orb-rel { font-size: 0.78rem; }
