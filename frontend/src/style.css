@@ -1699,6 +1699,28 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .config-repos .badge { display: inline-flex; align-items: center; gap: .25rem; }
 .config-map-origin { flex: 0 0 9rem; }
 .config-map-list .badge { min-width: 5rem; text-align: center; }
+.config-map-list .config-map-importing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  color: color-mix(in srgb, var(--warn) 70%, var(--fg));
+  background: color-mix(in srgb, var(--warn) 10%, var(--panel));
+  border-color: var(--warn);
+}
+.config-map-spinner {
+  width: .75rem;
+  height: .75rem;
+  flex: none;
+  border: 1px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: config-map-spin .9s linear infinite;
+}
+@keyframes config-map-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .config-map-spinner { animation: none; }
+}
 @media (max-width: 620px) {
   .config-map-origin { flex: 0 0 auto; white-space: normal; }
   .config-map-list .badge { min-width: 0; }

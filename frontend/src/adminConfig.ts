@@ -44,7 +44,10 @@ export function configMapsHtml(
           <span class="config-map-origin tree-map" title="${t("admin.mapOrigin")}">
             ${t("admin.mapOrigin." + (methods[m.id] ?? "unknown"))}
           </span>
-          <span class="badge" title="${t("tip.cfg.mapStatus")}">${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}</span>
+          <span class="badge${m.status === "importing" ? " config-map-importing" : ""}" title="${t("tip.cfg.mapStatus")}">
+            ${m.status === "importing" ? '<span class="config-map-spinner" aria-hidden="true"></span>' : ""}
+            ${esc(["ready", "importing", "error"].includes(m.status) ? t("admin.mapStatus." + m.status) : m.status)}
+          </span>
           ${canMaps ? `<input type="file" accept=".zip,application/zip" data-upd="${esc(m.id)}" hidden />` : ""}
         </div>`).join("") || `<div class="tree-empty">${t("admin.storage.mapsEmpty")}</div>`}
       </div>
