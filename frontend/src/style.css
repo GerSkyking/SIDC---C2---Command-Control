@@ -1783,7 +1783,11 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .proj-load-state[hidden], .proj-load-state > [hidden], #projTree[hidden] { display: none; }
 .proj-load-state .plan-workspace-notice { margin: 0; }
 /* Administration: Benutzer & Gruppen */
-.admin-lists { display: grid; gap: 2rem; }
+.admin-lists { display: grid; gap: 1rem; }
+.admin-tabs { overflow-y: hidden; scrollbar-width: none; }
+.admin-tabs .proj-tab { background: transparent; border-top: 0; border-left: 0; border-right: 0; font: inherit; cursor: pointer; margin-bottom: -1px; }
+.admin-tabs .proj-tab:hover { background: var(--elevated); }
+.admin-section-note { margin: 0; flex: 1 1 16rem; font-size: .85rem; }
 .admin-lists[hidden] { display: none; }
 .admin-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .6rem; }
 .admin-section-head .admin-section-h { margin: 0; }

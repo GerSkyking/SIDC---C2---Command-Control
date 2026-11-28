@@ -6,7 +6,7 @@ import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
-import { creationChoice, hoverHint } from "./ui";
+import { creationChoice } from "./ui";
 
 type RightKey = "can_create_plans" | "is_mission_builder" | "is_zeus" | "is_technician" | "can_manage_maps";
 const RIGHTS: { key: RightKey; label: string; tip: string }[] = [
@@ -118,6 +118,8 @@ const readRights = (root: HTMLElement): Record<RightKey, boolean> =>
 
 // ─── Seite ───────────────────────────────────────────────────────────────
 
+const USERS_TAB_KEY = "sidc_admin_users_tab";
+
 export function usersPageHtml(ctx: UsersContext): string {
   return `<main class="plan-workspace admin-workspace" aria-labelledby="adminTitle">
       <header class="plan-workspace-heading">
@@ -129,18 +131,22 @@ export function usersPageHtml(ctx: UsersContext): string {
         <button type="button" hidden>${t("plans.wizardRetry")}</button>
       </div>
       <div class="admin-lists" id="au-lists" hidden>
-        <section aria-labelledby="au-users-h">
+        <div class="proj-tabs admin-tabs" role="tablist" aria-label="${t("admin.usersGroups")}">
+          <button type="button" class="proj-tab active" role="tab" id="au-tab-users" aria-controls="au-panel-users" aria-selected="true">${icon("users", 16)} ${t("admin.tabUsers")}</button>
+          <button type="button" class="proj-tab" role="tab" id="au-tab-groups" aria-controls="au-panel-groups" aria-selected="false" tabindex="-1">${icon("groups", 16)} ${t("admin.groups")}</button>
+        </div>
+        <section role="tabpanel" id="au-panel-users" aria-labelledby="au-tab-users">
           <div class="admin-section-head">
-            <h2 class="admin-section-h" id="au-users-h">${t("admin.users")}</h2>
+            <h2 class="visually-hidden" id="au-users-h">${t("admin.users")}</h2>
+            <p class="muted admin-section-note">${t("admin.users")}</p>
             ${ctx.canGrant ? `<button type="button" class="primary" id="nu-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newUser")}</button>` : ""}
           </div>
           <div class="plan-tree workspace-explorer admin-list" id="au-users"></div>
         </section>
-        <section aria-labelledby="au-groups-h">
+        <section role="tabpanel" id="au-panel-groups" aria-labelledby="au-tab-groups" hidden>
           <div class="admin-section-head">
-            <div class="admin-section-title" id="au-groups-title">
-              <h2 class="admin-section-h" id="au-groups-h">${t("admin.groups")}</h2>
-            </div>
+            <h2 class="visually-hidden" id="au-groups-h">${t("admin.groups")}</h2>
+            <p class="muted admin-section-note">${t("admin.groupsHint")}</p>
             <button type="button" class="primary" id="ng-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newGroup")}</button>
           </div>
           <div class="plan-tree workspace-explorer admin-list" id="au-groups"></div>
@@ -155,7 +161,38 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const loadState = $("#au-load");
   const [loading, loadError] = loadState.querySelectorAll<HTMLElement>("p");
   const retry = loadState.querySelector("button")!;
-  $("#au-groups-title").append(hoverHint(t("admin.groupsHint")));
+  // Reiter Benutzer / Gruppen (letzter Reiter bleibt pro Browser gemerkt)
+  const tabs = [...app.querySelectorAll<HTMLButtonElement>(".admin-tabs [role=tab]")];
+  const selectTab = (tab: HTMLButtonElement, focus = false) => {
+    for (const b of tabs) {
+      const on = b === tab;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      app.querySelector<HTMLElement>(`#${b.getAttribute("aria-controls")}`)!.hidden = !on;
+    }
+    if (focus) tab.focus();
+    try {
+      localStorage.setItem(USERS_TAB_KEY, tab.id);
+    } catch {
+      /* ignore */
+    }
+  };
+  tabs.forEach((b, i) => {
+    b.addEventListener("click", () => selectTab(b));
+    b.addEventListener("keydown", (e) => {
+      const j = ["ArrowRight", "ArrowLeft"].includes(e.key) ? (i + 1) % 2 : e.key === "Home" ? 0 : e.key === "End" ? 1 : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      selectTab(tabs[j], true);
+    });
+  });
+  try {
+    const saved = tabs.find((b) => b.id === localStorage.getItem(USERS_TAB_KEY));
+    if (saved) selectTab(saved);
+  } catch {
+    /* ignore */
+  }
   let users: AdminUser[] = [];
   let groups: AdminGroup[] = [];
   let discordIds: Record<string, string> = {};
