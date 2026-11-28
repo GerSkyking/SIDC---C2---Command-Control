@@ -385,7 +385,6 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
         </p>
       </div>
       <div class="orb-head-actions">
-        ${canEdit ? `<button type="button" data-edit-head aria-haspopup="dialog">${icon("edit", 16)} ${t("orbat.editHead")}</button>` : ""}
       </div>
     </header>
     ${o.notes?.trim() ? `<p class="orb-notes-text">${esc(o.notes)}</p>` : ""}
@@ -403,10 +402,11 @@ function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void
   // Kopf: Bearbeiten im Dialog, übrige Aktionen im Drei-Punkte-Menü
   const headActions = host.querySelector<HTMLElement>(".orb-head-actions")!;
   rowActions(headActions, o.name,
+    (canEdit ? action(t("orbat.editHead"), "edit", "data-edit-head") : "") +
     action(t("orbat.export"), "download", "data-export") +
     (o.is_owner ? action(t("plans.shares"), "users", "data-acl") + action(t("orbat.deleteOrbat"), "trash", "data-delo", true) : ""));
-  host.querySelector<HTMLButtonElement>("[data-edit-head]")?.addEventListener("click", (e) =>
-    editHead(o, e.currentTarget as HTMLButtonElement, onChanged));
+  host.querySelector<HTMLButtonElement>("[data-edit-head]")?.addEventListener("click", () =>
+    editHead(o, headActions.querySelector<HTMLButtonElement>(".tree-more")!, onChanged));
   host.querySelector("[data-delo]")?.addEventListener("click", async () => {
     if (!(await confirmDialog(t("orbat.confirmDelete"), { danger: true, trash: true, okLabel: t("common.delete") }))) return;
     try {
@@ -621,7 +621,7 @@ function editHead(o: Orbat, opener: HTMLButtonElement, onChanged: () => Promise<
   dialog.addEventListener("cancel", (e) => { if (save.disabled) e.preventDefault(); });
   dialog.addEventListener("close", () => {
     dialog.remove();
-    if (saved) void onChanged().then(() => document.querySelector<HTMLElement>("[data-edit-head]")?.focus());
+    if (saved) void onChanged().then(() => document.querySelector<HTMLElement>(".orb-head .tree-more")?.focus());
     else if (opener.isConnected) opener.focus();
   });
   name.addEventListener("input", () => {
