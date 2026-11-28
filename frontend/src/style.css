@@ -1647,8 +1647,6 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 
 /* ───────── Missionsbau-Projekte ───────── */
 .due-late { color: var(--danger); font-weight: 600; }
-.stor-bar { height: .5rem; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
-.stor-bar i { display: block; height: 100%; background: var(--accent); }
 .shell-main .proj-list-content { max-width: none; margin: 0; padding: 0; }
 .project-create-fields, .project-create-fields .field { display: grid; gap: .5rem; min-width: 0; }
 .project-create-fields { gap: .85rem; }
@@ -1753,7 +1751,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .audit-presets [aria-pressed="true"] { background: var(--elevated); border-color: var(--focus); }
 .audit-filter label { display: grid; flex: 1 1 11rem; max-width: 16rem; gap: .25rem; font-size: .85rem; }
 .audit-filter input { width: 100%; }
-.audit-list { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); }
+.audit-list, .storage-list { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); }
 .audit-entry + .audit-entry { border-top: 1px solid var(--border); }
 .audit-entry > summary {
   display: grid;
@@ -1789,6 +1787,29 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   .audit-entry > summary > .muted { grid-column: 1; }
   .audit-entry > summary > .ic { grid-column: 2; grid-row: 1; }
   .audit-entry dl { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); }
+}
+.storage-section-head > strong, .storage-size, .storage-metrics dd { font-variant-numeric: tabular-nums; }
+.storage-list { margin: 0; padding: 0; list-style: none; }
+.storage-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.6fr) minmax(5rem, auto);
+  align-items: center;
+  gap: .4rem 1rem;
+  padding: .65rem .85rem;
+  min-height: 2.75rem;
+}
+.storage-row + .storage-row { border-top: 1px solid var(--border); }
+.storage-name { display: flex; align-items: center; gap: .5rem; font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.storage-name .ic { flex: none; color: var(--muted); }
+.storage-name span { min-width: 0; }
+.storage-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem .65rem; margin: 0; font-size: .8rem; }
+.storage-metrics dt { color: var(--muted); overflow-wrap: anywhere; }
+.storage-metrics dd { margin: .15rem 0 0; }
+.storage-size { grid-column: 3; justify-self: end; }
+@media (max-width: 760px) {
+  .storage-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .storage-size { grid-column: 2; grid-row: 1; }
+  .storage-metrics { grid-column: 1 / -1; padding-inline-start: 1.5rem; }
 }
 /* Papierkorb: Auswahl und Sammelaktionen */
 .trash-list .trash-bar { cursor: default; flex-wrap: wrap; row-gap: .4rem; font-weight: 600; }
