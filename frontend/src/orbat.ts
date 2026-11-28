@@ -5,7 +5,9 @@ import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { icon } from "./icons";
 import { esc } from "./esc";
 import { iconSrc } from "./sidc/symbol";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { explorerLeafLabel } from "./explorerActions";
+import { openSettings } from "./settings";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
 const OPEN_KEY = "sidc_orbat_open";
@@ -26,64 +28,185 @@ function saveOpen(s: Set<string>): void {
 }
 
 export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: string): Promise<void> {
-  const list = await api.orbats().catch(() => [] as Orbat[]);
-  const sel = selectedId && list.some((o) => o.id === selectedId) ? selectedId : list[0]?.id;
-  const detail = sel ? await api.orbat(sel).catch(() => null) : null;
-
+  // Kam die Navigation aus der ORBAT-Liste, landet der Fokus nach dem Neuaufbau wieder dort.
+  const fromExplorer = !!document.activeElement?.closest(".orbat-explorer");
   app.innerHTML = `
-   <div class="shell">
+   <div class="shell workspace-shell">
     ${sidebar("orbat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: true })}
     <div class="shell-main">
-    <div class="topbar"><strong>${t("nav.orbat")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}</div>
-    <div class="orbat-wrap">
-      <aside class="orbat-list">
-        ${list
-          .map(
-            (o) =>
-              `<a class="orbat-li ${o.id === sel ? "active" : ""}" href="#/orbat/${esc(o.id)}">
-                 <span class="badge aff-${o.affiliation}">${t("orbat.aff." + o.affiliation)}</span>
-                 <span class="grow">${esc(o.name)}</span>
-               </a>`,
-          )
-          .join("") || `<p class="muted">${t("orbat.none")}</p>`}
-        <div class="orbat-new">
-          <input id="o-name" placeholder="${t("orbat.namePlaceholder")}" />
-          <select id="o-aff" title="${t("tip.orb.aff")}" aria-label="${t("tip.orb.aff")}">${AFFIL.map((a) => `<option value="${a}">${t("orbat.aff." + a)}</option>`).join("")}</select>
-          <button class="primary" id="o-add">${t("common.create")}</button>
-        </div>
-        <div class="orbat-new">
-          <button id="o-import" class="grow" title="${t("tip.orb.import")}">${icon("upload", 14)} ${t("orbat.import")}</button>
-          <input id="o-import-file" type="file" accept=".json,application/json" hidden />
-        </div>
-      </aside>
-      <section class="orbat-main">${detail ? "" : `<p class="muted">${t("orbat.pickOne")}</p>`}</section>
+    <div class="topbar">
+      <strong>${t("nav.orbat")}</strong>
+      <span class="grow"></span>
+      ${themeSwitch()}
+      ${langSelect()}
+      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
+      <span class="muted">${esc(me.display_name || me.username)} (${esc(me.role)})</span>
     </div>
+    <main class="plan-workspace orbat-workspace" aria-labelledby="orbatTitle">
+      <header class="plan-workspace-heading">
+        <h1 id="orbatTitle">${t("nav.orbat")}</h1>
+        <div class="proj-list-actions">
+          <button type="button" id="o-import" title="${t("tip.orb.import")}">${icon("upload", 16)} ${t("orbat.import")}</button>
+          <input id="o-import-file" type="file" accept=".json,application/json" hidden />
+          <button type="button" class="primary" id="o-new" aria-haspopup="dialog" aria-controls="o-dialog">${icon("plus", 16)} ${t("orbat.newTitle")}</button>
+        </div>
+      </header>
+      <div class="proj-load-state" id="o-load-state">
+        <p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>
+        <p class="plan-workspace-notice error" role="alert" hidden>${t("orbat.listLoadFailed")}</p>
+        <button type="button" hidden>${t("plans.wizardRetry")}</button>
+      </div>
+      <div class="orbat-layout" id="o-layout" hidden>
+        <nav class="plan-tree workspace-explorer orbat-explorer" id="o-list" aria-label="${t("orbat.listLabel")}"></nav>
+        <section class="orbat-main" id="o-detail" aria-label="${t("orbat.detailLabel")}"></section>
+      </div>
+      <dialog class="plan-create" id="o-dialog" aria-labelledby="o-dialog-title">
+        <form class="plan-create-form" id="o-form">
+          <header class="plan-create-head"><h2 id="o-dialog-title">${t("orbat.newTitle")}</h2>
+            <button type="button" class="icon-btn" data-o-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+          </header>
+          <div class="plan-create-body project-create-fields">
+            <div class="field"><label for="o-name">${t("common.name")}</label>
+              <input id="o-name" maxlength="120" placeholder="${t("orbat.namePlaceholder")}" autocomplete="off" autofocus aria-required="true" aria-describedby="o-msg" /></div>
+            <fieldset class="plan-create-options">
+              <legend>${t("orbat.side")}</legend>
+              <div class="plan-create-list">${AFFIL.map((a, i) => creationChoice("affiliation", a, t("orbat.aff." + a), i === 0)).join("")}</div>
+            </fieldset>
+            <p class="create-msg" id="o-msg" role="status"></p>
+          </div>
+          <footer class="plan-create-foot">
+            <button type="button" data-o-close>${t("common.cancel")}</button>
+            <button class="primary" type="submit" id="o-go">${icon("plus", 14)} ${t("common.create")}</button>
+          </footer>
+        </form>
+      </dialog>
+    </main>
     </div>
    </div>`;
   wireLangSelect(app);
   wireThemeSwitch(app);
   wireSidebar(app);
+  app.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
 
-  app.querySelector("#o-add")!.addEventListener("click", async () => {
-    const name = (app.querySelector("#o-name") as HTMLInputElement).value.trim();
-    if (!name) return;
+  const $ = <T extends HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
+  const layout = $("#o-layout");
+  const listHost = $("#o-list");
+  const detailHost = $("#o-detail");
+  const loadState = $("#o-load-state");
+  const [loading, loadError] = loadState.querySelectorAll<HTMLElement>("p");
+  const retry = loadState.querySelector("button")!;
+
+  const showDetail = async (id: string) => {
+    detailHost.innerHTML = `<p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>`;
     try {
-      const o = await api.createOrbat({
-        name,
-        affiliation: (app.querySelector("#o-aff") as HTMLSelectElement).value,
-      });
+      const detail = await api.orbat(id);
+      if (detailHost.isConnected) renderDetail(detailHost, detail);
+    } catch {
+      if (!detailHost.isConnected) return;
+      detailHost.innerHTML = `<div class="proj-load-state">
+        <p class="plan-workspace-notice error" role="alert">${t("orbat.detailLoadFailed")}</p>
+        <button type="button">${t("plans.wizardRetry")}</button></div>`;
+      detailHost.querySelector("button")!.addEventListener("click", () => void showDetail(id));
+    }
+  };
+
+  const load = async () => {
+    const returnFocus = document.activeElement === retry;
+    retry.disabled = true;
+    let list: Orbat[];
+    try {
+      list = await api.orbats();
+    } catch {
+      if (!layout.isConnected) return;
+      loading.hidden = true;
+      loadError.hidden = false;
+      retry.hidden = false;
+      retry.disabled = false;
+      if (returnFocus) retry.focus();
+      return;
+    }
+    if (!layout.isConnected) return;
+    loadState.hidden = true;
+    layout.hidden = false;
+    const sel = selectedId && list.some((o) => o.id === selectedId) ? selectedId : list[0]?.id;
+    listHost.replaceChildren();
+    if (!list.length) listHost.innerHTML = `<div class="tree-empty">${t("orbat.none")}</div>`;
+    for (const o of list) {
+      const row = document.createElement("div");
+      row.className = "tree-row tree-leaf" + (o.id === sel ? " selected" : "");
+      row.innerHTML = explorerLeafLabel(`#/orbat/${o.id}`, o.name, "groups",
+        `<span class="tree-map">${t("orbat.aff." + o.affiliation)}</span>`);
+      if (o.id === sel) row.querySelector("a")!.setAttribute("aria-current", "page");
+      listHost.append(row);
+    }
+    layout.classList.toggle("is-empty", !sel);
+    if (fromExplorer || returnFocus) listHost.querySelector<HTMLElement>('[aria-current="page"], a')?.focus();
+    if (sel) await showDetail(sel);
+    else detailHost.replaceChildren();
+  };
+  retry.addEventListener("click", () => {
+    loading.hidden = false;
+    loadError.hidden = true;
+    retry.hidden = true;
+    void load();
+  });
+
+  // Neuer ORBAT
+  const dialog = $<HTMLDialogElement>("#o-dialog");
+  const form = $<HTMLFormElement>("#o-form");
+  const nameInput = $<HTMLInputElement>("#o-name");
+  const msg = $("#o-msg");
+  const submit = $<HTMLButtonElement>("#o-go");
+  const newButton = $<HTMLButtonElement>("#o-new");
+  const closeButtons = form.querySelectorAll<HTMLButtonElement>("[data-o-close]");
+  const setInvalid = (text: string) => {
+    msg.textContent = text;
+    nameInput.classList.toggle("invalid", !!text);
+    if (text) nameInput.setAttribute("aria-invalid", "true");
+    else nameInput.removeAttribute("aria-invalid");
+  };
+  newButton.addEventListener("click", () => {
+    form.reset();
+    setInvalid("");
+    dialog.showModal();
+  });
+  closeButtons.forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("cancel", (e) => { if (submit.disabled) e.preventDefault(); });
+  dialog.addEventListener("close", () => { if (newButton.isConnected) newButton.focus(); });
+  nameInput.addEventListener("input", () => { if (nameInput.hasAttribute("aria-invalid")) setInvalid(""); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    const name = nameInput.value.trim();
+    if (!name) {
+      setInvalid(t("orbat.needName"));
+      nameInput.focus();
+      return;
+    }
+    setInvalid("");
+    submit.disabled = true;
+    closeButtons.forEach((b) => (b.disabled = true));
+    try {
+      const o = await api.createOrbat({ name, affiliation: new FormData(form).get("affiliation")?.toString() || "friend" });
+      dialog.close();
       location.hash = `#/orbat/${o.id}`;
-    } catch (e) {
-      toastError(e);
+    } catch (err) {
+      msg.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      submit.disabled = false;
+      closeButtons.forEach((b) => (b.disabled = false));
     }
   });
 
-  const pick = app.querySelector<HTMLInputElement>("#o-import-file")!;
-  app.querySelector("#o-import")!.addEventListener("click", () => pick.click());
+  // Import
+  const pick = $<HTMLInputElement>("#o-import-file");
+  const importButton = $<HTMLButtonElement>("#o-import");
+  importButton.addEventListener("click", () => pick.click());
   pick.addEventListener("change", async () => {
     const f = pick.files?.[0];
     pick.value = "";
     if (!f) return;
+    importButton.disabled = true;
     try {
       let data: unknown;
       try {
@@ -96,10 +219,12 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
       location.hash = `#/orbat/${o.id}`;
     } catch (e) {
       toastError(e);
+    } finally {
+      importButton.disabled = false;
     }
   });
 
-  if (detail) renderDetail(app.querySelector<HTMLElement>(".orbat-main")!, detail);
+  await load();
 }
 
 function downloadJson(name: string, data: unknown): void {

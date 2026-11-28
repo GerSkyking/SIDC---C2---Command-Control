@@ -768,14 +768,13 @@ label.chk { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem;
 label.chk input { width: auto; }
 
 /* ── ORBAT-Bibliothek ───────────────────────────────────────────────── */
-.orbat-wrap { display: flex; gap: 1rem; padding: 1rem; align-items: flex-start; }
-.orbat-list { flex: 0 0 15rem; display: flex; flex-direction: column; gap: 0.3rem; }
-.orbat-li { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.5rem;
-  border: 1px solid var(--border); border-radius: var(--r-sm); text-decoration: none; color: var(--fg); }
-.orbat-li:hover { background: var(--elevated); }
-.orbat-li.active { border-color: var(--accent); background: var(--accent-weak); }
-.orbat-new { margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.3rem; }
-.orbat-main { flex: 1; min-width: 0; }
+.orbat-layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.orbat-layout[hidden] { display: none; }
+.orbat-layout.is-empty { grid-template-columns: minmax(0, 1fr); }
+.orbat-layout.is-empty .orbat-main { display: none; }
+.orbat-explorer .tree-leaf .tree-name { overflow-wrap: anywhere; }
+.orbat-main { min-width: 0; }
+@media (max-width: 760px) { .orbat-layout { grid-template-columns: minmax(0, 1fr); } }
 .badge.aff-own, .badge.aff-friend { border-color: var(--ok); color: var(--ok); }
 .badge.aff-enemy, .badge.aff-hostile { border-color: var(--danger); color: var(--danger); }
 .badge.aff-neutral { border-color: var(--warn); color: var(--warn); }
@@ -850,7 +849,6 @@ label.chk input { width: auto; }
 .chk-lbl { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; margin-top: 0.5rem; color: var(--muted); }
 .chk-lbl input, .chk-lbl select, .chk-lbl textarea { color: var(--fg); }
 .orb-rel-edit { display: flex; flex-direction: column; gap: 0.3rem; }
-@media (max-width: 720px) { .orbat-wrap { flex-direction: column; } .orbat-list { flex: none; width: 100%; } }
 
 /* ── Bilder auf der Karte + rechte Bild-Sidebar ────────────────────── */
 .plan-images { position: absolute; inset: var(--topbar-h, 3.2rem) 0 0 0;
@@ -1623,7 +1621,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .trash-check { display: flex; align-items: center; gap: .625rem; flex: 1; min-width: 0; cursor: pointer; }
 .trash-check input { flex: none; width: 1.05rem; height: 1.05rem; margin: 0; }
 .trash-list .tree-leaf-icon { padding-inline-start: 0; }
-.trash-list .tree-leaf.selected:not(.drop-hi) { background: var(--elevated); }
+:is(.trash-list, .orbat-explorer) .tree-leaf.selected:not(.drop-hi) { background: var(--elevated); }
 .trash-bulk { display: flex; flex-wrap: wrap; gap: .5rem; margin-inline-start: auto; }
 .trash-bar .trash-check { flex: 1 1 11rem; }
 .trash-bar .trash-check span { white-space: nowrap; }
