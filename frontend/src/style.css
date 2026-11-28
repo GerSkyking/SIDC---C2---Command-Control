@@ -243,19 +243,19 @@ select:disabled { cursor: default; opacity: .55; }
 .presence { display: flex; gap: 0.4rem; }
 .topbar button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .topbar select { padding: 0.3rem 0.4rem; }
-.shell-main > .topbar { --shell-control-size: 2.2rem; }
-.shell-main > .topbar > :is(.theme-switch, #globalLang, .icon-btn) {
+:is(.shell-main > .topbar, .login-tools) { --shell-control-size: 2.2rem; }
+:is(.shell-main > .topbar, .login-tools) > :is(.theme-switch, #globalLang, .icon-btn) {
   block-size: var(--shell-control-size);
 }
 .shell-main > .topbar > .icon-btn { inline-size: var(--shell-control-size); }
-.shell-main > .topbar > .theme-switch > .seg-btn { padding-block: 0; }
-.shell-main > .topbar > #globalLang {
+:is(.shell-main > .topbar, .login-tools) > .theme-switch > .seg-btn { padding-block: 0; }
+:is(.shell-main > .topbar, .login-tools) > #globalLang {
   align-items: center;
   padding-block: 0;
   line-height: 1;
 }
-.shell-main > .topbar > #globalLang::picker-icon { translate: 0 -.08rem; }
-.shell-main > .topbar > #globalLang:open::picker-icon { translate: 0 .08rem; }
+:is(.shell-main > .topbar, .login-tools) > #globalLang::picker-icon { translate: 0 -.08rem; }
+:is(.shell-main > .topbar, .login-tools) > #globalLang:open::picker-icon { translate: 0 .08rem; }
 .shell-main > .topbar > #settingsBtn > .ic { width: 16px; height: 16px; }
 .topbar input[type="datetime-local"] { padding: 0.3rem 0.4rem; max-width: 12rem; font-size: 0.8rem; }
 
@@ -615,9 +615,9 @@ select:disabled { cursor: default; opacity: .55; }
 .sidebar.collapsed .sb-top { flex-direction: column; gap: 0.3rem; }
 .sidebar.collapsed .sb-toggle { margin-left: 0; }
 .sb-brand { font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
-/* App-Logo (logo.ts): Bernstein auf Dunkel, Ocker auf Hell */
+/* App-Logo (logo.ts): Bernstein auf Dunkel, Grün des hellen Designs auf Hell */
 .app-logo { flex: none; display: block; color: #ffd34f; }
-:root[data-theme="light"] .app-logo { color: #a87800; }
+:root[data-theme="light"] .app-logo { color: #2f6f5f; }
 .app-logo-anim .app-logo-m { transform-box: view-box; transform-origin: 32px 32px; animation: logo-mid .35s ease-out both; }
 .app-logo-anim .app-logo-l { transform-box: view-box; transform-origin: 22.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
 .app-logo-anim .app-logo-r { transform-box: view-box; transform-origin: 41.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
