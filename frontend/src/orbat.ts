@@ -6,7 +6,7 @@ import { icon } from "./icons";
 import { esc } from "./esc";
 import { iconSrc } from "./sidc/symbol";
 import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
-import { explorerLeafLabel } from "./explorerActions";
+import { action, explorerLeafLabel, rowActions } from "./explorerActions";
 import { openSettings } from "./settings";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
@@ -100,7 +100,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
     detailHost.innerHTML = `<p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>`;
     try {
       const detail = await api.orbat(id);
-      if (detailHost.isConnected) renderDetail(detailHost, detail);
+      if (detailHost.isConnected) renderDetail(detailHost, detail, load);
     } catch {
       if (!detailHost.isConnected) return;
       detailHost.innerHTML = `<div class="proj-load-state">
@@ -240,7 +240,8 @@ function downloadJson(name: string, data: unknown): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function renderDetail(host: HTMLElement, o: Orbat): void {
+/** onChanged: Kopfdaten (Name, Seite) oder Bestand geändert – Liste und Detail neu laden. */
+function renderDetail(host: HTMLElement, o: Orbat, onChanged: () => Promise<void>): void {
   const canEdit = o.level === "editor";
   const open = openSet();
   const nodes = o.nodes ?? [];
@@ -257,7 +258,7 @@ function renderDetail(host: HTMLElement, o: Orbat): void {
 
   const reload = async () => {
     const fresh = await api.orbat(o.id).catch(() => null);
-    if (fresh) renderDetail(host, fresh);
+    if (fresh) renderDetail(host, fresh, onChanged);
   };
   const fail = (e: unknown) => toastError(e);
 
@@ -302,35 +303,42 @@ function renderDetail(host: HTMLElement, o: Orbat): void {
   const sumCur = nodes.reduce((a, n) => a + (n.qty_current ?? 0), 0);
   const sumMax = nodes.reduce((a, n) => a + (n.qty_planned ?? 0), 0);
   host.innerHTML = `
-    <div class="orb-head">
-      <input class="orb-title" value="${esc(o.name)}" ${canEdit ? "" : "disabled"} aria-label="${t("common.name")}" />
-      <select class="orb-aff" ${canEdit ? "" : "disabled"} title="${t("tip.orb.aff")}" aria-label="${t("tip.orb.aff")}">
-        ${AFFIL.map((a) => `<option value="${a}" ${a === o.affiliation ? "selected" : ""}>${t("orbat.aff." + a)}</option>`).join("")}
-      </select>
-      <button data-export title="${t("tip.orb.export")}">${icon("download", 14)} ${t("orbat.export")}</button>
-      ${o.is_owner ? `<button data-acl title="${t("tip.orb.acl")}">${t("plans.shares")}</button>` : ""}
-      ${o.is_owner ? `<button class="danger" data-delo>${icon("trash", 14)} ${t("common.delete")}</button>` : ""}
-    </div>
-    <textarea class="orb-notes" placeholder="${t("orbat.notes")}" ${canEdit ? "" : "readonly"}>${o.notes ?? ""}</textarea>
-    <div class="orb-total">${t("orbat.totalStrength")}: <strong>${sumCur} / ${sumMax}</strong></div>
+    <header class="orb-head">
+      <div class="orb-head-text">
+        <h2 class="orb-title">${esc(o.name)}</h2>
+        <p class="orb-meta">
+          <span>${t("orbat.side")}: <strong>${t("orbat.aff." + o.affiliation)}</strong></span>
+          <span title="${t("orbat.qtyCurrent")} / ${t("orbat.maxStrength")}">${t("orbat.totalStrength")}: <strong>${sumCur} / ${sumMax}</strong></span>
+        </p>
+      </div>
+      <div class="orb-head-actions">
+        ${canEdit ? `<button type="button" data-edit-head aria-haspopup="dialog">${icon("edit", 16)} ${t("orbat.editHead")}</button>` : ""}
+      </div>
+    </header>
+    ${o.notes?.trim() ? `<p class="orb-notes-text">${esc(o.notes)}</p>` : ""}
     <div class="orb-tree" data-drop-root>
       ${roots.map((r) => nodeHtml(r, 0)).join("") || `<p class="muted">${t("orbat.noNodes")}</p>`}
     </div>
     ${canEdit ? `<button id="orb-add-root">${t("orbat.addRoot")}</button>` : ""}`;
 
-  // Kopf
-  const title = host.querySelector<HTMLInputElement>(".orb-title")!;
-  const aff = host.querySelector<HTMLSelectElement>(".orb-aff")!;
-  const notes = host.querySelector<HTMLTextAreaElement>(".orb-notes")!;
-  const saveHead = () =>
-    api.patchOrbat(o.id, { name: title.value.trim() || o.name, affiliation: aff.value, notes: notes.value }).catch(fail);
-  title.addEventListener("change", saveHead);
-  aff.addEventListener("change", () => void reload().then(saveHead));
-  notes.addEventListener("change", saveHead);
+  // Kopf: Bearbeiten im Dialog, übrige Aktionen im Drei-Punkte-Menü
+  const headActions = host.querySelector<HTMLElement>(".orb-head-actions")!;
+  rowActions(headActions, o.name,
+    action(t("orbat.export"), "download", "data-export") +
+    (o.is_owner ? action(t("plans.shares"), "users", "data-acl") + action(t("orbat.deleteOrbat"), "trash", "data-delo", true) : ""));
+  host.querySelector<HTMLButtonElement>("[data-edit-head]")?.addEventListener("click", (e) =>
+    editHead(o, e.currentTarget as HTMLButtonElement, onChanged));
   host.querySelector("[data-delo]")?.addEventListener("click", async () => {
-    if (!(await confirmDialog(t("orbat.confirmDelete"), { danger: true, trash: true }))) return;
-    await api.deleteOrbat(o.id).catch(fail);
-    location.hash = "#/orbat";
+    if (!(await confirmDialog(t("orbat.confirmDelete"), { danger: true, trash: true, okLabel: t("common.delete") }))) return;
+    try {
+      await api.deleteOrbat(o.id);
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    toast(t("orbat.deleted").replace("{name}", () => o.name), { kind: "success" });
+    if (location.hash === "#/orbat") void onChanged();
+    else location.hash = "#/orbat";
   });
   host.querySelector("[data-export]")?.addEventListener("click", async () => {
     try {
@@ -347,7 +355,7 @@ function renderDetail(host: HTMLElement, o: Orbat): void {
       const id = b.dataset.tw!;
       open.has(id) ? open.delete(id) : open.add(id);
       saveOpen(open);
-      renderDetail(host, o);
+      renderDetail(host, o, onChanged);
     }),
   );
   host.querySelectorAll<HTMLButtonElement>("[data-add]").forEach((b) =>
@@ -437,6 +445,89 @@ function renderDetail(host: HTMLElement, o: Orbat): void {
       }
     });
   }
+}
+
+/** Name, Seite und Notizen eines ORBAT im Dialog bearbeiten. */
+function editHead(o: Orbat, opener: HTMLButtonElement, onChanged: () => Promise<void>): void {
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create";
+  dialog.setAttribute("aria-labelledby", "oh-title");
+  dialog.innerHTML = `<form class="plan-create-form">
+      <header class="plan-create-head"><h2 id="oh-title">${t("orbat.editHead")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body project-create-fields">
+        <div class="field"><label for="oh-name">${t("common.name")}</label>
+          <input id="oh-name" maxlength="120" autocomplete="off" aria-required="true" aria-describedby="oh-msg" /></div>
+        <fieldset class="plan-create-options" aria-describedby="oh-side-hint">
+          <legend>${t("orbat.side")}</legend>
+          <div class="plan-create-list">${AFFIL.map((a) => creationChoice("affiliation", a, t("orbat.aff." + a), a === o.affiliation)).join("")}</div>
+        </fieldset>
+        <p class="muted orb-side-hint" id="oh-side-hint">${t("orbat.sideHint")}</p>
+        <div class="field"><label for="oh-notes">${t("orbat.notes")}</label>
+          <textarea id="oh-notes" rows="4"></textarea></div>
+        <p class="create-msg" id="oh-msg" role="status"></p>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.cancel")}</button>
+        <button class="primary" type="submit" data-save>${t("common.save")}</button>
+      </footer>
+    </form>`;
+  // Im Arbeitsbereich einhängen, damit der Dialog dessen Palette erbt.
+  (opener.closest(".workspace-shell") ?? document.body).append(dialog);
+  const form = dialog.querySelector("form")!;
+  const name = dialog.querySelector<HTMLInputElement>("#oh-name")!;
+  const notes = dialog.querySelector<HTMLTextAreaElement>("#oh-notes")!;
+  const msg = dialog.querySelector<HTMLElement>("#oh-msg")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+  const closers = dialog.querySelectorAll<HTMLButtonElement>("[data-close]");
+  name.value = o.name;
+  notes.value = o.notes ?? "";
+  let saved = false;
+  closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("cancel", (e) => { if (save.disabled) e.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (saved) void onChanged().then(() => document.querySelector<HTMLElement>("[data-edit-head]")?.focus());
+    else if (opener.isConnected) opener.focus();
+  });
+  name.addEventListener("input", () => {
+    if (!name.hasAttribute("aria-invalid")) return;
+    name.removeAttribute("aria-invalid");
+    name.classList.remove("invalid");
+    msg.textContent = "";
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    const value = name.value.trim();
+    if (!value) {
+      msg.textContent = t("orbat.needName");
+      name.classList.add("invalid");
+      name.setAttribute("aria-invalid", "true");
+      name.focus();
+      return;
+    }
+    save.disabled = true;
+    closers.forEach((b) => (b.disabled = true));
+    try {
+      await api.patchOrbat(o.id, {
+        name: value,
+        affiliation: new FormData(form).get("affiliation")?.toString() || o.affiliation,
+        notes: notes.value,
+      });
+      saved = true;
+      toast(t("orbat.saved"), { kind: "success" });
+      dialog.close();
+    } catch (err) {
+      msg.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      save.disabled = false;
+      closers.forEach((b) => (b.disabled = false));
+    }
+  });
+  dialog.showModal();
+  name.focus();
 }
 
 function editNode(
