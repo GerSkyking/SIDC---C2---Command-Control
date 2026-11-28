@@ -141,7 +141,7 @@ export function usersPageHtml(ctx: UsersContext): string {
             <h2 class="admin-section-h" id="au-groups-h">${t("admin.groups")}</h2>
             <button type="button" class="primary" id="ng-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newGroup")}</button>
           </div>
-          <p class="muted admin-hint">${t("admin.groupsHint")}</p>
+          <p class="muted admin-hint admin-groups-hint">${t("admin.groupsHint")}</p>
           <div class="plan-tree workspace-explorer admin-list" id="au-groups"></div>
         </section>
       </div>

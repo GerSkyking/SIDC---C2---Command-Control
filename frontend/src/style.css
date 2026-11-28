@@ -1698,6 +1698,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-section-head button { display: inline-flex; align-items: center; gap: .35rem; }
 .admin-section-h { margin: 0 0 .6rem; font-size: 1.15rem; letter-spacing: -0.01em; }
 .admin-hint { margin: 0 0 .75rem; font-size: .85rem; max-width: 70ch; }
+.admin-groups-hint { max-width: none; }
 .admin-list { container-type: inline-size; }
 .admin-list .tree-leaf-icon { padding-inline-start: 0; }
 .admin-list .tree-leaf-label {
