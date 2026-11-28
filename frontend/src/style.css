@@ -1724,6 +1724,24 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 }
 .admin-check { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
 .admin-check input { margin: 0; }
+.admin-user-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .75rem;
+}
+.admin-user-fields input[readonly] { background: var(--surface); color: var(--muted); }
+.admin-account-note {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: .6rem .75rem;
+  background: var(--surface);
+  font-size: .85rem;
+}
+.admin-account-note > .admin-row-lock { flex: none; margin-top: .1rem; }
+.admin-account-note p { margin: .15rem 0 0; }
 .plan-create-body .admin-rights { margin: 0; }
 .plan-create-body .admin-rights .plan-create-flags { margin-top: .25rem; }
 .plan-create-body .admin-rights .admin-hint { margin: .5rem 0 0; }
