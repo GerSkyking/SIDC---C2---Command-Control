@@ -21,11 +21,12 @@ function symbolSlot(sidc: string): string {
     style="width:${(fig.width * k).toFixed(1)}px;height:${(fig.height * k).toFixed(1)}px;left:calc(50% - ${(fig.cx * k).toFixed(1)}px);top:calc(50% - ${(fig.cy * k).toFixed(1)}px)" /></span>`;
 }
 import { creationChoice, navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
-import { action, explorerLeafLabel, rowActions } from "./explorerActions";
+import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 import { openSettings } from "./settings";
 
 const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
 const OPEN_KEY = "sidc_orbat_open";
+const ROOT_OPEN_KEY = "sidc_orbat_root_open";
 /** Suchbegriff je ORBAT, bleibt über Neuaufbauten nach Änderungen erhalten. */
 const searchState = { id: "", query: "" };
 
@@ -146,18 +147,46 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
     loadState.hidden = true;
     layout.hidden = false;
     const sel = selectedId && list.some((o) => o.id === selectedId) ? selectedId : list[0]?.id;
+    // Wie Pläne/Missionsbau: Wurzelzeile „Alle ORBATs“ (aufklappbar) mit den ORBATs darunter
     listHost.replaceChildren();
-    if (!list.length) listHost.innerHTML = `<div class="tree-empty">${t("orbat.none")}</div>`;
+    const rootHead = document.createElement("div");
+    rootHead.className = "tree-row tree-root";
+    rootHead.innerHTML = explorerFolderLabel(t("orbat.root")) +
+      `<span class="tree-count" title="${t("orbat.count")}">${list.length}</span>`;
+    const kids = document.createElement("div");
+    kids.className = "tree-kids";
+    if (!list.length) kids.innerHTML = `<div class="tree-empty" style="--tree-depth:1">${t("orbat.none")}</div>`;
     for (const o of list) {
       const row = document.createElement("div");
       row.className = "tree-row tree-leaf" + (o.id === sel ? " selected" : "");
+      row.style.setProperty("--tree-depth", "1");
       row.innerHTML = explorerLeafLabel(`#/orbat/${o.id}`, o.name, "groups",
         `<span class="tree-map">${t("orbat.aff." + o.affiliation)}</span>`);
       if (o.id === sel) row.querySelector("a")!.setAttribute("aria-current", "page");
-      listHost.append(row);
+      kids.append(row);
     }
+    const toggle = rootHead.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
+    const setRootOpen = (expanded: boolean) => {
+      kids.hidden = !expanded;
+      syncExplorerFolderToggle(toggle, expanded);
+      try {
+        localStorage.setItem(ROOT_OPEN_KEY, expanded ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+    };
+    let rootOpen = true;
+    try {
+      rootOpen = localStorage.getItem(ROOT_OPEN_KEY) !== "0";
+    } catch {
+      /* ignore */
+    }
+    kids.hidden = !rootOpen;
+    syncExplorerFolderToggle(toggle, rootOpen);
+    rootHead.addEventListener("click", () => setRootOpen(kids.hidden));
+    listHost.append(rootHead, kids);
     layout.classList.toggle("is-empty", !sel);
-    if (fromExplorer || returnFocus) listHost.querySelector<HTMLElement>('[aria-current="page"], a')?.focus();
+    if (fromExplorer || returnFocus) (listHost.querySelector<HTMLElement>('[aria-current="page"]') ?? listHost.querySelector<HTMLElement>("a"))?.focus();
     if (sel) await showDetail(sel);
     else detailHost.replaceChildren();
   };

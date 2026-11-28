@@ -768,13 +768,12 @@ label.chk { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem;
 label.chk input { width: auto; }
 
 /* ── ORBAT-Bibliothek ───────────────────────────────────────────────── */
-.orbat-layout { display: grid; grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+/* Wie Pläne/Missionsbau: Explorer oben über die volle Breite, ausgewählter ORBAT darunter */
+.orbat-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
 .orbat-layout[hidden] { display: none; }
-.orbat-layout.is-empty { grid-template-columns: minmax(0, 1fr); }
 .orbat-layout.is-empty .orbat-main { display: none; }
 .orbat-explorer .tree-leaf .tree-name { overflow-wrap: anywhere; }
 .orbat-main { min-width: 0; }
-@media (max-width: 1180px) { .orbat-layout { grid-template-columns: minmax(0, 1fr); } }
 .badge.aff-own, .badge.aff-friend { border-color: var(--ok); color: var(--ok); }
 .badge.aff-enemy, .badge.aff-hostile { border-color: var(--danger); color: var(--danger); }
 .badge.aff-neutral { border-color: var(--warn); color: var(--warn); }
