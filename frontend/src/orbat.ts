@@ -62,7 +62,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
     </div>
     <main class="plan-workspace orbat-workspace" aria-labelledby="orbatTitle">
       <header class="plan-workspace-heading">
-        <h1 id="orbatTitle">${t("nav.orbat")}</h1>
+        <h1 id="orbatTitle">${t("common.overview")}</h1>
         <div class="proj-list-actions">
           <button type="button" id="o-import" title="${t("tip.orb.import")}">${icon("upload", 16)} ${t("orbat.import")}</button>
           <input id="o-import-file" type="file" accept=".json,application/json" hidden />

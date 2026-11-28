@@ -89,7 +89,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     t("nav.projects"),
     `<main class="plan-workspace proj-list" aria-labelledby="proj-list-title">
       <header class="plan-workspace-heading">
-        <h1 id="proj-list-title">${t("proj.heading")}</h1>
+        <h1 id="proj-list-title">${t("common.overview")}</h1>
         <div class="proj-list-actions">
           <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
           ${canCreate ? `<button type="button" class="primary" id="pj-new" disabled aria-haspopup="dialog" aria-controls="pj-dialog">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
