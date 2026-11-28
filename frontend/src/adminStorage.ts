@@ -60,14 +60,16 @@ function systemStorage(filesystems: StorageFilesystem[], dbBytes: number): strin
 }
 
 function storageContent(projects: ProjectStorageRow[], maps: MapStorageRow[], filesystems: StorageFilesystem[], dbs: DbStorage | null): string {
-  const projectTotal = projects.reduce((sum, row) => sum + row.total_bytes, 0);
   const mapTotal = maps.reduce((sum, row) => sum + row.bytes, 0);
   const dbTotal = dbs?.total_bytes ?? 0;
+  // Gesamtverbrauch = tatsächlich belegter Platz: Karten- und Upload-Verzeichnisse plus Datenbank
+  // (gleich „Davon App-Daten“). Projektwerte sind nur Aufschlüsselung, sie liegen in der Datenbank.
+  const fileTotal = filesystems.length ? filesystems.reduce((sum, fs) => sum + fs.app_bytes, 0) : mapTotal;
   return `${systemStorage(filesystems, dbTotal)}
     <section class="storage-total" aria-labelledby="storage-total">
       <div class="admin-section-head storage-section-head">
         <div class="admin-section-title" data-storage-heading><h2 id="storage-total" class="admin-section-h">${t("admin.storage.grand")}</h2></div>
-        <strong>${fmtBytes(mapTotal + projectTotal + dbTotal)}</strong>
+        <strong>${fmtBytes(fileTotal + dbTotal)}</strong>
       </div>
     </section>
     <section aria-labelledby="storage-maps">
