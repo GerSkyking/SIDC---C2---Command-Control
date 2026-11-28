@@ -1,7 +1,7 @@
 // Admin → Config: Karten (Import/Update/Löschen), Gitea-Quellen, SIDC-Kataloge,
 // Backend-Neustart. Ein in sich geschlossener Baustein — `reload` rendert die Seite neu.
 import { api, ApiError, type MapItem, type MapSource } from "./api";
-import { t } from "./i18n";
+import { getLang, t } from "./i18n";
 import { icon } from "./icons";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
@@ -76,7 +76,7 @@ export function configMapsHtml(
     <dialog class="plan-create" id="map-source-edit" aria-labelledby="map-source-title">
       <form class="plan-create-form">
         <header class="plan-create-head">
-          <h2 id="map-source-title">${t("admin.mapSourceEdit")}</h2>
+          <h2 id="map-source-title">${t("admin.mapSourceEditLink")}</h2>
           <button type="button" class="icon-btn" data-source-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
         </header>
         <div class="plan-create-body project-create-fields">
@@ -89,7 +89,6 @@ export function configMapsHtml(
           <div class="field">
             <strong>${t("admin.mapSourceZip")}</strong>
             <span class="tree-map" data-source-zip></span>
-            <span class="muted">${t("admin.mapSourceZipHint")}</span>
           </div>
           <p class="create-msg" data-source-message role="status"></p>
         </div>
@@ -424,6 +423,7 @@ function wireMapSource(root: HTMLElement, dialog: HTMLDialogElement): void {
   const zip = form.querySelector<HTMLElement>("[data-source-zip]")!;
   const message = form.querySelector<HTMLElement>("[data-source-message]")!;
   const closers = form.querySelectorAll<HTMLButtonElement>("[data-source-close]");
+  const dateFormat = new Intl.DateTimeFormat(getLang(), { dateStyle: "medium", timeStyle: "short" });
   let sourceId = "";
   let request = 0;
   let saving = false;
@@ -448,7 +448,10 @@ function wireMapSource(root: HTMLElement, dialog: HTMLDialogElement): void {
       const source = await api.mapImportSource(sourceId);
       if (generation !== request || !dialog.open) return;
       url.value = source.url ?? "";
-      zip.textContent = source.zip_filename ?? t("admin.mapSourceZipUnknown");
+      const uploadDate = source.zip_uploaded_at ? new Date(source.zip_uploaded_at) : null;
+      zip.textContent = source.zip_filename
+        ? [source.zip_filename, uploadDate && !Number.isNaN(uploadDate.getTime()) ? dateFormat.format(uploadDate) : null].filter(Boolean).join(" · ")
+        : t("admin.mapSourceZipUnknown");
       url.disabled = save.disabled = false;
       message.textContent = "";
     } catch (error) {

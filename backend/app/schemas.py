@@ -56,7 +56,7 @@ class MapOut(BaseModel):
     @field_validator("meta", mode="before")
     @classmethod
     def public_meta(cls, meta: dict) -> dict:
-        return {key: value for key, value in meta.items() if key != "upload_filename"}
+        return {key: value for key, value in meta.items() if key not in ("upload_filename", "upload_timestamp")}
 
 
 class MapSourceIn(BaseModel):

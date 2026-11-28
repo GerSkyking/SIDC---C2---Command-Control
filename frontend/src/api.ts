@@ -50,6 +50,7 @@ export interface MapItem {
 export interface MapImportSource {
   url: string | null;
   zip_filename: string | null;
+  zip_uploaded_at: string | null;
 }
 
 export interface ApiTokenItem {

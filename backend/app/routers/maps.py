@@ -30,6 +30,7 @@ _ID_RE = r"^[a-z0-9][a-z0-9_-]{1,63}$"
 class MapImportSource(BaseModel):
     url: str | None
     zip_filename: str | None
+    zip_uploaded_at: str | None
 
 
 class MapImportSourceUpdate(BaseModel):
@@ -37,7 +38,11 @@ class MapImportSourceUpdate(BaseModel):
 
 
 def _map_import_source(m: Map) -> MapImportSource:
-    return MapImportSource(url=m.source_url, zip_filename=(m.meta or {}).get("upload_filename"))
+    meta = m.meta or {}
+    return MapImportSource(
+        url=m.source_url, zip_filename=meta.get("upload_filename"),
+        zip_uploaded_at=meta.get("upload_timestamp"),
+    )
 
 
 @router.get("", response_model=list[MapOut])
@@ -154,7 +159,8 @@ async def upload_map(
 
     m = await run_in_threadpool(_register_upload, db, existing, map_id, name, admin, request, written)
     upload_filename = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()[:255] or None
-    bg.add_task(run_import, map_id, zip_path=str(dest), upload_filename=upload_filename)
+    bg.add_task(run_import, map_id, zip_path=str(dest), upload_filename=upload_filename,
+                upload_timestamp=now().isoformat())
     return m
 
 

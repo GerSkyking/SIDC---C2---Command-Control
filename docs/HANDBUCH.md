@@ -331,7 +331,7 @@ Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
   **Karten** importieren (Download-Link, Direkt-Upload oder Gitea-Quelle). Die Kartenliste zeigt die letzte
   erfolgreiche Importart. Im Kartenmenü lässt sich der
   gespeicherte Download-Link unter **Quelle bearbeiten** ändern oder entfernen. Ein ZIP-Upload wird
-  entpackt und als Archiv entfernt. Der Dateiname neuer Uploads bleibt in den Karteninformationen sichtbar.
+  entpackt und als Archiv entfernt. Dateiname und Upload-Zeitpunkt neuer ZIP-Importe bleiben in den Karteninformationen sichtbar.
   **Mit ZIP-Datei aktualisieren** ersetzt den Karteninhalt durch einen neuen Upload.
   Discord-Brücke, Service-Neustart.
 
