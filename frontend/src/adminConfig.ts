@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
-import { confirmDialog, toastError } from "./notify";
+import { confirmDialog, toast, toastError } from "./notify";
 
 export const CATALOGS: { key: string; label: string; file: string }[] = [
   { key: "all-markers", label: "Alle Marker", file: "SIDC_AllMarkersCatalog.json" },
@@ -68,6 +68,32 @@ export function configMapsHtml(
         </div>
         <footer class="plan-create-foot"><button type="button" data-map-close>${t("common.cancel")}</button></footer>
       </div>
+    </dialog>
+    <dialog class="plan-create" id="map-source-edit" aria-labelledby="map-source-title">
+      <form class="plan-create-form">
+        <header class="plan-create-head">
+          <h2 id="map-source-title">${t("admin.mapSourceEdit")}</h2>
+          <button type="button" class="icon-btn" data-source-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+        </header>
+        <div class="plan-create-body project-create-fields">
+          <strong data-source-map></strong>
+          <div class="field">
+            <label for="map-source-url">${t("admin.mapSourceUrl")}</label>
+            <input id="map-source-url" type="url" aria-describedby="map-source-hint" disabled />
+            <span class="muted" id="map-source-hint">${t("admin.mapSourceHint")}</span>
+          </div>
+          <div class="field">
+            <strong>${t("admin.mapSourceZip")}</strong>
+            <span class="tree-map" data-source-zip></span>
+            <span class="muted">${t("admin.mapSourceZipHint")}</span>
+          </div>
+          <p class="create-msg" data-source-message role="status"></p>
+        </div>
+        <footer class="plan-create-foot">
+          <button type="button" data-source-close>${t("common.cancel")}</button>
+          <button type="submit" class="primary" disabled>${t("common.save")}</button>
+        </footer>
+      </form>
     </dialog>
 
     <h2>${t("src.heading")}</h2>
@@ -139,6 +165,7 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   const importOpen = q<HTMLButtonElement>("#map-import-open");
   const importMessage = q<HTMLElement>("#map-import-message");
   const importButtons = root.querySelectorAll<HTMLButtonElement>("#mi, #mu, [data-map-close]");
+  const editSource = q<HTMLDialogElement>("#map-source-edit");
   let importing = false;
 
   importOpen?.addEventListener("click", () => {
@@ -153,10 +180,12 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
     if (!row.querySelector("[data-upd]")) return;
     const id = esc(row.dataset.configMap!);
     rowActions(row, row.dataset.mapName!,
+      action(t("admin.mapSourceEdit"), "edit", "data-edit-map-source") +
       action(t("admin.mapUpdateFile"), "upload", `data-updbtn="${id}"`) +
       action(t("admin.mapUpdateLink"), "link", `data-reimport="${id}"`) +
       action(t("common.delete"), "trash", `data-delmap="${id}"`, true));
   });
+  if (editSource) wireMapSource(root, editSource);
 
   const importMap = async (method: "url" | "file") => {
     if (importing || !importMessage) return;
@@ -380,5 +409,64 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
       /* Verbindung bricht beim Neustart erwartungsgemäß ab */
     }
     setTimeout(() => location.reload(), 6000);
+  });
+}
+
+function wireMapSource(root: HTMLElement, dialog: HTMLDialogElement): void {
+  const form = dialog.querySelector("form")!;
+  const url = form.querySelector<HTMLInputElement>("#map-source-url")!;
+  const save = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+  const name = form.querySelector<HTMLElement>("[data-source-map]")!;
+  const zip = form.querySelector<HTMLElement>("[data-source-zip]")!;
+  const message = form.querySelector<HTMLElement>("[data-source-message]")!;
+  const closers = form.querySelectorAll<HTMLButtonElement>("[data-source-close]");
+  let sourceId = "";
+  let request = 0;
+  let saving = false;
+  let opener: HTMLButtonElement | null = null;
+
+  for (const close of closers) close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", (event) => { if (saving) event.preventDefault(); });
+  dialog.addEventListener("close", () => { if (!dialog.open) opener?.focus(); });
+
+  root.querySelectorAll("[data-edit-map-source]").forEach((button) => button.addEventListener("click", async () => {
+    const row = button.closest<HTMLElement>("[data-config-map]")!;
+    const generation = ++request;
+    sourceId = row.dataset.configMap!;
+    opener = row.querySelector(".tree-more");
+    name.textContent = row.dataset.mapName!;
+    url.value = "";
+    url.disabled = save.disabled = true;
+    zip.textContent = "";
+    message.textContent = t("common.loading");
+    dialog.showModal();
+    try {
+      const source = await api.mapImportSource(sourceId);
+      if (generation !== request || !dialog.open) return;
+      url.value = source.url ?? "";
+      zip.textContent = source.zip_filename ?? t("admin.mapSourceZipUnknown");
+      url.disabled = save.disabled = false;
+      message.textContent = "";
+    } catch (error) {
+      if (generation === request && dialog.open) message.textContent = String(error);
+    }
+  }));
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    saving = url.disabled = save.disabled = true;
+    closers.forEach((button) => { button.disabled = true; });
+    message.textContent = "";
+    try {
+      await api.updateMapImportSource(sourceId, url.value.trim() || null);
+      dialog.close();
+      toast(t("admin.saved"), { kind: "success" });
+    } catch (error) {
+      if (dialog.isConnected) message.textContent = String(error);
+    } finally {
+      saving = url.disabled = save.disabled = false;
+      closers.forEach((button) => { button.disabled = false; });
+    }
   });
 }

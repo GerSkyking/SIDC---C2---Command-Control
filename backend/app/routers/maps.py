@@ -8,6 +8,7 @@ import shutil
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
+from pydantic import AnyHttpUrl, BaseModel
 from sqlalchemy import select
 
 from urllib.parse import urlparse
@@ -26,9 +27,46 @@ _settings = get_settings()
 _ID_RE = r"^[a-z0-9][a-z0-9_-]{1,63}$"
 
 
+class MapImportSource(BaseModel):
+    url: str | None
+    zip_filename: str | None
+
+
+class MapImportSourceUpdate(BaseModel):
+    url: AnyHttpUrl | None
+
+
+def _map_import_source(m: Map) -> MapImportSource:
+    return MapImportSource(url=m.source_url, zip_filename=(m.meta or {}).get("upload_filename"))
+
+
 @router.get("", response_model=list[MapOut])
 def list_maps(auth: MapsReader, db: DbDep) -> list[Map]:
     return list(db.scalars(select(Map).order_by(Map.name)))
+
+
+@router.get("/{map_id}/source", response_model=MapImportSource)
+def get_map_import_source(map_id: str, admin: MapManager, db: DbDep) -> MapImportSource:
+    m = db.get(Map, map_id)
+    if m is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return _map_import_source(m)
+
+
+@router.patch("/{map_id}/source", response_model=MapImportSource)
+def update_map_import_source(
+    map_id: str, body: MapImportSourceUpdate, request: Request, admin: MapManager, db: DbDep,
+) -> MapImportSource:
+    m = db.get(Map, map_id)
+    if m is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    url = str(body.url) if body.url else None
+    if url != m.source_url:
+        m.source_url = url
+        db.commit()
+        audit.record(db, "map.source.update", user_id=admin.id, target_type="map", target_id=map_id,
+                     request=request, has_url=bool(url))
+    return _map_import_source(m)
 
 
 @router.post("", response_model=MapOut, status_code=status.HTTP_202_ACCEPTED)
@@ -64,7 +102,8 @@ def _register_upload(db, existing, map_id: str, name: str, admin, request: Reque
 
 @router.post("/{map_id}/upload", response_model=MapOut, status_code=status.HTTP_202_ACCEPTED)
 async def upload_map(
-    map_id: str, request: Request, bg: BackgroundTasks, admin: MapManager, db: DbDep, name: str = ""
+    map_id: str, request: Request, bg: BackgroundTasks, admin: MapManager, db: DbDep,
+    name: str = "", filename: str = "",
 ) -> Map:
     """Rohen ZIP-Body streamen (Direkt-Upload/-Update). `name` als Query-Parameter,
     bei vorhandener Karte optional."""
@@ -93,7 +132,8 @@ async def upload_map(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Leerer Upload")
 
     m = await run_in_threadpool(_register_upload, db, existing, map_id, name, admin, request, written)
-    bg.add_task(run_import, map_id, zip_path=str(dest))
+    upload_filename = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()[:255] or None
+    bg.add_task(run_import, map_id, zip_path=str(dest), upload_filename=upload_filename)
     return m
 
 

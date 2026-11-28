@@ -107,7 +107,7 @@ def download_to_tmp(map_id: str, url: str, headers: dict | None = None) -> Path:
 
 
 def run_import(
-    map_id: str, *, url: str | None = None, zip_path: str | None = None,
+    map_id: str, *, url: str | None = None, zip_path: str | None = None, upload_filename: str | None = None,
     headers: dict | None = None,
 ) -> None:
     """Blockierend — vom Router in einem Thread/Task ausgeführt. Genau eins von
@@ -175,6 +175,8 @@ def run_import(
                 ]
 
             meta["bytes"] = dir_bytes(dest)  # Speicherverbrauch einmalig beim Einrichten festhalten
+            if zip_path and upload_filename:
+                meta["upload_filename"] = upload_filename
             m.status = "ready"
             m.error = None
             m.meta = meta

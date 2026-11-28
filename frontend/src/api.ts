@@ -47,6 +47,10 @@ export interface MapItem {
   status: string;
   error: string | null;
 }
+export interface MapImportSource {
+  url: string | null;
+  zip_filename: string | null;
+}
 
 export interface ApiTokenItem {
   id: string;
@@ -563,7 +567,10 @@ export const api = {
     req<MapItem>("POST", "/api/maps", { id, name, url }),
   reimportMap: (id: string) => req<MapItem>("POST", `/api/maps/${id}/reimport`),
   uploadMapFile: (id: string, name: string, file: File, onProgress?: (pct: number) => void) =>
-    uploadZip<MapItem>(`/api/maps/${id}/upload?name=${encodeURIComponent(name)}`, file, onProgress),
+    uploadZip<MapItem>(`/api/maps/${id}/upload?${new URLSearchParams({ name, filename: file.name })}`, file, onProgress),
+  mapImportSource: (id: string) => req<MapImportSource>("GET", `/api/maps/${encodeURIComponent(id)}/source`),
+  updateMapImportSource: (id: string, url: string | null) =>
+    req<MapImportSource>("PATCH", `/api/maps/${encodeURIComponent(id)}/source`, { url }),
   apiTokens: () => req<ApiTokenItem[]>("GET", "/api/tokens"),
   createApiToken: (name: string, expires_days: number | null) =>
     req<ApiTokenItem & { token: string }>("POST", "/api/tokens", { name, expires_days }),

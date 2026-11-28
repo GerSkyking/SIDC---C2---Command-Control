@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class LoginIn(BaseModel):
@@ -52,6 +52,11 @@ class MapOut(BaseModel):
     error: str | None = None
     meta: dict = {}
     imported_at: datetime | None = None  # ändert sich bei jedem (Re-)Import -> Cache-Version
+
+    @field_validator("meta", mode="before")
+    @classmethod
+    def public_meta(cls, meta: dict) -> dict:
+        return {key: value for key, value in meta.items() if key != "upload_filename"}
 
 
 class MapSourceIn(BaseModel):
