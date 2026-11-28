@@ -1,10 +1,11 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
-import { api, ApiError, type Me, type PlanFolder, type ProjectPlanItem } from "./api";
+import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
 import { renderAdmin } from "./admin";
 import { openAclEditor } from "./acl";
-import { renderPlanTree, selectedFolder } from "./planTree";
+import { renderPlanTree } from "./planTree";
+import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
 import { langSelect, t, wireLangSelect } from "./i18n";
 import { confirmDialog, toastError } from "./notify";
@@ -277,24 +278,6 @@ async function renderPlanList(): Promise<void> {
     api.plansInProjects().catch((): ProjectPlanItem[] => []),
   ]);
   const canCreate = me!.can_create_plans_effective && maps.some((m) => m.status === "ready");
-  const folderById = new Map(folders.map((f) => [f.id, f]));
-  const folderPath = (f: PlanFolder): string => {
-    const parts = [f.name];
-    for (let cur = f.parent_id ? folderById.get(f.parent_id) : undefined, n = 0; cur && n < 20; n++) {
-      parts.unshift(cur.name);
-      cur = cur.parent_id ? folderById.get(cur.parent_id) : undefined;
-    }
-    return parts.join(" / ");
-  };
-  const sel = selectedFolder();
-  const folderOpts =
-    `<option value="">${t("folder.root")}</option>` +
-    folders
-      .map((f) => ({ f, path: folderPath(f) }))
-      .sort((a, b) => a.path.localeCompare(b.path))
-      .map(({ f, path }) => `<option value="${f.id}"${f.id === sel ? " selected" : ""}>${esc(path)}</option>`)
-      .join("");
-
   app.innerHTML = `
    <div class="shell plans-shell">
     ${sidebar("plans", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
@@ -310,41 +293,10 @@ async function renderPlanList(): Promise<void> {
     <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
       <header class="plan-workspace-heading">
         <h1 id="planWorkspaceTitle">${t("plans.listTitle")}</h1>
+        ${canCreate ? `<button type="button" class="primary plan-create-open" id="planCreateOpen">${icon("plus", 16)} ${t("plans.createTitle")}</button>` : ""}
       </header>
       ${
-        canCreate
-          ? `<section class="create-card">
-               <h2>${t("plans.createTitle")}</h2>
-               <p class="muted">${t("plans.createHint")}</p>
-               <div class="create-grid">
-                 <div class="field">
-                   <label for="pn">${t("plans.nameLabel")}</label>
-                   <input id="pn" placeholder="${t("plans.planName")}" autocomplete="off" />
-                   <small class="muted">${t("plans.nameHint")}</small>
-                 </div>
-                 <div class="field">
-                   <label for="pm">${t("plans.mapLabel")}</label>
-                   <select id="pm"><option value="" selected>${t("plans.mapPh")}</option>${maps
-                     .filter((m) => m.status === "ready")
-                     .map((m) => `<option value="${m.id}">${esc(m.name)}</option>`)
-                     .join("")}</select>
-                   <small class="muted">${t("plans.mapHint")}</small>
-                 </div>
-                 <div class="field">
-                   <label for="pf">${t("plans.folderLabel")}</label>
-                   <select id="pf">${folderOpts}</select>
-                   <small class="muted">${t("plans.folderHint")}</small>
-                 </div>
-               </div>
-               <div class="create-actions">
-                 <button class="primary" id="pc" title="${t("plans.createHint2")}">${icon("plus", 14)} ${t("plans.create")}</button>
-                 <button id="pcs" title="${t("plans.createAccessHint")}">${t("plans.newWithAccess")}</button>
-                 <span class="create-msg" id="cmsg" role="status"></span>
-               </div>
-             </section>`
-          : `<p class="plan-workspace-notice muted">${
-              me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")
-            }</p>`
+        canCreate ? "" : `<p class="plan-workspace-notice muted">${me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")}</p>`
       }
       <div class="plan-tree" id="planTree"></div>
     </main>
@@ -361,10 +313,6 @@ async function renderPlanList(): Promise<void> {
     emptyRootText: t(canCreate ? "folder.emptyRoot" : "plans.emptyList"),
     mapName: (id) => maps.find((m) => m.id === id)?.name ?? id,
     onChanged: () => renderPlanList(),
-    onSelectFolder: (id) => {
-      const pf = app.querySelector<HTMLSelectElement>("#pf");
-      if (pf) pf.value = id ?? "";
-    },
     onDeletePlan: async (p) => {
       if (await confirmDialog(t("plans.confirmDelete"), { danger: true, trash: true })) {
         await api.deletePlan(p.id);
@@ -374,45 +322,10 @@ async function renderPlanList(): Promise<void> {
     onOpenShares: (p) => openAclEditor(p.id, p.name),
   });
 
-  const doCreate = async (withAccess: boolean) => {
-    const name = app.querySelector<HTMLInputElement>("#pn")!.value.trim();
-    const mapId = app.querySelector<HTMLSelectElement>("#pm")!.value;
-    const folderId = app.querySelector<HTMLSelectElement>("#pf")?.value || null;
-    if (!name || !mapId) {
-      showMissing(true);
-      return;
-    }
-    try {
-      const p = await api.createPlan(name, mapId, folderId);
-      if (withAccess) {
-        openAclEditor(p.id, name, () => {
-          location.hash = `#/plans/${p.id}`; // hashchange ruft route() — nicht doppelt aufrufen (zwei parallele Karten = schwarzer Bildschirm)
-        });
-      } else {
-        location.hash = `#/plans/${p.id}`;
-      }
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  // Erstellen erst möglich, wenn Name + Karte gesetzt sind; Hinweis sagt, was noch fehlt.
-  const nameEl = app.querySelector<HTMLInputElement>("#pn");
-  const mapEl = app.querySelector<HTMLSelectElement>("#pm");
-  const msgEl = app.querySelector<HTMLElement>("#cmsg");
-  function showMissing(force = false): void {
-    if (!nameEl || !mapEl || !msgEl) return;
-    const missing = !nameEl.value.trim() ? t("plans.needName") : !mapEl.value ? t("plans.needMap") : "";
-    app.querySelectorAll<HTMLButtonElement>("#pc, #pcs").forEach((b) => b.classList.toggle("is-off", !!missing));
-    msgEl.textContent = force || msgEl.dataset.touched ? missing : "";
-    nameEl.classList.toggle("invalid", force && !nameEl.value.trim());
-    mapEl.classList.toggle("invalid", force && !!nameEl.value.trim() && !mapEl.value);
-  }
-  nameEl?.addEventListener("input", () => { msgEl!.dataset.touched = "1"; showMissing(); });
-  mapEl?.addEventListener("change", () => { msgEl!.dataset.touched = "1"; showMissing(); });
-  nameEl?.addEventListener("keydown", (e) => { if (e.key === "Enter") void doCreate(false); });
-  showMissing();
-  app.querySelector("#pc")?.addEventListener("click", () => doCreate(false));
-  app.querySelector("#pcs")?.addEventListener("click", () => doCreate(true));
+  const create = app.querySelector<HTMLButtonElement>("#planCreateOpen");
+  create?.addEventListener("click", () => {
+    openPlanCreate(create.closest<HTMLElement>(".plans-shell")!, maps, folders, me!.id);
+  });
 }
 
 async function renderTrash(): Promise<void> {

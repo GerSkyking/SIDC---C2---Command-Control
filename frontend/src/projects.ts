@@ -7,7 +7,6 @@ import { langSelect, t, wireLangSelect } from "./i18n";
 import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree, selectedProjectFolder } from "./projectTree";
-import { wireCopyButtons } from "./projectRefs";
 import { type ProjCtx, fmtBytes, modalOpen } from "./projectUtil";
 import { openSettings } from "./settings";
 import { getLastProject, navAdmin, setLastProject, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
@@ -431,7 +430,6 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
   const reload = () => {
     if (host.isConnected) void mountPlans(host, ctx).catch(toastError);
   };
-  wireCopyButtons(host.querySelector<HTMLElement>("#ppTree")!);
   renderPlanTree(host.querySelector<HTMLElement>("#ppTree")!, plans, folders, ctx.canEdit, {
     projectId: ctx.id,
     user: { id: ctx.me.id, isAdmin: ctx.me.role === "admin" },

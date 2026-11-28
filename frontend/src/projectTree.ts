@@ -6,6 +6,7 @@ import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
 import { relTime } from "./projectUtil";
+import { hoverHint } from "./ui";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
@@ -307,6 +308,11 @@ export function renderProjectTree(
       (opts.canCreateFolders || opts.user.isAdmin
         ? `<span class="tree-actions"><button id="ptree-newfolder" title="${t("pt.newHint")}">${icon("plus", 14)} ${t("pt.new")}</button></span>`
         : "");
+    if ((opts.canCreateFolders || opts.user.isAdmin) && (folders.length || projects.length > 1)) {
+      const hint = hoverHint(t("pt.dropHint"));
+      hint.classList.add("tree-actions");
+      rootHead.querySelector(".tree-count")!.before(hint);
+    }
     wireDropzone(rootHead, null, () => {
       if (!rootOpen()) {
         setRootOpen(true);
@@ -337,11 +343,6 @@ export function renderProjectTree(
     }
     if (!body.childElementCount) {
       body.innerHTML = `<div class="tree-empty">${t("pt.emptyRoot")}</div>`;
-    } else if (folders.length || projects.length > 1) {
-      const hint = document.createElement("div");
-      hint.className = "tree-hint";
-      hint.textContent = t("pt.dropHint");
-      body.appendChild(hint);
     }
     host.appendChild(body);
   };

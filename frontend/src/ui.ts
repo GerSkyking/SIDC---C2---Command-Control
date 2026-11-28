@@ -5,6 +5,45 @@ import { t } from "./i18n";
 import { esc } from "./esc";
 import { api } from "./api";
 
+let hintId = 0;
+
+export function hoverHint(text: string): HTMLElement {
+  const hint = document.createElement("span");
+  hint.className = "ui-hint";
+  const id = `ui-hint-${++hintId}`;
+  hint.innerHTML = `<button type="button" class="ui-hint-trigger" aria-label="${t("common.hint")}" aria-describedby="${id}">${icon("help", 16)}</button>
+    <span class="ui-hint-text" id="${id}" role="tooltip">${esc(text)}</span>`;
+  const button = hint.querySelector("button")!;
+  const tip = hint.querySelector<HTMLElement>(".ui-hint-text")!;
+  const show = () => {
+    hint.removeAttribute("data-dismissed");
+    if (hint.hasAttribute("data-open")) return;
+    hint.setAttribute("data-open", "");
+    const anchor = button.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    tip.style.setProperty("--hint-left", `${Math.max(8, Math.min(anchor.left, innerWidth - width - 8))}px`);
+    const top = anchor.bottom + tip.offsetHeight + 8 <= innerHeight
+      ? anchor.bottom
+      : anchor.top - tip.offsetHeight;
+    tip.style.setProperty("--hint-top", `${Math.max(8, top)}px`);
+  };
+  const hide = () => { hint.removeAttribute("data-open"); };
+  hint.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") show(); });
+  hint.addEventListener("pointerleave", () => { if (document.activeElement !== button) hide(); });
+  button.addEventListener("focus", show);
+  button.addEventListener("click", () => { button.focus(); show(); });
+  button.addEventListener("blur", hide);
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !hint.hasAttribute("data-dismissed")) {
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+      hint.setAttribute("data-dismissed", "");
+    }
+  });
+  return hint;
+}
+
 // Schmale Bildschirme: die Topbar zeigt nur das Wichtigste, der Menü-Knopf klappt den Rest über der Karte auf.
 // Die Karte behält dabei ihre Höhe (die sync-Funktionen überspringen die Messung, solange das Menü offen ist).
 export function wireTopbarMenu(topbar: HTMLElement): void {
@@ -97,8 +136,8 @@ export function sidebar(
 ): string {
   const collapsed = localStorage.getItem("sidc_sidebar") === "1";
   const item = (id: NavSection, ic: string, label: string, href: string, sub = false) =>
-    `<a class="sb-item ${sub ? "sb-sub" : ""} ${active === id ? "active" : ""}" href="${href}" title="${label}">${icon(ic)}<span>${label}</span></a>`;
-  return `<nav class="sidebar ${collapsed ? "collapsed" : ""}" id="sidebar">
+    `<a class="sb-item ${sub ? "sb-sub" : ""} ${active === id ? "active" : ""}" href="${href}" title="${label}" aria-label="${label}" ${active === id ? 'aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${id === "chat" ? '<i class="sb-badge" id="sbBadge" hidden></i>' : ""}</a>`;
+  return `<nav class="sidebar ${collapsed ? "collapsed" : ""}" id="sidebar" aria-label="${t("nav.menu")}">
     <div class="sb-top">
       <button class="sb-toggle icon-btn" id="sbToggle" title="${t("common.menu")}" aria-label="${t("common.menu")}">${icon("chevron")}</button>
       <span class="sb-brand">SIDC – C2</span>
@@ -106,7 +145,7 @@ export function sidebar(
     <div class="sb-nav">
       ${item("plans", "plan", t("nav.plans"), "#/")}
       ${item("projects", "folder", t("nav.projects"), lastProject ? `#/projects/${lastProject}` : "#/projects")}
-      <a class="sb-item ${active === "chat" ? "active" : ""}" href="#/chat" title="${t("nav.chat")}">${icon("channel")}<span>${t("nav.chat")}</span><i class="sb-badge" id="sbBadge" hidden></i></a>
+      ${item("chat", "channel", t("nav.chat"), "#/chat")}
       ${item("trash", "trash", t("nav.trash"), "#/trash")}
       ${
         opts.isMissionBuilder
@@ -137,6 +176,8 @@ export function sidebar(
 
 export function wireSidebar(root: ParentNode): void {
   const sb = root.querySelector<HTMLElement>("#sidebar");
+  const shell = sb?.closest<HTMLElement>(".shell");
+  const isOpen = () => shell?.classList.contains("sb-open");
   root.querySelector("#sbToggle")?.addEventListener("click", () => {
     const now = sb?.classList.toggle("collapsed");
     try {
@@ -154,21 +195,22 @@ export function wireSidebar(root: ParentNode): void {
   burger.setAttribute("aria-controls", "sidebar");
   burger.setAttribute("aria-expanded", "false");
   const shut = () => {
-    document.body.classList.remove("sb-open");
+    shell?.classList.remove("sb-open");
     burger.setAttribute("aria-expanded", "false");
     burger.focus();
   };
   burger.addEventListener("click", () => {
-    if (document.body.classList.contains("sb-open")) {
+    if (isOpen()) {
       shut();
       return;
     }
-    document.body.classList.add("sb-open");
+    shell?.classList.add("sb-open");
     burger.setAttribute("aria-expanded", "true");
-    sb?.querySelector<HTMLElement>(".sb-item.active, .sb-item")?.focus();
+    (sb?.querySelector<HTMLElement>(".sb-item.active") ??
+      sb?.querySelector<HTMLElement>(".sb-item"))?.focus();
   });
-  sb?.closest<HTMLElement>(".shell")?.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && document.body.classList.contains("sb-open")) {
+  shell?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen()) {
       event.preventDefault();
       shut();
     }
@@ -181,7 +223,7 @@ export function wireSidebar(root: ParentNode): void {
   scrim.addEventListener("click", shut);
   sb?.after(scrim);
   sb?.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest("a") && document.body.classList.contains("sb-open")) shut();
+    if ((e.target as HTMLElement).closest("a") && isOpen()) shut();
   });
   // Ungelesen-Zähler (Chat + System-Feed)
   const badge = root.querySelector<HTMLElement>("#sbBadge");
