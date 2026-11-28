@@ -548,10 +548,10 @@ select:disabled { cursor: default; opacity: .55; }
 /* ── Redesign: Karten-Quellen (Gitea) ────────────────────────────────── */
 .src-box { border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.5rem 0.8rem; background: var(--surface); }
 .src-box > summary { cursor: pointer; font-weight: 600; }
-.src-row { padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
-.src-files { padding-left: 0.5rem; }
-.src-file { padding: 0.25rem 0; font-size: 0.9rem; }
-.src-file input { padding: 0.35rem 0.5rem; }
+.src-files { padding: .5rem .75rem; background: var(--surface); }
+.src-file { flex-wrap: wrap; padding: .35rem 0; font-size: .9rem; }
+.src-file .grow { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.src-file input, .src-file select { width: 9rem; max-width: 100%; min-width: 0; padding: .35rem .5rem; }
 
 /* ── Redesign: Einstellungs-Menü ─────────────────────────────────────── */
 .set-card { width: min(30rem, 96vw); max-height: calc(100dvh - 2rem); overflow-y: auto; }
@@ -1695,6 +1695,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-section-head .admin-section-h { margin: 0; }
 .admin-section-title { display: flex; align-items: center; gap: .35rem; }
 .config-map-list .tree-leaf-icon { padding-inline-start: 0; }
+.config-repos { margin-top: .75rem; }
+.config-repos .badge { display: inline-flex; align-items: center; gap: .25rem; }
 .config-map-origin { flex: 0 0 9rem; }
 .config-map-list .badge { min-width: 5rem; text-align: center; }
 @media (max-width: 620px) {

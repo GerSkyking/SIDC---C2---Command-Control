@@ -99,24 +99,46 @@ export function configMapsHtml(
       </form>
     </dialog>
 
-    <h2>${t("src.heading")}</h2>
-    <div class="stack">
-      ${sources
-        .map(
-          (s) => `<div class="row src-row" data-src="${esc(s.id)}">
-            <span class="grow"><strong>${esc(s.name)}</strong> <span class="muted">${esc(s.base_url)}/${esc(s.repo)}${s.has_token ? ` <span title="${t("tip.cfg.srcToken")}">🔑</span>` : ""}</span></span>
-            <button data-src-files="${esc(s.id)}" title="${t("tip.cfg.srcBrowse")}">${t("src.browse")}</button>
-            <button class="icon-btn" data-src-del="${esc(s.id)}" title="${t("common.delete")}">${icon("trash", 16)}</button>
-          </div>
-          <div class="src-files" data-src-files-for="${esc(s.id)}"></div>`,
-        )
-        .join("")}
-      <div class="row">
-        <input id="src-url" placeholder="${t("src.urlPlaceholder")}" style="flex:1" />
-        <input id="src-token" type="password" placeholder="${t("src.token")}" title="${t("tip.cfg.srcTokenIn")}" style="width:11rem" />
-        <button id="src-add">${t("src.add")}</button>
+    <section class="config-repos" aria-labelledby="cfg-repos-heading">
+      <div class="admin-section-head">
+        <h2 id="cfg-repos-heading" class="admin-section-h">${t("src.heading")}</h2>
+        <button type="button" class="primary" id="src-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("src.addSource")}</button>
       </div>
-    </div>` : ""}`;
+      <div class="plan-tree workspace-explorer config-map-list">
+        ${sources.map((s) => `<div>
+          <div class="tree-row tree-leaf" data-config-repo="${esc(s.id)}" data-repo-name="${esc(s.name)}">
+            <span class="tree-leaf-icon" aria-hidden="true">${icon("link", 16)}</span>
+            <span class="tree-leaf-label">
+              <span class="tree-name">${esc(s.name)}</span>
+              <span class="tree-map">${esc(s.base_url)}/${esc(s.repo)}</span>
+            </span>
+            ${s.has_token ? `<span class="badge" title="${t("tip.cfg.srcToken")}">${icon("lock", 12)} ${t("src.tokenStored")}</span>` : ""}
+          </div>
+          <div class="src-files" data-src-files-for="${esc(s.id)}" hidden></div>
+        </div>`).join("") || `<div class="tree-empty">${t("src.empty")}</div>`}
+      </div>
+    </section>
+    <dialog class="plan-create" id="src-dialog" aria-labelledby="src-dialog-title">
+      <form class="plan-create-form">
+        <header class="plan-create-head">
+          <h2 id="src-dialog-title">${t("src.addSource")}</h2>
+          <button type="button" class="icon-btn" data-src-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+        </header>
+        <div class="plan-create-body project-create-fields">
+          <div class="field"><label for="src-url">${t("src.url")}</label>
+            <input type="url" id="src-url" required placeholder="https://git.example.org/team/maps" />
+          </div>
+          <div class="field"><label for="src-token">${t("src.token")}</label>
+            <input id="src-token" type="password" autocomplete="off" title="${t("tip.cfg.srcTokenIn")}" />
+          </div>
+          <p class="create-msg" data-src-message role="status"></p>
+        </div>
+        <footer class="plan-create-foot">
+          <button type="button" data-src-close>${t("common.cancel")}</button>
+          <button type="submit" class="primary" id="src-add">${t("src.add")}</button>
+        </footer>
+      </form>
+    </dialog>` : ""}`;
 }
 
 export function configCatalogsHtml(catStatus: Record<string, boolean>): string {
@@ -261,28 +283,33 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   );
 
   // Gitea-Quellen
-  q("#src-add")?.addEventListener("click", async () => {
-    const url = q<HTMLInputElement>("#src-url")!.value.trim();
-    const token = q<HTMLInputElement>("#src-token")!.value.trim();
-    if (!url) return;
-    try {
-      await api.createMapSource(url, "", token);
-      reload();
-    } catch (e) {
-      fail(e);
-    }
+  const repoDialog = q<HTMLDialogElement>("#src-dialog");
+  if (repoDialog) wireRepoSource(root, repoDialog, reload);
+  root.querySelectorAll<HTMLElement>("[data-config-repo]").forEach((row) => {
+    const id = esc(row.dataset.configRepo!);
+    rowActions(row, row.dataset.repoName!,
+      action(t("src.browse"), "audit", `data-src-files="${id}"`) +
+      action(t("common.delete"), "trash", `data-src-del="${id}"`, true));
   });
   root.querySelectorAll<HTMLButtonElement>("[data-src-del]").forEach((b) =>
     b.addEventListener("click", async () => {
       if (!(await confirmDialog(t("common.delete") + "?", { danger: true, trash: true }))) return;
-      await api.deleteMapSource(b.dataset.srcDel!);
-      reload();
+      try {
+        await api.deleteMapSource(b.dataset.srcDel!);
+        reload();
+      } catch (e) {
+        fail(e);
+      }
     }),
   );
   root.querySelectorAll<HTMLButtonElement>("[data-src-files]").forEach((b) =>
     b.addEventListener("click", async () => {
       const sid = b.dataset.srcFiles!;
       const box = q<HTMLDivElement>(`[data-src-files-for="${sid}"]`)!;
+      if (!box.hidden) { box.hidden = true; return; }
+      box.hidden = false;
+      if (box.hasAttribute("aria-busy")) return;
+      box.setAttribute("aria-busy", "true");
       box.innerHTML = `<span class="muted">${t("src.loading")}</span>`;
       try {
         const files = await api.mapSourceFiles(sid, true);
@@ -303,8 +330,8 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
                   <span class="grow">${esc(f.name)} <span class="muted">${sz}</span></span>
                   ${
                     isZip
-                      ? `<input data-sf-id="${i}" value="${guessId}" placeholder="map-id" style="width:8rem" />
-                         <input data-sf-name="${i}" value="${guessId}" placeholder="Name" style="width:9rem" />
+                      ? `<input data-sf-id="${i}" value="${guessId}" placeholder="${t("admin.mapId")}" aria-label="${t("admin.mapId")}" />
+                         <input data-sf-name="${i}" value="${guessId}" placeholder="${t("admin.displayName")}" aria-label="${t("admin.displayName")}" />
                          <button class="primary" data-sf-map="${i}" data-path="${esc(f.path)}">${t("src.importAsMap")}</button>`
                       : `<select data-sf-cat="${i}" title="${t("tip.cfg.sfCat")}" aria-label="${t("tip.cfg.sfCat")}">${catOpts.replace(
                           `value="${guessCat}"`,
@@ -346,6 +373,8 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
         );
       } catch (e) {
         box.innerHTML = `<span class="error">${esc(e instanceof ApiError ? e.message : t("common.error"))}</span>`;
+      } finally {
+        box.removeAttribute("aria-busy");
       }
     }),
   );
@@ -412,6 +441,42 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
       /* Verbindung bricht beim Neustart erwartungsgemäß ab */
     }
     setTimeout(() => location.reload(), 6000);
+  });
+}
+
+function wireRepoSource(root: HTMLElement, dialog: HTMLDialogElement, reload: () => void): void {
+  const open = root.querySelector<HTMLButtonElement>("#src-open")!;
+  const form = dialog.querySelector("form")!;
+  const url = form.querySelector<HTMLInputElement>("#src-url")!;
+  const token = form.querySelector<HTMLInputElement>("#src-token")!;
+  const message = form.querySelector<HTMLElement>("[data-src-message]")!;
+  const submit = form.querySelector<HTMLButtonElement>("#src-add")!;
+  const closers = form.querySelectorAll<HTMLButtonElement>("[data-src-close]");
+  open.addEventListener("click", () => {
+    form.reset();
+    message.textContent = "";
+    dialog.showModal();
+    url.focus();
+  });
+  closers.forEach((button) => button.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("cancel", (event) => { if (submit.disabled) event.preventDefault(); });
+  dialog.addEventListener("close", () => { token.value = ""; open.focus(); });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    closers.forEach((button) => { button.disabled = true; });
+    message.textContent = "";
+    try {
+      await api.createMapSource(url.value.trim(), "", token.value.trim());
+      dialog.close();
+      reload();
+    } catch (error) {
+      message.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      submit.disabled = false;
+      closers.forEach((button) => { button.disabled = false; });
+    }
   });
 }
 
