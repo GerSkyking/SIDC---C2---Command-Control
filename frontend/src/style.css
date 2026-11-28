@@ -2826,3 +2826,16 @@ a.login-oidc:hover { background: var(--elevated); }
   .welcome-brand { flex-direction: column; text-align: center; }
   .welcome-brand .app-logo { width: 96px; height: 96px; }
 }
+
+/* ── Redesign: Listen ohne Rahmen und Rundungen ──────────────────────
+   Listen stehen direkt auf der Fläche; Trennlinien zwischen den Zeilen bleiben,
+   oben (ohne eigene Kopfzeile) und unten schließt eine Linie ab. */
+.workspace-shell .plan-tree.workspace-explorer,
+.workspace-shell .proj-plans .plan-tree {
+  border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent;
+}
+.workspace-shell :is(.audit-list, .storage-list, .storage-loading) {
+  border: 0; border-block: 1px solid var(--border); border-radius: 0; background: transparent;
+}
+.orbat-main .orb-tree { border: 0; border-block: 1px solid var(--border); border-radius: 0; background: transparent; padding-bottom: 0; }
+.orbat-main .orb-node:first-child .orb-row { border-radius: 0; }
