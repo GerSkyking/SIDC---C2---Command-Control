@@ -3351,3 +3351,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-scale.ws-palette > .mk-scale-row { grid-column: 2; }
 .layer-pick { grid-template-columns: auto auto auto; padding: .4rem .6rem .4rem .35rem; }
 .layer-pick > .mv-bar { grid-column: 1; grid-row: 1; }
+/* Einheitlicher Abstand Griff → Inhalt (0,5 rem) bei Koordinaten, Anzeigegröße und Layer */
+.hud.ws-palette > .mv-bar, .mk-scale.ws-palette > .mv-bar, .layer-pick > .mv-bar { margin: 0; }
+.hud.ws-palette { gap: .5rem; }
+.mk-scale.ws-palette { column-gap: .5rem; }
+.layer-pick > .mv-bar { margin-right: -.1rem; } /* Spaltenabstand des Layer-Panels ist .6rem */
