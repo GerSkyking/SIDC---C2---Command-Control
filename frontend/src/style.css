@@ -2938,3 +2938,8 @@ a.login-oidc:hover { background: var(--elevated); }
 #app > .plan-topbar .pt-ribbon .rb-big { font-size: .75rem; padding: .2rem .45rem; }
 /* Feste Bandhöhe: alle Reiter gleich hoch, kein Springen beim Wechsel */
 #app > .plan-topbar .pt-ribbon { height: 5.5rem; min-height: 0; box-sizing: border-box; overflow-y: hidden; }
+/* Plan-Zeitstrahl: Balken mittig in ihrer Spur, Text mittig im Balken (.tl-bar der Projekt-Zeitleiste setzt sonst flex-start) */
+#timeline .tl-bar { align-items: center; justify-content: flex-start; gap: 0; margin-top: 4px; }
+#timeline .tl-bar-name { line-height: 20px; }
+#timeline .tl-player .tl-bar { margin-top: 6px; }
+#timeline .tl-builder .tl-bar { margin-top: 5px; }
