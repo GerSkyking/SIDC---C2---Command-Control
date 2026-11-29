@@ -386,7 +386,7 @@ async function renderPlanList(): Promise<void> {
     <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
       <header class="plan-workspace-heading">
         <h1 id="planWorkspaceTitle">${t("common.overview")}</h1>
-        ${canCreate ? `<button type="button" class="primary plan-create-open" id="planCreateOpen">${icon("plus", 16)} ${t("plans.createTitle")}</button>` : ""}
+        ${canCreate ? `<button type="button" class="primary plan-create-open" id="planCreateOpen">${icon("plus", 16)} ${t("plans.new")}</button>` : ""}
       </header>
       ${
         canCreate ? "" : `<p class="plan-workspace-notice muted">${me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")}</p>`
