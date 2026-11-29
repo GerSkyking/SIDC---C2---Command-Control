@@ -13,7 +13,8 @@ export function initToolbar(ctx: PlanCtx): void {
   // ── Werkzeugleiste ────────────────────────────────────────────────────
   const toolbar = root.querySelector<HTMLDivElement>("#toolbar")!;
   // Rang -1: oben mittig liegt die Leiste vor der Koordinatenanzeige (die sich darunter setzt)
-  makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, dockStack: -1 });
+  // Standard (ohne gespeicherte Position und nach Doppelklick auf den Griff): links eingerastet
+  makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 });
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
   const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", pinnable: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)

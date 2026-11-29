@@ -91,6 +91,7 @@ export function initHud(ctx: PlanCtx): void {
     plan: planId,
     key: "hud",
     docks: { bottom: DOCK_BOTTOM, top: 28, bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
+    defaultDock: "bottom", // Standard: unten mittig
     dockStack: 0,
   });
   // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
@@ -101,6 +102,7 @@ export function initHud(ctx: PlanCtx): void {
     plan: planId,
     key: "mkscale",
     docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
+    defaultDock: "bottomLeft", // Standard: unten links
     dockStack: 1, // über bzw. unter den links eingerasteten Koordinaten
   });
   let lastCursorSent = 0;
