@@ -3380,3 +3380,10 @@ a.login-oidc:hover { background: var(--elevated); }
 .layers-panel.ws-palette .layer-row input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 /* ausgeschaltete Ebene: Regler gedämpft */
 .layers-panel.ws-palette .layer-row:has(input[type="checkbox"]:not(:checked)) input[type="range"] { opacity: .4; }
+/* Layer-Panel: Löschknopf in derselben Zeile; schmale dritte Spalte in allen Zeilen, damit die Regler fluchten */
+#tacPanel.ws-palette .layer-row { grid-template-columns: minmax(0, 1fr) 6.5rem 1.75rem; column-gap: .6rem; }
+#tacPanel.ws-palette .tac-del { width: 1.75rem; height: 1.75rem; padding: 0; color: var(--danger); background: transparent; border-color: transparent; }
+#tacPanel.ws-palette .tac-del:hover { background: var(--elevated); border-color: var(--border); }
+#tacPanel.ws-palette .tac-new { margin-top: .6rem; gap: .4rem; }
+#tacPanel.ws-palette .tac-new input { height: 2rem; font-size: .85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); }
+#tacPanel.ws-palette .tac-new button { height: 2rem; font-size: .85rem; }

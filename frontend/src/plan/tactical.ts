@@ -35,8 +35,8 @@ export function initTactical(ctx: PlanCtx): void {
         `<div class="layer-row"><label title="${t("tip.tac.toggle")}"><input type="checkbox" data-tk="${esc(key)}" ${st.on === false ? "" : "checked"}/> ${esc(label)}</label>` +
         `<input type="range" min="0" max="100" step="5" value="${st.op ?? 100}" data-to="${esc(key)}" title="${t("layers.opacityHint")}"/>` +
         (del
-          ? `<button class="icon-btn" style="color:var(--danger)" data-tdel="${esc(key)}" title="${t("common.delete")}">${icon("trash", 14)}</button>`
-          : "") +
+          ? `<button class="icon-btn tac-del" data-tdel="${esc(key)}" title="${t("common.delete")}" aria-label="${t("common.delete")}: ${esc(label)}">${icon("trash", 14)}</button>`
+          : `<span class="tac-del-slot"></span>`) +
         `</div>`
       );
     };
@@ -55,8 +55,7 @@ export function initTactical(ctx: PlanCtx): void {
       (isMB && projectId ? `<div class="tac-sep">${t("mb.builder")}</div>` + row("mbnotes", t("tac.mbNotes"), false) : "") +
       (canEdit
         ? `<div class="tac-new"><input id="tacNewName" maxlength="40" placeholder="${t("tac.new")}"/><button id="tacNewBtn" title="${t("tip.tac.add")}">${t("tac.add")}</button></div>`
-        : "") +
-      `<div class="muted" style="font-size:.72rem;margin-top:.4rem">${t("tac.hint")}</div>`;
+        : "");
     tacPanel.querySelectorAll<HTMLInputElement>("[data-tk]").forEach((cb) =>
       cb.addEventListener("change", () => {
         const k = cb.dataset.tk!;
