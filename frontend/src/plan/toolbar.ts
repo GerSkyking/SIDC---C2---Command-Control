@@ -18,12 +18,12 @@ export function initToolbar(ctx: PlanCtx): void {
   makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 });
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
   // Werkzeug-Panels fest am Knopf (nicht verschiebbar), öffnen mit Zoom aus dem Knopf (toolPanels.ts)
-  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", pinnable: true, noDrag: true });
+  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", noDrag: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
   const dotStylePanel = root.querySelector<HTMLDivElement>("#dotStyle")!;
-  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", pinnable: true, noDrag: true });
+  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", noDrag: true });
   const eraserPanel = root.querySelector<HTMLDivElement>("#eraserPanel")!;
-  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", pinnable: true, noDrag: true });
+  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", noDrag: true });
   for (const [panel, mode] of [
     [lineStylePanel, "line"],
     [dotStylePanel, "dot"],

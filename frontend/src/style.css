@@ -3327,3 +3327,6 @@ a.login-oidc:hover { background: var(--elevated); }
 /* Werkzeug-Panels beim Aufzoomen (toolPanels.ts): kein kurz aufblitzender Scrollbalken */
 .tp-opening { overflow: hidden !important; scrollbar-width: none; }
 .tp-opening::-webkit-scrollbar { display: none; }
+.mv-bar[hidden] { display: none; }
+/* Werkzeug-Panels ohne Leiste (fest am Knopf, kein Anheften): oben etwas mehr Luft */
+.line-style.ws-palette:has(> .mv-bar[hidden]) { padding-top: .65rem; }

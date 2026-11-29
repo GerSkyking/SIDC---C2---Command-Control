@@ -120,6 +120,8 @@ export function makeMovable(
       : "");
   el.prepend(bar);
   el.classList.add("mv");
+  // Fest verankert ohne Anheften/Schließen: Leiste wäre leer → ausblenden
+  if (opts.noDrag && !opts.pinnable && !opts.onClose) bar.hidden = true;
 
   const resizeHandle = opts.resizable ? document.createElement("div") : null;
   if (resizeHandle) {
@@ -190,7 +192,8 @@ export function makeMovable(
       return false;
     }
   };
-  let pinned = readPin();
+  // Ohne Anheften-Knopf nie angeheftet (alte gespeicherte Werte ließen sich sonst nicht mehr lösen)
+  let pinned = opts.pinnable ? readPin() : false;
   const applyPin = () => {
     el.classList.toggle("mv-pinned", pinned);
     bar.querySelector(".mv-pin")?.classList.toggle("on", pinned);
