@@ -2943,3 +2943,12 @@ a.login-oidc:hover { background: var(--elevated); }
 #timeline .tl-bar-name { line-height: 20px; }
 #timeline .tl-player .tl-bar { margin-top: 6px; }
 #timeline .tl-builder .tl-bar { margin-top: 5px; }
+/* Plan-Kopfleiste in der Arbeitsflächen-Palette (.ws-palette), Maße wie die Kopfleiste der Arbeitsseiten */
+#app > .plan-topbar.ws-palette { background: var(--surface); color: var(--fg); --shell-control-size: 2.2rem; }
+.plan-topbar .pt-head > .icon-btn { inline-size: var(--shell-control-size); block-size: var(--shell-control-size); }
+.plan-topbar .pt-head > .icon-btn .ic { width: 16px; height: 16px; }
+.plan-topbar .pt-tabs { background: var(--surface); }
+.plan-topbar .pt-ribbon { background: var(--surface-2); }
+#app > .plan-topbar > .timeline { background: var(--surface); }
+.plan-topbar .tl-ruler { background: var(--surface-2); }
+.plan-topbar .pt-ribbon select { padding-block: 0; line-height: 1; align-items: center; }

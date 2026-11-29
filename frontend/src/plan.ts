@@ -228,7 +228,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   ctx.currentPhaseId = playerPhases()[0]?.id ?? phases[0]?.id ?? "";
 
   root.innerHTML = `
-    <div class="topbar plan-topbar">
+    <div class="topbar plan-topbar ws-palette">
       <div class="pt-head">
         <a href="#/" class="pt-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back")}</a>
         <strong class="pt-name">${esc(snap.plan.name)}</strong>
