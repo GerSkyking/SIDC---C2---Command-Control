@@ -2956,3 +2956,5 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .rb-stack { min-width: 7.5rem; }
 .plan-topbar .rb-stack > .tl-phasesel { width: 100%; height: 1.75rem; padding-inline: .5rem; font-size: .8rem; background: var(--surface); }
 .plan-topbar .rb-stack > .rb-small { width: 100%; justify-content: flex-start; padding-inline: .5rem; }
+/* Text im Auswahlfeld vertikal mittig: Zeilenhöhe = Innenhöhe (ohne Rahmen) */
+.plan-topbar .rb-stack > .tl-phasesel { line-height: calc(1.75rem - 2px); padding-block: 0; }
