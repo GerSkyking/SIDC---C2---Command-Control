@@ -3251,7 +3251,7 @@ a.login-oidc:hover { background: var(--elevated); }
 
 /* Stil-Panels der Zeichenwerkzeuge (Linie, Punkt, Messen) in der Arbeitsflächen-Palette */
 .line-style.ws-palette { background: var(--surface-2); border-color: var(--border); border-radius: var(--r-md);
-  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .35rem .75rem .7rem; width: 14rem; }
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .35rem .75rem .7rem; width: 10.5rem; }
 :root[data-theme="light"] .line-style.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
 .line-style.ws-palette > .mv-bar { margin: -.1rem -.45rem .1rem; color: var(--muted); }
 .line-style.ws-palette .fav-head { font-size: .9rem; font-weight: 600; color: var(--fg); margin: 0 0 .2rem; }
@@ -3261,8 +3261,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .line-style.ws-palette button.primary { margin-top: .8rem; }
 .line-style.ws-palette p.muted { color: var(--muted); line-height: 1.35; }
 /* Farbfelder: einheitliche runde Ecken, aktiv mit Ring in Fokusfarbe, freie Farbe gestrichelt */
-.line-style.ws-palette .line-colors { gap: .35rem; }
-.line-style.ws-palette .line-colors :is(button, input[type="color"]) { width: 1.5rem; height: 1.5rem; border-radius: var(--r-sm);
+.line-style.ws-palette .line-colors { display: grid; grid-template-columns: repeat(4, 1.75rem); justify-content: space-between; gap: .45rem 0; }
+.line-style.ws-palette .line-colors :is(button, input[type="color"]) { width: 1.75rem; height: 1.75rem; border-radius: var(--r-sm);
   border: 1px solid color-mix(in srgb, var(--fg) 25%, transparent); }
 .line-style.ws-palette .line-colors :is(button, input[type="color"]).active { outline: 2px solid var(--focus); outline-offset: 2px; }
 .line-style.ws-palette .line-colors input[type="color"] { border-style: dashed; border-color: var(--muted); }
