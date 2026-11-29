@@ -567,7 +567,6 @@ select:disabled { cursor: default; opacity: .55; }
 .wiz-back { align-self: flex-start; margin-bottom: 0.3rem; }
 .wiz-cat-h { font-weight: 600; margin: 0.5rem 0 0.2rem; color: var(--muted); }
 .wiz-entry { display: flex; align-items: center; gap: 0.5rem; width: 100%; justify-content: flex-start; text-align: left; }
-.maplibregl-ctrl-scale { color: #111; }
 
 .acl-tbl { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 .acl-tbl th, .acl-tbl td { padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--border); text-align: center; }
@@ -3301,3 +3300,12 @@ a.login-oidc:hover { background: var(--elevated); }
 @media (max-width: 760px) {
   .layer-pick { left: auto; right: .4rem; bottom: auto; top: calc(var(--topbar-h, 3.2rem) + .4rem); }
 }
+
+/* Kartenmaßstab (scalebar.ts): unten rechts links neben Würfel/Zoom, über der X-Beschriftung; Abschnitte schwarz/weiß */
+.scale-bar { position: absolute; right: 124px; bottom: 28px; z-index: 4; display: flex; align-items: center; gap: .4rem;
+  pointer-events: none; font: 600 .72rem/1 "Inter", system-ui, sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+.scale-bar-track { display: flex; height: 7px; border: 1px solid #000; box-shadow: 0 0 0 1px rgb(255 255 255 / .35); }
+.scale-bar-seg { flex: 1; background: #000; }
+.scale-bar-seg:nth-child(even) { background: #fff; }
+.presenting .scale-bar { display: none; }
+@media (max-width: 760px) { .scale-bar { bottom: calc(4.4rem + env(safe-area-inset-bottom)); right: 3.4rem; } }

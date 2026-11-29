@@ -16,6 +16,7 @@ import { renderMarkdown } from "./md";
 import { esc } from "./esc";
 import { initNavCube } from "./navcube";
 import { wireScaleBox } from "./scalebox";
+import { mountScaleBar } from "./scalebar";
 import { shotOptsMarkup, wireShotOpts, renderMapCanvas, mimeExt } from "./screenshot";
 import { openLightbox } from "./lightbox";
 import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon, wireStripScroll } from "./ribbon";
@@ -234,7 +235,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       url.startsWith("/") || url.startsWith(location.origin) ? { url, credentials: "include" } : { url },
   });
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
-  map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+  mountScaleBar(map, map.getContainer()); // eigener Maßstab unten rechts (scalebar.ts)
 
   syncTopbarH();
   const ro = new ResizeObserver(syncTopbarH);

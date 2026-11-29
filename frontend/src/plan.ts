@@ -14,6 +14,7 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { toastError } from "./notify";
 import { hoverHint, iconBtn, userMenu, wireUserMenu } from "./ui";
+import { mountScaleBar } from "./scalebar";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
@@ -384,7 +385,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       url.startsWith("/") || url.startsWith(location.origin) ? { url, credentials: "include" } : { url },
   }));
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
-  map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+  mountScaleBar(map, map.getContainer()); // eigener Maßstab unten rechts (scalebar.ts)
 
   // Topbar bricht je nach Fensterbreite/Zeitleiste auf mehrere Zeilen um — die
   // Karte darunter richtet sich nach der tatsächlichen Topbar-Höhe (CSS-Variable).
