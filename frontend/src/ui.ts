@@ -8,6 +8,13 @@ import { api } from "./api";
 
 let hintId = 0;
 
+export function setLoadingHint(host: HTMLElement): void {
+  const hint = document.createElement("span");
+  hint.setAttribute("data-delayed-loading", "");
+  hint.textContent = t("common.loading");
+  host.replaceChildren(hint);
+}
+
 export function creationChoice(name: string, value: string, label: string, checked = false, attributes = ""): string {
   return `<label class="plan-create-choice"><input type="radio" name="${esc(name)}" value="${esc(value)}" ${checked ? "checked" : ""} ${attributes} />
     <span>${esc(label)}</span></label>`;

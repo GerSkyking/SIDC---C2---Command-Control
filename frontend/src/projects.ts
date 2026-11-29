@@ -90,7 +90,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
       </header>
       <div class="list stack proj-list-content">
       <div class="proj-load-state" id="proj-load-state">
-        <p class="plan-workspace-notice muted" id="proj-loading" role="status" hidden>${t("common.loading")}</p>
+        <p class="plan-workspace-notice muted" id="proj-loading" role="status" data-delayed-loading>${t("common.loading")}</p>
         <p class="plan-workspace-notice error" id="proj-load-error" role="alert" hidden>${t("proj.listLoadFailed")}</p>
         <button type="button" id="proj-retry" hidden>${t("plans.wizardRetry")}</button>
       </div>
@@ -136,9 +136,6 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
     const request = ++loadRequest;
     const returnFocus = document.activeElement === retry;
     retry.disabled = true;
-    const showLoading = window.setTimeout(() => {
-      if (tree.isConnected && tree.hidden && request === loadRequest && loadError.hidden) loading.hidden = false;
-    }, 200);
     try {
       const [nextList, nextFolders] = await Promise.all([api.projects(), api.projectFolderList()]);
       if (!tree.isConnected || request !== loadRequest) return;
@@ -159,7 +156,6 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
         retry.focus();
       }
     } finally {
-      window.clearTimeout(showLoading);
       if (request === loadRequest) {
         loading.hidden = true;
         retry.disabled = false;

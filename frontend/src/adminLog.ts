@@ -1,3 +1,4 @@
+import { setLoadingHint } from "./ui";
 import { api, type AuditRow } from "./api";
 import { esc } from "./esc";
 import { getLang, t } from "./i18n";
@@ -87,7 +88,7 @@ export function mountAdminLog(app: HTMLElement): void {
     retryAppend = append;
     error.hidden = true;
     status.hidden = false;
-    status.textContent = t("common.loading");
+    setLoadingHint(status);
     list.setAttribute("aria-busy", "true");
     more.disabled = true;
     if (!append) {

@@ -9,7 +9,7 @@ export function adminStorageHtml(): string {
   return `<main class="plan-workspace admin-workspace storage-workspace" aria-labelledby="adminTitle">
     <header class="plan-workspace-heading"><h1 id="adminTitle" tabindex="-1">${t("common.overview")}</h1></header>
     <div class="storage-loading" data-storage-loading>
-      <p class="muted" role="status">${t("common.loading")}</p>
+      <p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p>
       <div class="storage-loading-track" aria-hidden="true"></div>
     </div>
     <div data-storage-error hidden>

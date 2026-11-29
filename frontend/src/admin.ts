@@ -46,7 +46,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
         ${tabs.map((tab) => `<a href="${tab.href}" class="proj-tab${tab.id === current ? " active" : ""}"
           ${tab.id === current ? 'aria-current="page"' : ""}>${icon(tab.symbol, 16)} ${t(tab.label)}</a>`).join("")}
       </nav>` : ""}
-      <div class="list stack admin-config-panel"><p class="muted" role="status">${t("common.loading")}</p></div>
+      <div class="list stack admin-config-panel"><p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p></div>
     </main>`, t("admin.config"));
     postShell(app);
     const panel = app.querySelector<HTMLElement>(".admin-config-panel")!;

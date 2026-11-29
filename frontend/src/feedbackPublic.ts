@@ -24,7 +24,7 @@ export async function renderFeedbackPublic(root: HTMLElement, token: string): Pr
     return t("fbp.fail");
   };
 
-  root.innerHTML = shell(`<p class="muted">${t("common.loading")}</p>`);
+  root.innerHTML = shell(`<p class="muted" data-delayed-loading>${t("common.loading")}</p>`);
   let info: { project: string; kinds: string[] };
   try {
     info = await publicFeedbackApi.info(token);

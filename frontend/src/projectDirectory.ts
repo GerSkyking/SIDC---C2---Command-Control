@@ -1,5 +1,6 @@
 // Tab „Verzeichnis": Dateien beider Bereiche nach Dokumenttyp gruppiert (Personen, Fraktionen, Orte, Szenen …),
 // Suche nach Titel UND Inhalt (search?types=doc). Klick öffnet die Datei, „Neu" legt sie mit passender Vorlage an.
+import { setLoadingHint } from "./ui";
 import { api, type ProjectSpace } from "./api";
 import { esc } from "./esc";
 import { icon } from "./icons";
@@ -43,7 +44,7 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
         <input type="search" id="dirQ" class="dir-q" maxlength="200" autocomplete="off" placeholder="${esc(t("dir.searchPh"))}" aria-label="${esc(t("dir.search"))}" />
         <span class="muted dir-status" id="dirStatus" role="status" aria-live="polite"></span>
       </div>
-      <div class="dir-groups" id="dirGroups"><p class="muted">${t("common.loading")}</p></div>
+      <div class="dir-groups" id="dirGroups"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
       <section class="dir-map" id="dirMap" aria-labelledby="dirMapH" hidden></section>
     </div>`;
   const box = host.querySelector<HTMLElement>("#dirGroups")!;
@@ -200,7 +201,7 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
       paint();
       return;
     }
-    status.textContent = t("common.loading");
+    setLoadingHint(status);
     try {
       const r = await refApi.search(ctx.id, q, { types: ["doc"], limit: 60 });
       if (my !== seq) return;

@@ -3,6 +3,7 @@
 //   openRefPicker({ projectId, mode: "search" })  -> navigiert zum Treffer (Rückgabe immer null)
 // Suchfeld (Debounce) + Typ-Filter; „Orte" öffnet ein Untermenü Karte → Ortsliste (aus locations.json der Karte).
 // Bedienung per Tastatur: Pfeile wählen, Enter übernimmt, Esc geht zurück bzw. schließt.
+import { setLoadingHint } from "./ui";
 import { api } from "./api";
 import { esc } from "./esc";
 import { getLang, t } from "./i18n";
@@ -203,14 +204,14 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       try {
         if (q.length < 2) {
           if (insert && active.size === 1) {
-            status.textContent = t("common.loading");
+            setLoadingHint(status);
             const r = await browse([...active][0]);
             if (my !== seq) return;
             show(r.slice(0, MAX_SHOWN), r.length > MAX_SHOWN ? t("rp.more").replace("{n}", String(r.length)) : "");
           } else show([], t("rp.hintMin"));
           return;
         }
-        status.textContent = t("common.loading");
+        setLoadingHint(status);
         const r = await refApi.search(pid, q, { types: active.size ? [...active] : undefined, limit: 30 });
         if (my !== seq) return;
         show(r.filter((x) => x.ok !== false).map((x) => ({ type: x.type, id: x.id, label: x.label, sub: x.sub, snippet: x.snippet, href: x.href })));
@@ -229,7 +230,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       view = "maps";
       input.value = "";
       paintTitle();
-      status.textContent = t("common.loading");
+      setLoadingHint(status);
       try {
         const ms = await api.maps();
         maps = ms.filter((m) => m.status === "ready").map((m) => ({ type: "map", id: m.id, label: m.name }));
@@ -246,7 +247,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       mapName = m.label;
       input.value = "";
       paintTitle();
-      status.textContent = t("common.loading");
+      setLoadingHint(status);
       try {
         placeItems = await loadPlaces(mapId);
         await run();

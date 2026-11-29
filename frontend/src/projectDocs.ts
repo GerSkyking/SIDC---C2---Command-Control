@@ -698,7 +698,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
   // ─── Bilder ──────────────────────────────────────────────────────────────
   function mountImages(): void {
     dirtyCheck = null;
-    main.innerHTML = `<div class="pd-imgs"><p class="muted">${t("common.loading")}</p></div>`;
+    main.innerHTML = `<div class="pd-imgs"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>`;
     const box = main.querySelector<HTMLElement>(".pd-imgs")!;
     let imgs: ProjectImage[] = [];
     const url = (i: ProjectImage) => api.planImageUrl(i.plan_id, i.id);

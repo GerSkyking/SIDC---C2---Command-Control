@@ -22,7 +22,7 @@ export function openVersionPanel(
       </header>
       <div class="plan-create-body ver-body">
         ${canSave ? `<label class="ver-field">${t("versions.saveName")}<input class="ver-name" autofocus /></label>` : ""}
-        <div class="ver-list"><p class="muted" role="status">${t("common.loading")}</p></div>
+        <div class="ver-list"><p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p></div>
       </div>
       <footer class="plan-create-foot">
         <button type="button" data-close>${t("common.close")}</button>

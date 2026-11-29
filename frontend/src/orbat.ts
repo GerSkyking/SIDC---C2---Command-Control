@@ -66,7 +66,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
         </div>
       </header>
       <div class="proj-load-state" id="o-load-state">
-        <p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>
+        <p class="plan-workspace-notice muted" role="status" data-delayed-loading>${t("common.loading")}</p>
         <p class="plan-workspace-notice error" role="alert" hidden>${t("orbat.listLoadFailed")}</p>
         <button type="button" hidden>${t("plans.wizardRetry")}</button>
       </div>
@@ -108,7 +108,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
   const retry = loadState.querySelector("button")!;
 
   const showDetail = async (id: string) => {
-    detailHost.innerHTML = `<p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>`;
+    detailHost.innerHTML = `<p class="plan-workspace-notice muted" role="status" data-delayed-loading>${t("common.loading")}</p>`;
     try {
       const detail = await api.orbat(id);
       if (detailHost.isConnected) renderDetail(detailHost, detail, load);
@@ -859,7 +859,7 @@ function openOrbatAcl(orbatId: string): void {
       </header>
       <div class="plan-create-body">
         <p class="muted orb-acl-hint">${t("orbat.aclHintShort")}</p>
-        <div data-acl-body><p class="muted" role="status">${t("common.loading")}</p></div>
+        <div data-acl-body><p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p></div>
         <p class="create-msg" data-msg role="status"></p>
       </div>
       <footer class="plan-create-foot">
@@ -929,7 +929,7 @@ function openOrbatAcl(orbatId: string): void {
   });
 
   const load = async () => {
-    body.innerHTML = `<p class="muted" role="status">${t("common.loading")}</p>`;
+    body.innerHTML = `<p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p>`;
     save.disabled = true;
     try {
       const res = await api.orbatAcl(orbatId);

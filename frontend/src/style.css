@@ -54,6 +54,8 @@
 }
 
 * { box-sizing: border-box; }
+[data-delayed-loading] { visibility: hidden; animation: show-loading-hint 0s 200ms forwards; }
+@keyframes show-loading-hint { to { visibility: visible; } }
 body {
   margin: 0;
   font-family: "InterVar", system-ui, -apple-system, "Segoe UI", sans-serif;

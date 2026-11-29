@@ -60,7 +60,7 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
         <span class="grow"></span>
         <button class="primary" id="fbNew" title="${esc(t("fb.newHint"))}">${icon("plus", 14)} ${t("fb.new")}</button>
       </div>
-      <div class="fb-list" id="fbList" aria-live="polite"><p class="muted">${t("common.loading")}</p></div>
+      <div class="fb-list" id="fbList" aria-live="polite"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
       ${ctx.isOwner ? `<details class="fb-ext" id="fbExt"><summary>${icon("channel", 15)} ${t("fb.ext.title")}</summary><div class="fb-ext-body" id="fbExtBody"></div></details>` : ""}
     </div>`;
   const list = host.querySelector<HTMLElement>("#fbList")!;
@@ -335,7 +335,7 @@ function mountExternal(box: HTMLElement, ctx: ProjCtx): void {
       }
     });
   };
-  box.innerHTML = `<p class="muted">${t("common.loading")}</p>`;
+  box.innerHTML = `<p class="muted" data-delayed-loading>${t("common.loading")}</p>`;
   feedbackApi
     .getToken(ctx.id)
     .then(paint)

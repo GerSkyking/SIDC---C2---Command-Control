@@ -303,7 +303,7 @@ export async function openAclEditor(
           <h3>${t("acl.publicLinks")}</h3>
           <button type="button" id="sh-new">${icon("plus", 16)}${t("acl.createLink")}</button>
         </div>
-        <div id="shares"><p class="muted" role="status">${t("common.loading")}</p></div>
+        <div id="shares"><p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p></div>
       </section>
       <section id="sh-form" hidden></section>
       <p class="error" data-err role="alert" hidden></p>

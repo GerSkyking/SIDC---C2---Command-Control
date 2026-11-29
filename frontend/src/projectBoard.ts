@@ -253,7 +253,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
     }),
   );
 
-  cols.innerHTML = `<p class="muted">${t("common.loading")}</p>`;
+  cols.innerHTML = `<p class="muted" data-delayed-loading>${t("common.loading")}</p>`;
   void Promise.all([
     // Zuständige = alle Nutzer mit Zugriff, auch über Gruppen (nicht nur direkt eingetragene Mitglieder)
     api

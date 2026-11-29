@@ -349,7 +349,7 @@ function showPlacePopover(anchor: HTMLElement, info: RefInfo): void {
 
 export async function mountBacklinks(box: HTMLElement, pid: string, type: RefType, id: string): Promise<void> {
   box.classList.add("ref-bl");
-  box.innerHTML = `<h4 class="ref-bl-title">${icon("link", 14)} ${t("ref.backlinks")}</h4><div class="ref-bl-body muted">${t("common.loading")}</div>`;
+  box.innerHTML = `<h4 class="ref-bl-title">${icon("link", 14)} ${t("ref.backlinks")}</h4><div class="ref-bl-body muted"><span data-delayed-loading>${t("common.loading")}</span></div>`;
   const body = box.querySelector<HTMLElement>(".ref-bl-body")!;
   let list: RefInfo[] = [];
   try {

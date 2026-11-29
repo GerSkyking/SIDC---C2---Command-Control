@@ -22,7 +22,7 @@ export function mountTimeline(host: HTMLElement, ctx: ProjCtx): void {
         <button type="button" id="tlReload" title="${esc(t("proj.img.reload"))}">${icon("versions", 14)} ${t("proj.img.reload")}</button>
       </div>
       <details class="tl-syntax"><summary>${t("tl.syntax")}</summary>${syntaxHtml()}</details>
-      <div id="tlBody"><p class="muted">${t("common.loading")}</p></div>
+      <div id="tlBody"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
     </div>`;
   const body = host.querySelector<HTMLElement>("#tlBody")!;
 

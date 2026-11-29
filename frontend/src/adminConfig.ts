@@ -6,7 +6,7 @@ import { icon } from "./icons";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { confirmDialog, toast, toastError } from "./notify";
-import { hoverHint } from "./ui";
+import { hoverHint, setLoadingHint } from "./ui";
 
 export const CATALOGS: { key: string; label: string; file: string }[] = [
   { key: "all-markers", label: "admin.catalogName.allMarkers", file: "SIDC_AllMarkersCatalog.json" },
@@ -631,7 +631,7 @@ function wireMapSource(root: HTMLElement, dialog: HTMLDialogElement): void {
     url.value = "";
     url.disabled = save.disabled = true;
     zip.textContent = "";
-    message.textContent = t("common.loading");
+    setLoadingHint(message);
     dialog.showModal();
     try {
       const source = await api.mapImportSource(sourceId);

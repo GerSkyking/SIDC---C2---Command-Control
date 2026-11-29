@@ -126,7 +126,7 @@ export function usersPageHtml(ctx: UsersContext): string {
         <h1 id="adminTitle" tabindex="-1">${t("common.overview")}</h1>
       </header>
       <div class="proj-load-state" id="au-load">
-        <p class="plan-workspace-notice muted" role="status">${t("common.loading")}</p>
+        <p class="plan-workspace-notice muted" role="status" data-delayed-loading>${t("common.loading")}</p>
         <p class="plan-workspace-notice error" role="alert" hidden>${t("admin.usersLoadFailed")}</p>
         <button type="button" hidden>${t("plans.wizardRetry")}</button>
       </div>

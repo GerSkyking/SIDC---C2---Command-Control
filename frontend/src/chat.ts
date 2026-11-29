@@ -154,7 +154,7 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     });
   });
 
-  mainEl.innerHTML = `<div class="chat-empty muted" role="status">${t("common.loading")}</div>`;
+  mainEl.innerHTML = `<div class="chat-empty muted" role="status" data-delayed-loading>${t("common.loading")}</div>`;
   for (;;) {
     try {
       await loadList();
@@ -169,7 +169,7 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
       const retry = listEl.querySelector("button")!;
       retry.focus();
       await new Promise<void>((resolve) => retry.addEventListener("click", () => resolve(), { once: true }));
-      listEl.innerHTML = `<p class="chat-load-error muted" role="status">${t("common.loading")}</p>`;
+      listEl.innerHTML = `<p class="chat-load-error muted" role="status" data-delayed-loading>${t("common.loading")}</p>`;
     }
   }
   await select(sel && (sel === SYSTEM || convs.some((c) => c.id === sel)) ? sel : null);

@@ -139,7 +139,7 @@ export function mountMembers(host: HTMLElement, ctx: ProjCtx): void {
     });
   };
 
-  host.innerHTML = `<p class="muted">${t("common.loading")}</p>`;
+  host.innerHTML = `<p class="muted" data-delayed-loading>${t("common.loading")}</p>`;
   Promise.all([api.projectMembers(ctx.id), ctx.isOwner ? api.projectCandidates(ctx.id).catch((error) => {
     candidatesError = error instanceof Error ? error.message : String(error);
     return [];

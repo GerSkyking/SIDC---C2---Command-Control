@@ -235,7 +235,7 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
     );
   };
 
-  host.innerHTML = `<p class="muted">${t("common.loading")}</p>`;
+  host.innerHTML = `<p class="muted" data-delayed-loading>${t("common.loading")}</p>`;
   const load = async () => {
     const [o, ms, fb, p] = await Promise.all([
       api.projectOverview(ctx.id),

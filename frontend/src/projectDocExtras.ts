@@ -110,7 +110,7 @@ export function mountSideTab(box: HTMLElement, tab: SideTab, ctx: ProjCtx, doc: 
 }
 
 function mountHistory(box: HTMLElement, ctx: ProjCtx, doc: { id: string; name: string }, hooks: DocSideHooks): () => void {
-  box.innerHTML = `<p class="muted">${t("dx.hist.intro")}</p><ul class="dx-hist" aria-live="polite"><li class="muted">${t("common.loading")}</li></ul>`;
+  box.innerHTML = `<p class="muted">${t("dx.hist.intro")}</p><ul class="dx-hist" aria-live="polite"><li class="muted" data-delayed-loading>${t("common.loading")}</li></ul>`;
   const ul = box.querySelector<HTMLElement>(".dx-hist")!;
   let versions: DocVersion[] = [];
 

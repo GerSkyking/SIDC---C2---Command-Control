@@ -55,7 +55,7 @@ function itemHtml(e: ActivityEntry): string {
 
 /** Verlauf einer Aufgabe (für den Aufgaben-Dialog). */
 export async function mountTaskHistory(host: HTMLElement, projectId: string, taskId: string): Promise<void> {
-  host.innerHTML = `<p class="muted">${t("common.loading")}</p>`;
+  host.innerHTML = `<p class="muted" data-delayed-loading>${t("common.loading")}</p>`;
   try {
     const rows = await api.projectActivity(projectId, { task_id: taskId, limit: 100 });
     host.innerHTML = rows.length
@@ -77,14 +77,14 @@ export function mountActivity(host: HTMLElement, ctx: ProjCtx): void {
 
   host.innerHTML = `<div class="act-grid">
       <section class="act-panel"><header class="act-panel-head"><h2>${t("act.feed")}</h2></header>
-        <div id="act-feed"><p class="muted">${t("common.loading")}</p></div>
+        <div id="act-feed"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
         <footer class="act-feed-foot" hidden><button id="act-more">${t("act.more")}</button><span id="act-more-error" class="error" role="alert"></span></footer>
       </section>
       <section class="act-panel"><header class="act-panel-head"><h2>${t("act.who")}</h2>
         <select id="act-days" aria-label="${t("act.period")}">
           <option value="1">${t("act.d1")}</option><option value="7" selected>${t("act.d7")}</option>
           <option value="30">${t("act.d30")}</option><option value="365">${t("act.d365")}</option></select>
-        </header><div id="act-sum"><p class="muted">${t("common.loading")}</p></div></section></div>`;
+        </header><div id="act-sum"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div></section></div>`;
   const sumEl = host.querySelector<HTMLElement>("#act-sum")!;
   const feedEl = host.querySelector<HTMLElement>("#act-feed")!;
   const moreBtn = host.querySelector<HTMLButtonElement>("#act-more")!;
