@@ -1761,6 +1761,16 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .plan-explorer .tree-thumb { opacity: 0; }
 .plan-explorer .tree-thumb[data-loaded] { opacity: 1; }
 .plan-explorer .tree-leaf-icon:has(.tree-thumb[data-loaded]) > .ic { visibility: hidden; }
+.plan-explorer .tree-leaf { position: relative; }
+.plan-explorer .tree-leaf .tree-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.plan-explorer .tree-leaf .tree-name:focus-visible { outline: none; }
+.plan-explorer .tree-leaf .tree-name:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+.plan-explorer .tree-leaf .tree-row-actions { position: relative; z-index: 2; }
 .workspace-explorer .tree-leaf .tree-name { flex: none; font-weight: 600; }
 .workspace-explorer .tree-leaf .badge { flex: none; }
 .workspace-explorer .tree-row-actions { flex: none; margin-inline-start: .125rem; }
