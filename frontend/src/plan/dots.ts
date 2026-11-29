@@ -88,10 +88,22 @@ export function initDots(ctx: PlanCtx): void {
     dotColor = c;
     persist();
   });
-  const sizeSel = root.querySelector<HTMLSelectElement>("#dSize")!;
-  sizeSel.innerHTML = sizeOptions(dotSize);
-  sizeSel.addEventListener("change", () => {
-    dotSize = Number(sizeSel.value) || DOT_DEFAULT_SIZE;
+  // Größe als Regler über die Stufen klein/mittel/groß
+  const sizeIn = root.querySelector<HTMLInputElement>("#dSize")!;
+  const sizeV = root.querySelector<HTMLSpanElement>("#dSize-v")!;
+  const syncSize = () => {
+    const i = Math.max(0, DOT_SIZES.indexOf(dotSize as (typeof DOT_SIZES)[number]));
+    const label = t(["dot.sizeS", "dot.sizeM", "dot.sizeL"][i]);
+    sizeIn.value = String(i);
+    sizeV.textContent = label;
+    sizeIn.setAttribute("aria-valuetext", label);
+    sizeIn.style.setProperty("--rb-fill", `${DOT_SIZES.length > 1 ? (i / (DOT_SIZES.length - 1)) * 100 : 100}%`);
+  };
+  sizeIn.max = String(DOT_SIZES.length - 1);
+  syncSize();
+  sizeIn.addEventListener("input", () => {
+    dotSize = DOT_SIZES[Number(sizeIn.value)] ?? DOT_DEFAULT_SIZE;
+    syncSize();
     persist();
   });
   const textIn = root.querySelector<HTMLInputElement>("#dText")!;

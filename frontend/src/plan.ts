@@ -336,7 +336,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <label>${t("line.color")}</label>
              <div id="dc" class="line-colors" title="${t("tip.dot.color")}"></div>
              <label>${t("dot.size")}</label>
-             <select id="dSize" aria-label="${t("dot.size")}" title="${t("tip.dot.size")}"></select>
+             <div class="ls-range ls-range-word" title="${t("tip.dot.size")}"><input type="range" id="dSize" min="0" max="0" step="1" aria-label="${t("dot.size")}" /><span id="dSize-v"></span></div>
              <label>${t("dot.text")}</label>
              <input type="text" id="dText" maxlength="128" placeholder="${t("dot.textPh")}" aria-label="${t("dot.text")}" title="${t("tip.dot.text")}" />
              <label>${t("wiz.layer")}</label>

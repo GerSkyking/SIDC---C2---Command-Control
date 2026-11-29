@@ -3283,3 +3283,4 @@ a.login-oidc:hover { background: var(--elevated); }
 .line-style .ls-range input[type="range"]::-moz-range-thumb { width: .9rem; height: .9rem; border: 0; border-radius: 50%; background: var(--accent); }
 .line-style .ls-range input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 .line-style .ls-range input[type="range"]:disabled { opacity: .5; }
+.line-style .ls-range-word > span { flex: 0 0 3.6rem; text-align: start; }
