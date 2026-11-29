@@ -327,9 +327,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <label>${t("line.color")}</label>
              <div id="lc" class="line-colors"></div>
              <label>${t("line.width")}</label>
-             <select id="lw" aria-label="${t("line.width")}">${lineWidths
-               .map((w) => `<option value="${w.width}" ${w.width === ctx.lineWidth ? "selected" : ""}>${w.width}</option>`)
-               .join("")}</select>
+             <div class="ls-range"><input type="range" id="lw" min="0" max="0" step="1" aria-label="${t("line.width")}" /><span id="lw-v"></span></div>
              <label>${t("phase.assign")}</label>
              <select id="lPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">
                ${selectablePhases()

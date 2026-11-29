@@ -324,9 +324,27 @@ export function initStrokes(ctx: PlanCtx): void {
   // Linien-Stil-Panel
   // Farbe: Linienpalette plus freie Farbwahl (wie beim Punkt-Werkzeug)
   wireColorBox(root.querySelector<HTMLDivElement>("#lc")!, lineColors, () => ctx.lineColor, (c) => (ctx.lineColor = c));
-  root.querySelector<HTMLSelectElement>("#lw")!.addEventListener("change", (e) => {
-    ctx.lineWidth = Number((e.target as HTMLSelectElement).value);
-  });
+  // Stärke als Regler über die erlaubten Linienstärken (Stufen aus der Linienkonfiguration, aufsteigend)
+  {
+    const widths = [...new Set(lineWidths.map((w) => w.width))].sort((a, b) => a - b);
+    const lw = root.querySelector<HTMLInputElement>("#lw")!;
+    const lwV = root.querySelector<HTMLSpanElement>("#lw-v")!;
+    const sync = () => {
+      const i = Number(lw.value);
+      lwV.textContent = String(widths[i]);
+      lw.setAttribute("aria-valuetext", String(widths[i]));
+      lw.style.setProperty("--rb-fill", `${widths.length > 1 ? (i / (widths.length - 1)) * 100 : 100}%`);
+    };
+    lw.max = String(Math.max(0, widths.length - 1));
+    const start = widths.indexOf(ctx.lineWidth);
+    lw.value = String(start >= 0 ? start : 0);
+    lw.disabled = widths.length < 2;
+    sync();
+    lw.addEventListener("input", () => {
+      ctx.lineWidth = widths[Number(lw.value)];
+      sync();
+    });
+  }
   {
     const lp = root.querySelector<HTMLSelectElement>("#lPhase")!;
     const ll = root.querySelector<HTMLSelectElement>("#lLayer")!;
