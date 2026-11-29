@@ -588,6 +588,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         const percent = `${slider.value}%`;
         slider.style.setProperty("--rb-fill", percent);
         output.textContent = percent;
+        if (key === "outOpacity") timelineEl.style.setProperty("--tl-foreign-opacity", percent);
       };
       sync();
       slider.addEventListener("input", () => {
