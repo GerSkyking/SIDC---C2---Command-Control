@@ -21,17 +21,16 @@ export const shareUrl = (token: string, label?: string): string => {
 export async function openAclEditor(
   planId: string,
   planName: string,
+  mode: "permissions" | "sharing",
   onClose?: () => void,
   isMB = false,
-  mode: "combined" | "permissions" | "sharing" = "combined",
 ): Promise<void> {
-  const showPermissions = mode !== "sharing";
-  const showLinks = mode !== "permissions";
-  const title = t(mode === "combined" ? "acl.heading" : mode === "permissions" ? "rb.permissions" : "rb.share");
+  const showPermissions = mode === "permissions";
+  const title = t(showPermissions ? "rb.permissions" : "rb.share");
   const [entries, candidates, phases] = await Promise.all([
     showPermissions ? api.planAcl(planId) : [],
     showPermissions ? api.planAclCandidates(planId) : [],
-    showLinks ? api.planPhases(planId).catch(() => [] as Phase[]) : [],
+    showPermissions ? [] : api.planPhases(planId).catch(() => [] as Phase[]),
   ]);
   const nameOf = (t: string, id: string) =>
     candidates.find((c) => c.subject_type === t && c.subject_id === id)?.name ?? id.slice(0, 8);
@@ -94,12 +93,10 @@ export async function openAclEditor(
                 .join("")}
             </select>
           </div>
-          <p class="muted">${t("acl.legend")}</p>` : ""}
-          ${mode === "combined" ? '<hr style="border-color:var(--border)"/>' : ""}
-          ${showLinks ? `<h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
+          <p class="muted">${t("acl.legend")}</p>` : `<h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
           <div id="shares"></div>
           <button id="sh-new">+ ${t("acl.createLink")}</button>
-          <div id="sh-form"></div>` : ""}
+          <div id="sh-form"></div>`}
         </div>
         <div class="wiz-config" style="max-height:none">
           <span class="error" data-err role="alert"></span>
@@ -140,7 +137,7 @@ export async function openAclEditor(
       draw();
     });
     backdrop.querySelector("#sh-new")?.addEventListener("click", () => openShareForm(null));
-    if (showLinks) void renderShares().catch(showError);
+    if (!showPermissions) void renderShares().catch(showError);
 
     backdrop.querySelector("[data-save]")?.addEventListener("click", async () => {
       try {
@@ -286,5 +283,5 @@ export async function openAclEditor(
   }
 
   draw();
-  if (mode !== "combined") backdrop.querySelector<HTMLButtonElement>("[data-x]")?.focus();
+  backdrop.querySelector<HTMLButtonElement>("[data-x]")?.focus();
 }

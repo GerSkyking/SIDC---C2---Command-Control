@@ -1,6 +1,5 @@
 // Missionsbau-Projekte: Projektliste (#/projects) und Projektrahmen mit Tabs (#/projects/<id>/<tab>).
 import { api, type Me, type PlanFolder, type PlanItem, type ProjectDetail, type ProjectFolder, type ProjectItem } from "./api";
-import { openAclEditor } from "./acl";
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
@@ -522,7 +521,7 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
         }
       }
     },
-    onOpenShares: (p) => openAclEditor(p.id, p.name),
+    isMissionBuilder: ctx.me.is_mission_builder_effective,
     onDetachPlan: ctx.canEdit
       ? async (p) => {
           if (!(await confirmDialog(t("proj.plans.detachConfirm"), { okLabel: t("proj.plans.detach") }))) return;

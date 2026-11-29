@@ -430,7 +430,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     button?.addEventListener("click", async () => {
       button.disabled = true;
       try {
-        await openAclEditor(planId, snap.plan.name, () => button.focus(), isMB, mode);
+        await openAclEditor(planId, snap.plan.name, mode, () => button.focus(), isMB);
       } catch (error) {
         toastError(error);
       } finally {

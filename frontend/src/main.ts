@@ -3,7 +3,6 @@ import "./style.css";
 import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
 import { renderAdmin, type AdminSection } from "./admin";
-import { openAclEditor } from "./acl";
 import { renderPlanTree } from "./planTree";
 import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
@@ -410,7 +409,7 @@ async function renderPlanList(): Promise<void> {
         renderPlanList();
       }
     },
-    onOpenShares: (p) => openAclEditor(p.id, p.name),
+    isMissionBuilder: me!.is_mission_builder_effective,
   });
 
   const create = app.querySelector<HTMLButtonElement>("#planCreateOpen");
