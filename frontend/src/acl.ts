@@ -289,50 +289,73 @@ export async function openAclEditor(
   const title = t("rb.share");
   const phases = await api.planPhases(planId).catch(() => [] as Phase[]);
 
-  const backdrop = document.createElement("div");
-  backdrop.className = "wiz-backdrop";
-  document.body.appendChild(backdrop);
-  backdrop.setAttribute("role", "dialog");
-  backdrop.setAttribute("aria-modal", "true");
-  backdrop.setAttribute("aria-label", title);
-  const close = () => {
-    backdrop.remove();
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create acl-sharing ws-palette";
+  dialog.setAttribute("aria-labelledby", "acl-sharing-title");
+  dialog.innerHTML = `<form class="plan-create-form">
+    <header class="plan-create-head">
+      <div class="acl-title"><h2 id="acl-sharing-title">${title}</h2><p class="muted">${esc(planName)}</p></div>
+      <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
+    </header>
+    <div class="plan-create-body acl-sharing-body">
+      <section data-share-list>
+        <div class="acl-sharing-tools">
+          <h3>${t("acl.publicLinks")}</h3>
+          <button type="button" id="sh-new">${icon("plus", 16)}${t("acl.createLink")}</button>
+        </div>
+        <div id="shares"><p class="muted" role="status">${t("common.loading")}</p></div>
+      </section>
+      <section id="sh-form" hidden></section>
+      <p class="error" data-err role="alert" hidden></p>
+    </div>
+    <footer class="plan-create-foot">
+      <button type="button" data-return>${t("common.close")}</button>
+      <button class="primary" type="submit" data-shsave hidden>${t("common.save")}</button>
+    </footer>
+  </form>`;
+  const form = dialog.querySelector("form")!;
+  const list = dialog.querySelector<HTMLElement>("[data-share-list]")!;
+  const box = dialog.querySelector<HTMLDivElement>("#shares")!;
+  const editor = dialog.querySelector<HTMLElement>("#sh-form")!;
+  const create = dialog.querySelector<HTMLButtonElement>("#sh-new")!;
+  const back = dialog.querySelector<HTMLButtonElement>("[data-return]")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-shsave]")!;
+  const error = dialog.querySelector<HTMLElement>("[data-err]")!;
+  const setError = (message: string) => {
+    error.textContent = message;
+    error.hidden = !message;
+  };
+  const showError = (err: unknown) => setError(err instanceof ApiError ? err.message : t("common.error"));
+  const setEditing = (editing: boolean) => {
+    list.hidden = editing;
+    editor.hidden = !editing;
+    back.textContent = t(editing ? "common.cancel" : "common.close");
+    save.hidden = !editing;
+    setError("");
+  };
+  const showList = () => {
+    setEditing(false);
+    editor.replaceChildren();
+    form.onsubmit = null;
+    create.focus();
+  };
+  dialog.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("cancel", (event) => {
+    if (editor.hidden) return;
+    event.preventDefault();
+    showList();
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
     onClose?.();
-  };
-  backdrop.addEventListener("click", (e) => e.target === backdrop && close());
-  backdrop.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  const showError = (err: unknown) => {
-    backdrop.querySelector<HTMLElement>("[data-err]")!.textContent =
-      err instanceof ApiError ? err.message : t("common.error");
-  };
-
-  const draw = () => {
-    backdrop.innerHTML = `
-      <div class="wiz" style="width:min(44rem,95vw)">
-        <div class="wiz-head"><strong>${title} — ${esc(planName)}</strong><span class="grow"></span><button class="icon-btn" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x")}</button></div>
-        <div class="wiz-body">
-          <h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
-          <div id="shares"></div>
-          <button id="sh-new">+ ${t("acl.createLink")}</button>
-          <div id="sh-form"></div>
-        </div>
-        <div class="wiz-config" style="max-height:none">
-          <span class="error" data-err role="alert"></span>
-          <button data-close>${t("common.close")}</button>
-        </div>
-      </div>`;
-
-    backdrop.querySelector("[data-x]")!.addEventListener("click", close);
-    backdrop.querySelector("[data-close]")?.addEventListener("click", close);
-    backdrop.querySelector("#sh-new")?.addEventListener("click", () => openShareForm(null));
-    void renderShares().catch(showError);
-  };
-
+  });
+  back.addEventListener("click", () => editor.hidden ? dialog.close() : showList());
+  create.addEventListener("click", () => openShareForm(null));
 
   async function renderShares(): Promise<void> {
-    const box = backdrop.querySelector<HTMLDivElement>("#shares");
-    if (!box) return;
     const shares = (await api.planShares(planId)).filter((s) => !s.revoked);
+    box.classList.toggle("acl-share-list", shares.length > 0);
     const badge = (on: boolean | undefined, txt: string, tip: string) =>
       on ? `<span class="badge" style="background:var(--accent-weak)" title="${tip}">${txt}</span>` : "";
     box.innerHTML = shares.length
@@ -344,25 +367,30 @@ export async function openAclEditor(
               : s.date_from || s.date_to
                 ? `${(s.date_from || "").slice(0, 10)}…${(s.date_to || "").slice(0, 10)}`
                 : t("acl.allPhases");
-            return `<div class="sh-item">
-              <div class="row">
-                <strong class="grow">${esc(s.label || t("acl.linkUnnamed"))}</strong>
-                ${badge(s.can_point, t("tool.point"), t("tip.share.point"))}${badge(s.can_move, t("tool.markermove"), t("tip.share.move"))}${badge(s.can_edit, t("acl.role.editor"), t("tip.share.edit"))}${badge(s.include_builder, "⚑", t("tip.share.builder"))}
-                <span class="muted" title="${t("tip.share.scope")}">${scope}</span>
-                <button class="icon-btn" data-edit="${s.token}" title="${t("tip.share.editLink")}">${icon("edit", 14)}</button>
-                <button class="icon-btn" data-revoke="${s.token}" title="${t("acl.revoke")}">${icon("x", 14)}</button>
+            return `<div class="acl-share-row">
+              <div class="acl-share-summary">
+                <strong>${esc(s.label || t("acl.linkUnnamed"))}</strong>
+                <div class="acl-share-badges">
+                  ${badge(s.can_point, t("acl.sharePoint"), t("tip.share.point"))}${badge(s.can_move, t("acl.shareMove"), t("tip.share.move"))}${badge(s.can_edit, t("acl.role.editor"), t("tip.share.edit"))}${badge(s.include_builder, t("mb.builder"), t("tip.share.builder"))}
+                  <span class="badge" title="${t("tip.share.scope")}">${esc(scope)}</span>
+                </div>
+                <div class="acl-share-actions">
+                  <button type="button" class="icon-btn" data-edit="${esc(s.token)}" title="${t("tip.share.editLink")}" aria-label="${t("tip.share.editLink")}">${icon("edit", 16)}</button>
+                  <button type="button" class="icon-btn danger" data-revoke="${esc(s.token)}" title="${t("acl.revoke")}" aria-label="${t("acl.revoke")}">${icon("trash", 16)}</button>
+                </div>
               </div>
-              <div class="row"><input readonly value="${esc(url)}" style="flex:1" data-select-on-click title="${t("tip.share.url")}" />
-                <button data-copy="${url}">${t("acl.copy")}</button></div>
+              <div class="acl-share-url"><input readonly value="${esc(url)}" data-select-on-click aria-label="${t("tip.share.url")}" />
+                <button type="button" data-copy="${esc(url)}">${icon("clone", 16)}${t("acl.copy")}</button></div>
             </div>`;
           })
           .join("")
       : `<p class="muted">${t("acl.noLink")}</p>`;
     box.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) =>
-      b.addEventListener("click", () => navigator.clipboard?.writeText(b.dataset.copy!)),
+      b.addEventListener("click", () => { void navigator.clipboard.writeText(b.dataset.copy!).catch(showError); }),
     );
     box.querySelectorAll<HTMLButtonElement>("[data-revoke]").forEach((b) =>
       b.addEventListener("click", async () => {
+        if (!(await confirmDialog(t("acl.confirmRevoke"), { danger: true, trash: true, okLabel: t("acl.revoke") }))) return;
         try {
           await api.revokeShare(planId, b.dataset.revoke!);
           await renderShares();
@@ -379,88 +407,106 @@ export async function openAclEditor(
   }
 
   function openShareForm(s: PublicShareRow | null): void {
-    const host = backdrop.querySelector<HTMLDivElement>("#sh-form")!;
-    const g = (v: unknown, d = "") => (v == null ? d : String(v));
-    const phaseChecks = (withBuilder: boolean): string => {
-      const checked = new Set(
-        [...host.querySelectorAll<HTMLInputElement>("[data-ph]:checked")].map((c) => c.dataset.ph!),
-      );
-      const src = checked.size ? checked : new Set(s?.phase_ids ?? []);
-      return phases
+    const selectedPhases = new Set(s?.phase_ids ?? []);
+    const phaseChecks = (withBuilder: boolean): string =>
+      phases
         .filter((p) => withBuilder || (p.plane ?? "player") !== "builder")
         .map(
           (p) =>
-            `<label class="chk"><input type="checkbox" data-ph="${p.id}" ${src.has(p.id) ? "checked" : ""}/> ${
-              p.plane === "builder" ? "⚑ " : ""
-            }${esc(p.name)}</label>`,
+            `<label class="plan-create-choice"><input type="checkbox" data-ph="${esc(p.id)}" ${selectedPhases.has(p.id) ? "checked" : ""}>
+              <span>${esc(p.name)}${p.plane === "builder" ? ` · ${t("mb.builder")}` : ""}</span></label>`,
         )
         .join("");
-    };
-    host.innerHTML = `<div class="sh-form">
-      <label class="chk-lbl">${t("acl.linkLabel")}<input data-f="label" value="${esc(g(s?.label))}"/></label>
-      <div class="row">
-        <label class="chk" title="${t("tip.share.point")}"><input type="checkbox" data-f="can_point" ${s ? (s.can_point ? "checked" : "") : "checked"}/> ${t("tool.point")}</label>
-        <label class="chk" title="${t("tip.share.move")}"><input type="checkbox" data-f="can_move" ${s?.can_move ? "checked" : ""}/> ${t("tool.markermove")}</label>
-        <label class="chk" title="${t("tip.share.edit")}"><input type="checkbox" data-f="can_edit" ${s?.can_edit ? "checked" : ""}/> ${t("acl.role.editor")}</label>
-        ${isMB ? `<label class="chk" title="${t("tip.share.builder")}"><input type="checkbox" data-f="include_builder" ${s?.include_builder ? "checked" : ""}/> ${t("mb.builder")}</label>` : ""}
+    const scope = s?.phase_ids?.length ? "phases" : s?.date_from || s?.date_to ? "date" : "all";
+    editor.innerHTML = `<h3>${t(s ? "tip.share.editLink" : "acl.createLink")}</h3>
+      <div class="acl-share-fields">
+        <label>${t("acl.linkLabel")}<input data-f="label" value="${esc(s?.label ?? "")}"></label>
+        <label>${t("acl.linkDays")}<input type="number" min="0" step="1" data-f="expires_days" placeholder="${esc(s ? t("acl.keepExpiry") : "0")}"></label>
       </div>
-      <label class="chk-lbl">${t("acl.linkDays")}<input type="number" min="0" data-f="expires_days" placeholder="∞"/></label>
-      <fieldset class="sh-scope">
-        <legend>${t("acl.scope")}</legend>
-        <label class="chk" title="${t("tip.share.scopeAll")}"><input type="radio" name="shsc" value="all" ${!s?.phase_ids?.length && !s?.date_from && !s?.date_to ? "checked" : ""}/> ${t("acl.allPhases")}</label>
-        <label class="chk" title="${t("tip.share.scopePhases")}"><input type="radio" name="shsc" value="phases" ${s?.phase_ids?.length ? "checked" : ""}/> ${t("acl.pickPhases")}</label>
-        <div data-scope="phases" class="sh-phases">${phaseChecks(!!s?.include_builder)}</div>
-        <label class="chk" title="${t("tip.share.scopeDate")}"><input type="radio" name="shsc" value="date" ${s?.date_from || s?.date_to ? "checked" : ""}/> ${t("acl.dateRange")}</label>
-        <div data-scope="date" class="row">
-          <input type="datetime-local" data-f="date_from" title="${t("tip.share.from")}" aria-label="${t("tip.share.from")}" value="${g(s?.date_from).slice(0, 16)}"/>
-          <input type="datetime-local" data-f="date_to" title="${t("tip.share.to")}" aria-label="${t("tip.share.to")}" value="${g(s?.date_to).slice(0, 16)}"/>
+      <fieldset class="plan-create-options">
+        <legend>${t("rb.permissions")}</legend>
+        <div class="plan-create-list acl-share-permissions">
+          <label class="plan-create-choice" title="${t("tip.share.point")}"><input type="checkbox" data-f="can_point" ${!s || s.can_point ? "checked" : ""}><span>${t("acl.sharePoint")}</span></label>
+          <label class="plan-create-choice" title="${t("tip.share.move")}"><input type="checkbox" data-f="can_move" ${s?.can_move ? "checked" : ""}><span>${t("acl.shareMove")}</span></label>
+          <label class="plan-create-choice" title="${t("tip.share.edit")}"><input type="checkbox" data-f="can_edit" ${s?.can_edit ? "checked" : ""}><span>${t("acl.role.editor")}</span></label>
+          ${isMB ? `<label class="plan-create-choice" title="${t("tip.share.builder")}"><input type="checkbox" data-f="include_builder" ${s?.include_builder ? "checked" : ""}><span>${t("mb.builder")}</span></label>` : ""}
         </div>
       </fieldset>
-      <div class="row"><button class="primary" data-shsave>${t("common.save")}</button>
-        <button data-shcancel>${t("common.cancel")}</button></div>
-    </div>`;
+      <fieldset class="plan-create-options">
+        <legend>${t("acl.scope")}</legend>
+        <div class="plan-create-list">
+          ${creationChoice("shsc", "all", t("acl.allPhases"), scope === "all")}
+          ${creationChoice("shsc", "phases", t("acl.pickPhases"), scope === "phases", phases.length ? "" : "disabled")}
+          ${creationChoice("shsc", "date", t("acl.dateRange"), scope === "date")}
+        </div>
+        <div data-scope="phases" class="plan-create-list acl-share-scope-details" aria-label="${t("acl.pickPhases")}">${phaseChecks(!!s?.include_builder)}</div>
+        <div data-scope="date" class="acl-share-fields acl-share-scope-details">
+          <label>${t("acl.shareFrom")}<input type="datetime-local" data-f="date_from" title="${t("tip.share.from")}" value="${esc(s?.date_from?.slice(0, 16) ?? "")}"></label>
+          <label>${t("acl.shareTo")}<input type="datetime-local" data-f="date_to" title="${t("tip.share.to")}" value="${esc(s?.date_to?.slice(0, 16) ?? "")}"></label>
+        </div>
+      </fieldset>`;
+    const phaseList = editor.querySelector<HTMLElement>('[data-scope="phases"]')!;
+    const dateFields = editor.querySelector<HTMLElement>('[data-scope="date"]')!;
+    const field = (name: string) => editor.querySelector<HTMLInputElement>(`[data-f="${name}"]`);
+    const selectedScope = () => editor.querySelector<HTMLInputElement>('input[name="shsc"]:checked')?.value;
     const syncScope = () => {
-      const v = host.querySelector<HTMLInputElement>('input[name="shsc"]:checked')?.value;
-      host.querySelector<HTMLElement>('[data-scope="phases"]')!.hidden = v !== "phases";
-      host.querySelector<HTMLElement>('[data-scope="date"]')!.hidden = v !== "date";
+      phaseList.hidden = selectedScope() !== "phases";
+      dateFields.hidden = selectedScope() !== "date";
     };
-    host.querySelectorAll('input[name="shsc"]').forEach((r) => r.addEventListener("change", syncScope));
+    editor.querySelectorAll('input[name="shsc"]').forEach((r) => r.addEventListener("change", syncScope));
     syncScope();
-    // Missionsbau an/aus → Phasenliste neu aufbauen (mit/ohne ⚑-Phasen)
-    host.querySelector<HTMLInputElement>('[data-f="include_builder"]')?.addEventListener("change", (e) => {
-      host.querySelector<HTMLElement>('[data-scope="phases"]')!.innerHTML = phaseChecks(
-        (e.target as HTMLInputElement).checked,
-      );
+    phaseList.addEventListener("change", (event) => {
+      const input = event.target as HTMLInputElement;
+      const id = input.dataset.ph!;
+      if (input.checked) selectedPhases.add(id);
+      else selectedPhases.delete(id);
     });
-    host.querySelector("[data-shcancel]")!.addEventListener("click", () => (host.innerHTML = ""));
-    host.querySelector("[data-shsave]")!.addEventListener("click", async () => {
-      const f = <T extends HTMLInputElement>(n: string) => host.querySelector<T>(`[data-f="${n}"]`);
-      const scope = host.querySelector<HTMLInputElement>('input[name="shsc"]:checked')?.value;
+    field("include_builder")?.addEventListener("change", (event) => {
+      phaseList.innerHTML = phaseChecks((event.target as HTMLInputElement).checked);
+    });
+    setEditing(true);
+    field("label")!.focus();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      if (save.disabled) return;
+      const scope = selectedScope();
+      const phaseIds = scope === "phases"
+        ? [...phaseList.querySelectorAll<HTMLInputElement>("[data-ph]:checked")].map((input) => input.dataset.ph!)
+        : [];
+      const dateFrom = scope === "date" ? field("date_from")!.value || null : null;
+      const dateTo = scope === "date" ? field("date_to")!.value || null : null;
+      if (scope === "phases" && !phaseIds.length) return setError(t("acl.phaseRequired"));
+      if (scope === "date" && (!dateFrom && !dateTo || dateFrom && dateTo && dateFrom > dateTo)) {
+        return setError(t("acl.dateRequired"));
+      }
+      const expires = field("expires_days")!.value;
       const opts: ShareOpts = {
-        label: f("label")!.value.trim(),
-        can_point: f("can_point")!.checked,
-        can_move: f("can_move")!.checked,
-        can_edit: f("can_edit")!.checked,
-        include_builder: !!f("include_builder")?.checked,
-        expires_days: Number(f("expires_days")!.value) || 0,
-        phase_ids:
-          scope === "phases"
-            ? [...host.querySelectorAll<HTMLInputElement>("[data-ph]:checked")].map((c) => c.dataset.ph!)
-            : [],
-        date_from: scope === "date" && f("date_from")!.value ? f("date_from")!.value : null,
-        date_to: scope === "date" && f("date_to")!.value ? f("date_to")!.value : null,
+        label: field("label")!.value.trim(),
+        can_point: field("can_point")!.checked,
+        can_move: field("can_move")!.checked,
+        can_edit: field("can_edit")!.checked,
+        include_builder: field("include_builder")?.checked ?? s?.include_builder ?? false,
+        expires_days: expires || !s ? Number(expires) : undefined,
+        phase_ids: phaseIds,
+        date_from: dateFrom,
+        date_to: dateTo,
       };
+      save.disabled = true;
+      setError("");
       try {
         if (s) await api.patchShare(planId, s.token, opts);
         else await api.createShare(planId, opts);
-        host.innerHTML = "";
+        showList();
         await renderShares();
       } catch (err) {
         showError(err);
+      } finally {
+        save.disabled = false;
       }
-    });
+    };
   }
 
-  draw();
-  backdrop.querySelector<HTMLButtonElement>("[data-x]")?.focus();
+  document.body.append(dialog);
+  dialog.showModal();
+  void renderShares().catch(showError);
 }

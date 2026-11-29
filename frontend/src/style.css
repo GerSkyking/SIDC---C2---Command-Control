@@ -327,15 +327,6 @@ select:disabled { cursor: default; opacity: .55; }
 .toolbar button:hover:not(:disabled) { background: var(--elevated); }
 .tb-sep { height: 1px; align-self: stretch; background: var(--border); margin: 0.15rem 0.2rem; }
 
-/* Freigabe-Links */
-.sh-item { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.4rem 0.5rem; margin: 0.3rem 0; }
-.sh-item .row { gap: 0.4rem; align-items: center; }
-.sh-form { border: 1px solid var(--accent-weak); border-radius: var(--r-sm); padding: 0.6rem; margin-top: 0.4rem;
-  display: flex; flex-direction: column; gap: 0.45rem; }
-.sh-form .row { flex-wrap: wrap; gap: 0.6rem; }
-.sh-scope { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.4rem 0.6rem;
-  display: flex; flex-direction: column; gap: 0.3rem; }
-.sh-phases { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-left: 1.2rem; }
 .toolbar button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .toolbar button.active .ic-a { fill: rgba(0,0,0,0.18); }
 
@@ -1476,6 +1467,26 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 .acl-subject .ic { color: var(--muted); }
 .acl-subject span { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; }
 .acl-permissions-body .error:empty { display: none; }
+.plan-create.acl-sharing { width: min(44rem, calc(100% - 2rem)); }
+.plan-create-body.acl-sharing-body { min-height: 0; padding-top: .5rem; }
+.acl-sharing-body section:not([hidden]) { gap: 1rem; }
+.acl-sharing-tools, .acl-share-summary, .acl-share-badges, .acl-share-actions, .acl-share-url {
+  display: flex; align-items: center; gap: .5rem;
+}
+.acl-sharing-tools { justify-content: space-between; flex-wrap: wrap; }
+.acl-share-list { border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
+.acl-share-row { display: grid; gap: .65rem; padding: .75rem; }
+.acl-share-row + .acl-share-row { border-top: 1px solid var(--border); }
+.acl-share-summary { flex-wrap: wrap; }
+.acl-share-summary strong { min-width: 0; overflow-wrap: anywhere; }
+.acl-share-badges { flex-wrap: wrap; flex: 1 1 auto; }
+.acl-share-actions { margin-inline-start: auto; }
+.acl-share-url input { flex: 1; min-width: 0; }
+.acl-share-fields, .acl-share-permissions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .5rem; }
+.acl-share-fields label { display: grid; gap: .35rem; min-width: 0; font-size: .9rem; }
+.acl-share-fields input { width: 100%; min-width: 0; }
+.acl-share-scope-details { margin-top: .5rem; }
+.acl-sharing [hidden] { display: none; }
 /* Bestätigen/Eingabe (notify.ts) im Stil der Arbeitsbereich-Dialoge */
 .app-dialog { width: min(28rem, calc(100% - 2rem)); }
 .app-dialog .plan-create-body.app-dialog-body { min-height: 0; padding-block: 1.25rem; }
