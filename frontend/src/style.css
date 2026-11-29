@@ -430,7 +430,6 @@ select:disabled { cursor: default; opacity: .55; }
 .layers-panel .layer-row label { flex: 1 1 8rem; min-width: 6rem; margin: 0; display: flex; align-items: center;
   gap: 0.4rem; white-space: normal; overflow-wrap: anywhere; }
 .layers-panel .layer-row input[type="range"] { flex: 1 1 5rem; min-width: 4.5rem; max-width: 8rem; margin: 0; }
-#maplang { max-width: 6rem; }
 
 .line-style { position: absolute; left: 3.4rem; top: calc(var(--topbar-h, 3.2rem) + 0.7rem); width: 13rem; z-index: 9;
   background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem;
@@ -2958,7 +2957,6 @@ a.login-oidc:hover { background: var(--elevated); }
 .rb-body > div { display: flex; align-items: center; gap: .35rem; }
 .rb-label { padding: .15rem 0 .3rem; text-align: center; font-size: .7rem; color: var(--muted); white-space: nowrap; }
 .rb-stack { display: flex !important; flex-direction: column; align-items: stretch !important; gap: .2rem !important; }
-.rb-cap { font-size: .72rem; color: var(--muted); }
 .rb-big { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-width: 3.6rem; height: 3.6rem; padding: .2rem .45rem;
   border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--fg); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap; }
 .rb-big:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); }
@@ -3031,6 +3029,8 @@ a.login-oidc:hover { background: var(--elevated); }
 #app > .plan-topbar > .timeline { background: var(--surface); }
 .plan-topbar .tl-ruler { background: var(--surface-2); }
 .plan-topbar .pt-ribbon select { padding-block: 0; line-height: 1; align-items: center; }
+.rb-grp:has(#maplang:empty) { display: none; }
+.plan-topbar .pt-ribbon #maplang { min-inline-size: 8.5rem; max-inline-size: 14rem; block-size: 2.15rem; padding-inline: .65rem; background: var(--surface); }
 /* Phasenauswahl und Notizen bündig untereinander: gleiche Breite, gleiche Höhe, linke Kante und Schrift gleich */
 .plan-topbar .rb-stack { min-width: 7.5rem; }
 .plan-topbar .tl-mobsel > .tl-phasesel { width: 100%; height: 1.75rem; padding-inline: .5rem; font-size: .8rem; background: var(--surface); }

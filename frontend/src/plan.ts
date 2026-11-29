@@ -268,7 +268,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
           rbBig("layers", "3D", { id: "t3d", title: t("map.threeD") }) +
           rbBig("north", t("rb.north"), { id: "compass", cls: "compass", title: t("map.compass") + hk("north") }) +
           rbBig("lock", t("rb.lockRot"), { id: "rotLock", title: t("map.lockRotHint") }))}
-        ${rbGroup("rb.g.lang", `<div class="rb-stack"><span class="rb-cap">${t("rb.labels")}</span><select id="maplang" title="${t("map.lang")}" aria-label="${t("map.lang")}"></select></div>`)}
+        ${rbGroup("rb.g.lang", `<select id="maplang" title="${t("map.lang")}" aria-label="${t("map.lang")}"></select>`)}
         ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
       </div>
       <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>

@@ -12,7 +12,7 @@ import {
   type RoadColors,
 } from "../enfusionLayers";
 import { esc } from "../esc";
-import { t } from "../i18n";
+import { getLang, t } from "../i18n";
 import { makeMovable } from "../movable";
 import { getMapPrefs, registerSettingsSection, saveMapPrefs } from "../settings";
 import type { PlaceInfo, PlanCtx } from "./ctx";
@@ -562,7 +562,20 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       sel.hidden = true;
       return;
     }
-    sel.innerHTML = locData.langs.map((l) => `<option value="${esc(l)}" ${l === mapLang ? "selected" : ""}>${esc(l)}</option>`).join("");
+    const names = new Intl.DisplayNames([getLang()], { type: "language", fallback: "none" });
+    const tags = locData.langs.map((code) => code.replaceAll("_", "-"));
+    const languages = tags.map((tag) => tag.split("-")[0].toLowerCase());
+    sel.innerHTML = locData.langs.map((code, index) => {
+      const language = languages[index];
+      const tag = languages.indexOf(language) === languages.lastIndexOf(language) ? language : tags[index];
+      let label = code;
+      try {
+        label = names.of(tag) ?? code;
+      } catch {
+        // Map packages can use custom language identifiers.
+      }
+      return `<option value="${esc(code)}" ${code === mapLang ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("");
     sel.addEventListener("change", () => {
       mapLang = sel.value;
       refreshLoc();
