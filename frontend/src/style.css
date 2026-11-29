@@ -3269,3 +3269,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .line-style.ws-palette .line-colors input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
 .line-style.ws-palette .line-colors input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 .line-style.ws-palette .line-colors input[type="color"]::-moz-color-swatch { border: 0; border-radius: 3px; }
+/* Überschrift der Zeichen-Panels mit Fragezeichen-Hinweis (Bedienung) */
+.line-style .ls-head { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.line-style .ls-head .ui-hint-trigger { width: 1.5rem; height: 1.5rem; }
+.line-style .ls-head .ui-hint-text { white-space: pre-line; }

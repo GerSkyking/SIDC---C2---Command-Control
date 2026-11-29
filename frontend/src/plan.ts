@@ -13,7 +13,7 @@ import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { toastError } from "./notify";
-import { iconBtn, userMenu, wireUserMenu } from "./ui";
+import { hoverHint, iconBtn, userMenu, wireUserMenu } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
@@ -323,7 +323,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       canEdit
         ? `<div class="fav-panel" id="favPanel" hidden></div>
            <div class="line-style ws-palette" id="lineStyle" hidden>
-             <div class="fav-head">${t("line.heading")}</div>
+             <div class="fav-head ls-head">${t("line.heading")}<span data-ls-hint="${esc(`${t("line.rmbHint")}\n${t("line.closeHint")}`)}"></span></div>
              <label>${t("line.color")}</label>
              <div id="lc" class="line-colors"></div>
              <label>${t("line.width")}</label>
@@ -341,11 +341,9 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <label>${t("wiz.layer")}</label>
              <select id="lLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
              <button class="primary" id="lineFinish">${t("line.finish")}</button>
-             <p class="muted" style="margin:.35rem 0 0;font-size:.72rem">${t("line.rmbHint")}</p>
-          <p class="muted" style="margin:.2rem 0 0;font-size:.72rem">${t("line.closeHint")}</p>
            </div>
            <div class="line-style ws-palette" id="dotStyle" hidden>
-             <div class="fav-head">${t("dot.heading")}</div>
+             <div class="fav-head ls-head">${t("dot.heading")}<span data-ls-hint="${esc(t("dot.hint"))}"></span></div>
              <label>${t("line.color")}</label>
              <div id="dc" class="line-colors" title="${t("tip.dot.color")}"></div>
              <label>${t("dot.size")}</label>
@@ -358,10 +356,9 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <div id="dXph"></div>
              <label>${t("wiz.layer")}</label>
              <select id="dLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
-             <p class="muted" style="margin:.35rem 0 0;font-size:.72rem">${t("dot.hint")}</p>
            </div>
            <div class="line-style ws-palette" id="measureStyle" hidden>
-             <div class="fav-head">${t("tool.measure").split(" – ")[0]}</div>
+             <div class="fav-head ls-head">${t("tool.measure").split(" – ")[0]}<span data-ls-hint="${esc(t("measure.hint"))}"></span></div>
              <label>${t("phase.assign")}</label>
              <select id="mPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">
                ${selectablePhases()
@@ -418,6 +415,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
   // Topbar bricht je nach Fensterbreite/Zeitleiste auf mehrere Zeilen um — die
   // Karte darunter richtet sich nach der tatsächlichen Topbar-Höhe (CSS-Variable).
+  // Bedienhinweise der Zeichen-Panels als Fragezeichen mit Hover-Text neben der Überschrift
+  root.querySelectorAll<HTMLElement>("[data-ls-hint]").forEach((slot) => slot.replaceWith(hoverHint(slot.dataset.lsHint!)));
   const topbarEl = root.querySelector<HTMLElement>(".topbar")!;
   const syncTopbarH = () => {
     if (topbarEl.classList.contains("tb-open")) return; // aufgeklapptes Mobil-Menü überdeckt die Karte nur
