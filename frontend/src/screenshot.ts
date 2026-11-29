@@ -108,6 +108,14 @@ export function wireShotOpts(root: HTMLElement): () => ShotOpts {
   caret.addEventListener("click", (e) => {
     e.stopPropagation();
     panel.hidden = !panel.hidden;
+    const ribbon = caret.closest<HTMLElement>(".plan-topbar");
+    if (!panel.hidden && ribbon) {
+      const zoom = Number.parseFloat(getComputedStyle(ribbon).getPropertyValue("zoom")) || 1;
+      const { left, bottom } = caret.getBoundingClientRect();
+      const maxLeft = document.documentElement.clientWidth - panel.getBoundingClientRect().width - 8;
+      panel.style.top = `${(bottom + 4) / zoom}px`;
+      panel.style.left = `${Math.max(8, Math.min(left, maxLeft)) / zoom}px`;
+    }
   });
   document.addEventListener("click", (e) => {
     if (!panel.hidden && !panel.contains(e.target as Node) && e.target !== caret) panel.hidden = true;

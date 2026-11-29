@@ -7,10 +7,10 @@ import { api } from "./api";
 import { PlanSocket } from "./ws";
 import { ensureMapIcon, mapIconId, markerLabelOffsets } from "./sidc/symbol";
 import { isTextMarker, markerLabelCategory } from "./sidc/sidc";
-import { t } from "./i18n";
+import { getLang, t } from "./i18n";
 import { addEnfusionLayers, ENFUSION_MAPLIBRE_IDS, type EnfusionKey } from "./enfusionLayers";
 import { icon } from "./icons";
-import { iconBtn, themeSwitch, wireThemeSwitch, wireTopbarMenu } from "./ui";
+import { iconBtn, themeSwitch, wireThemeSwitch } from "./ui";
 import { makeMovable } from "./movable";
 import { renderMarkdown } from "./md";
 import { esc } from "./esc";
@@ -18,6 +18,8 @@ import { initNavCube } from "./navcube";
 import { wireScaleBox } from "./scalebox";
 import { shotOptsMarkup, wireShotOpts, renderMapCanvas, mimeExt } from "./screenshot";
 import { openLightbox } from "./lightbox";
+import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon, wireStripScroll } from "./ribbon";
+import { parseNaive } from "./plan/geo";
 import type { ImagePlacement, PlanImage as PubImage } from "./api";
 import {
   addDotLayers,
@@ -150,19 +152,43 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     Math.max(phaseOpacityOf(o.phase_id), ...(o.extra_phase_ids ?? []).map((x) => phaseOpacityOf(x)));
 
   root.innerHTML = `
-    <div class="topbar">
-      <a href="#/" title="${t("nav.back")}">${icon("back")}</a>
-      <strong>${esc(snap.plan.name)}</strong>
-      <span class="badge" title="${t("tip.pub.badge")}">${t(rights.edit ? "plan.publicEdit" : rights.move ? "plan.publicMove" : "plan.public")}</span>
-      <button id="t3d" title="${t("map.threeD")}">3D</button>
-      ${iconBtn("north", { id: "compass", cls: "compass", title: t("map.compass") })}
-      <span class="shot-wrap">${iconBtn("camera", { id: "shot", title: t("map.screenshot") })}${shotOptsMarkup()}</span>
-      <div id="timeline" class="timeline"></div>
-      <span class="grow"></span>
-      <label class="chk" title="${t("map.labelsToggle")}"><input type="checkbox" id="lblToggle" ${showUnitAiLabels ? "checked" : ""}/> ${t("map.labels")}</label>
-      ${iconBtn("present", { id: "present", title: t("present.start") })}
-      ${themeSwitch()}
-      ${iconBtn("menu", { id: "tbMore", title: t("topbar.more") })}
+    <div class="topbar plan-topbar public-topbar ws-palette">
+      <div class="pt-head">
+        <a href="#/" class="pt-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back")}</a>
+        <div class="pub-plan-identity">
+          <strong class="pt-name">${esc(snap.plan.name)}</strong>
+          <span class="badge" title="${t("tip.pub.badge")}">${t(rights.edit ? "plan.publicEdit" : rights.move ? "plan.publicMove" : "plan.public")}</span>
+        </div>
+        <span class="grow"></span>
+        ${themeSwitch()}
+      </div>
+      ${rbTabs(["view", "output"])}
+      <div class="rb-strip">
+        <div class="pt-ribbon" id="rb-view" role="tabpanel" data-rb="view">
+          ${rbGroup("rb.g.map",
+            rbBig("layers", "3D", { id: "t3d", title: t("map.threeD"), pressed: false }) +
+            rbBig("north", t("rb.north"), { id: "compass", cls: "compass", title: t("map.compass") }) +
+            rbBig("textbox", t("pub.markerLabels"), { id: "lblToggle", title: t("map.labelsToggle"), pressed: showUnitAiLabels }))}
+          ${phases.length ? rbGroup("rb.g.display",
+            `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>
+              <span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${outOpacity}"><span id="ph-op-v"></span></span>
+            </label>`) : ""}
+          ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
+        </div>
+        <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
+          ${rbGroup("rb.screenshot",
+            rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
+            `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
+        </div>
+        ${rbScrollButtons()}
+      </div>
+      <div class="pub-phase-bar" ${phases.length ? "" : "hidden"}>
+        <span class="pub-phase-label" aria-hidden="true">${t("phase.heading")}</span>
+        <div class="pub-phase-strip">
+          <div class="pub-phase-list" role="group" aria-label="${t("phase.heading")}"></div>
+          ${rbScrollButtons("pub.scrollPhasesLeft", "pub.scrollPhasesRight")}
+        </div>
+      </div>
     </div>
     <div id="map"></div>
     <div id="annots" class="annots"></div>
@@ -191,9 +217,10 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   wireThemeSwitch(root);
 
   const topbarEl = root.querySelector<HTMLElement>(".topbar")!;
+  const stopRibbon = wireRibbon(topbarEl, "sidc_pub_rb");
   const syncTopbarH = () => {
-    if (topbarEl.classList.contains("tb-open")) return;
-    root.style.setProperty("--topbar-h", `${topbarEl.offsetHeight}px`);
+    const height = topbarEl.getBoundingClientRect().height;
+    root.style.setProperty("--topbar-h", `${height}px`);
     map.resize();
   };
 
@@ -210,7 +237,6 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
   syncTopbarH();
-  wireTopbarMenu(topbarEl);
   const ro = new ResizeObserver(syncTopbarH);
   ro.observe(topbarEl);
   window.addEventListener("resize", syncTopbarH);
@@ -806,48 +832,63 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   }
 
   // ── Zeitstrahl (nur Ansicht) ─────────────────────────────────────────
-  const timelineEl = root.querySelector<HTMLDivElement>("#timeline")!;
-  const fmtT = (raw?: string | null) => (raw ? raw.slice(11, 16) : "");
-  const renderTimeline = () => {
-    if (!phases.length) {
-      timelineEl.hidden = true;
-      return;
-    }
-    timelineEl.innerHTML =
-      `<span class="ph-label">${t("phase.heading")}:</span>` +
-      `<span class="ph-chip ${currentPhaseId === "" ? "active" : ""}"><button data-ph="" title="${t("tip.pub.global")}">${t("pub.allPhases")}</button></span>` +
-      phases
-        .map((p) => {
-          const time = p.start_at ? ` <span class="muted">${fmtT(p.start_at)}${p.end_at ? "–" + fmtT(p.end_at) : ""}</span>` : "";
-          return `<span class="ph-chip ${p.id === currentPhaseId ? "active" : ""}${p.plane === "builder" ? " ph-sub" : ""}"><button data-ph="${esc(p.id)}">${p.plane === "builder" ? "⚑ " : ""}${esc(p.name)}${time}</button></span>`;
-        })
-        .join("") +
-      `<label class="ph-op" title="${t("phase.outOpacityHint")}">${t("phase.outOpacity")}<input type="range" id="ph-op" min="0" max="100" step="5" value="${outOpacity}"/><span id="ph-op-v">${outOpacity}%</span></label>`;
-    timelineEl.querySelectorAll<HTMLButtonElement>("[data-ph]").forEach((b) =>
-      b.addEventListener("click", () => {
-        currentPhaseId = b.dataset.ph!;
-        renderTimeline();
-        refreshAll();
-      }),
-    );
-    const op = timelineEl.querySelector<HTMLInputElement>("#ph-op")!;
-    op.addEventListener("input", () => {
-      outOpacity = Number(op.value);
-      timelineEl.querySelector("#ph-op-v")!.textContent = `${outOpacity}%`;
+  const phaseStrip = root.querySelector<HTMLElement>(".pub-phase-strip")!;
+  const phaseList = phaseStrip.querySelector<HTMLElement>(".pub-phase-list")!;
+  const phaseTime = new Intl.DateTimeFormat(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const fmtTime = (raw?: string | null) => {
+    const date = raw ? parseNaive(raw) : null;
+    return date && Number.isFinite(date.getTime()) ? phaseTime.format(date) : "";
+  };
+  if (phases.length) {
+    phaseList.innerHTML = `<button type="button" class="pub-phase" data-ph="" title="${t("tip.pub.global")}">${t("pub.allPhases")}</button>` +
+      phases.map((phase) => {
+        const time = [fmtTime(phase.start_at), fmtTime(phase.end_at)].filter(Boolean).join("–");
+        const builder = phase.plane === "builder";
+        return `<button type="button" class="pub-phase${builder ? " pub-phase-builder" : ""}" data-ph="${esc(phase.id)}"
+          title="${esc([phase.name, builder ? t("mb.builder") : "", time].filter(Boolean).join(" · "))}">
+          ${builder ? icon("layers", 14) : ""}<span class="pub-phase-name">${esc(phase.name)}</span>
+          ${time ? `<span class="pub-phase-time">${esc(time)}</span>` : ""}</button>`;
+      }).join("");
+  }
+  const phaseButtons = [...phaseList.querySelectorAll<HTMLButtonElement>("[data-ph]")];
+  const updatePhaseSelection = () => {
+    phaseList.classList.toggle("has-selection", !!currentPhaseId);
+    phaseButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.ph === currentPhaseId)));
+  };
+  phaseButtons.forEach((button) => button.addEventListener("click", () => {
+    currentPhaseId = button.dataset.ph!;
+    updatePhaseSelection();
+    refreshAll();
+  }));
+  updatePhaseSelection();
+  const phaseScroll = wireStripScroll(phaseStrip, [phaseList]);
+  const opacityInput = root.querySelector<HTMLInputElement>("#ph-op");
+  if (opacityInput) {
+    const output = root.querySelector<HTMLElement>("#ph-op-v")!;
+    const syncOpacity = () => {
+      outOpacity = opacityInput.valueAsNumber;
+      const percent = `${outOpacity}%`;
+      output.textContent = percent;
+      opacityInput.style.setProperty("--rb-fill", percent);
+      phaseList.style.setProperty("--tl-foreign-opacity", percent);
+    };
+    syncOpacity();
+    opacityInput.addEventListener("input", () => {
+      syncOpacity();
       localStorage.setItem("sidc_phaseopacity", String(outOpacity));
       refreshAll();
     });
-  };
-  renderTimeline();
+  }
 
   // ── 2D/3D + Navigations-Würfel ──────────────────────────────────────
   const navcube = root.querySelector<HTMLDivElement>("#navcube")!;
   wireScaleBox(root);
   initNavCube(map, navcube);
   navcube.hidden = false;
-  root.querySelector("#t3d")!.addEventListener("click", () => {
+  const view3D = root.querySelector<HTMLButtonElement>("#t3d")!;
+  view3D.addEventListener("click", () => {
     is3D = !is3D;
-    root.querySelector("#t3d")!.classList.toggle("active", is3D);
+    view3D.setAttribute("aria-pressed", String(is3D));
     const hasDem = !!map.getSource("terrain-dem");
     if (is3D) {
       if (hasDem) map.setTerrain({ source: "terrain-dem", exaggeration: 1.5 });
@@ -864,11 +905,14 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     }
   });
 
-  root.querySelector<HTMLInputElement>("#lblToggle")!.addEventListener("change", (e) => {
-    showUnitAiLabels = (e.target as HTMLInputElement).checked;
+  const labels = root.querySelector<HTMLButtonElement>("#lblToggle")!;
+  labels.addEventListener("click", () => {
+    showUnitAiLabels = !showUnitAiLabels;
+    labels.setAttribute("aria-pressed", String(showUnitAiLabels));
     localStorage.setItem("sidc_labels_on", showUnitAiLabels ? "1" : "0");
-    map.setPaintProperty("m-unittext", "text-opacity", unitAiOpacityExpr(showUnitAiLabels));
-    map.setPaintProperty("m-aitext", "text-opacity", unitAiOpacityExpr(showUnitAiLabels));
+    for (const layer of ["m-unittext", "m-aitext"]) {
+      if (map.getLayer(layer)) map.setPaintProperty(layer, "text-opacity", unitAiOpacityExpr(showUnitAiLabels));
+    }
   });
 
   // ── Kompass ─────────────────────────────────────────────────────────
@@ -1027,7 +1071,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     if (i < 0) i = 0;
     const nxt = list[(i + dir + list.length) % list.length];
     currentPhaseId = nxt.id;
-    renderTimeline();
+    updatePhaseSelection();
     refreshAll();
     updatePb();
   };
@@ -1188,6 +1232,8 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       ws.close();
       document.removeEventListener("keydown", onPresentKey);
       ro.disconnect();
+      stopRibbon();
+      phaseScroll.stop();
       window.clearInterval(peerTimer);
       window.removeEventListener("resize", syncTopbarH);
       root.style.removeProperty("--topbar-h");

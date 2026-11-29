@@ -17,6 +17,7 @@ import { iconBtn } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
+import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon } from "./ribbon";
 import {
   createUi,
   IS_MOBILE,
@@ -250,13 +251,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         ${iconBtn("help", { id: "help", title: t("help.open") })}
         ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
       </div>
-      <div class="pt-tabs" role="tablist" aria-label="${t("rb.label")}">
-        ${(["start", "view", "output"] as const)
-          .map((k) => `<button type="button" class="pt-tab" role="tab" data-rb-tab="${k}" aria-controls="rb-${k}">${t("rb.tab." + k)}</button>`)
-          .join("")}
-        <span class="grow"></span>
-        <button type="button" class="icon-btn pt-collapse" id="rbCollapse" aria-expanded="true" title="${t("rb.collapse")}" aria-label="${t("rb.collapse")}">${icon("chevronDown", 16)}</button>
-      </div>
+      ${rbTabs(["start", "view", "output"])}
       <div class="rb-strip">
       <div class="pt-ribbon" id="rb-start" role="tabpanel" data-rb="start">
         ${canEdit ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
@@ -284,8 +279,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
           rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) +
           rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })) : ""}
       </div>
-      <button type="button" class="rb-scroll rb-scroll-prev" aria-label="${t("rb.scrollLeft")}" title="${t("rb.scrollLeft")}" hidden>${icon("chevron", 26)}</button>
-      <button type="button" class="rb-scroll rb-scroll-next" aria-label="${t("rb.scrollRight")}" title="${t("rb.scrollRight")}" hidden>${icon("chevron", 26)}</button>
+      ${rbScrollButtons()}
       </div>
       <div id="timeline" class="timeline"></div>
     </div>
@@ -440,13 +434,6 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   };
   wireAccessButton("plan-permissions", "permissions");
   wireAccessButton("plan-sharing", "sharing");
-  topbarEl.querySelector("#shotOpts")?.addEventListener("click", () => {
-    const btn = topbarEl.querySelector<HTMLElement>("#shotOpts")!;
-    const panel = topbarEl.querySelector<HTMLElement>("#shotOptsPanel")!;
-    const r = btn.getBoundingClientRect();
-    panel.style.top = `${r.bottom + 4}px`;
-    panel.style.left = `${Math.max(8, r.left)}px`;
-  });
   const topbarRO = new ResizeObserver(syncTopbarH);
   topbarRO.observe(topbarEl);
   topbarRO.observe(root.querySelector("#timeline")!);
@@ -535,107 +522,4 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   initImages(ctx);
   initStarDialog(ctx);
   initMapClicks(ctx);
-}
-
-// ── Band (Ribbon) der Plan-Kopfleiste ──
-function rbBig(ic: string, label: string, o: { id?: string; title?: string; cls?: string } = {}): string {
-  return `<button type="button" class="rb-big ${o.cls ?? ""}" ${o.id ? `id="${o.id}"` : ""} ${o.title ? `title="${o.title}"` : ""}>${icon(ic, 22)}<span>${label}</span></button>`;
-}
-function rbGroup(labelKey: string, body: string, cls = ""): string {
-  return `<div class="rb-grp ${cls}" role="group" aria-label="${t(labelKey)}"><div class="rb-body">${body}</div><div class="rb-label">${t(labelKey)}</div></div>`;
-}
-
-/** Reiter, Einklappen (Pfeil oder Doppelklick auf einen Reiter); Reiter und Zustand bleiben pro Browser gemerkt. */
-function wireRibbon(bar: HTMLElement): () => void {
-  const tabs = [...bar.querySelectorAll<HTMLButtonElement>("[data-rb-tab]")];
-  const panels = [...bar.querySelectorAll<HTMLElement>("[data-rb]")];
-  const coll = bar.querySelector<HTMLButtonElement>("#rbCollapse")!;
-  const prev = bar.querySelector<HTMLButtonElement>(".rb-scroll-prev")!;
-  const next = bar.querySelector<HTMLButtonElement>(".rb-scroll-next")!;
-  const visiblePanel = () => panels.find((panel) => !panel.hidden);
-  const syncArrows = () => {
-    const panel = visiblePanel();
-    prev.hidden = !panel || panel.scrollLeft <= 1;
-    next.hidden = !panel || panel.scrollWidth - panel.clientWidth - panel.scrollLeft <= 1;
-  };
-  const observer = new ResizeObserver(syncArrows);
-  panels.forEach((panel) => {
-    panel.addEventListener("scroll", syncArrows, { passive: true });
-    observer.observe(panel);
-    panel.querySelectorAll(".rb-grp").forEach((group) => observer.observe(group));
-  });
-  const scroll = (direction: number) => {
-    const panel = visiblePanel();
-    if (!panel) return;
-    panel.scrollBy({
-      left: direction * panel.clientWidth * .65,
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    });
-  };
-  prev.addEventListener("click", () => scroll(-1));
-  next.addEventListener("click", () => scroll(1));
-  const read = (k: string) => {
-    try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  };
-  const write = (k: string, v: string) => {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      /* ignore */
-    }
-  };
-  let current = tabs.find((b) => b.dataset.rbTab === read("sidc_rb_tab"))?.dataset.rbTab ?? "start";
-  let collapsed = read("sidc_rb_collapsed") === null ? matchMedia("(max-width: 760px)").matches : read("sidc_rb_collapsed") === "1";
-  const paint = () => {
-    tabs.forEach((b) => {
-      const on = b.dataset.rbTab === current;
-      b.classList.toggle("active", on);
-      b.setAttribute("aria-selected", String(on));
-      b.tabIndex = on ? 0 : -1;
-    });
-    panels.forEach((p) => (p.hidden = collapsed || p.dataset.rb !== current));
-    bar.classList.toggle("rb-collapsed", collapsed);
-    coll.setAttribute("aria-expanded", String(!collapsed));
-    coll.title = t(collapsed ? "rb.expand" : "rb.collapse");
-    coll.setAttribute("aria-label", coll.title);
-    syncArrows();
-  };
-  tabs.forEach((b, i) => {
-    b.addEventListener("click", () => {
-      // Eingeklappt: Klick auf einen Reiter klappt das Band wieder auf
-      if (collapsed) {
-        collapsed = false;
-        write("sidc_rb_collapsed", "0");
-      }
-      current = b.dataset.rbTab!;
-      write("sidc_rb_tab", current);
-      paint();
-    });
-    b.addEventListener("dblclick", () => {
-      collapsed = !collapsed;
-      write("sidc_rb_collapsed", collapsed ? "1" : "0");
-      paint();
-    });
-    b.addEventListener("keydown", (e) => {
-      const n = tabs.length;
-      const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : -1;
-      if (j < 0) return;
-      e.preventDefault();
-      current = tabs[j].dataset.rbTab!;
-      write("sidc_rb_tab", current);
-      paint();
-      tabs[j].focus();
-    });
-  });
-  coll.addEventListener("click", () => {
-    collapsed = !collapsed;
-    write("sidc_rb_collapsed", collapsed ? "1" : "0");
-    paint();
-  });
-  paint();
-  return () => observer.disconnect();
 }
