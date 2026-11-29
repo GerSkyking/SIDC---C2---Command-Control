@@ -255,7 +255,7 @@ export function hotkeyRows(): { label: string; key: string }[] {
 
 // Gruppen für die Anzeige der Tastenkürzel (Reihenfolge wie HOT_ORDER)
 const HOT_GROUPS: { key: string; actions: HotAction[] }[] = [
-  { key: "settings.kbTools", actions: ["mapMove", "point", "line", "dot", "markermove", "measure", "erase", "text", "fav", "place"] },
+  { key: "settings.kbTools", actions: ["mapMove", "point", "line", "dot", "markermove", "erase", "measure", "text", "fav", "place"] },
   { key: "settings.kbEdit", actions: ["undo", "redo", "cut", "copy", "paste"] },
   { key: "settings.kbPhases", actions: ["phasePrev", "phaseNext", "notes"] },
   { key: "settings.kbMap", actions: ["north", "info"] },
