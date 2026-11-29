@@ -3,6 +3,7 @@
 import { t } from "../i18n";
 import { makeMovable } from "../movable";
 import { anchorToolPanel } from "./toolPanels";
+import { registerViewPanel } from "./panelView";
 import { toast } from "../notify";
 import { actionForKey } from "../settings";
 import type { MarkerTemplate } from "../sidc/wizard";
@@ -15,7 +16,11 @@ export function initToolbar(ctx: PlanCtx): void {
   const toolbar = root.querySelector<HTMLDivElement>("#toolbar")!;
   // Rang -1: oben mittig liegt die Leiste vor der Koordinatenanzeige (die sich darunter setzt)
   // Standard (ohne gespeicherte Position und nach Doppelklick auf den Griff): links eingerastet
-  makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 });
+  registerViewPanel(
+    "toolbar",
+    toolbar,
+    makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
+  );
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
   // Werkzeug-Panels fest am Knopf (nicht verschiebbar), öffnen mit Zoom aus dem Knopf (toolPanels.ts)
   const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", noDrag: true });

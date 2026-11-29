@@ -3330,3 +3330,9 @@ a.login-oidc:hover { background: var(--elevated); }
 .mv-bar[hidden] { display: none; }
 /* Werkzeug-Panels ohne Leiste (fest am Knopf, kein Anheften): oben etwas mehr Luft */
 .line-style.ws-palette:has(> .mv-bar[hidden]) { padding-top: .65rem; }
+
+/* Ansicht → Bedienelemente: ausgeblendete Kartenpanels; Umschaltknöpfe aktiv in Akzentfarbe (wie 3D/Drehsperre) */
+.ui-off { display: none !important; }
+.vp-toggle[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--accent); }
+.vp-toggle[aria-pressed="true"]:hover { background: var(--elevated); border-color: var(--border); }
+.vp-toggle[aria-pressed="false"] { color: var(--muted); }

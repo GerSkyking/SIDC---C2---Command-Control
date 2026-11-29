@@ -4,6 +4,7 @@
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { makeMovable } from "../movable";
+import { registerViewPanel } from "./panelView";
 import type { PlanCtx } from "./ctx";
 
 export function initLayerPick(ctx: PlanCtx): void {
@@ -45,7 +46,7 @@ export function initLayerPick(ctx: PlanCtx): void {
   });
   // Standard: rechts neben der unten links eingerasteten Anzeigegröße (gleiche Unterkante); ebenso rechts neben ihr
   // oben links (gleiche Oberkante); außerdem links gestapelt (unten darüber, oben darunter)
-  makeMovable(panel, {
+  const mv = makeMovable(panel, {
     plan: planId,
     key: "layerpick",
     docks: {
@@ -57,4 +58,5 @@ export function initLayerPick(ctx: PlanCtx): void {
     defaultDock: "bottomLeftSide",
     dockStack: 2,
   });
+  registerViewPanel("layer", panel, mv);
 }

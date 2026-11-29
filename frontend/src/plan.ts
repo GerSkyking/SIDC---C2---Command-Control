@@ -45,6 +45,7 @@ import { initOrbatPanel } from "./plan/orbatPanel";
 import { initGrid } from "./plan/grid";
 import { initToolbar } from "./plan/toolbar";
 import { initLayerPick } from "./plan/layerPick";
+import { wirePanelView } from "./plan/panelView";
 import { initStrokes } from "./plan/strokes";
 import { initDots } from "./plan/dots";
 import { initEraser } from "./plan/eraser";
@@ -277,6 +278,12 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
           rbBig("north", t("rb.north"), { id: "compass", cls: "compass", title: t("map.compass") + hk("north") }) +
           rbBig("lock", t("rb.lockRot"), { id: "rotLock", title: t("map.lockRotHint") }))}
         ${rbGroup("rb.g.lang", `<select id="maplang" title="${t("map.lang")}" aria-label="${t("map.lang")}"></select>`)}
+        ${rbGroup("rb.g.panels",
+          rbBig("pan", t("rb.vp.toolbar"), { id: "vp-toolbar", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("point", t("rb.vp.hud"), { id: "vp-hud", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("zoomIn", t("rb.vp.scale"), { id: "vp-scale", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("tactical", t("rb.vp.layer"), { id: "vp-layer", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("undo", t("rb.vp.reset"), { id: "vp-reset", title: t("rb.vp.resetHint") }))}
         ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
       </div>
       <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
@@ -489,10 +496,14 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   initGrid(ctx);
   initSearch(ctx); // auch für Nur-Lesen-Zugriff
 
-  if (!canEdit) return;
+  if (!canEdit) {
+    wirePanelView(root); // Ansicht → Bedienelemente (ohne Werkzeugleiste/Layer)
+    return;
+  }
 
   initToolbar(ctx);
   initLayerPick(ctx);
+  wirePanelView(root);
   initStrokes(ctx);
   initDots(ctx);
   initEraser(ctx);

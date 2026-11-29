@@ -65,6 +65,9 @@ const setCorner = (
   document.dispatchEvent(new Event("sidc-dock"));
 };
 
+/** Panel sichtbar? (nicht verborgen, nicht per Ansicht → Bedienelemente ausgeblendet = display:none) */
+const shown = (e: HTMLElement): boolean => e.isConnected && !e.hidden && e.getClientRects().length > 0;
+
 export function makeMovable(
   el: HTMLElement,
   opts: {
@@ -271,7 +274,7 @@ export function makeMovable(
     const guard = topGuard();
     // Panels mit niedrigerem Stapelrang, die schon an derselben Stelle eingerastet sind, schieben dieses weiter zur Mitte
     const below = (other: HTMLElement) =>
-      other !== el && other.isConnected && !other.hidden && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0);
+      other !== el && shown(other) && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0);
     if (d === "bottomLeftSide") {
       const { w, h } = measure(false);
       const c = opts.docks?.bottomLeftSide ?? { left: 0, bottom: 0 };
@@ -279,7 +282,7 @@ export function makeMovable(
       let left = c.left;
       let lowest = -Infinity;
       bottomLeftTops.forEach((t, other) => {
-        if (other === el || !other.isConnected || other.hidden || t <= lowest) return;
+        if (other === el || !shown(other) || t <= lowest) return;
         lowest = t;
         left = Math.max(c.left, (bottomLeftRights.get(other) ?? c.left - 8) + 8);
       });
@@ -293,7 +296,7 @@ export function makeMovable(
       let top = guard - 6 + c.top;
       let highest = Infinity;
       topLeftTops.forEach((t, other) => {
-        if (other === el || !other.isConnected || other.hidden || t >= highest) return;
+        if (other === el || !shown(other) || t >= highest) return;
         highest = t;
         top = t;
         left = Math.max(c.left, (topLeftRights.get(other) ?? c.left - 8) + 8);
@@ -335,10 +338,10 @@ export function makeMovable(
     let bottom = window.innerHeight - 8;
     let start = guard;
     bottomLeftTops.forEach((t, other) => {
-      if (other !== el && other.isConnected && !other.hidden) bottom = Math.min(bottom, t - 8);
+      if (other !== el && shown(other)) bottom = Math.min(bottom, t - 8);
     });
     topLeftBottoms.forEach((b, other) => {
-      if (other !== el && other.isConnected && !other.hidden) start = Math.max(start, b + 8);
+      if (other !== el && shown(other)) start = Math.max(start, b + 8);
     });
     const avail = Math.max(120, bottom - start);
     const top = start + Math.max(0, (avail - h) / 2);
@@ -346,7 +349,7 @@ export function makeMovable(
   };
   const dockAllowed = () => dockIds.length > 0 && !window.matchMedia("(max-width: 760px)").matches;
   const applyDock = () => {
-    if (!el.isConnected || el.hidden) return;
+    if (!shown(el)) return;
     if (!docked || !dockAllowed()) {
       if (el.classList.contains("mv-horizontal")) setHorizontal(false);
       return;

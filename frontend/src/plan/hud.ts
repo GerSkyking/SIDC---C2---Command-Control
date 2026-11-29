@@ -1,6 +1,7 @@
 // HUD und Kartensteuerung: Cursor-Koordinaten/Höhe (DEM-Kacheln bzw. Terrain), „Zeigen“ (Hervorhebung/Pfeil
 // für andere), 2D/3D + Navigations-Würfel, Kompass sowie die persönlichen Marker-/Textgrößen-Regler.
 import { makeMovable } from "../movable";
+import { registerViewPanel } from "./panelView";
 import { initNavCube } from "../navcube";
 import { wireScaleBox } from "../scalebox";
 import { lngLatToWorld } from "../sidc/sidc";
@@ -87,7 +88,7 @@ export function initHud(ctx: PlanCtx): void {
   const DOCK_BOTTOM = 36;
   // Koordinaten: unten oder oben mittig (oben unter einer dort eingerasteten Werkzeugleiste) oder links direkt in der
   // Ecke; die Anzeigegröße (Rang 1) und das Layer-Panel (Rang 2) stapeln sich dann weiter zur Mitte
-  makeMovable(hud, {
+  const mvHud = makeMovable(hud, {
     plan: planId,
     key: "hud",
     docks: { bottom: DOCK_BOTTOM, top: 28, bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
@@ -98,13 +99,16 @@ export function initHud(ctx: PlanCtx): void {
   const hudX = hud.querySelector<HTMLElement>('[data-hud="x"]')!;
   const hudY = hud.querySelector<HTMLElement>('[data-hud="y"]')!;
   const hudH = hud.querySelector<HTMLElement>('[data-hud="h"]')!;
-  makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, {
+  const mkScaleEl = root.querySelector<HTMLDivElement>("#mkScale")!;
+  const mvScale = makeMovable(mkScaleEl, {
     plan: planId,
     key: "mkscale",
     docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
     defaultDock: "bottomLeft", // Standard: unten links
     dockStack: 1, // über bzw. unter den links eingerasteten Koordinaten
   });
+  registerViewPanel("hud", hud, mvHud);
+  registerViewPanel("scale", mkScaleEl, mvScale);
   let lastCursorSent = 0;
   map.on("mousemove", (e) => {
     ctx.hoverLngLat = { lng: e.lngLat.lng, lat: e.lngLat.lat };
