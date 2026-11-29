@@ -3212,3 +3212,4 @@ a.login-oidc:hover { background: var(--elevated); }
 .hud-k:not(:first-child) { margin-left: .5rem; }
 .hud-v { color: var(--fg); font-weight: 600; text-align: right; }
 .hud.ws-palette > .mv-bar { margin: -.1rem -.3rem .15rem; color: var(--muted); }
+.hud-v.hud-h { text-align: left; } /* Höhe mit Einheit: direkt hinter „H“, Platzhalter steht nicht in der Ecke */
