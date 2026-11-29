@@ -82,7 +82,7 @@ export function initHud(ctx: PlanCtx): void {
 
   // ── HUD (Cursor X/Y/Höhe) ──────────────────────────────────────────────
   const hud = root.querySelector<HTMLDivElement>("#hud")!;
-  makeMovable(hud, { plan: planId, key: "hud", docks: { bottom: 28 } });
+  makeMovable(hud, { plan: planId, key: "hud", docks: { bottom: 36 } });
   // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
   const hudX = hud.querySelector<HTMLElement>('[data-hud="x"]')!;
   const hudY = hud.querySelector<HTMLElement>('[data-hud="y"]')!;
