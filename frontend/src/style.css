@@ -3312,12 +3312,12 @@ a.login-oidc:hover { background: var(--elevated); }
 
 /* Ecke unten rechts (Desktop): gleiche Ränder wie links/unten (48 px rechts, damit die Y-Beschriftung frei bleibt;
    36 px unten, über der X-Beschriftung, wie Koordinaten/Anzeigegröße). Von rechts: Zoom, Würfel (+ Home darunter),
-   Maßstab, je 12 px Abstand, gemeinsame Unterkante. Bilderleiste und ihr Reiter ebenfalls 48 px vom rechten Rand. */
+   Maßstab, je 12 px Abstand, gemeinsame Unterkante. Die offene Bilderleiste ebenfalls 48 px vom rechten Rand;
+   ihr Reiter bleibt als Griff am Fensterrand. */
 @media (min-width: 761px) {
   .maplibregl-ctrl-bottom-right { right: 38px; bottom: 26px; } /* + 10 px Rand der MapLibre-Steuerung = 48/36 */
   .navcube { right: 89px; bottom: 60px; } /* 48 + 29 (Zoom) + 12; Home-Knopf hängt 24 px darunter → Unterkante 36 */
   .scale-bar { right: 161px; bottom: 36px; } /* links neben dem Home-Knopf (der 6 px links über den Würfel ragt) + 12 */
   .img-rail.ws-palette { right: 48px; transform: translateX(calc(100% + 48px + 1rem)); }
   .img-rail.ws-palette.open { transform: none; }
-  .img-rail-tab.ws-palette { right: 48px; border-right: 1px solid var(--border); border-radius: var(--r-sm); }
 }
