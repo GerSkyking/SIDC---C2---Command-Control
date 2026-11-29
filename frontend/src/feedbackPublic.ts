@@ -6,7 +6,7 @@ import { publicFeedbackApi } from "./projectFeedbackApi";
 
 export async function renderFeedbackPublic(root: HTMLElement, token: string): Promise<void> {
   const shell = (inner: string) =>
-    `<div class="fbp-page"><main class="fbp-card" aria-labelledby="fbpH">
+    `<div class="fbp-page ws-palette"><main class="fbp-card" aria-labelledby="fbpH">
        <div class="fbp-top"><span class="grow"></span>${langSelect()}</div>${inner}</main></div>`;
   const fail = (msg: string) => {
     root.innerHTML = shell(`<h1 id="fbpH">${esc(t("fbp.title"))}</h1><p class="error" role="alert">${esc(msg)}</p>`);

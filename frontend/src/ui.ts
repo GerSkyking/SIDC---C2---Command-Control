@@ -177,7 +177,7 @@ export function navAdmin(me: { role: string; is_staff?: boolean; can_manage_maps
 
 /** Linke Navigationsleiste für die Nicht-Karten-Ansichten. */
 export function sidebar(
-  active: NavSection,
+  active: NavSection | null,
   opts: { isAdmin: boolean; isStaff?: boolean; isFullAdmin?: boolean; username: string; isMissionBuilder?: boolean },
 ): string {
   const collapsed = localStorage.getItem("sidc_sidebar") === "1";

@@ -2871,3 +2871,16 @@ a.login-oidc:hover { background: var(--elevated); }
 .chat-dialog .plan-create-foot { justify-content: flex-end; gap: .5rem; }
 .link-actions { display: grid; gap: .5rem; }
 .link-actions button { width: 100%; justify-content: center; }
+/* Impressum/Datenschutz: angemeldet im Arbeitsbereich, sonst im Rahmen der Anmeldeseite */
+.legal-workspace .legal-text { max-width: 48rem; line-height: 1.6; }
+.legal-text > :first-child { margin-top: 0; }
+.legal-text h1, .legal-text h2, .legal-text h3 { font-size: 1.05rem; margin: 1.2rem 0 .4rem; }
+.legal-text a { color: var(--accent); }
+.legal-page .legal-card { width: min(44rem, 100%); }
+.legal-page .legal-brand { color: inherit; text-decoration: none; }
+.legal-page .login-main { align-content: start; padding-top: 3rem; }
+/* Öffentliches Feedback: Palette der Arbeitsfläche */
+.fbp-page.ws-palette { color: var(--fg); }
+.fbp-card { background: var(--surface-2); border-radius: var(--r-lg); }
+.fbp-card .row:last-child { justify-content: flex-end; }
+#fbp-err:empty { display: none; }
