@@ -1450,6 +1450,25 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   box-shadow: var(--shadow);
 }
 .plan-create::backdrop { background: rgb(0 0 0 / .55); }
+.plan-create.acl-permissions { width: min(53rem, calc(100% - 2rem)); overflow-x: hidden; }
+.acl-title { min-width: 0; overflow-wrap: anywhere; }
+.acl-title p { margin: .25rem 0 0; font-size: .9rem; }
+.plan-create-body.acl-permissions-body { display: grid; gap: .75rem; min-height: 0; }
+.acl-permissions-tools { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.acl-permissions-tools select { min-width: 0; max-width: 100%; }
+.acl-permissions-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.acl-permissions-table .acl-tbl { display: table; white-space: nowrap; }
+.acl-permissions-table th, .acl-permissions-table td { padding: .5rem .6rem; }
+.acl-permissions-table thead { background: var(--surface); color: var(--muted); }
+.acl-permissions-table thead th { font-size: .8rem; }
+.acl-permissions-table th:nth-child(2) { text-align: left; }
+.acl-permissions-table tr:last-child td, .acl-permissions-table tbody tr:last-child th { border-bottom: 0; }
+.acl-permissions-table thead tr:last-child th { border-bottom: 1px solid var(--border); }
+.acl-permissions-table select { min-inline-size: 10.5rem; width: 100%; padding: .35rem .5rem; }
+.acl-subject { display: flex; align-items: center; gap: .5rem; }
+.acl-subject .ic { color: var(--muted); }
+.acl-subject span { max-width: 15rem; overflow: hidden; text-overflow: ellipsis; }
+.acl-permissions-body .error:empty { display: none; }
 /* Bestätigen/Eingabe (notify.ts) im Stil der Arbeitsbereich-Dialoge */
 .app-dialog { width: min(28rem, calc(100% - 2rem)); }
 .app-dialog .plan-create-body.app-dialog-body { min-height: 0; padding-block: 1.25rem; }

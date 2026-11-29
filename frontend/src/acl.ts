@@ -4,8 +4,127 @@ import { esc } from "./esc";
 import { api, ApiError, type AclEntry, type Phase, type PublicShareRow, type ShareOpts } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
+import { hoverHint } from "./ui";
 
 type Row = Omit<AclEntry, "id">;
+const permissionFields = ["can_place", "can_move", "can_delete", "can_draw"] as const;
+
+async function openPermissions(planId: string, planName: string, onClose?: () => void): Promise<void> {
+  const [entries, candidates] = await Promise.all([api.planAcl(planId), api.planAclCandidates(planId)]);
+  const rows: Row[] = entries.map((entry) => ({ ...entry }));
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create acl-permissions ws-palette";
+  dialog.setAttribute("aria-labelledby", "acl-permissions-title");
+  dialog.innerHTML = `<form class="plan-create-form">
+    <header class="plan-create-head">
+      <div class="acl-title"><h2 id="acl-permissions-title">${t("rb.permissions")}</h2><p class="muted">${esc(planName)}</p></div>
+      <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+    </header>
+    <div class="plan-create-body acl-permissions-body">
+      <div class="acl-permissions-tools">
+        <select data-add aria-label="${t("acl.addSubject")}" title="${t("tip.acl.add")}"></select>
+      </div>
+      <div class="acl-permissions-table">
+        <table class="acl-tbl">
+          <thead><tr>
+            <th scope="col">${t("acl.who")}</th><th scope="col">${t("acl.role")}</th>
+            ${["place", "move", "deletePerm", "draw"].map((key) => `<th scope="col">${t("acl." + key)}</th>`).join("")}
+            <th scope="col"><span class="visually-hidden">${t("common.actions")}</span></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="error" role="alert"></p>
+    </div>
+    <footer class="plan-create-foot">
+      <button type="button" data-close>${t("common.cancel")}</button>
+      <button class="primary" type="submit">${t("common.save")}</button>
+    </footer>
+  </form>`;
+  const form = dialog.querySelector("form")!;
+  const add = dialog.querySelector<HTMLSelectElement>("[data-add]")!;
+  const tableBody = dialog.querySelector("tbody")!;
+  const error = dialog.querySelector<HTMLElement>(".error")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[type=submit]")!;
+  const nameOf = (row: Row) =>
+    candidates.find((candidate) => candidate.subject_type === row.subject_type && candidate.subject_id === row.subject_id)?.name ??
+    row.subject_id.slice(0, 8);
+  dialog.querySelector(".acl-permissions-tools")!.append(hoverHint(t("acl.legend")));
+
+  const render = () => {
+    const available = candidates.filter((c) => !rows.some((r) => r.subject_type === c.subject_type && r.subject_id === c.subject_id));
+    add.innerHTML = `<option value="">${t("acl.addSubject")}</option>` + available
+      .map((c) => `<option value="${esc(c.subject_type + ":" + c.subject_id)}">${esc(c.name)}</option>`).join("");
+    add.disabled = available.length === 0;
+    tableBody.innerHTML = rows.length ? rows.map((row, index) => {
+      const name = esc(nameOf(row));
+      return `<tr data-index="${index}">
+        <th scope="row"><span class="acl-subject">${icon(row.subject_type === "group" ? "users" : "user", 16)}<span>${name}</span></span></th>
+        <td><select data-role aria-label="${t("acl.role")} · ${name}">
+          ${(["viewer", "editor", "owner"] as const).map((role) =>
+            `<option value="${role}" ${row.level === role ? "selected" : ""}>${t("acl.role." + role)}</option>`).join("")}
+        </select></td>
+        ${permissionFields.map((field) => `<td><input type="checkbox" data-permission="${field}"
+          title="${t("tip.acl." + field)}" aria-label="${t("tip.acl." + field)} · ${name}"
+          ${row[field] ? "checked" : ""} ${row.level !== "editor" ? "disabled" : ""}></td>`).join("")}
+        <td><button type="button" class="icon-btn danger" data-remove title="${t("common.delete")}" aria-label="${t("common.delete")} · ${name}">${icon("trash", 16)}</button></td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="7" class="muted">${t("acl.empty")}</td></tr>`;
+  };
+  tableBody.addEventListener("change", (event) => {
+    const control = event.target as HTMLInputElement | HTMLSelectElement;
+    const tr = control.closest<HTMLTableRowElement>("tr[data-index]")!;
+    const row = rows[Number(tr.dataset.index)];
+    if (control instanceof HTMLSelectElement) {
+      row.level = control.value as Row["level"];
+      tr.querySelectorAll<HTMLInputElement>("[data-permission]").forEach((input) => {
+        input.disabled = row.level !== "editor";
+      });
+    } else {
+      row[control.dataset.permission as typeof permissionFields[number]] = control.checked;
+    }
+  });
+  tableBody.addEventListener("click", (event) => {
+    const button = (event.target as Element).closest("[data-remove]");
+    if (!button) return;
+    const index = Number(button.closest<HTMLTableRowElement>("tr")!.dataset.index);
+    rows.splice(index, 1);
+    render();
+    const next = tableBody.querySelector<HTMLButtonElement>(`[data-index="${Math.min(index, rows.length - 1)}"] [data-remove]`);
+    (next ?? add).focus();
+  });
+  add.addEventListener("change", () => {
+    if (!add.value) return;
+    const [type, id] = add.value.split(":");
+    rows.push({ subject_type: type as Row["subject_type"], subject_id: id, level: "viewer",
+      can_place: true, can_move: true, can_delete: true, can_draw: true });
+    render();
+    tableBody.querySelector<HTMLSelectElement>("tr:last-child select")?.focus();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    error.textContent = "";
+    try {
+      await api.putPlanAcl(planId, rows);
+      dialog.close();
+    } catch (err) {
+      error.textContent = err instanceof ApiError ? err.message : t("common.error");
+    } finally {
+      save.disabled = false;
+    }
+  });
+  dialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    onClose?.();
+  });
+  render();
+  document.body.append(dialog);
+  dialog.showModal();
+}
 
 const slugify = (s: string): string =>
   s
@@ -25,17 +144,9 @@ export async function openAclEditor(
   onClose?: () => void,
   isMB = false,
 ): Promise<void> {
-  const showPermissions = mode === "permissions";
-  const title = t(showPermissions ? "rb.permissions" : "rb.share");
-  const [entries, candidates, phases] = await Promise.all([
-    showPermissions ? api.planAcl(planId) : [],
-    showPermissions ? api.planAclCandidates(planId) : [],
-    showPermissions ? [] : api.planPhases(planId).catch(() => [] as Phase[]),
-  ]);
-  const nameOf = (t: string, id: string) =>
-    candidates.find((c) => c.subject_type === t && c.subject_id === id)?.name ?? id.slice(0, 8);
-
-  let rows: Row[] = entries.map((e) => ({ ...e }));
+  if (mode === "permissions") return openPermissions(planId, planName, onClose);
+  const title = t("rb.share");
+  const phases = await api.planPhases(planId).catch(() => [] as Phase[]);
 
   const backdrop = document.createElement("div");
   backdrop.className = "wiz-backdrop";
@@ -59,94 +170,21 @@ export async function openAclEditor(
       <div class="wiz" style="width:min(44rem,95vw)">
         <div class="wiz-head"><strong>${title} — ${esc(planName)}</strong><span class="grow"></span><button class="icon-btn" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x")}</button></div>
         <div class="wiz-body">
-          ${showPermissions ? `<table class="acl-tbl"><thead><tr>
-            <th>${t("acl.who")}</th><th>${t("acl.role")}</th><th>${t("acl.place")}</th><th>${t("acl.move")}</th><th>${t("acl.deletePerm")}</th><th>${t("acl.draw")}</th><th></th>
-          </tr></thead><tbody>
-          ${rows
-            .map(
-              (r, i) => `<tr>
-                <td>${esc(nameOf(r.subject_type, r.subject_id))}</td>
-                <td><select data-i="${i}" data-f="level" title="${t("tip.acl.level")}">
-                  ${(["viewer", "editor", "owner"] as const)
-                    .map((l) => `<option value="${l}" ${l === r.level ? "selected" : ""}>${t("acl.role." + l)}</option>`)
-                    .join("")}
-                </select></td>
-                ${(["can_place", "can_move", "can_delete", "can_draw"] as const)
-                  .map(
-                    (f) =>
-                      `<td><input type="checkbox" data-i="${i}" data-f="${f}" title="${t("tip.acl." + f)}" aria-label="${t("tip.acl." + f)}" ${r[f] ? "checked" : ""} ${
-                        r.level === "editor" ? "" : "disabled"
-                      }/></td>`,
-                  )
-                  .join("")}
-                <td><button class="icon-btn" data-del="${i}" title="${t("common.delete")}">${icon("x", 16)}</button></td>
-              </tr>`,
-            )
-            .join("")}
-          </tbody></table>
-          <div class="row" style="margin-top:.6rem">
-            <select data-add title="${t("tip.acl.add")}">
-              <option value="">${t("acl.addSubject")}</option>
-              ${candidates
-                .filter((c) => !rows.some((r) => r.subject_type === c.subject_type && r.subject_id === c.subject_id))
-                .map((c) => `<option value="${c.subject_type}:${c.subject_id}">${esc(c.name)}</option>`)
-                .join("")}
-            </select>
-          </div>
-          <p class="muted">${t("acl.legend")}</p>` : `<h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
+          <h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
           <div id="shares"></div>
           <button id="sh-new">+ ${t("acl.createLink")}</button>
-          <div id="sh-form"></div>`}
+          <div id="sh-form"></div>
         </div>
         <div class="wiz-config" style="max-height:none">
           <span class="error" data-err role="alert"></span>
-          ${showPermissions ? `<button class="primary" data-save>${t("common.save")}</button>` : `<button data-close>${t("common.close")}</button>`}
+          <button data-close>${t("common.close")}</button>
         </div>
       </div>`;
 
     backdrop.querySelector("[data-x]")!.addEventListener("click", close);
     backdrop.querySelector("[data-close]")?.addEventListener("click", close);
-    backdrop.querySelectorAll<HTMLElement>("[data-f]").forEach((el) =>
-      el.addEventListener("change", () => {
-        const i = Number(el.dataset.i);
-        const f = el.dataset.f as keyof Row;
-        if (f === "level") rows[i].level = (el as HTMLSelectElement).value as Row["level"];
-        else (rows[i][f] as boolean) = (el as HTMLInputElement).checked;
-        draw();
-      }),
-    );
-    backdrop.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((b) =>
-      b.addEventListener("click", () => {
-        rows.splice(Number(b.dataset.del), 1);
-        draw();
-      }),
-    );
-    backdrop.querySelector<HTMLSelectElement>("[data-add]")?.addEventListener("change", (e) => {
-      const v = (e.target as HTMLSelectElement).value;
-      if (!v) return;
-      const [t, id] = v.split(":");
-      rows.push({
-        subject_type: t as "user" | "group",
-        subject_id: id,
-        level: "viewer",
-        can_place: true,
-        can_move: true,
-        can_delete: true,
-        can_draw: true,
-      });
-      draw();
-    });
     backdrop.querySelector("#sh-new")?.addEventListener("click", () => openShareForm(null));
-    if (!showPermissions) void renderShares().catch(showError);
-
-    backdrop.querySelector("[data-save]")?.addEventListener("click", async () => {
-      try {
-        await api.putPlanAcl(planId, rows);
-        close();
-      } catch (err) {
-        showError(err);
-      }
-    });
+    void renderShares().catch(showError);
   };
 
 
