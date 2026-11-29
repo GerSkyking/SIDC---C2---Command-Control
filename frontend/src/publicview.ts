@@ -17,6 +17,7 @@ import { esc } from "./esc";
 import { initNavCube } from "./navcube";
 import { wireScaleBox } from "./scalebox";
 import { mountScaleBar } from "./scalebar";
+import { autoRangeFill } from "./rangeFill";
 import { shotOptsMarkup, wireShotOpts, renderMapCanvas, mimeExt } from "./screenshot";
 import { openLightbox } from "./lightbox";
 import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon, wireStripScroll } from "./ribbon";
@@ -213,10 +214,11 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       </div>
     </div>
     <div class="navcube" id="navcube" hidden></div>
-    <div class="layers-panel" id="layersPanel" hidden></div>`;
+    <div class="layers-panel ws-palette" id="layersPanel" hidden></div>`;
 
   wireThemeSwitch(root);
 
+  autoRangeFill(root.querySelector<HTMLElement>("#layersPanel")!);
   const topbarEl = root.querySelector<HTMLElement>(".topbar")!;
   const stopRibbon = wireRibbon(topbarEl, "sidc_pub_rb");
   const syncTopbarH = () => {

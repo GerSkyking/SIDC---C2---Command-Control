@@ -15,6 +15,7 @@ import { icon } from "./icons";
 import { toastError } from "./notify";
 import { hoverHint, iconBtn, userMenu, wireUserMenu } from "./ui";
 import { mountScaleBar } from "./scalebar";
+import { autoRangeFill } from "./rangeFill";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
@@ -377,8 +378,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       <div class="ls-range ls-range-word"><input type="range" id="eraserSize" min="8" max="150" step="1" /><span id="eraserInfo"></span></div>
     </div>
     <div class="navcube" id="navcube" hidden></div>
-    <div class="layers-panel" id="layersPanel" hidden></div>
-    <div class="layers-panel" id="tacPanel" hidden></div>
+    <div class="layers-panel ws-palette" id="layersPanel" hidden></div>
+    <div class="layers-panel ws-palette" id="tacPanel" hidden></div>
     <div class="layers-panel orbat-panel" id="orbatPanel" hidden></div>
     <canvas class="grid-canvas" id="gridCanvas"></canvas>`;
 
@@ -398,6 +399,11 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   // Karte darunter richtet sich nach der tatsächlichen Topbar-Höhe (CSS-Variable).
   // Bedienhinweise der Zeichen-Panels als Fragezeichen mit Hover-Text neben der Überschrift
   root.querySelectorAll<HTMLElement>("[data-ls-hint]").forEach((slot) => slot.replaceWith(hoverHint(slot.dataset.lsHint!)));
+  // Regler in den Panels „Karte“ und „Layer“ wie im Band füllen
+  for (const id of ["layersPanel", "tacPanel"]) {
+    const el = root.querySelector<HTMLElement>(`#${id}`);
+    if (el) autoRangeFill(el);
+  }
   const topbarEl = root.querySelector<HTMLElement>(".topbar")!;
   const syncTopbarH = () => {
     if (topbarEl.classList.contains("tb-open")) return; // aufgeklapptes Mobil-Menü überdeckt die Karte nur
