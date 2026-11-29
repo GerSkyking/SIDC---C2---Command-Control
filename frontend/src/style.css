@@ -3230,8 +3230,8 @@ a.login-oidc:hover { background: var(--elevated); }
 
 /* Bilderleiste als schwebendes Panel in der Arbeitsflächen-Palette: vertikal mittig, unten endet sie über
    Navigationswürfel und Zoom-Knöpfen (die deshalb beim Öffnen nicht mehr ausweichen) */
-.img-rail.ws-palette { --ir-gap: 8.5rem; /* gleicher Abstand oben und unten: vertikal mittig im Kartenbereich */
-  top: calc(var(--topbar-h, 3.2rem) + var(--ir-gap)); right: .6rem; bottom: var(--ir-gap);
+.img-rail.ws-palette { --ir-gap: 28px; /* mittig zwischen Band und Würfel/Zoom unten rechts (124 px hoch): gleicher Abstand oben und unten */
+  top: calc(var(--topbar-h, 3.2rem) + var(--ir-gap)); right: .6rem; bottom: calc(124px + var(--ir-gap));
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden;
   box-shadow: 0 6px 18px rgb(0 0 0 / .28); transform: translateX(calc(100% + 1rem)); }
 :root[data-theme="light"] .img-rail.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
@@ -3241,7 +3241,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .img-rail.ws-palette .ir-head .icon-btn { width: 2rem; height: 2rem; }
 .img-rail.ws-palette .ir-list { padding: .4rem .5rem; }
 .img-rail.ws-palette .ir-list > p.muted { color: var(--muted); font-size: .85rem; padding: .5rem .25rem !important; margin: 0; }
-.img-rail-tab.ws-palette { top: calc(var(--topbar-h, 3.2rem) + 8.5rem); /* bündig mit der Oberkante der offenen Leiste */ background: var(--surface-2); border: 1px solid var(--border);
+.img-rail-tab.ws-palette { top: calc(var(--topbar-h, 3.2rem) + 28px); /* bündig mit der Oberkante der offenen Leiste */ background: var(--surface-2); border: 1px solid var(--border);
   border-right: 0; color: var(--fg); box-shadow: 0 6px 18px rgb(0 0 0 / .28); }
 .img-rail-tab.ws-palette:hover { background: var(--elevated); }
 @media (prefers-reduced-motion: reduce) { .img-rail.ws-palette { transition: none; } }
