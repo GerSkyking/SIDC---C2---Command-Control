@@ -3336,3 +3336,18 @@ a.login-oidc:hover { background: var(--elevated); }
 .vp-toggle[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--accent); }
 .vp-toggle[aria-pressed="true"]:hover { background: var(--elevated); border-color: var(--border); }
 .vp-toggle[aria-pressed="false"] { color: var(--muted); }
+
+/* Griff bei Koordinaten, Anzeigegröße und Layer wie bei der waagerechten Werkzeugleiste: links, vertikal mittig
+   (statt eigener Zeile oben) */
+.hud.ws-palette { display: flex; align-items: center; padding: .4rem .6rem .4rem .35rem; }
+.hud.ws-palette > .mv-bar,
+.mk-scale.ws-palette > .mv-bar,
+.layer-pick > .mv-bar { flex-direction: column; justify-content: center; align-self: stretch; margin: 0 .25rem 0 0; padding: 0; }
+.hud.ws-palette > .mv-bar .mv-sp,
+.mk-scale.ws-palette > .mv-bar .mv-sp,
+.layer-pick > .mv-bar .mv-sp { display: none; }
+.mk-scale.ws-palette { display: grid; grid-template-columns: auto 1fr; column-gap: 0; row-gap: .15rem; padding: .4rem .6rem .4rem .35rem; }
+.mk-scale.ws-palette > .mv-bar { grid-column: 1; grid-row: 1 / span 2; }
+.mk-scale.ws-palette > .mk-scale-row { grid-column: 2; }
+.layer-pick { grid-template-columns: auto auto auto; padding: .4rem .6rem .4rem .35rem; }
+.layer-pick > .mv-bar { grid-column: 1; grid-row: 1; }
