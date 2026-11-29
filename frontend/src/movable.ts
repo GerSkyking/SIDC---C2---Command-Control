@@ -366,10 +366,14 @@ export function makeMovable(
       el.style.maxHeight = `${Math.floor(d.height)}px`;
       el.style.overflowY = "auto";
     }
+    // „Daneben“-Flächen ohne Nachbar landen selbst in der Ecke: dann belegen sie die Ecke wie bottomLeft/topLeft
+    // (sonst rechnet z. B. die links eingerastete Leiste sie beim Zentrieren nicht ein)
+    const inCornerBL = docked === "bottomLeftSide" && Math.round(d.left) <= (opts.docks?.bottomLeftSide?.left ?? 0);
+    const inCornerTL = docked === "topLeftSide" && Math.round(d.left) <= (opts.docks?.topLeftSide?.left ?? 0);
     setCorner(
       el,
-      docked === "bottomLeft" ? Math.round(d.top) : null,
-      docked === "topLeft" ? Math.round(d.top + el.offsetHeight) : null,
+      docked === "bottomLeft" || inCornerBL ? Math.round(d.top) : null,
+      docked === "topLeft" || inCornerTL ? Math.round(d.top + el.offsetHeight) : null,
       docked === "top" ? Math.round(d.top + el.offsetHeight) : null,
       docked === "bottomLeft" ? Math.round(d.left + el.offsetWidth) : null,
       docked === "topLeft" ? Math.round(d.left + el.offsetWidth) : null,
