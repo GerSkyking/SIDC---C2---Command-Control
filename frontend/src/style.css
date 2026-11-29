@@ -2952,3 +2952,7 @@ a.login-oidc:hover { background: var(--elevated); }
 #app > .plan-topbar > .timeline { background: var(--surface); }
 .plan-topbar .tl-ruler { background: var(--surface-2); }
 .plan-topbar .pt-ribbon select { padding-block: 0; line-height: 1; align-items: center; }
+/* Phasenauswahl und Notizen bündig untereinander: gleiche Breite, gleiche Höhe, linke Kante und Schrift gleich */
+.plan-topbar .rb-stack { min-width: 7.5rem; }
+.plan-topbar .rb-stack > .tl-phasesel { width: 100%; height: 1.75rem; padding-inline: .5rem; font-size: .8rem; background: var(--surface); }
+.plan-topbar .rb-stack > .rb-small { width: 100%; justify-content: flex-start; padding-inline: .5rem; }
