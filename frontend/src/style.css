@@ -1455,7 +1455,10 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 .acl-title-line { display: flex; align-items: center; gap: .5rem; }
 .acl-title p { margin: .25rem 0 0; font-size: .9rem; }
 .plan-create-body.acl-permissions-body { display: grid; gap: .75rem; min-height: 0; padding-top: .5rem; }
-.acl-permissions-tools { display: flex; justify-content: flex-end; min-width: 0; }
+.acl-permissions-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; min-width: 0; }
+.acl-add-wizard [data-subject-search] { width: 100%; margin-bottom: .5rem; }
+.acl-add-wizard .acl-search-empty:not([hidden]) { padding: .65rem .55rem; }
+.acl-add-wizard .plan-create-choice[hidden] { display: none; }
 .acl-add-wizard .plan-create-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .acl-add-wizard .plan-create-progress:has(li:nth-child(3):not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .acl-add-wizard .plan-create-progress li[hidden] { display: none; }
