@@ -16,6 +16,16 @@ export interface Movable {
 const KEEP_X = 140;
 const KEEP_Y = 70;
 
+// Oberkanten der unten links eingerasteten Panels: die links eingerastete Leiste zentriert sich im Raum darüber.
+// Änderungen melden sich per Ereignis „sidc-dock“ an alle verschiebbaren Panels.
+const bottomLeftTops = new Map<HTMLElement, number>();
+const setBottomLeftTop = (el: HTMLElement, top: number | null): void => {
+  if ((bottomLeftTops.get(el) ?? null) === top) return;
+  if (top === null) bottomLeftTops.delete(el);
+  else bottomLeftTops.set(el, top);
+  document.dispatchEvent(new Event("sidc-dock"));
+};
+
 export function makeMovable(
   el: HTMLElement,
   opts: {
@@ -214,7 +224,11 @@ export function makeMovable(
       return { left: Math.max(4, (window.innerWidth - w) / 2), top, width: Math.min(w, window.innerWidth - 8), height: h };
     }
     const { w, h } = measure(false);
-    const avail = window.innerHeight - guard - 8;
+    let bottom = window.innerHeight - 8;
+    bottomLeftTops.forEach((t, other) => {
+      if (other !== el && other.isConnected && !other.hidden) bottom = Math.min(bottom, t - 8);
+    });
+    const avail = Math.max(120, bottom - guard);
     const top = guard + Math.max(0, (avail - h) / 2);
     return { left: opts.docks?.left ?? 0, top, width: w, height: Math.min(h, avail) };
   };
@@ -232,6 +246,12 @@ export function makeMovable(
     el.style.right = "auto";
     el.style.bottom = "auto";
     fit();
+    if (docked === "left" && d.height < el.offsetHeight) {
+      // Zu hoch für den Raum über einem Panel unten links: begrenzen und scrollen
+      el.style.maxHeight = `${Math.floor(d.height)}px`;
+      el.style.overflowY = "auto";
+    }
+    if (docked === "bottomLeft") setBottomLeftTop(el, Math.round(d.top));
   };
   const zones = new Map<Dock, HTMLElement>();
   const showZones = () => {
@@ -267,6 +287,7 @@ export function makeMovable(
     // Topbar-Höhe (Band ein-/ausgeklappt) steht als Variable am Elternelement
     if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
     new ResizeObserver(() => applyDock()).observe(el);
+    if (dockIds.includes("left")) document.addEventListener("sidc-dock", applyDock);
   }
 
   const applyPos = () => {
@@ -338,6 +359,7 @@ export function makeMovable(
     const dx = e.clientX - r.left;
     const dy = e.clientY - r.top;
     docked = null;
+    setBottomLeftTop(el, null);
     if (el.classList.contains("mv-horizontal")) setHorizontal(false); // beim Herausziehen wieder senkrecht
     showZones();
     const onMove = (ev: MouseEvent) => {
@@ -379,6 +401,7 @@ export function makeMovable(
 
   const reset = () => {
     docked = null;
+    setBottomLeftTop(el, null);
     setHorizontal(false);
     try {
       for (const k of [posKey, ...(resizeHandle ? [sizeKey] : [])]) {
