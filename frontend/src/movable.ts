@@ -23,13 +23,22 @@ const KEEP_Y = 70;
 const bottomLeftTops = new Map<HTMLElement, number>();
 const topLeftBottoms = new Map<HTMLElement, number>();
 const cornerStack = new Map<HTMLElement, number>();
-const setCorner = (el: HTMLElement, bl: number | null, tl: number | null): void => {
-  const same = (bottomLeftTops.get(el) ?? null) === bl && (topLeftBottoms.get(el) ?? null) === tl;
+// Unterkanten der oben mittig eingerasteten Panels (gleiche Stapelregel)
+const topCenterBottoms = new Map<HTMLElement, number>();
+const setCorner = (el: HTMLElement, bl: number | null, tl: number | null, tc: number | null = null): void => {
+  const same =
+    (bottomLeftTops.get(el) ?? null) === bl &&
+    (topLeftBottoms.get(el) ?? null) === tl &&
+    (topCenterBottoms.get(el) ?? null) === tc;
   if (same) return;
-  if (bl === null) bottomLeftTops.delete(el);
-  else bottomLeftTops.set(el, bl);
-  if (tl === null) topLeftBottoms.delete(el);
-  else topLeftBottoms.set(el, tl);
+  for (const [m, v] of [
+    [bottomLeftTops, bl],
+    [topLeftBottoms, tl],
+    [topCenterBottoms, tc],
+  ] as const) {
+    if (v === null) m.delete(el);
+    else m.set(el, v);
+  }
   document.dispatchEvent(new Event("sidc-dock"));
 };
 
@@ -42,7 +51,7 @@ export function makeMovable(
     onClose?: () => void;
     resizable?: boolean;
     /** Einrastflächen. left: Abstand vom linken Rand in px, senkrecht und vertikal mittig unter der Topbar.
-     *  top: Abstand unter der Topbar in px, waagerecht (Klasse mv-horizontal) und horizontal mittig.
+     *  top: Abstand unter der Topbar in px, horizontal mittig; setzt die Klasse mv-horizontal (CSS je Panel).
      *  bottom: Abstand vom unteren Fensterrand in px, horizontal mittig (Ausrichtung bleibt).
      *  bottomLeft: Ecke unten links, Abstände vom linken und unteren Fensterrand in px.
      *  topLeft: Ecke oben links, Abstand vom linken Rand und unter der Topbar in px. */
@@ -224,7 +233,7 @@ export function makeMovable(
   };
   const dockRect = (d: Dock) => {
     const guard = topGuard();
-    // Ecken links: Panels mit niedrigerem Stapelrang, die schon dort eingerastet sind, schieben dieses weiter zur Mitte
+    // Panels mit niedrigerem Stapelrang, die schon an derselben Stelle eingerastet sind, schieben dieses weiter zur Mitte
     const below = (other: HTMLElement) =>
       other !== el && other.isConnected && !other.hidden && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0);
     if (d === "topLeft") {
@@ -252,7 +261,10 @@ export function makeMovable(
     }
     if (d === "top") {
       const { w, h } = measure(true);
-      const top = guard - 6 + (opts.docks?.top ?? 0);
+      let top = guard - 6 + (opts.docks?.top ?? 0);
+      topCenterBottoms.forEach((b, other) => {
+        if (below(other)) top = Math.max(top, b + 8);
+      });
       return { left: Math.max(4, (window.innerWidth - w) / 2), top, width: Math.min(w, window.innerWidth - 8), height: h };
     }
     const { w, h } = measure(false);
@@ -291,6 +303,7 @@ export function makeMovable(
       el,
       docked === "bottomLeft" ? Math.round(d.top) : null,
       docked === "topLeft" ? Math.round(d.top + el.offsetHeight) : null,
+      docked === "top" ? Math.round(d.top + el.offsetHeight) : null,
     );
   };
   const zones = new Map<Dock, HTMLElement>();
@@ -328,7 +341,7 @@ export function makeMovable(
     if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
     new ResizeObserver(() => applyDock()).observe(el);
     cornerStack.set(el, opts.dockStack ?? 0);
-    if (dockIds.some((d) => d === "left" || d === "topLeft" || d === "bottomLeft")) document.addEventListener("sidc-dock", applyDock);
+    if (dockIds.some((d) => d !== "bottom")) document.addEventListener("sidc-dock", applyDock);
   }
 
   const applyPos = () => {
