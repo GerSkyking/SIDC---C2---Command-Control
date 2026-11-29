@@ -81,6 +81,10 @@ export function initHud(ctx: PlanCtx): void {
   // ── HUD (Cursor X/Y/Höhe) ──────────────────────────────────────────────
   const hud = root.querySelector<HTMLDivElement>("#hud")!;
   makeMovable(hud, { plan: planId, key: "hud" });
+  // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
+  const hudX = hud.querySelector<HTMLElement>('[data-hud="x"]')!;
+  const hudY = hud.querySelector<HTMLElement>('[data-hud="y"]')!;
+  const hudH = hud.querySelector<HTMLElement>('[data-hud="h"]')!;
   makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, { plan: planId, key: "mkscale" });
   let lastCursorSent = 0;
   map.on("mousemove", (e) => {
@@ -95,7 +99,9 @@ export function initHud(ctx: PlanCtx): void {
     } catch {
       /* keine Höhendaten */
     }
-    hud.textContent = `X: ${wx.toFixed(0)}  Y: ${wy.toFixed(0)}  H: ${h}`;
+    hudX.textContent = wx.toFixed(0);
+    hudY.textContent = wy.toFixed(0);
+    hudH.textContent = h;
     trackCursor(e.lngLat.lng, e.lngLat.lat);
   });
   // Vorschau-Linie / Messlinie / Zeiger folgen dem Zeiger bzw. dem Finger

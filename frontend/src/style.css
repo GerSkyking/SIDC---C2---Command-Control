@@ -3201,3 +3201,14 @@ a.login-oidc:hover { background: var(--elevated); }
 .toolbar.mv-horizontal .tb-sep { width: 1px; height: 1.6rem; align-self: center; margin: 0 .3rem; flex: none; }
 .toolbar.ws-palette.mv-horizontal > .mv-bar { margin: 0 .1rem 0 -.1rem; align-self: stretch; }
 .toolbar.mv-horizontal button { flex: none; }
+
+/* Koordinatenanzeige (Cursor X/Y/Höhe): Palette wie die Werkzeugleiste, feste Feldbreiten gegen Springen */
+.hud.ws-palette { background: var(--surface-2); border-color: var(--border); border-radius: var(--r-md); opacity: 1;
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .3rem .6rem .4rem; font-size: .85rem; }
+:root[data-theme="light"] .hud.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.hud-vals { display: grid; grid-template-columns: auto minmax(5ch, max-content) auto minmax(5ch, max-content) auto minmax(6ch, max-content); align-items: baseline; column-gap: .35rem;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hud-k { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.hud-k:not(:first-child) { margin-left: .5rem; }
+.hud-v { color: var(--fg); font-weight: 600; text-align: right; }
+.hud.ws-palette > .mv-bar { margin: -.1rem -.3rem .15rem; color: var(--muted); }
