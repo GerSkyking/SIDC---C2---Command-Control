@@ -622,6 +622,10 @@ select:disabled { cursor: default; opacity: .55; }
 .set-kb-list .kb-key { padding: .2rem .5rem; }
 .set-kb-list { columns: 2 15rem; column-gap: 1.5rem; }
 .set-kb-list .set-row { break-inside: avoid; }
+.set-kb-list .set-row { flex-wrap: nowrap; gap: .35rem; }
+.set-kb-list .kb-action { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-kb-list .kb-hint, .set-kb-list .kb-key { flex: none; }
+.set-kb-list .kb-hint .ui-hint-trigger { width: 1.5rem; height: 1.5rem; }
 .linklike { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .user-menu-btn { display: inline-flex; align-items: center; gap: .45rem; height: var(--shell-control-size, 2.2rem); padding: 0 .55rem;
   background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--fg); font: inherit; cursor: pointer; white-space: nowrap; max-width: 16rem; }

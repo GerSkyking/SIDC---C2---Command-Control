@@ -6,7 +6,7 @@ import { mountNotifySettings } from "./notifySettings";
 import { getLang, setLang, t, type Lang } from "./i18n";
 import { mountAccountLinks } from "./bridgeUi";
 import { icon } from "./icons";
-import { themeSwitch, wireThemeSwitch } from "./ui";
+import { hoverHint, themeSwitch, wireThemeSwitch } from "./ui";
 import { a11yModal, confirmDialog, promptDialog, toast, toastError } from "./notify";
 import { esc } from "./esc";
 
@@ -260,6 +260,10 @@ const HOT_GROUPS: { key: string; actions: HotAction[] }[] = [
   { key: "settings.kbPhases", actions: ["phasePrev", "phaseNext", "notes"] },
   { key: "settings.kbMap", actions: ["north", "info"] },
 ];
+const KEY_DETAILS: Partial<Record<HotAction, string>> = {
+  point: "tool.point", line: "tool.line", dot: "tool.dot", markermove: "tool.markermove",
+  measure: "tool.measure", text: "tool.text", erase: "tool.erase",
+};
 
 export type SettingsTab = "account" | "display" | "keys" | "notify" | "map";
 const TABS: { id: SettingsTab; icon: string; label: string }[] = [
@@ -288,7 +292,8 @@ export function openSettings(tab: SettingsTab): void {
     HOT_GROUPS[kbGroup].actions
       .map(
         (a) => `<div class="set-row">
-        <span>${LABEL[a]}</span>
+        <span class="kb-action">${esc(KEY_DETAILS[a] && a !== "erase" ? t("hot.short." + a) : LABEL[a])}</span>
+        ${KEY_DETAILS[a] ? `<div class="kb-hint" data-kb-hint="${a}"></div>` : ""}
         <button class="kb-key" data-kb="${a}" title="${t("tip.set.kbKey")}">${keyLabel(binds[a])}</button>
       </div>`,
       )
@@ -442,6 +447,9 @@ export function openSettings(tab: SettingsTab): void {
   });
 
   const wireKb = () => {
+    back.querySelectorAll<HTMLElement>("[data-kb-hint]").forEach((host) => {
+      host.append(hoverHint(t(KEY_DETAILS[host.dataset.kbHint as HotAction]!)));
+    });
     back.querySelectorAll<HTMLButtonElement>("[data-kb]").forEach((b) =>
       b.addEventListener("click", () => {
         cancelGrab?.();
