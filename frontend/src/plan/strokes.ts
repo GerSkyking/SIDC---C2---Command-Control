@@ -381,7 +381,6 @@ export function initStrokes(ctx: PlanCtx): void {
       commitStroke({ ...base, closed: true, name: f.name, ai_text: f.ai_text, sidc: f.sidc, fill: f.fill, fill_pattern: f.fill_pattern, fill_strength: f.fill_strength });
     });
   };
-  root.querySelector("#lineFinish")!.addEventListener("click", finishLine);
   // Laufende Linie verwerfen (Rechtsklick / Escape) — ohne sie zu setzen.
   const cancelLine = () => {
     ctx.linePts = [];

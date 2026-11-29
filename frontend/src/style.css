@@ -3258,7 +3258,6 @@ a.login-oidc:hover { background: var(--elevated); }
 .line-style.ws-palette label { font-size: .75rem; color: var(--muted); margin: .6rem 0 .25rem; }
 .line-style.ws-palette :is(select, input[type="text"]) { height: 2rem; font-size: .85rem; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); }
-.line-style.ws-palette button.primary { margin-top: .8rem; }
 .line-style.ws-palette p.muted { color: var(--muted); line-height: 1.35; }
 /* Farbfelder: einheitliche runde Ecken, aktiv mit Ring in Fokusfarbe, freie Farbe gestrichelt */
 .line-style.ws-palette .line-colors { display: grid; grid-template-columns: repeat(4, 1.75rem); justify-content: space-between; gap: .45rem 0; }

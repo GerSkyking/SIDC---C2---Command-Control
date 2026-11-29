@@ -330,7 +330,6 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <div class="ls-range"><input type="range" id="lw" min="0" max="0" step="1" aria-label="${t("line.width")}" /><span id="lw-v"></span></div>
              <label>${t("wiz.layer")}</label>
              <select id="lLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
-             <button class="primary" id="lineFinish">${t("line.finish")}</button>
            </div>
            <div class="line-style ws-palette" id="dotStyle" hidden>
              <div class="fav-head ls-head">${t("dot.heading")}<span data-ls-hint="${esc(t("dot.hint"))}"></span></div>
