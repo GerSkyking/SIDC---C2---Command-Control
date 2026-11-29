@@ -24,6 +24,8 @@ export function initTimeline(ctx: PlanCtx): void {
   });
   // ── Zeitstrahl / Phasen ───────────────────────────────────────────────
   const timelineEl = root.querySelector<HTMLDivElement>("#timeline")!;
+  let foreignPhaseHintTimer = 0;
+  sig.addEventListener("abort", () => window.clearTimeout(foreignPhaseHintTimer));
   let lastPhaseClick: { id: string; time: number; x: number; y: number } | undefined;
   timelineEl.addEventListener("mousedown", (event) => {
     if (!(event.target as Element).closest(".tl-bar") ||
@@ -340,7 +342,7 @@ export function initTimeline(ctx: PlanCtx): void {
       const dur = Math.round((sp.e - sp.s) / 60000);
       const durTxt = dur >= 1440 ? `${(dur / 1440).toFixed(1)} d` : dur >= 60 ? `${(dur / 60).toFixed(dur % 60 ? 1 : 0)} h` : `${dur} min`;
       return (
-        `<div class="tl-bar ${id === ctx.currentPhaseId ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""}" ` +
+        `<div class="tl-bar ${id === ctx.currentPhaseId ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
         `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
 ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
@@ -591,6 +593,11 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       slider.addEventListener("input", () => {
         ctx[key] = slider.valueAsNumber;
         sync();
+        if (key === "outOpacity") {
+          timelineEl.classList.add("tl-show-foreign");
+          window.clearTimeout(foreignPhaseHintTimer);
+          foreignPhaseHintTimer = window.setTimeout(() => timelineEl.classList.remove("tl-show-foreign"), 900);
+        }
         localStorage.setItem(storageKey, slider.value);
         void ctx.ui.refreshMarkers();
         ctx.ui.renderAnnots();

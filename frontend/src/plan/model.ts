@@ -211,7 +211,7 @@ export function createModel(ctx: PlanCtx) {
     phaseId: ctx.currentPhaseId,
   });
 
-  const phaseOpacityOf = (phaseId: string | null | undefined): number => {
+  const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | "crossOpacity" => {
     if (phaseId == null) return 1;
     const mB = isBuilderPhase(phaseId);
     // Freigegebene Base-Missionsbau-Phase: immer voll sichtbar, auch in der
@@ -224,17 +224,20 @@ export function createModel(ctx: PlanCtx) {
     }
     // Zeus-Ansicht: Spieler-Inhalt (nur ansehen) + für Zeus freigegebene Missionsbau-Phasen
     if (ctx.actAs === "zeus") {
-      const outO = Math.max(0, Math.min(100, ctx.outOpacity)) / 100;
-      if (mB) return zeusOpen(phaseId) ? (phaseId === ctx.currentPhaseId ? 1 : outO) : 0;
-      return phaseId === activePlayerId() || phaseId === ctx.currentPhaseId ? 1 : outO;
+      if (mB) return zeusOpen(phaseId) ? (phaseId === ctx.currentPhaseId ? 1 : "outOpacity") : 0;
+      return phaseId === activePlayerId() || phaseId === ctx.currentPhaseId ? 1 : "outOpacity";
     }
     if (mB && !isMB) return 0; // Zeus-freigegebene Phasen nur in der Zeus-Ansicht
     // Missionsbau in Spieler-Ansicht = echte Spieler-Vorschau: Missionsbau-Inhalte weg.
     if (mB && isMB && ctx.actAs === "player") return 0;
     const curB = isBuilderPhase(ctx.currentPhaseId);
-    if (mB !== curB) return Math.max(0, Math.min(100, ctx.crossOpacity)) / 100; // andere Ebene
+    if (mB !== curB) return "crossOpacity"; // andere Ebene
     if (phaseId === ctx.currentPhaseId) return 1;
-    return Math.max(0, Math.min(100, ctx.outOpacity)) / 100; // Fremdphase (gleiche Ebene)
+    return "outOpacity"; // Fremdphase (gleiche Ebene)
+  };
+  const phaseOpacityOf = (phaseId: string | null | undefined): number => {
+    const source = phaseOpacitySource(phaseId);
+    return typeof source === "number" ? source : Math.max(0, Math.min(100, ctx[source])) / 100;
   };
   const phaseOpacity = (m: Marker): number =>
     Math.max(phaseOpacityOf(m.phase_id), ...(m.extra_phase_ids ?? []).map((x) => phaseOpacityOf(x))) *
@@ -296,6 +299,7 @@ export function createModel(ctx: PlanCtx) {
     multiPhaseOpacity,
     tplCtx,
     phaseOpacityOf,
+    phaseOpacitySource,
     phaseOpacity,
     phaseNameOf,
     hk,

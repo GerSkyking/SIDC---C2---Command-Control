@@ -3012,6 +3012,12 @@ a.login-oidc:hover { background: var(--elevated); }
 /* Plan-Zeitstrahl: Balken mittig in ihrer Spur, Text mittig im Balken (.tl-bar der Projekt-Zeitleiste setzt sonst flex-start) */
 #timeline .tl-bar { align-items: center; justify-content: flex-start; gap: 0; margin-top: 4px; }
 #timeline .tl-bar-name { line-height: 20px; }
+#timeline.tl-show-foreign .tl-bar.tl-foreign {
+  background: var(--accent-weak);
+  border-color: var(--accent);
+  color: var(--accent);
+  opacity: 1;
+}
 #timeline .tl-player .tl-bar { margin-top: 6px; }
 #timeline .tl-builder .tl-bar { margin-top: 5px; }
 /* Plan-Kopfleiste in der Arbeitsflächen-Palette (.ws-palette), Maße wie die Kopfleiste der Arbeitsseiten */
