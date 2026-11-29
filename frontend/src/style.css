@@ -3188,3 +3188,11 @@ a.login-oidc:hover { background: var(--elevated); }
 .toolbar.ws-palette button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .toolbar.ws-palette .tb-sep { margin: .25rem .35rem; }
 .toolbar.ws-palette > .mv-bar { justify-content: center; margin: -.1rem 0 .1rem; color: var(--muted); }
+
+/* Einrastfläche für verschiebbare Leisten (movable.ts, dockLeft): nur beim Ziehen sichtbar */
+.mv-dock-zone { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box;
+  border: 2px dashed color-mix(in srgb, var(--muted) 70%, transparent); border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface) 25%, transparent); transition: border-color .12s, background-color .12s; }
+.mv-dock-zone.near { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 14%, transparent); }
+.mv-snapping { transition: left .16s ease-out, top .16s ease-out; }
+@media (prefers-reduced-motion: reduce) { .mv-snapping, .mv-dock-zone { transition: none; } }

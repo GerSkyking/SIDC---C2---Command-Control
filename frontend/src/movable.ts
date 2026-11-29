@@ -18,7 +18,15 @@ const KEEP_Y = 70;
 
 export function makeMovable(
   el: HTMLElement,
-  opts: { plan: string; key: string; pinnable?: boolean; onClose?: () => void; resizable?: boolean },
+  opts: {
+    plan: string;
+    key: string;
+    pinnable?: boolean;
+    onClose?: () => void;
+    resizable?: boolean;
+    /** Einrastfläche: Abstand vom linken Rand in px, vertikal mittig im Kartenbereich unter der Topbar. */
+    dockLeft?: number;
+  },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
   // Alte plan-spezifische Werte dienen als Rückfall, bis neu gespeichert wird.
@@ -166,10 +174,65 @@ export function makeMovable(
     }
   };
 
+  // ── Einrastfläche ──────────────────────────────────────────────────────
+  // Beim Ziehen erscheint links eine gestrichelte Fläche. Wird das Panel in ihrer Nähe
+  // losgelassen, rastet es ein und bleibt bei Fenster- oder Topbar-Änderungen mittig.
+  // Frei verschieben bleibt möglich: Loslassen außerhalb speichert wie bisher x/y.
+  let docked = false;
+  const dockRect = () => {
+    const guard = topGuard();
+    // Natürliche Höhe ohne die Begrenzung aus fit() messen (Flex-Kinder stauchen sonst mit)
+    const mh = el.style.maxHeight;
+    el.style.maxHeight = "";
+    const h = el.offsetHeight;
+    el.style.maxHeight = mh;
+    const avail = window.innerHeight - guard - 8;
+    const top = guard + Math.max(0, (avail - h) / 2);
+    return { left: opts.dockLeft ?? 0, top, width: el.offsetWidth, height: Math.min(h, avail) };
+  };
+  const dockAllowed = () => opts.dockLeft !== undefined && !window.matchMedia("(max-width: 760px)").matches;
+  const applyDock = () => {
+    if (!docked || !el.isConnected || el.hidden || !dockAllowed()) return;
+    const d = dockRect();
+    el.style.left = `${d.left}px`;
+    el.style.top = `${Math.round(d.top)}px`;
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+    fit();
+  };
+  let zone: HTMLElement | null = null;
+  const showZone = () => {
+    if (!dockAllowed()) return;
+    zone ??= document.createElement("div");
+    zone.className = "mv-dock-zone ws-palette";
+    zone.setAttribute("aria-hidden", "true");
+    const d = dockRect();
+    Object.assign(zone.style, { left: `${d.left}px`, top: `${d.top}px`, width: `${d.width}px`, height: `${d.height}px` });
+    if (!zone.isConnected) document.body.appendChild(zone);
+  };
+  const hideZone = () => zone?.remove();
+  // In Reichweite: linke Kante nahe der Fläche und vertikale Mitte des Panels innerhalb der Fläche (mit Toleranz)
+  const nearDock = () => {
+    if (!zone?.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    const d = dockRect();
+    const cy = r.top + Math.min(r.height, 120) / 2;
+    return Math.abs(r.left - d.left) <= 60 && cy >= d.top - 60 && cy <= d.top + d.height + 60;
+  };
+  if (opts.dockLeft !== undefined) {
+    window.addEventListener("resize", applyDock);
+    // Topbar-Höhe (Band ein-/ausgeklappt) steht als Variable am Elternelement
+    if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
+    new ResizeObserver(() => applyDock()).observe(el);
+  }
+
   const applyPos = () => {
     try {
       const p = JSON.parse(rd(posKey) || "null");
-      if (p && typeof p.x === "number") place(p.x, p.y);
+      if (p && p.dock && opts.dockLeft !== undefined) {
+        docked = true;
+        applyDock();
+      } else if (p && typeof p.x === "number") place(p.x, p.y);
     } catch {
       /* ignore */
     }
@@ -230,17 +293,33 @@ export function makeMovable(
     const r = el.getBoundingClientRect();
     const dx = e.clientX - r.left;
     const dy = e.clientY - r.top;
+    docked = false;
+    showZone();
     const onMove = (ev: MouseEvent) => {
       el.style.left = `${ev.clientX - dx}px`;
       el.style.top = `${ev.clientY - dy}px`;
       el.style.right = "auto";
       el.style.bottom = "auto";
       fit();
+      zone?.classList.toggle("near", nearDock());
     };
     const onUp = () => {
       document.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseup", onUp);
-      place(parseInt(el.style.left) || 0, parseInt(el.style.top) || 0, true);
+      const snap = nearDock();
+      hideZone();
+      if (snap) {
+        docked = true;
+        delete el.dataset.mvOrigLeft;
+        el.classList.add("mv-snapping");
+        applyDock();
+        setTimeout(() => el.classList.remove("mv-snapping"), 200);
+        try {
+          uiSet(posKey, JSON.stringify({ dock: 1 }));
+        } catch {
+          /* ignore */
+        }
+      } else place(parseInt(el.style.left) || 0, parseInt(el.style.top) || 0, true);
     };
     document.addEventListener("mousemove", onMove);
     document.addEventListener("mouseup", onUp);
@@ -253,6 +332,7 @@ export function makeMovable(
   });
 
   const reset = () => {
+    docked = false;
     try {
       for (const k of [posKey, ...(resizeHandle ? [sizeKey] : [])]) {
         uiRemove(k);

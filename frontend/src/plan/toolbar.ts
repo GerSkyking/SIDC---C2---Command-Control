@@ -12,7 +12,7 @@ export function initToolbar(ctx: PlanCtx): void {
   const { map, socket, root, planId, markers, canEdit, caps, projectId, sig } = ctx;
   // ── Werkzeugleiste ────────────────────────────────────────────────────
   const toolbar = root.querySelector<HTMLDivElement>("#toolbar")!;
-  makeMovable(toolbar, { plan: planId, key: "toolbar" });
+  makeMovable(toolbar, { plan: planId, key: "toolbar", dockLeft: 48 });
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
   const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", pinnable: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
