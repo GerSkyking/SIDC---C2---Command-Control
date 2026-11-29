@@ -93,16 +93,18 @@ interface ConfirmOpts {
 
 /**
  * Kleiner modaler Dialog im Stil der Arbeitsbereich-Dialoge (plan-create). Er hängt in der
- * .workspace-shell, falls vorhanden, und übernimmt so deren Palette; sonst im body.
+ * .workspace-shell, falls vorhanden, und übernimmt so deren Palette; sonst im body mit .ws-palette.
  * Gibt beim Schließen den Fokus an das vorher fokussierte Element zurück.
  */
 function smallDialog(inner: string): { dialog: HTMLDialogElement; finish: () => void } {
   const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create app-dialog";
-  if (prev?.closest("dialog.ws-palette")) dialog.classList.add("ws-palette");
+  const shell = document.querySelector(".workspace-shell");
+  // Ohne Arbeitsfläche (Planeditor, öffentliche Ansicht) bzw. aus einem Palette-Dialog heraus: Palette direkt setzen
+  if (!shell || prev?.closest("dialog.ws-palette")) dialog.classList.add("ws-palette");
   dialog.innerHTML = inner;
-  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  (shell ?? document.body).append(dialog);
   const finish = () => {
     if (dialog.open) dialog.close();
     dialog.remove();
