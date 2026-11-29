@@ -370,12 +370,21 @@ export function makeMovable(
   const zones = new Map<Dock, HTMLElement>();
   const showZones = () => {
     if (!dockAllowed()) return;
+    const seen = new Set<string>();
     for (const id of dockIds) {
+      const d = dockRect(id);
+      // Flächen an derselben Stelle (z. B. „daneben“ ohne Bezugs-Panel = Ecke) nur einmal anbieten
+      const key = `${Math.round(d.left)}/${Math.round(d.top)}`;
+      if (seen.has(key)) {
+        zones.get(id)?.remove();
+        zones.delete(id);
+        continue;
+      }
+      seen.add(key);
       const z = zones.get(id) ?? document.createElement("div");
       zones.set(id, z);
       z.className = "mv-dock-zone ws-palette";
       z.setAttribute("aria-hidden", "true");
-      const d = dockRect(id);
       Object.assign(z.style, { left: `${d.left}px`, top: `${d.top}px`, width: `${d.width}px`, height: `${d.height}px` });
       if (!z.isConnected) document.body.appendChild(z);
     }
