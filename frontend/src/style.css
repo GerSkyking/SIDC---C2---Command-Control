@@ -3210,6 +3210,30 @@ a.login-oidc:hover { background: var(--elevated); }
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hud-k { color: var(--muted); font-size: .75rem; font-weight: 600; }
 .hud-k:not(:first-child) { margin-left: .5rem; }
-.hud-v { color: var(--fg); font-weight: 600; text-align: right; }
+.hud-v { color: var(--fg); font-weight: 600; text-align: left; }
 .hud.ws-palette > .mv-bar { margin: -.1rem -.3rem .15rem; color: var(--muted); }
 .hud-v.hud-h { text-align: left; } /* Höhe mit Einheit: direkt hinter „H“, Platzhalter steht nicht in der Ecke */
+
+/* Anzeigegröße (Marker-/Textgröße): Palette wie Werkzeugleiste und Koordinatenanzeige, Regler wie im Band */
+.mk-scale.ws-palette { background: var(--surface-2); border-color: var(--border); border-radius: var(--r-md); opacity: 1;
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .3rem .6rem .45rem; gap: .15rem; font-size: .8rem; }
+:root[data-theme="light"] .mk-scale.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.mk-scale.ws-palette > .mv-bar { margin: -.1rem -.3rem .1rem; color: var(--muted); }
+.mk-scale.ws-palette .mk-scale-head { text-transform: none; letter-spacing: 0; font-size: .75rem; color: var(--muted);
+  padding: .1rem 0 .2rem; border-radius: var(--r-sm); }
+.mk-scale.ws-palette .mk-scale-head:hover { color: var(--fg); }
+.mk-scale.ws-palette .mk-scale-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mk-scale.ws-palette .chev { display: inline-flex; transition: transform .15s; }
+.mk-scale.ws-palette.collapsed .chev { transform: rotate(-90deg); }
+@media (prefers-reduced-motion: reduce) { .mk-scale.ws-palette .chev { transition: none; } }
+.mk-scale.ws-palette .mk-scale-row { gap: .5rem; color: var(--muted); }
+.mk-scale.ws-palette .mk-scale-row > span { flex: 0 0 calc(3ch + 1.2em); text-align: end; color: var(--fg);
+  font-variant-numeric: tabular-nums; }
+.mk-scale.ws-palette input[type="range"] {
+  appearance: none; width: 7rem; height: 1.5rem; margin: 0; padding: 0; border: 0;
+  background: linear-gradient(to right, var(--accent) var(--rb-fill, 0%), var(--elevated) var(--rb-fill, 0%)) center / 100% .4rem no-repeat;
+}
+.mk-scale.ws-palette input[type="range"]::-webkit-slider-thumb { appearance: none; width: .9rem; height: .9rem; border: 0; border-radius: 50%; background: var(--accent); }
+.mk-scale.ws-palette input[type="range"]::-moz-range-thumb { width: .9rem; height: .9rem; border: 0; border-radius: 50%; background: var(--accent); }
+.mk-scale.ws-palette input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+@media (max-width: 760px) { .mk-scale.ws-palette input[type="range"] { width: 5rem; } }

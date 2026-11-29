@@ -376,8 +376,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         : ""
     }
     <div class="hud ws-palette" id="hud"><div class="hud-vals"><span class="hud-k">X</span><span class="hud-v" data-hud="x">–</span><span class="hud-k">Y</span><span class="hud-v" data-hud="y">–</span><span class="hud-k">H</span><span class="hud-v hud-h" data-hud="h">–</span></div></div>
-    <div class="mk-scale" id="mkScale">
-      <button type="button" class="mk-scale-head" title="${t("scale.toggle")}"><span>${t("scale.title")}</span><span class="chev">▾</span></button>
+    <div class="mk-scale ws-palette" id="mkScale">
+      <button type="button" class="mk-scale-head" title="${t("scale.toggle")}"><span>${t("scale.title")}</span><span class="chev">${icon("chevronDown", 14)}</span></button>
       <div class="mk-scale-row" title="${t("marker.scaleLocal")}">
         ${icon("marker", 13)}
         <input type="range" id="mkScaleIn" min="25" max="300" step="5" value="${Math.round(ctx.personalScale * 100)}" aria-label="${t("marker.scaleLocal")}" />
