@@ -332,7 +332,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     </div>
     ${
       canEdit
-        ? `<div class="fav-panel" id="favPanel" hidden></div>
+        ? `<div class="fav-panel ws-palette" id="favPanel" hidden></div>
            <div class="line-style ws-palette" id="lineStyle" hidden>
              <div class="fav-head ls-head">${t("line.heading")}<span data-ls-hint="${esc(`${t("line.rmbHint")}\n${t("line.closeHint")}`)}"></span></div>
              <label>${t("line.color")}</label>
@@ -380,7 +380,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     <div class="navcube" id="navcube" hidden></div>
     <div class="layers-panel ws-palette" id="layersPanel" hidden></div>
     <div class="layers-panel ws-palette" id="tacPanel" hidden></div>
-    <div class="layers-panel orbat-panel" id="orbatPanel" hidden></div>
+    <div class="layers-panel orbat-panel ws-palette" id="orbatPanel" hidden></div>
     <canvas class="grid-canvas" id="gridCanvas"></canvas>`;
 
   const map = (ctx.map = new maplibregl.Map({

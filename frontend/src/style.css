@@ -3387,3 +3387,30 @@ a.login-oidc:hover { background: var(--elevated); }
 #tacPanel.ws-palette .tac-new { margin-top: .6rem; gap: .4rem; }
 #tacPanel.ws-palette .tac-new input { height: 2rem; font-size: .85rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); }
 #tacPanel.ws-palette .tac-new button { height: 2rem; font-size: .85rem; }
+
+/* Favoriten-Panel in der Arbeitsflächen-Palette */
+.fav-panel.ws-palette { background: var(--surface-2); border-color: var(--border); border-radius: var(--r-md);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .35rem .75rem .6rem; }
+:root[data-theme="light"] .fav-panel.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.fav-panel.ws-palette > .mv-bar { margin: -.1rem -.45rem .1rem; color: var(--muted); }
+.fav-panel.ws-palette .fav-head { font-size: .9rem; font-weight: 600; color: var(--fg); margin: 0 0 .35rem; }
+.fav-panel.ws-palette > .muted { font-size: .8rem; color: var(--muted); line-height: 1.4; }
+.fav-panel.ws-palette .fav { gap: .55rem; padding: .3rem .35rem; border-radius: var(--r-sm); margin: 0 -.35rem; }
+.fav-panel.ws-palette .fav:hover { background: var(--elevated); }
+.fav-panel.ws-palette .fav span { color: var(--fg); }
+.fav-panel.ws-palette .fav .icon-btn { width: 1.6rem; height: 1.6rem; padding: 0; color: var(--muted); background: transparent; border-color: transparent; }
+.fav-panel.ws-palette .fav .icon-btn:hover { color: var(--danger); background: var(--surface); border-color: var(--border); }
+
+/* ORBAT im Plan: Auswahl + Hinzufügen in einer Zeile mit Feldhöhe 2 rem, Bibliothekslink dezent */
+.orbat-panel.ws-palette .row { gap: .4rem; }
+.orbat-panel.ws-palette #orb-pick { flex: 1; min-width: 0; height: 2rem; font-size: .85rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); }
+.orbat-panel.ws-palette #orb-link { height: 2rem; font-size: .85rem; white-space: nowrap; }
+.orbat-panel.ws-palette a.muted { display: inline-block; margin-top: .5rem; font-size: .8rem; color: var(--muted); text-decoration: none; }
+.orbat-panel.ws-palette a.muted:hover { color: var(--fg); }
+.orbat-panel.ws-palette .orb-plan-item .row { align-items: center; gap: .5rem; }
+.orbat-panel.ws-palette .orb-total { font-size: .8rem; }
+.orbat-panel.ws-palette { min-width: 20rem; max-width: min(28rem, 92vw); }
+.orbat-panel.ws-palette .orb-plan-item .row .icon-btn { width: 1.75rem; height: 1.75rem; padding: 0; color: var(--muted);
+  background: transparent; border-color: transparent; }
+.orbat-panel.ws-palette .orb-plan-item .row .icon-btn:hover { color: var(--danger); background: var(--surface); border-color: var(--border); }
