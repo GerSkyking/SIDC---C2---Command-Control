@@ -1371,6 +1371,16 @@ def create_version(body: VersionCreateIn, plan: EditorPlan, user: CurrentUser, d
     return {"id": v.id}
 
 
+@router.delete("/{plan_id}/versions/{version_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_version(version_id: str, plan: OwnerPlan, db: DbDep) -> Response:
+    v = db.get(PlanVersion, version_id)
+    if v is None or v.plan_id != plan.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    db.delete(v)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/{plan_id}/restore/{version_id}")
 def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbDep) -> None:
     v = db.get(PlanVersion, version_id)

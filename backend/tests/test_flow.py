@@ -143,6 +143,21 @@ def test_live_marker_authority(admin):
     assert len(admin.get(f"/plans/{pid}/versions").json()) == 2  # + Sicherung
 
 
+def test_delete_plan_version(admin):
+    _make_map(admin)
+    first = admin.post("/plans", json={"name": "First", "map_id": "m1"}).json()["id"]
+    second = admin.post("/plans", json={"name": "Second", "map_id": "m1"}).json()["id"]
+    url = f"/plans/{first}/versions"
+    version = admin.post(url, json={"label": "Stand A"}).json()["id"]
+
+    assert admin.delete(f"/plans/{second}/versions/{version}").status_code == 404
+    assert admin.get(url).json()[0]["id"] == version
+    assert admin.delete(f"{url}/{version}").status_code == 204
+    assert admin.get(url).json() == []
+    assert admin.delete(f"{url}/{version}").status_code == 404
+    assert admin.post(f"/plans/{first}/restore/{version}").status_code == 404
+
+
 def test_granular_caps_block_ops(admin):
     from app.db import SessionLocal
     from app.models import Map, User, now

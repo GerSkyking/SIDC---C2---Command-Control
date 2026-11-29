@@ -800,6 +800,8 @@ export const api = {
   saveVersion: (planId: string, label: string) =>
     req<{ id: string }>("POST", `/plans/${planId}/versions`, { label }),
   planVersions: (planId: string) => req<PlanVersionRow[]>("GET", `/plans/${planId}/versions`),
+  deleteVersion: (planId: string, versionId: string) =>
+    req<void>("DELETE", `/plans/${planId}/versions/${versionId}`),
   restoreVersion: (planId: string, versionId: string) =>
     req<void>("POST", `/plans/${planId}/restore/${versionId}`),
 

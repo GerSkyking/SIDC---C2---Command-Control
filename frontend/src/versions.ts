@@ -3,40 +3,49 @@ import { api, ApiError } from "./api";
 import { t } from "./i18n";
 import { esc } from "./esc";
 import { icon } from "./icons";
-import { a11yModal, confirmDialog, toastError } from "./notify";
+import { confirmDialog, toastError } from "./notify";
 
 export function openVersionPanel(
   planId: string,
   canSave: boolean,
-  canRestore: boolean,
+  canManageVersions: boolean,
   onSaved?: () => void,
 ): void {
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card ver-card">
-      <div class="row"><h1 style="flex:1;margin:0">${t("versions.title")}</h1><button class="ver-x icon-btn" title="${t("common.close")}">${icon("x")}</button></div>
-      ${
-        canSave
-          ? `<div class="row">
-        <input class="ver-name" placeholder="${t("versions.saveName")}" style="flex:1" />
-        <button class="primary ver-save">${t("versions.save")}</button>
-      </div>`
-          : ""
-      }
-      <div class="ver-list"><div class="muted">…</div></div>
-    </div>`;
-  document.body.appendChild(back);
-  a11yModal(back);
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.querySelector(".ver-x")!.addEventListener("click", close);
+  const opener = document.activeElement;
+  const back = document.createElement("dialog");
+  back.className = "plan-create ver-card ws-palette";
+  back.setAttribute("aria-labelledby", "version-history-title");
+  back.innerHTML = `<form class="plan-create-form">
+      <header class="plan-create-head">
+        <h2 id="version-history-title">${t("versions.title")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body ver-body">
+        ${canSave ? `<label class="ver-field">${t("versions.saveName")}<input class="ver-name" autofocus /></label>` : ""}
+        <div class="ver-list"><p class="muted" role="status">${t("common.loading")}</p></div>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.close")}</button>
+        ${canSave ? `<button class="primary ver-save" type="submit">${t("versions.save")}</button>` : ""}
+      </footer>
+    </form>`;
+  document.body.append(back);
+  back.addEventListener("click", (event) => {
+    if (event.target === back) back.close();
+  });
+  back.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => back.close()));
+  back.addEventListener("close", () => {
+    back.remove();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  });
+  back.showModal();
 
   const listEl = back.querySelector<HTMLDivElement>(".ver-list")!;
   const load = async () => {
     try {
       const rows = await api.planVersions(planId);
       if (!rows.length) {
-        listEl.innerHTML = `<div class="muted">${t("versions.empty")}</div>`;
+        listEl.innerHTML = `<p class="muted" role="status">${t("versions.empty")}</p>`;
         return;
       }
       listEl.innerHTML = rows
@@ -47,7 +56,10 @@ export function openVersionPanel(
               <span class="muted">${new Date(v.created_at).toLocaleString()} · ${esc(v.author)}
                 · ${v.marker_count} ${t("versions.markers")}, ${v.stroke_count} ${t("versions.strokes")}</span>
             </div>
-            ${canRestore ? `<button data-restore="${v.id}" title="${t("tip.ver.restore")}">${t("versions.restore")}</button>` : ""}
+            ${canManageVersions ? `<div class="ver-actions">
+              <button type="button" class="icon-btn" data-restore="${v.id}" title="${t("tip.ver.restore")}" aria-label="${t("versions.restore")}">${icon("undo", 16)}</button>
+              <button type="button" class="icon-btn danger" data-delete="${v.id}" title="${t("versions.delete")}" aria-label="${t("versions.delete")}">${icon("trash", 16)}</button>
+            </div>` : ""}
           </div>`,
         )
         .join("");
@@ -62,20 +74,43 @@ export function openVersionPanel(
           }
         }),
       );
+      listEl.querySelectorAll<HTMLButtonElement>("[data-delete]").forEach((button) =>
+        button.addEventListener("click", async () => {
+          if (!(await confirmDialog(t("versions.confirmDelete"), {
+            title: t("versions.delete"), okLabel: t("common.delete"), danger: true, trash: true,
+          }))) return;
+          button.disabled = true;
+          try {
+            await api.deleteVersion(planId, button.dataset.delete!);
+            await load();
+            if (back.open) (listEl.querySelector<HTMLElement>("[data-delete]") ?? back.querySelector<HTMLElement>("[data-close]"))?.focus();
+          } catch (e) {
+            toastError(e);
+          } finally {
+            button.disabled = false;
+          }
+        }),
+      );
     } catch (e) {
-      listEl.innerHTML = `<div class="error">${e instanceof ApiError ? e.message : t("common.error")}</div>`;
+      listEl.innerHTML = `<p class="error" role="alert">${esc(e instanceof ApiError ? e.message : t("common.error"))}</p>`;
     }
   };
 
-  back.querySelector(".ver-save")?.addEventListener("click", async () => {
-    const name = back.querySelector<HTMLInputElement>(".ver-name")!.value.trim();
+  const save = back.querySelector<HTMLButtonElement>(".ver-save");
+  back.querySelector("form")!.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!save || save.disabled) return;
+    const field = back.querySelector<HTMLInputElement>(".ver-name")!;
+    save.disabled = true;
     try {
-      await api.saveVersion(planId, name);
-      back.querySelector<HTMLInputElement>(".ver-name")!.value = "";
+      await api.saveVersion(planId, field.value.trim());
+      field.value = "";
       onSaved?.();
       void load();
     } catch (e) {
       toastError(e);
+    } finally {
+      save.disabled = false;
     }
   });
 

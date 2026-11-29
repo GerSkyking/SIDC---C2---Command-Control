@@ -100,6 +100,7 @@ function smallDialog(inner: string): { dialog: HTMLDialogElement; finish: () => 
   const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create app-dialog";
+  if (prev?.closest("dialog.ws-palette")) dialog.classList.add("ws-palette");
   dialog.innerHTML = inner;
   (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
   const finish = () => {
