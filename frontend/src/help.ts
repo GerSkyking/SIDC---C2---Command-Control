@@ -180,8 +180,8 @@ export function openHelp(): void {
           <h2 id="plan-help-title">${t("help.title")}</h2>
           <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
         </header>
-        <div class="proj-tabs help-tabs" role="tablist" aria-labelledby="plan-help-title">
-          ${tabs.map(({ id, label }) => `<button type="button" class="proj-tab" role="tab" id="help-tab-${id}" aria-controls="help-panel-${id}">${t(label)}</button>`).join("")}
+        <div class="pt-tabs help-tabs" role="tablist" aria-labelledby="plan-help-title">
+          ${tabs.map(({ id, label }) => `<button type="button" class="pt-tab" role="tab" id="help-tab-${id}" aria-controls="help-panel-${id}">${t(label)}</button>`).join("")}
         </div>
       </div>
       <div class="plan-create-body help-body">
