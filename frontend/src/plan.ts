@@ -341,7 +341,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <input type="text" id="dText" maxlength="128" placeholder="${t("dot.textPh")}" aria-label="${t("dot.text")}" title="${t("tip.dot.text")}" />
            </div>
            <div class="layer-pick ws-palette" id="layerPick" hidden>
-             <label for="layerPickSel">${t("wiz.layer")}</label>
+             <label for="layerPickSel">${t("layerPick.label")}</label>
              <select id="layerPickSel" title="${t("tip.layerPick")}"></select>
            </div>`
         : ""
