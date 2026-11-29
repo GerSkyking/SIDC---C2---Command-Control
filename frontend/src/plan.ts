@@ -281,7 +281,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
           rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
           `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
         ${myPlan?.level === "owner" ? rbGroup("rb.g.sharing",
-          rbBig("users", t("plans.shares"), { id: "plan-sharing", title: t("plans.sharesHint") })) : ""}
+          rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) +
+          rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })) : ""}
       </div>
       <button type="button" class="rb-scroll rb-scroll-prev" aria-label="${t("rb.scrollLeft")}" title="${t("rb.scrollLeft")}" hidden>${icon("chevron", 26)}</button>
       <button type="button" class="rb-scroll rb-scroll-next" aria-label="${t("rb.scrollRight")}" title="${t("rb.scrollRight")}" hidden>${icon("chevron", 26)}</button>
@@ -424,17 +425,21 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   };
   syncTopbarH();
   const stopRibbon = wireRibbon(topbarEl);
-  const sharing = topbarEl.querySelector<HTMLButtonElement>("#plan-sharing");
-  sharing?.addEventListener("click", async () => {
-    sharing.disabled = true;
-    try {
-      await openAclEditor(planId, snap.plan.name, () => sharing.focus(), isMB);
-    } catch (error) {
-      toastError(error);
-    } finally {
-      sharing.disabled = false;
-    }
-  });
+  const wireAccessButton = (id: string, mode: "permissions" | "sharing") => {
+    const button = topbarEl.querySelector<HTMLButtonElement>(`#${id}`);
+    button?.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await openAclEditor(planId, snap.plan.name, () => button.focus(), isMB, mode);
+      } catch (error) {
+        toastError(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  };
+  wireAccessButton("plan-permissions", "permissions");
+  wireAccessButton("plan-sharing", "sharing");
   topbarEl.querySelector("#shotOpts")?.addEventListener("click", () => {
     const btn = topbarEl.querySelector<HTMLElement>("#shotOpts")!;
     const panel = topbarEl.querySelector<HTMLElement>("#shotOptsPanel")!;

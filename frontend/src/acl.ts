@@ -23,11 +23,15 @@ export async function openAclEditor(
   planName: string,
   onClose?: () => void,
   isMB = false,
+  mode: "combined" | "permissions" | "sharing" = "combined",
 ): Promise<void> {
+  const showPermissions = mode !== "sharing";
+  const showLinks = mode !== "permissions";
+  const title = t(mode === "combined" ? "acl.heading" : mode === "permissions" ? "rb.permissions" : "rb.share");
   const [entries, candidates, phases] = await Promise.all([
-    api.planAcl(planId),
-    api.planAclCandidates(planId),
-    api.planPhases(planId).catch(() => [] as Phase[]),
+    showPermissions ? api.planAcl(planId) : [],
+    showPermissions ? api.planAclCandidates(planId) : [],
+    showLinks ? api.planPhases(planId).catch(() => [] as Phase[]) : [],
   ]);
   const nameOf = (t: string, id: string) =>
     candidates.find((c) => c.subject_type === t && c.subject_id === id)?.name ?? id.slice(0, 8);
@@ -39,19 +43,24 @@ export async function openAclEditor(
   document.body.appendChild(backdrop);
   backdrop.setAttribute("role", "dialog");
   backdrop.setAttribute("aria-modal", "true");
-  backdrop.setAttribute("aria-label", t("acl.heading"));
+  backdrop.setAttribute("aria-label", title);
   const close = () => {
     backdrop.remove();
     onClose?.();
   };
   backdrop.addEventListener("click", (e) => e.target === backdrop && close());
+  backdrop.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  const showError = (err: unknown) => {
+    backdrop.querySelector<HTMLElement>("[data-err]")!.textContent =
+      err instanceof ApiError ? err.message : t("common.error");
+  };
 
   const draw = () => {
     backdrop.innerHTML = `
       <div class="wiz" style="width:min(44rem,95vw)">
-        <div class="wiz-head"><strong>${t("acl.heading")} — ${esc(planName)}</strong><span class="grow"></span><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
+        <div class="wiz-head"><strong>${title} — ${esc(planName)}</strong><span class="grow"></span><button class="icon-btn" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x")}</button></div>
         <div class="wiz-body">
-          <table class="acl-tbl"><thead><tr>
+          ${showPermissions ? `<table class="acl-tbl"><thead><tr>
             <th>${t("acl.who")}</th><th>${t("acl.role")}</th><th>${t("acl.place")}</th><th>${t("acl.move")}</th><th>${t("acl.deletePerm")}</th><th>${t("acl.draw")}</th><th></th>
           </tr></thead><tbody>
           ${rows
@@ -85,20 +94,21 @@ export async function openAclEditor(
                 .join("")}
             </select>
           </div>
-          <p class="muted">${t("acl.legend")}</p>
-          <hr style="border-color:var(--border)"/>
-          <h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
+          <p class="muted">${t("acl.legend")}</p>` : ""}
+          ${mode === "combined" ? '<hr style="border-color:var(--border)"/>' : ""}
+          ${showLinks ? `<h3 style="margin:.4rem 0">${t("acl.publicLink")}</h3>
           <div id="shares"></div>
           <button id="sh-new">+ ${t("acl.createLink")}</button>
-          <div id="sh-form"></div>
+          <div id="sh-form"></div>` : ""}
         </div>
         <div class="wiz-config" style="max-height:none">
-          <span class="error" data-err></span>
-          <button class="primary" data-save>${t("common.save")}</button>
+          <span class="error" data-err role="alert"></span>
+          ${showPermissions ? `<button class="primary" data-save>${t("common.save")}</button>` : `<button data-close>${t("common.close")}</button>`}
         </div>
       </div>`;
 
     backdrop.querySelector("[data-x]")!.addEventListener("click", close);
+    backdrop.querySelector("[data-close]")?.addEventListener("click", close);
     backdrop.querySelectorAll<HTMLElement>("[data-f]").forEach((el) =>
       el.addEventListener("change", () => {
         const i = Number(el.dataset.i);
@@ -114,7 +124,7 @@ export async function openAclEditor(
         draw();
       }),
     );
-    backdrop.querySelector<HTMLSelectElement>("[data-add]")!.addEventListener("change", (e) => {
+    backdrop.querySelector<HTMLSelectElement>("[data-add]")?.addEventListener("change", (e) => {
       const v = (e.target as HTMLSelectElement).value;
       if (!v) return;
       const [t, id] = v.split(":");
@@ -130,15 +140,14 @@ export async function openAclEditor(
       draw();
     });
     backdrop.querySelector("#sh-new")?.addEventListener("click", () => openShareForm(null));
-    void renderShares();
+    if (showLinks) void renderShares().catch(showError);
 
-    backdrop.querySelector("[data-save]")!.addEventListener("click", async () => {
+    backdrop.querySelector("[data-save]")?.addEventListener("click", async () => {
       try {
         await api.putPlanAcl(planId, rows);
         close();
       } catch (err) {
-        backdrop.querySelector<HTMLElement>("[data-err]")!.textContent =
-          err instanceof ApiError ? err.message : t("common.error");
+        showError(err);
       }
     });
   };
@@ -178,8 +187,12 @@ export async function openAclEditor(
     );
     box.querySelectorAll<HTMLButtonElement>("[data-revoke]").forEach((b) =>
       b.addEventListener("click", async () => {
-        await api.revokeShare(planId, b.dataset.revoke!);
-        renderShares();
+        try {
+          await api.revokeShare(planId, b.dataset.revoke!);
+          await renderShares();
+        } catch (err) {
+          showError(err);
+        }
       }),
     );
     box.querySelectorAll<HTMLButtonElement>("[data-edit]").forEach((b) =>
@@ -265,13 +278,13 @@ export async function openAclEditor(
         if (s) await api.patchShare(planId, s.token, opts);
         else await api.createShare(planId, opts);
         host.innerHTML = "";
-        void renderShares();
+        await renderShares();
       } catch (err) {
-        backdrop.querySelector<HTMLElement>("[data-err]")!.textContent =
-          err instanceof ApiError ? err.message : t("common.error");
+        showError(err);
       }
     });
   }
 
   draw();
+  if (mode !== "combined") backdrop.querySelector<HTMLButtonElement>("[data-x]")?.focus();
 }
