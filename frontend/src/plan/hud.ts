@@ -85,13 +85,13 @@ export function initHud(ctx: PlanCtx): void {
   // Einrastflächen: Koordinaten unten mittig; Anzeigegröße unten links (gleiche Unterkante) oder oben links
   // (Abstand unter dem Band wie die obere Fläche der Werkzeugleiste), links bündig mit ihr (48 px, siehe toolbar.ts)
   const DOCK_BOTTOM = 36;
-  // Koordinaten: unten oder oben mittig (oben unter einer dort eingerasteten Werkzeugleiste) oder links gestapelt an der
-  // Anzeigegröße (über ihr unten links, unter ihr oben links)
+  // Koordinaten: unten oder oben mittig (oben unter einer dort eingerasteten Werkzeugleiste) oder links direkt in der
+  // Ecke; die Anzeigegröße (Rang 1) und das Layer-Panel (Rang 2) stapeln sich dann weiter zur Mitte
   makeMovable(hud, {
     plan: planId,
     key: "hud",
     docks: { bottom: DOCK_BOTTOM, top: 28, bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
-    dockStack: 1,
+    dockStack: 0,
   });
   // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
   const hudX = hud.querySelector<HTMLElement>('[data-hud="x"]')!;
@@ -101,6 +101,7 @@ export function initHud(ctx: PlanCtx): void {
     plan: planId,
     key: "mkscale",
     docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
+    dockStack: 1, // über bzw. unter den links eingerasteten Koordinaten
   });
   let lastCursorSent = 0;
   map.on("mousemove", (e) => {
