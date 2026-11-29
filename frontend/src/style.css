@@ -2958,3 +2958,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .rb-stack > .rb-small { width: 100%; justify-content: flex-start; padding-inline: .5rem; }
 /* Text im Auswahlfeld vertikal mittig: Zeilenhöhe = Innenhöhe (ohne Rahmen) */
 .plan-topbar .rb-stack > .tl-phasesel { line-height: calc(1.75rem - 2px); padding-block: 0; }
+/* Screenshot-Optionen im Band: Panel fest unter dem Knopf (das Band schneidet sonst ab), Position setzt plan.ts */
+.plan-topbar .pt-ribbon .shot-opts { position: fixed; right: auto; z-index: 30; }
+.plan-topbar .pt-ribbon .shot-wrap { position: static; }
+.plan-topbar .rb-stack > input[type="datetime-local"] { height: 1.75rem; max-width: none; }

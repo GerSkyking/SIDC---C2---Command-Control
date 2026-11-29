@@ -265,10 +265,10 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
       </div>
       <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
-        ${rbGroup("rb.g.image",
-          `<span class="shot-wrap">${rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") })}${shotOptsMarkup()}</span>` +
-          `<div class="rb-stack"><span class="rb-cap">${t("rb.dtg")}</span><input type="datetime-local" id="dtg" title="${t("map.dtg")}" aria-label="${t("map.dtg")}" /></div>`)}
-        ${rbGroup("rb.g.document", rbBig("pdf", t("rb.pdf"), { id: "briefing", title: t("briefing.export") }))}
+        ${rbGroup("rb.g.export",
+          rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
+          rbBig("pdf", t("rb.pdf"), { id: "briefing", title: t("briefing.export") }) +
+          `<div class="rb-stack shot-wrap"><input type="datetime-local" id="dtg" title="${t("map.dtg")}" aria-label="${t("map.dtg")}" />${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
       </div>
       <div class="pt-ribbon" id="rb-history" role="tabpanel" data-rb="history" hidden>
         ${rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
@@ -411,6 +411,13 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   };
   syncTopbarH();
   wireRibbon(topbarEl);
+  topbarEl.querySelector("#shotOpts")?.addEventListener("click", () => {
+    const btn = topbarEl.querySelector<HTMLElement>("#shotOpts")!;
+    const panel = topbarEl.querySelector<HTMLElement>("#shotOptsPanel")!;
+    const r = btn.getBoundingClientRect();
+    panel.style.top = `${r.bottom + 4}px`;
+    panel.style.left = `${Math.max(8, r.left)}px`;
+  });
   const topbarRO = new ResizeObserver(syncTopbarH);
   topbarRO.observe(topbarEl);
   window.addEventListener("resize", syncTopbarH);

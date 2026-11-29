@@ -1,6 +1,7 @@
 // Screenshot-Optionen (Auflösung + Format) — geteilt von plan.ts und publicview.ts.
 import type { Map as MlMap } from "maplibre-gl";
 import { t } from "./i18n";
+import { icon } from "./icons";
 
 export type ShotFormat = "png" | "jpeg" | "webp";
 export type ShotRes = "current" | "1920" | "2560" | "3840" | "custom";
@@ -56,9 +57,12 @@ export function mimeExt(fmt: ShotFormat): { mime: string; ext: string; quality?:
 }
 
 /** Caret-Button + Optionspanel, direkt hinter den Kamera-Button einsetzen. */
-export function shotOptsMarkup(): string {
+/** Optionen-Knopf + Panel. Mit `label` als beschrifteter Knopf (Band im Plan), sonst als kleiner Pfeil. */
+export function shotOptsMarkup(label?: string): string {
   return `
-    <button id="shotOpts" class="shot-caret" title="${t("shot.options")}" aria-haspopup="true">▾</button>
+    ${label
+      ? `<button type="button" id="shotOpts" class="rb-small shot-caret-lbl" title="${t("shot.options")}" aria-haspopup="true">${icon("settings", 16)}<span>${label}</span></button>`
+      : `<button id="shotOpts" class="shot-caret" title="${t("shot.options")}" aria-haspopup="true">▾</button>`}
     <div id="shotOptsPanel" class="shot-opts" hidden>
       <label>${t("shot.resolution")}
         <select data-so="res">
