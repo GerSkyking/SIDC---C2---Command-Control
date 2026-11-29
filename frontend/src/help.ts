@@ -168,21 +168,54 @@ export function openHelp(): void {
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create help-card ws-palette";
   dialog.setAttribute("aria-labelledby", "plan-help-title");
-  const [toolbar, ribbon, shortcuts, ...other] = (getLang() === "en" ? EN : DE).trim().split(/\n(?=### )/);
+  const [toolbar, ribbon, shortcuts, settings, notes, markers, images] = (getLang() === "en" ? EN : DE).trim().split(/\n(?=### )/);
+  const tabs = [
+    { id: "tools", label: "help.tabTools", main: mini(toolbar), details: [mini(markers)] },
+    { id: "plan", label: "help.tabPlan", main: mini(ribbon), details: [mini(notes), mini(images)] },
+    { id: "keys", label: "help.tabKeys", main: keybindSection(), details: [mini(shortcuts), mini(settings)] },
+  ];
   dialog.innerHTML = `<div class="plan-create-form">
-      <header class="plan-create-head">
-        <h2 id="plan-help-title">${t("help.title")}</h2>
-        <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
-      </header>
-      <div class="plan-create-body help-body">
-        <section class="help-section">${mini(toolbar)}</section>
-        <section class="help-section">${mini(ribbon)}</section>
-        <div class="help-aside">
-          ${[keybindSection(), mini(shortcuts), ...other.map(mini)].map((content) =>
-            `<section class="help-section">${content}</section>`).join("")}
+      <div class="help-nav">
+        <header class="plan-create-head">
+          <h2 id="plan-help-title">${t("help.title")}</h2>
+          <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
+        </header>
+        <div class="proj-tabs help-tabs" role="tablist" aria-labelledby="plan-help-title">
+          ${tabs.map(({ id, label }) => `<button type="button" class="proj-tab" role="tab" id="help-tab-${id}" aria-controls="help-panel-${id}">${t(label)}</button>`).join("")}
         </div>
       </div>
+      <div class="plan-create-body help-body">
+        ${tabs.map(({ id, main, details }) => `<div class="help-panel" id="help-panel-${id}" role="tabpanel" aria-labelledby="help-tab-${id}" tabindex="0" hidden>
+          <section class="help-section help-main">${main}</section>
+          <div class="help-details">${details.map((content) => `<section class="help-section">${content}</section>`).join("")}</div>
+        </div>`).join("")}
+      </div>
     </div>`;
+  const buttons = [...dialog.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+  const panels = [...dialog.querySelectorAll<HTMLElement>("[role=tabpanel]")];
+  const select = (index: number, focus = false) => {
+    buttons.forEach((button, i) => {
+      const active = i === index;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+      button.tabIndex = active ? 0 : -1;
+      panels[i].hidden = !active;
+    });
+    dialog.scrollTop = 0;
+    if (focus) buttons[index].focus();
+  };
+  buttons.forEach((button, i) => {
+    button.addEventListener("click", () => select(i));
+    button.addEventListener("keydown", (event) => {
+      const next = event.key === "ArrowRight" ? (i + 1) % tabs.length
+        : event.key === "ArrowLeft" ? (i + tabs.length - 1) % tabs.length
+        : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      select(next, true);
+    });
+  });
+  select(0);
   dialog.addEventListener("close", () => dialog.remove());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   dialog.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
