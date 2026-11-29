@@ -262,7 +262,6 @@ const HOT_GROUPS: { key: string; actions: HotAction[] }[] = [
 ];
 
 export type SettingsTab = "account" | "display" | "keys" | "notify" | "map";
-const TAB_KEY = "sidc_settings_tab";
 const TABS: { id: SettingsTab; icon: string; label: string }[] = [
   { id: "account", icon: "users", label: "settings.tabAccount" },
   { id: "display", icon: "monitor", label: "settings.tabDisplay" },
@@ -271,24 +270,16 @@ const TABS: { id: SettingsTab; icon: string; label: string }[] = [
   { id: "map", icon: "map", label: "settings.map" },
 ];
 
-// Benutzermenü oben rechts: „Konto“ öffnet direkt den Reiter Konto, „Einstellungen“ den zuletzt genutzten.
 document.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement | null)?.closest?.("[data-open-account], [data-open-settings]");
-  if (el) openSettings(el.hasAttribute("data-open-account") ? "account" : undefined);
+  if (el) openSettings(el.hasAttribute("data-open-account") ? "account" : "display");
 });
 
-export function openSettings(tab?: unknown): void {
+export function openSettings(tab: SettingsTab): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
   const tabs = TABS.filter((x) => x.id !== "map" || sections.size > 0);
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(TAB_KEY);
-  } catch {
-    /* ignore */
-  }
-  const wanted = typeof tab === "string" ? tab : saved;
-  const active: SettingsTab = tabs.find((x) => x.id === wanted)?.id ?? "account";
+  const active = tabs.find((x) => x.id === tab)?.id ?? "display";
 
   const LABEL = hotLabels();
   // Tastenkürzel: eine Gruppe zur Zeit (Untertabs), Zeilen zweispaltig – so passt jede Gruppe ohne Scrollen.
@@ -382,11 +373,6 @@ export function openSettings(tab?: unknown): void {
     }
     back.querySelectorAll<HTMLElement>(".set-panel").forEach((p) => (p.hidden = p.id !== `set-panel-${id}`));
     panels.scrollTop = 0;
-    try {
-      localStorage.setItem(TAB_KEY, id);
-    } catch {
-      /* ignore */
-    }
   };
   tabBtns.forEach((b, i) => {
     b.addEventListener("click", () => select(b.dataset.tab as SettingsTab));
