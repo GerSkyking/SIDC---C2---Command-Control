@@ -25,8 +25,9 @@ export function makeMovable(
     onClose?: () => void;
     resizable?: boolean;
     /** Einrastflächen. left: Abstand vom linken Rand in px, senkrecht und vertikal mittig unter der Topbar.
-     *  top: Abstand unter der Topbar in px, waagerecht (Klasse mv-horizontal) und horizontal mittig. */
-    docks?: { left?: number; top?: number };
+     *  top: Abstand unter der Topbar in px, waagerecht (Klasse mv-horizontal) und horizontal mittig.
+     *  bottom: Abstand vom unteren Fensterrand in px, horizontal mittig (Ausrichtung bleibt). */
+    docks?: { left?: number; top?: number; bottom?: number };
   },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
@@ -179,7 +180,7 @@ export function makeMovable(
   // Beim Ziehen erscheinen gestrichelte Flächen (links senkrecht, oben waagerecht). Wird das
   // Panel mit dem Griff in ihrer Nähe losgelassen, rastet es ein und bleibt bei Fenster- oder
   // Topbar-Änderungen mittig. Loslassen außerhalb speichert wie bisher x/y.
-  type Dock = "left" | "top";
+  type Dock = "left" | "top" | "bottom";
   const dockIds = (Object.keys(opts.docks ?? {}) as Dock[]).filter((k) => opts.docks?.[k] !== undefined);
   let docked: Dock | null = null;
   const setHorizontal = (on: boolean) => el.classList.toggle("mv-horizontal", on);
@@ -196,6 +197,11 @@ export function makeMovable(
   };
   const dockRect = (d: Dock) => {
     const guard = topGuard();
+    if (d === "bottom") {
+      const { w, h } = measure(false);
+      const top = Math.max(guard, window.innerHeight - h - (opts.docks?.bottom ?? 0));
+      return { left: Math.max(4, (window.innerWidth - w) / 2), top, width: Math.min(w, window.innerWidth - 8), height: h };
+    }
     if (d === "top") {
       const { w, h } = measure(true);
       const top = guard - 6 + (opts.docks?.top ?? 0);
@@ -260,7 +266,7 @@ export function makeMovable(
   const applyPos = () => {
     try {
       const p = JSON.parse(rd(posKey) || "null");
-      const d: Dock | null = p?.dock === "top" ? "top" : p?.dock ? "left" : null; // früher {dock: 1} = links
+      const d: Dock | null = p?.dock === "top" || p?.dock === "bottom" ? p.dock : p?.dock ? "left" : null; // früher {dock: 1} = links
       if (d && dockIds.includes(d)) {
         docked = d;
         applyDock();
