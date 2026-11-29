@@ -304,7 +304,8 @@ export function initTimeline(ctx: PlanCtx): void {
     const rowP = assignRows(players, spans);
     const rowB = assignRows(builders, spans);
     const maxRow = (m: Map<string, number>) => Math.max(0, ...[...m.values()].map((r) => r + 1));
-    const laneH = (n: number) => Math.max(30, n * 26 + 6);
+    // Mindesthöhe = Höhe mit einer Balkenreihe, damit eine leere Spur (z. B. Zeus ohne freigegebene Phasen) nicht springt
+    const laneH = (n: number) => Math.max(32, n * 26 + 6);
 
     const ticks: string[] = [];
     for (let t = Math.ceil(dom0 / stepMs) * stepMs; t <= dom1; t += stepMs) {
