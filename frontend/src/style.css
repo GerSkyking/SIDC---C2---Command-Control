@@ -2936,3 +2936,5 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-tab.active { color: var(--accent); border-color: transparent; border-bottom-color: var(--accent); }
 .rb-collapsed.plan-topbar .pt-tab.active { color: var(--fg); border-bottom-color: transparent; }
 #app > .plan-topbar .pt-ribbon .rb-big { font-size: .75rem; padding: .2rem .45rem; }
+/* Feste Bandhöhe: alle Reiter gleich hoch, kein Springen beim Wechsel */
+#app > .plan-topbar .pt-ribbon { height: 5.5rem; min-height: 0; box-sizing: border-box; overflow-y: hidden; }
