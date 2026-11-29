@@ -8,11 +8,14 @@ export function rbGroup(labelKey: string, body: string, cls = ""): string {
   return `<div class="rb-grp ${cls}" role="group" aria-label="${t(labelKey)}"><div class="rb-body">${body}</div><div class="rb-label">${t(labelKey)}</div></div>`;
 }
 
-export function rbTabs(tabs: readonly string[]): string {
+export function rbCollapseButton(): string {
+  return `<button type="button" class="icon-btn pt-collapse" id="rbCollapse" aria-expanded="true" title="${t("rb.collapse")}" aria-label="${t("rb.collapse")}">${icon("chevronDown", 16)}</button>`;
+}
+
+export function rbTabs(tabs: readonly string[], includeCollapse = true): string {
   return `<div class="pt-tabs" role="tablist" aria-label="${t("rb.label")}">
     ${tabs.map((tab) => `<button type="button" class="pt-tab" role="tab" data-rb-tab="${tab}" aria-controls="rb-${tab}">${t("rb.tab." + tab)}</button>`).join("")}
-    <span class="grow"></span>
-    <button type="button" class="icon-btn pt-collapse" id="rbCollapse" aria-expanded="true" title="${t("rb.collapse")}" aria-label="${t("rb.collapse")}">${icon("chevronDown", 16)}</button>
+    ${includeCollapse ? `<span class="grow"></span>${rbCollapseButton()}` : ""}
   </div>`;
 }
 

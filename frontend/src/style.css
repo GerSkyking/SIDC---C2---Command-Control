@@ -2973,7 +2973,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .rb-collapsed .pt-tab.active { color: var(--fg); border-bottom-color: transparent; font-weight: 400; }
 .pt-tab:focus-visible { outline-offset: -2px; }
 .pt-tabs .pt-collapse { align-self: center; width: 1.8rem; height: 1.8rem; flex: none; }
-.pt-tabs .pt-collapse .ic { transform: rotate(180deg); transition: transform .15s ease; }
+.pt-collapse .ic { transform: rotate(180deg); transition: transform .15s ease; }
 .rb-collapsed .pt-collapse .ic { transform: none; }
 .rb-strip { position: relative; min-inline-size: 0; }
 .rb-collapsed .rb-strip { display: none; }
@@ -3078,6 +3078,22 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-ribbon .shot-opts { position: fixed; right: auto; z-index: 30; }
 .plan-topbar .pt-ribbon .shot-wrap { position: static; }
 .plan-topbar .rb-stack > input[type="datetime-local"] { height: 1.75rem; max-width: none; }
+
+.pt-header-band { container-type: inline-size; border-bottom: 1px solid var(--border); }
+.pt-header-band .pt-head { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pt-nav, .pt-identity, .pt-controls { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.pt-nav .pt-back, .pt-controls > .icon-btn, .pt-identity .badge { flex: none; }
+.pt-nav .pt-tabs { align-self: stretch; border-bottom: 0; padding: 0; }
+.pt-identity { justify-content: center; }
+.pt-controls { justify-content: flex-end; }
+.pt-controls > .icon-btn { inline-size: var(--shell-control-size); block-size: var(--shell-control-size); }
+.pt-controls > .icon-btn .ic { width: 16px; height: 16px; }
+@container (max-width: 50rem) {
+  .pt-header-band .pt-head { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: .25rem; }
+  .pt-nav { display: contents; }
+  .pt-nav .pt-tabs { grid-column: 1 / -1; grid-row: 2; }
+  .pt-controls .presence { max-width: 5rem; }
+}
 
 .public-topbar .pt-back { flex: none; }
 .pub-plan-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; min-width: 0; }

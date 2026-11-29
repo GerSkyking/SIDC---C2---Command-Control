@@ -17,7 +17,7 @@ import { iconBtn } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
-import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon } from "./ribbon";
+import { rbBig, rbCollapseButton, rbGroup, rbScrollButtons, rbTabs, wireRibbon } from "./ribbon";
 import {
   createUi,
   IS_MOBILE,
@@ -241,17 +241,25 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
   root.innerHTML = `
     <div class="topbar plan-topbar ws-palette">
-      <div class="pt-head">
-        <a href="#/" class="pt-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back")}</a>
-        <strong class="pt-name">${esc(snap.plan.name)}</strong>
-        <span class="badge" title="${t("plan.yourRole")}">${esc(myPlan?.level ?? "?")}</span>
-        <span class="grow"></span>
-        <span class="presence" id="presence"></span>
-        ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
-        ${iconBtn("help", { id: "help", title: t("help.open") })}
-        ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
+      <div class="pt-header-band">
+        <div class="pt-head">
+          <div class="pt-nav">
+            <a href="#/" class="pt-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back")}</a>
+            ${rbTabs(["start", "view", "output"], false)}
+          </div>
+          <div class="pt-identity">
+            <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
+            <span class="badge" title="${t("plan.yourRole")}">${esc(myPlan?.level ?? "?")}</span>
+          </div>
+          <div class="pt-controls">
+            <span class="presence" id="presence"></span>
+            ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
+            ${iconBtn("help", { id: "help", title: t("help.open") })}
+            ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
+            ${rbCollapseButton()}
+          </div>
+        </div>
       </div>
-      ${rbTabs(["start", "view", "output"])}
       <div class="rb-strip">
       <div class="pt-ribbon" id="rb-start" role="tabpanel" data-rb="start">
         ${canEdit ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
