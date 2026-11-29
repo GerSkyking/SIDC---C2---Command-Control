@@ -12,6 +12,7 @@ export function initHud(ctx: PlanCtx): void {
   // ── Höhe aus den DEM-Kacheln lesen (terrarium-Encoding) ───────────────
   // Funktioniert auch ohne aktives Terrain-Mesh — so bleibt 2D ressourcenschonend.
   let demZoom = 0;
+  let demTpl = ""; // Kachel-URL aus der style.json (…/tiles/terrain/{z}/{x}/{y}.png)
   const demImg = new Map<string, ImageData | null>();
   const demBusy = new Set<string>();
   const DEM_MAX = 48; // ~48 Kacheln (je ~256 KB) im Speicher, älteste fliegen raus
@@ -25,13 +26,14 @@ export function initHud(ctx: PlanCtx): void {
       const ts = (() => {
         try {
           return map.getStyle()?.sources?.["terrain-dem"] as
-            | { minzoom?: number; maxzoom?: number }
+            | { minzoom?: number; maxzoom?: number; tiles?: string[] }
             | undefined;
         } catch {
           return undefined;
         }
       })();
       if (!ts) return null;
+      demTpl = ts.tiles?.[0] ?? `/api/maps/${mapId}/tiles/terrain/{z}/{x}/{y}.png`;
       demZoom = Math.min(ts.maxzoom ?? 12, Math.max(ts.minzoom ?? 0, 12));
     }
     const n = 2 ** demZoom;
@@ -65,7 +67,7 @@ export function initHud(ctx: PlanCtx): void {
           demSet(key, null);
           demBusy.delete(key);
         };
-        im.src = `/api/maps/${mapId}/terrain/${demZoom}/${tx}/${ty}.png`;
+        im.src = demTpl.replace("{z}", String(demZoom)).replace("{x}", String(tx)).replace("{y}", String(ty));
       }
       return null;
     }
