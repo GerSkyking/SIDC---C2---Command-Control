@@ -82,12 +82,19 @@ export function initHud(ctx: PlanCtx): void {
 
   // ── HUD (Cursor X/Y/Höhe) ──────────────────────────────────────────────
   const hud = root.querySelector<HTMLDivElement>("#hud")!;
-  makeMovable(hud, { plan: planId, key: "hud", docks: { bottom: 36 } });
+  // Einrastflächen unten: Koordinaten mittig, Anzeigegröße links bündig mit der Werkzeugleiste (48 px, siehe toolbar.ts);
+  // beide mit gleicher Unterkante
+  const DOCK_BOTTOM = 36;
+  makeMovable(hud, { plan: planId, key: "hud", docks: { bottom: DOCK_BOTTOM } });
   // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
   const hudX = hud.querySelector<HTMLElement>('[data-hud="x"]')!;
   const hudY = hud.querySelector<HTMLElement>('[data-hud="y"]')!;
   const hudH = hud.querySelector<HTMLElement>('[data-hud="h"]')!;
-  makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, { plan: planId, key: "mkscale" });
+  makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, {
+    plan: planId,
+    key: "mkscale",
+    docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM } },
+  });
   let lastCursorSent = 0;
   map.on("mousemove", (e) => {
     ctx.hoverLngLat = { lng: e.lngLat.lng, lat: e.lngLat.lat };
