@@ -1,13 +1,119 @@
 // Freigabe-Editor für einen Plan (nur Owner): Subjekte (User/Gruppe) → Rolle +
 // feingranulare Rechte (setzen / bewegen / löschen / malen).
 import { esc } from "./esc";
-import { api, ApiError, type AclEntry, type Phase, type PublicShareRow, type ShareOpts } from "./api";
+import { api, ApiError, type AclCandidate, type AclEntry, type Phase, type PublicShareRow, type ShareOpts } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { hoverHint } from "./ui";
+import { creationChoice, hoverHint } from "./ui";
 
 type Row = Omit<AclEntry, "id">;
-const permissionFields = ["can_place", "can_move", "can_delete", "can_draw"] as const;
+const permissions = [
+  { field: "can_place", label: "acl.place" },
+  { field: "can_move", label: "acl.move" },
+  { field: "can_delete", label: "acl.deletePerm" },
+  { field: "can_draw", label: "acl.draw" },
+] as const;
+const roles = ["viewer", "editor", "owner"] as const;
+
+function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], onAdd: (row: Row) => void): void {
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create acl-add-wizard ws-palette";
+  dialog.setAttribute("aria-label", t("acl.addSubject"));
+  const steps = [t("acl.who"), t("acl.role")];
+  dialog.innerHTML = `<form class="plan-create-form">
+    <header class="plan-create-head">
+      <h2>${t("acl.addSubject")}</h2>
+      <button type="button" class="icon-btn" data-cancel aria-label="${t("common.close")}">${icon("x", 18)}</button>
+    </header>
+    <ol class="plan-create-progress">
+      ${steps.map((label, i) => `<li><span class="plan-create-number" aria-hidden="true">${i + 1}</span><span>${label}</span></li>`).join("")}
+    </ol>
+    <div class="plan-create-body">
+      <fieldset class="plan-create-options" data-subject-panel>
+        <legend class="visually-hidden">${steps[0]}</legend>
+        <div class="plan-create-list">
+          ${candidates.map((candidate, i) => creationChoice("subject", String(i), `${candidate.name} · ${t("acl.subject." + candidate.subject_type)}`)).join("")}
+        </div>
+      </fieldset>
+      <section data-role-panel hidden>
+        <p class="muted" data-subject-name></p>
+        <fieldset class="plan-create-options">
+          <legend class="visually-hidden">${steps[1]}</legend>
+          <div class="plan-create-list">
+            ${roles.map((role) => creationChoice("role", role, t("acl.role." + role), role === "viewer")).join("")}
+          </div>
+        </fieldset>
+        <fieldset class="plan-create-options" data-rights hidden>
+          <legend>${t("acl.individual")}</legend>
+          <div class="plan-create-flags">
+            ${permissions.map(({ field, label }) => `<label><input type="checkbox" name="${field}" checked> ${t(label)}</label>`).join("")}
+          </div>
+        </fieldset>
+      </section>
+    </div>
+    <footer class="plan-create-foot">
+      <button type="button" data-back></button>
+      <button class="primary" type="submit"></button>
+    </footer>
+  </form>`;
+  const form = dialog.querySelector("form")!;
+  const subjectPanel = form.querySelector<HTMLElement>("[data-subject-panel]")!;
+  const rolePanel = form.querySelector<HTMLElement>("[data-role-panel]")!;
+  const progress = [...form.querySelectorAll("li")];
+  const next = form.querySelector<HTMLButtonElement>("[type=submit]")!;
+  const back = form.querySelector<HTMLButtonElement>("[data-back]")!;
+  const selectedSubject = () => form.querySelector<HTMLInputElement>('input[name="subject"]:checked');
+  const selectedRole = () => form.querySelector<HTMLInputElement>('input[name="role"]:checked')!;
+  let choosingRole = false;
+  let accepted: Row | undefined;
+  const paint = () => {
+    subjectPanel.hidden = choosingRole;
+    rolePanel.hidden = !choosingRole;
+    progress.forEach((step, i) => {
+      step.classList.toggle("complete", i === 0 && choosingRole);
+      if (i === Number(choosingRole)) step.setAttribute("aria-current", "step");
+      else step.removeAttribute("aria-current");
+    });
+    back.textContent = t(choosingRole ? "common.prev" : "common.cancel");
+    next.textContent = t(choosingRole ? "acl.confirmAdd" : "common.next");
+    next.disabled = !selectedSubject();
+    form.querySelector<HTMLElement>("[data-rights]")!.hidden = selectedRole().value !== "editor";
+  };
+  form.addEventListener("change", paint);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const selected = selectedSubject();
+    if (!selected) return;
+    const { subject_id, subject_type, name } = candidates[Number(selected.value)];
+    if (!choosingRole) {
+      choosingRole = true;
+      form.querySelector<HTMLElement>("[data-subject-name]")!.textContent = name;
+      paint();
+      selectedRole().focus({ preventScroll: true });
+      return;
+    }
+    const checked = (field: string) => form.querySelector<HTMLInputElement>(`[name="${field}"]`)!.checked;
+    accepted = { subject_id, subject_type, level: selectedRole().value as Row["level"],
+      can_place: checked("can_place"), can_move: checked("can_move"),
+      can_delete: checked("can_delete"), can_draw: checked("can_draw") };
+    dialog.close();
+  });
+  back.addEventListener("click", () => {
+    if (!choosingRole) return dialog.close();
+    choosingRole = false;
+    paint();
+    selectedSubject()?.focus({ preventScroll: true });
+  });
+  dialog.querySelector("[data-cancel]")!.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (accepted && host.open) onAdd(accepted);
+  });
+  paint();
+  host.append(dialog);
+  dialog.showModal();
+}
 
 async function openPermissions(planId: string, planName: string, onClose?: () => void): Promise<void> {
   const [entries, candidates] = await Promise.all([api.planAcl(planId), api.planAclCandidates(planId)]);
@@ -22,13 +128,13 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
     </header>
     <div class="plan-create-body acl-permissions-body">
       <div class="acl-permissions-tools">
-        <select data-add aria-label="${t("acl.addSubject")}" title="${t("tip.acl.add")}"></select>
+        <button type="button" data-add>${icon("plus", 16)}${t("acl.addSubject")}</button>
       </div>
       <div class="acl-permissions-table">
         <table class="acl-tbl">
           <thead><tr>
             <th scope="col">${t("acl.who")}</th><th scope="col">${t("acl.role")}</th>
-            ${["place", "move", "deletePerm", "draw"].map((key) => `<th scope="col">${t("acl." + key)}</th>`).join("")}
+            ${permissions.map(({ label }) => `<th scope="col">${t(label)}</th>`).join("")}
             <th scope="col"><span class="visually-hidden">${t("common.actions")}</span></th>
           </tr></thead>
           <tbody></tbody>
@@ -42,7 +148,7 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
     </footer>
   </form>`;
   const form = dialog.querySelector("form")!;
-  const add = dialog.querySelector<HTMLSelectElement>("[data-add]")!;
+  const add = dialog.querySelector<HTMLButtonElement>("[data-add]")!;
   const tableBody = dialog.querySelector("tbody")!;
   const error = dialog.querySelector<HTMLElement>(".error")!;
   const save = dialog.querySelector<HTMLButtonElement>("[type=submit]")!;
@@ -51,20 +157,18 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
     row.subject_id.slice(0, 8);
   dialog.querySelector(".acl-permissions-tools")!.append(hoverHint(t("acl.legend")));
 
+  const available = () => candidates.filter((c) => !rows.some((r) => r.subject_type === c.subject_type && r.subject_id === c.subject_id));
   const render = () => {
-    const available = candidates.filter((c) => !rows.some((r) => r.subject_type === c.subject_type && r.subject_id === c.subject_id));
-    add.innerHTML = `<option value="">${t("acl.addSubject")}</option>` + available
-      .map((c) => `<option value="${esc(c.subject_type + ":" + c.subject_id)}">${esc(c.name)}</option>`).join("");
-    add.disabled = available.length === 0;
+    add.disabled = available().length === 0;
     tableBody.innerHTML = rows.length ? rows.map((row, index) => {
       const name = esc(nameOf(row));
       return `<tr data-index="${index}">
         <th scope="row"><span class="acl-subject">${icon(row.subject_type === "group" ? "users" : "user", 16)}<span>${name}</span></span></th>
         <td><select data-role aria-label="${t("acl.role")} · ${name}">
-          ${(["viewer", "editor", "owner"] as const).map((role) =>
+          ${roles.map((role) =>
             `<option value="${role}" ${row.level === role ? "selected" : ""}>${t("acl.role." + role)}</option>`).join("")}
         </select></td>
-        ${permissionFields.map((field) => `<td><input type="checkbox" data-permission="${field}"
+        ${permissions.map(({ field }) => `<td><input type="checkbox" data-permission="${field}"
           title="${t("tip.acl." + field)}" aria-label="${t("tip.acl." + field)} · ${name}"
           ${row[field] ? "checked" : ""} ${row.level !== "editor" ? "disabled" : ""}></td>`).join("")}
         <td><button type="button" class="icon-btn danger" data-remove title="${t("common.delete")}" aria-label="${t("common.delete")} · ${name}">${icon("trash", 16)}</button></td>
@@ -81,7 +185,7 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
         input.disabled = row.level !== "editor";
       });
     } else {
-      row[control.dataset.permission as typeof permissionFields[number]] = control.checked;
+      row[control.dataset.permission as typeof permissions[number]["field"]] = control.checked;
     }
   });
   tableBody.addEventListener("click", (event) => {
@@ -93,14 +197,11 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
     const next = tableBody.querySelector<HTMLButtonElement>(`[data-index="${Math.min(index, rows.length - 1)}"] [data-remove]`);
     (next ?? add).focus();
   });
-  add.addEventListener("change", () => {
-    if (!add.value) return;
-    const [type, id] = add.value.split(":");
-    rows.push({ subject_type: type as Row["subject_type"], subject_id: id, level: "viewer",
-      can_place: true, can_move: true, can_delete: true, can_draw: true });
+  add.addEventListener("click", () => choosePermission(dialog, available(), (row) => {
+    rows.push(row);
     render();
     tableBody.querySelector<HTMLSelectElement>("tr:last-child select")?.focus();
-  });
+  }));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (save.disabled) return;
