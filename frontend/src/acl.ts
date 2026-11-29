@@ -19,7 +19,7 @@ function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], o
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create acl-add-wizard ws-palette";
   dialog.setAttribute("aria-label", t("acl.addSubject"));
-  const steps = [t("acl.who"), t("acl.role")];
+  const steps = [t("acl.who"), t("acl.role"), t("acl.individual")];
   dialog.innerHTML = `<form class="plan-create-form">
     <header class="plan-create-head">
       <h2>${t("acl.addSubject")}</h2>
@@ -29,6 +29,7 @@ function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], o
       ${steps.map((label, i) => `<li><span class="plan-create-number" aria-hidden="true">${i + 1}</span><span>${label}</span></li>`).join("")}
     </ol>
     <div class="plan-create-body">
+      <p class="muted acl-wizard-subject" data-subject-name hidden></p>
       <fieldset class="plan-create-options" data-subject-panel>
         <legend class="visually-hidden">${steps[0]}</legend>
         <div class="plan-create-list">
@@ -36,20 +37,19 @@ function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], o
         </div>
       </fieldset>
       <section data-role-panel hidden>
-        <p class="muted" data-subject-name></p>
         <fieldset class="plan-create-options">
           <legend class="visually-hidden">${steps[1]}</legend>
           <div class="plan-create-list">
             ${roles.map((role) => creationChoice("role", role, t("acl.role." + role), role === "viewer")).join("")}
           </div>
         </fieldset>
-        <fieldset class="plan-create-options" data-rights hidden>
-          <legend>${t("acl.individual")}</legend>
-          <div class="plan-create-flags">
-            ${permissions.map(({ field, label }) => `<label><input type="checkbox" name="${field}" checked> ${t(label)}</label>`).join("")}
-          </div>
-        </fieldset>
       </section>
+      <fieldset class="plan-create-options" data-rights hidden>
+        <legend class="visually-hidden">${steps[2]}</legend>
+        <div class="plan-create-list">
+          ${permissions.map(({ field, label }) => `<label class="plan-create-choice"><input type="checkbox" name="${field}" checked><span>${t(label)}</span></label>`).join("")}
+        </div>
+      </fieldset>
     </div>
     <footer class="plan-create-foot">
       <button type="button" data-back></button>
@@ -59,25 +59,30 @@ function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], o
   const form = dialog.querySelector("form")!;
   const subjectPanel = form.querySelector<HTMLElement>("[data-subject-panel]")!;
   const rolePanel = form.querySelector<HTMLElement>("[data-role-panel]")!;
+  const rightsPanel = form.querySelector<HTMLElement>("[data-rights]")!;
+  const subjectName = form.querySelector<HTMLElement>("[data-subject-name]")!;
+  const panels = [subjectPanel, rolePanel, rightsPanel];
   const progress = [...form.querySelectorAll("li")];
   const next = form.querySelector<HTMLButtonElement>("[type=submit]")!;
   const back = form.querySelector<HTMLButtonElement>("[data-back]")!;
   const selectedSubject = () => form.querySelector<HTMLInputElement>('input[name="subject"]:checked');
   const selectedRole = () => form.querySelector<HTMLInputElement>('input[name="role"]:checked')!;
-  let choosingRole = false;
+  let stepIndex = 0;
   let accepted: Row | undefined;
+  const isEditor = () => selectedRole().value === "editor";
+  const hasNext = () => stepIndex === 0 || (stepIndex === 1 && isEditor());
   const paint = () => {
-    subjectPanel.hidden = choosingRole;
-    rolePanel.hidden = !choosingRole;
+    panels.forEach((panel, i) => { panel.hidden = i !== stepIndex; });
+    subjectName.hidden = stepIndex === 0;
+    progress[2].hidden = !isEditor();
     progress.forEach((step, i) => {
-      step.classList.toggle("complete", i === 0 && choosingRole);
-      if (i === Number(choosingRole)) step.setAttribute("aria-current", "step");
+      step.classList.toggle("complete", i < stepIndex);
+      if (i === stepIndex) step.setAttribute("aria-current", "step");
       else step.removeAttribute("aria-current");
     });
-    back.textContent = t(choosingRole ? "common.prev" : "common.cancel");
-    next.textContent = t(choosingRole ? "acl.confirmAdd" : "common.next");
+    back.textContent = t(stepIndex > 0 ? "common.prev" : "common.cancel");
+    next.textContent = t(hasNext() ? "common.next" : "acl.confirmAdd");
     next.disabled = !selectedSubject();
-    form.querySelector<HTMLElement>("[data-rights]")!.hidden = selectedRole().value !== "editor";
   };
   form.addEventListener("change", paint);
   form.addEventListener("submit", (event) => {
@@ -85,11 +90,12 @@ function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], o
     const selected = selectedSubject();
     if (!selected) return;
     const { subject_id, subject_type, name } = candidates[Number(selected.value)];
-    if (!choosingRole) {
-      choosingRole = true;
-      form.querySelector<HTMLElement>("[data-subject-name]")!.textContent = name;
+    if (hasNext()) {
+      stepIndex++;
+      subjectName.textContent = name;
       paint();
-      selectedRole().focus({ preventScroll: true });
+      const focus = stepIndex === 1 ? selectedRole() : rightsPanel.querySelector<HTMLInputElement>("input");
+      focus?.focus({ preventScroll: true });
       return;
     }
     const checked = (field: string) => form.querySelector<HTMLInputElement>(`[name="${field}"]`)!.checked;
@@ -99,10 +105,10 @@ function choosePermission(host: HTMLDialogElement, candidates: AclCandidate[], o
     dialog.close();
   });
   back.addEventListener("click", () => {
-    if (!choosingRole) return dialog.close();
-    choosingRole = false;
+    if (stepIndex === 0) return dialog.close();
+    stepIndex--;
     paint();
-    selectedSubject()?.focus({ preventScroll: true });
+    (stepIndex === 0 ? selectedSubject() : selectedRole())?.focus({ preventScroll: true });
   });
   dialog.querySelector("[data-cancel]")!.addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
@@ -123,7 +129,7 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
   dialog.setAttribute("aria-labelledby", "acl-permissions-title");
   dialog.innerHTML = `<form class="plan-create-form">
     <header class="plan-create-head">
-      <div class="acl-title"><h2 id="acl-permissions-title">${t("rb.permissions")}</h2><p class="muted">${esc(planName)}</p></div>
+      <div class="acl-title"><div class="acl-title-line"><h2 id="acl-permissions-title">${t("rb.permissions")}</h2></div><p class="muted">${esc(planName)}</p></div>
       <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
     </header>
     <div class="plan-create-body acl-permissions-body">
@@ -155,7 +161,7 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
   const nameOf = (row: Row) =>
     candidates.find((candidate) => candidate.subject_type === row.subject_type && candidate.subject_id === row.subject_id)?.name ??
     row.subject_id.slice(0, 8);
-  dialog.querySelector(".acl-permissions-tools")!.append(hoverHint(t("acl.legend")));
+  dialog.querySelector(".acl-title-line")!.append(hoverHint(t("acl.legend")));
 
   const available = () => candidates.filter((c) => !rows.some((r) => r.subject_type === c.subject_type && r.subject_id === c.subject_id));
   const render = () => {
