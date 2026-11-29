@@ -130,7 +130,7 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
   dialog.innerHTML = `<form class="plan-create-form">
     <header class="plan-create-head">
       <div class="acl-title"><div class="acl-title-line"><h2 id="acl-permissions-title">${t("rb.permissions")}</h2></div><p class="muted">${esc(planName)}</p></div>
-      <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
     </header>
     <div class="plan-create-body acl-permissions-body">
       <div class="acl-permissions-tools">
