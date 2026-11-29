@@ -101,7 +101,7 @@ export function renderPlanTree(
   opts: TreeOpts,
 ): void {
   host.replaceChildren();
-  host.classList.add("workspace-explorer");
+  host.classList.add("workspace-explorer", "plan-explorer");
   const open = openSet();
   const subFolders = new Map<string, PlanFolder[]>();
   for (const f of folders) {
@@ -405,7 +405,8 @@ export function renderPlanTree(
 
       const renderFolderContents = () => {
         const kids = document.createElement("div");
-        kids.className = "tree-kids";
+        kids.className = "tree-kids plan-folder-children";
+        setDepth(kids, depth);
         renderChildren(f.id, kids, depth + 1);
         for (const p of folderPlans.get(f.id) ?? []) {
           const pr = planRow(p);
