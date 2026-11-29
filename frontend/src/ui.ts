@@ -189,7 +189,7 @@ export function sidebar(
       <button class="sb-toggle icon-btn" id="sbToggle" title="${t("common.menu")}" aria-label="${t("common.menu")}">${icon("chevron")}</button>
     </div>
     <div class="sb-nav">
-      ${item("plans", "plan", t("nav.plans"), "#/")}
+      ${item("plans", "map", t("nav.plans"), "#/")}
       ${item("projects", "folder", t("nav.projects"), "#/projects")}
       ${item("chat", "channel", t("nav.chat"), "#/chat")}
       ${item("trash", "trash", t("nav.trash"), "#/trash")}

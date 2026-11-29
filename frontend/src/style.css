@@ -693,7 +693,7 @@ select:disabled { cursor: default; opacity: .55; }
 .sb-item:hover { background: var(--elevated); }
 .sb-item.active { background: var(--accent-weak); font-weight: 600; }
 .sb-item.active .ic { color: var(--focus); }
-.sb-item.active .ic-a { fill: currentColor; }
+.sb-item.active .ic-a { fill: none; } /* aktiver Eintrag: nur Linien in Akzentfarbe, keine gefüllte Fläche */
 .sb-foot { border-top: 1px solid var(--border); padding-top: 0.5rem; }
 .sb-legal { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; margin-top: 0.35rem; font-size: 0.72rem; }
 .sb-legal a { color: var(--muted); text-decoration: none; }
