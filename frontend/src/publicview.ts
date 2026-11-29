@@ -203,8 +203,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       ${iconBtn("layers", { id: "layersBtn", title: t("tool.layers") })}
     </div>
     <button class="line-done" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
-    <div class="mk-scale ws-palette" id="mkScale">
-      <button type="button" class="mk-scale-head" title="${t("scale.toggle")}"><span>${t("scale.title")}</span><span class="chev">${icon("chevronDown", 14)}</span></button>
+    <div class="mk-scale ws-palette" id="mkScale" role="group" aria-label="${t("scale.title")}">
       <div class="mk-scale-row" title="${t("marker.scaleLocal")}">
         ${icon("marker", 13)}
         <input type="range" id="mkScaleIn" min="25" max="300" step="5" value="${Math.round(personalScale * 100)}" aria-label="${t("marker.scaleLocal")}" />
