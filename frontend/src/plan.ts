@@ -363,11 +363,10 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     <button class="line-done line-gear" id="strokeGear" title="${t("line.edit")}" hidden>${icon("settings", 16)}</button>
     <button class="line-done line-gear line-del" id="strokeDel" title="${t("line.delete")}" hidden>${icon("trash", 16)}</button>
     <div class="eraser-ring" id="eraserRing" hidden></div>
-    <div class="eraser-panel" id="eraserPanel" hidden>
-      <div class="fav-head">${t("tool.erase").split(" – ")[0]}</div>
-      <label>${t("erase.size")}</label>
-      <input type="range" id="eraserSize" min="8" max="150" step="1" aria-label="${t("erase.size")}" title="${t("tip.erase.size")}" />
-      <div class="muted" id="eraserInfo" style="font-size:.75rem"></div>
+    <div class="eraser-panel line-style ws-palette" id="eraserPanel" hidden>
+      <div class="fav-head ls-head">${t("tool.erase").split(" – ")[0]}<span data-ls-hint="${esc(t("tip.erase.size"))}"></span></div>
+      <label for="eraserSize">${t("erase.diameter")}</label>
+      <div class="ls-range ls-range-word"><input type="range" id="eraserSize" min="8" max="150" step="1" /><span id="eraserInfo"></span></div>
     </div>
     <div class="navcube" id="navcube" hidden></div>
     <div class="layers-panel" id="layersPanel" hidden></div>
