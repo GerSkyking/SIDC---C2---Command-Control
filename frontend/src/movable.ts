@@ -19,8 +19,10 @@ const KEEP_Y = 70;
 // Belegte Ecken links: Oberkanten der unten links und Unterkanten der oben links eingerasteten Panels.
 // Die links eingerastete Leiste zentriert sich im freien Raum dazwischen.
 // Änderungen melden sich per Ereignis „sidc-dock“ an alle verschiebbaren Panels.
+// Panels mit höherem Stapelrang (opts.dockStack) setzen sich an die Panels mit niedrigerem Rang statt in die Ecke.
 const bottomLeftTops = new Map<HTMLElement, number>();
 const topLeftBottoms = new Map<HTMLElement, number>();
+const cornerStack = new Map<HTMLElement, number>();
 const setCorner = (el: HTMLElement, bl: number | null, tl: number | null): void => {
   const same = (bottomLeftTops.get(el) ?? null) === bl && (topLeftBottoms.get(el) ?? null) === tl;
   if (same) return;
@@ -51,6 +53,8 @@ export function makeMovable(
       bottomLeft?: { left: number; bottom: number };
       topLeft?: { left: number; top: number };
     };
+    /** Stapelrang in den Ecken links (Standard 0): höherer Rang stapelt sich über bzw. unter Panels mit niedrigerem. */
+    dockStack?: number;
   },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
@@ -220,15 +224,26 @@ export function makeMovable(
   };
   const dockRect = (d: Dock) => {
     const guard = topGuard();
+    // Ecken links: Panels mit niedrigerem Stapelrang, die schon dort eingerastet sind, schieben dieses weiter zur Mitte
+    const below = (other: HTMLElement) =>
+      other !== el && other.isConnected && !other.hidden && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0);
     if (d === "topLeft") {
       const { w, h } = measure(false);
       const c = opts.docks?.topLeft ?? { left: 0, top: 0 };
-      return { left: c.left, top: guard - 6 + c.top, width: w, height: h };
+      let top = guard - 6 + c.top;
+      topLeftBottoms.forEach((b, other) => {
+        if (below(other)) top = Math.max(top, b + 8);
+      });
+      return { left: c.left, top, width: w, height: h };
     }
     if (d === "bottomLeft") {
       const { w, h } = measure(false);
       const c = opts.docks?.bottomLeft ?? { left: 0, bottom: 0 };
-      return { left: c.left, top: Math.max(guard, window.innerHeight - h - c.bottom), width: w, height: h };
+      let bottom = window.innerHeight - c.bottom;
+      bottomLeftTops.forEach((t, other) => {
+        if (below(other)) bottom = Math.min(bottom, t - 8);
+      });
+      return { left: c.left, top: Math.max(guard, bottom - h), width: w, height: h };
     }
     if (d === "bottom") {
       const { w, h } = measure(false);
@@ -312,7 +327,8 @@ export function makeMovable(
     // Topbar-Höhe (Band ein-/ausgeklappt) steht als Variable am Elternelement
     if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
     new ResizeObserver(() => applyDock()).observe(el);
-    if (dockIds.includes("left")) document.addEventListener("sidc-dock", applyDock);
+    cornerStack.set(el, opts.dockStack ?? 0);
+    if (dockIds.some((d) => d === "left" || d === "topLeft" || d === "bottomLeft")) document.addEventListener("sidc-dock", applyDock);
   }
 
   const applyPos = () => {
