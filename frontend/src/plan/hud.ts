@@ -82,8 +82,8 @@ export function initHud(ctx: PlanCtx): void {
 
   // ── HUD (Cursor X/Y/Höhe) ──────────────────────────────────────────────
   const hud = root.querySelector<HTMLDivElement>("#hud")!;
-  // Einrastflächen unten: Koordinaten mittig, Anzeigegröße links bündig mit der Werkzeugleiste (48 px, siehe toolbar.ts);
-  // beide mit gleicher Unterkante
+  // Einrastflächen: Koordinaten unten mittig; Anzeigegröße unten links (gleiche Unterkante) oder oben links
+  // (Abstand unter dem Band wie die obere Fläche der Werkzeugleiste), links bündig mit ihr (48 px, siehe toolbar.ts)
   const DOCK_BOTTOM = 36;
   makeMovable(hud, { plan: planId, key: "hud", docks: { bottom: DOCK_BOTTOM } });
   // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
@@ -93,7 +93,7 @@ export function initHud(ctx: PlanCtx): void {
   makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, {
     plan: planId,
     key: "mkscale",
-    docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM } },
+    docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
   });
   let lastCursorSent = 0;
   map.on("mousemove", (e) => {

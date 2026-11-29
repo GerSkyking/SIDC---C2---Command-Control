@@ -16,13 +16,18 @@ export interface Movable {
 const KEEP_X = 140;
 const KEEP_Y = 70;
 
-// Oberkanten der unten links eingerasteten Panels: die links eingerastete Leiste zentriert sich im Raum darüber.
+// Belegte Ecken links: Oberkanten der unten links und Unterkanten der oben links eingerasteten Panels.
+// Die links eingerastete Leiste zentriert sich im freien Raum dazwischen.
 // Änderungen melden sich per Ereignis „sidc-dock“ an alle verschiebbaren Panels.
 const bottomLeftTops = new Map<HTMLElement, number>();
-const setBottomLeftTop = (el: HTMLElement, top: number | null): void => {
-  if ((bottomLeftTops.get(el) ?? null) === top) return;
-  if (top === null) bottomLeftTops.delete(el);
-  else bottomLeftTops.set(el, top);
+const topLeftBottoms = new Map<HTMLElement, number>();
+const setCorner = (el: HTMLElement, bl: number | null, tl: number | null): void => {
+  const same = (bottomLeftTops.get(el) ?? null) === bl && (topLeftBottoms.get(el) ?? null) === tl;
+  if (same) return;
+  if (bl === null) bottomLeftTops.delete(el);
+  else bottomLeftTops.set(el, bl);
+  if (tl === null) topLeftBottoms.delete(el);
+  else topLeftBottoms.set(el, tl);
   document.dispatchEvent(new Event("sidc-dock"));
 };
 
@@ -37,8 +42,15 @@ export function makeMovable(
     /** Einrastflächen. left: Abstand vom linken Rand in px, senkrecht und vertikal mittig unter der Topbar.
      *  top: Abstand unter der Topbar in px, waagerecht (Klasse mv-horizontal) und horizontal mittig.
      *  bottom: Abstand vom unteren Fensterrand in px, horizontal mittig (Ausrichtung bleibt).
-     *  bottomLeft: Ecke unten links, Abstände vom linken und unteren Fensterrand in px. */
-    docks?: { left?: number; top?: number; bottom?: number; bottomLeft?: { left: number; bottom: number } };
+     *  bottomLeft: Ecke unten links, Abstände vom linken und unteren Fensterrand in px.
+     *  topLeft: Ecke oben links, Abstand vom linken Rand und unter der Topbar in px. */
+    docks?: {
+      left?: number;
+      top?: number;
+      bottom?: number;
+      bottomLeft?: { left: number; bottom: number };
+      topLeft?: { left: number; top: number };
+    };
   },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
@@ -191,7 +203,7 @@ export function makeMovable(
   // Beim Ziehen erscheinen gestrichelte Flächen (links senkrecht, oben waagerecht). Wird das
   // Panel mit dem Griff in ihrer Nähe losgelassen, rastet es ein und bleibt bei Fenster- oder
   // Topbar-Änderungen mittig. Loslassen außerhalb speichert wie bisher x/y.
-  type Dock = "left" | "top" | "bottom" | "bottomLeft";
+  type Dock = "left" | "top" | "bottom" | "bottomLeft" | "topLeft";
   const dockIds = (Object.keys(opts.docks ?? {}) as Dock[]).filter((k) => opts.docks?.[k] !== undefined);
   let docked: Dock | null = null;
   const setHorizontal = (on: boolean) => el.classList.toggle("mv-horizontal", on);
@@ -208,6 +220,11 @@ export function makeMovable(
   };
   const dockRect = (d: Dock) => {
     const guard = topGuard();
+    if (d === "topLeft") {
+      const { w, h } = measure(false);
+      const c = opts.docks?.topLeft ?? { left: 0, top: 0 };
+      return { left: c.left, top: guard - 6 + c.top, width: w, height: h };
+    }
     if (d === "bottomLeft") {
       const { w, h } = measure(false);
       const c = opts.docks?.bottomLeft ?? { left: 0, bottom: 0 };
@@ -225,11 +242,15 @@ export function makeMovable(
     }
     const { w, h } = measure(false);
     let bottom = window.innerHeight - 8;
+    let start = guard;
     bottomLeftTops.forEach((t, other) => {
       if (other !== el && other.isConnected && !other.hidden) bottom = Math.min(bottom, t - 8);
     });
-    const avail = Math.max(120, bottom - guard);
-    const top = guard + Math.max(0, (avail - h) / 2);
+    topLeftBottoms.forEach((b, other) => {
+      if (other !== el && other.isConnected && !other.hidden) start = Math.max(start, b + 8);
+    });
+    const avail = Math.max(120, bottom - start);
+    const top = start + Math.max(0, (avail - h) / 2);
     return { left: opts.docks?.left ?? 0, top, width: w, height: Math.min(h, avail) };
   };
   const dockAllowed = () => dockIds.length > 0 && !window.matchMedia("(max-width: 760px)").matches;
@@ -251,7 +272,11 @@ export function makeMovable(
       el.style.maxHeight = `${Math.floor(d.height)}px`;
       el.style.overflowY = "auto";
     }
-    if (docked === "bottomLeft") setBottomLeftTop(el, Math.round(d.top));
+    setCorner(
+      el,
+      docked === "bottomLeft" ? Math.round(d.top) : null,
+      docked === "topLeft" ? Math.round(d.top + el.offsetHeight) : null,
+    );
   };
   const zones = new Map<Dock, HTMLElement>();
   const showZones = () => {
@@ -293,7 +318,7 @@ export function makeMovable(
   const applyPos = () => {
     try {
       const p = JSON.parse(rd(posKey) || "null");
-      const d: Dock | null = p?.dock === "top" || p?.dock === "bottom" || p?.dock === "bottomLeft" ? p.dock : p?.dock ? "left" : null; // früher {dock: 1} = links
+      const d: Dock | null = ["top", "bottom", "bottomLeft", "topLeft"].includes(p?.dock) ? p.dock : p?.dock ? "left" : null; // früher {dock: 1} = links
       if (d && dockIds.includes(d)) {
         docked = d;
         applyDock();
@@ -359,7 +384,7 @@ export function makeMovable(
     const dx = e.clientX - r.left;
     const dy = e.clientY - r.top;
     docked = null;
-    setBottomLeftTop(el, null);
+    setCorner(el, null, null);
     if (el.classList.contains("mv-horizontal")) setHorizontal(false); // beim Herausziehen wieder senkrecht
     showZones();
     const onMove = (ev: MouseEvent) => {
@@ -401,7 +426,7 @@ export function makeMovable(
 
   const reset = () => {
     docked = null;
-    setBottomLeftTop(el, null);
+    setCorner(el, null, null);
     setHorizontal(false);
     try {
       for (const k of [posKey, ...(resizeHandle ? [sizeKey] : [])]) {
