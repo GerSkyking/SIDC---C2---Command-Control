@@ -4,6 +4,7 @@ import { esc } from "./esc";
 import { api, ApiError, type AclCandidate, type AclEntry, type Phase, type PublicShareRow, type ShareOpts } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
+import { confirmDialog } from "./notify";
 import { creationChoice, hoverHint } from "./ui";
 
 type Row = Omit<AclEntry, "id">;
@@ -219,10 +220,16 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
       row[control.dataset.permission as typeof permissions[number]["field"]] = control.checked;
     }
   });
-  tableBody.addEventListener("click", (event) => {
-    const button = (event.target as Element).closest("[data-remove]");
+  tableBody.addEventListener("click", async (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("[data-remove]");
     if (!button) return;
-    const index = Number(button.closest<HTMLTableRowElement>("tr")!.dataset.index);
+    const row = rows[Number(button.closest<HTMLTableRowElement>("tr")!.dataset.index)];
+    button.focus({ preventScroll: true });
+    const confirmed = await confirmDialog(t("acl.confirmRemove").replace("{name}", () => nameOf(row)), {
+      danger: true, trash: true, okLabel: t("common.delete"),
+    });
+    const index = rows.indexOf(row);
+    if (!confirmed || !dialog.open || index < 0) return;
     rows.splice(index, 1);
     render();
     const next = tableBody.querySelector<HTMLButtonElement>(`[data-index="${Math.min(index, rows.length - 1)}"] [data-remove]`);
