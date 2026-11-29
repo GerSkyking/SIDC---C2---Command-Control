@@ -136,8 +136,9 @@ export function initMapClicks(ctx: PlanCtx): void {
     if ((e as { defaultPrevented?: boolean }).defaultPrevented) return;
 
     // Linie/Messlinie wählen: auch Klicks NAHE der Linie zählen (Radius ≈ Mauszeiger), nicht nur der Pixel darunter
+    // Im Punkt-Werkzeug wählt ein Klick auf einen bestehenden Punkt diesen aus (statt einen weiteren daraufzusetzen)
     const pickIdle =
-      ctx.mode === "move" || ctx.mode === "markermove" || (ctx.mode === "line" && !ctx.linePts.length) || (ctx.mode === "measure" && !ctx.measureActive.length);
+      ctx.mode === "move" || ctx.mode === "markermove" || ctx.mode === "dot" || (ctx.mode === "line" && !ctx.linePts.length) || (ctx.mode === "measure" && !ctx.measureActive.length);
     if (pickIdle) {
       const R = 12;
       const box: [maplibregl.PointLike, maplibregl.PointLike] = [
@@ -149,13 +150,13 @@ export function initMapClicks(ctx: PlanCtx): void {
       const fillLayer = (ctx.mode === "move" || ctx.mode === "markermove") && map.getLayer("stroke-areas-fill") ? "stroke-areas-fill" : null;
       const sid =
         ctx.mode !== "measure" && caps.draw
-          ? ((map.queryRenderedFeatures(box, { layers: ["stroke-dots", "strokes"].filter((l) => map.getLayer(l)) })[0]?.properties?.id as
+          ? ((map.queryRenderedFeatures(box, { layers: (ctx.mode === "dot" ? ["stroke-dots"] : ["stroke-dots", "strokes"]).filter((l) => map.getLayer(l)) })[0]?.properties?.id as
               | string
               | undefined) ??
             (fillLayer ? (map.queryRenderedFeatures(e.point, { layers: [fillLayer] })[0]?.properties?.sid as string | undefined) : undefined))
           : undefined;
       const mid =
-        !sid && ctx.mode !== "line"
+        !sid && ctx.mode !== "line" && ctx.mode !== "dot"
           ? (map.queryRenderedFeatures(box, { layers: ["measure-line"] })[0]?.properties?.mid as string | undefined)
           : undefined;
       if (sid || (mid && mid !== "__active")) {
