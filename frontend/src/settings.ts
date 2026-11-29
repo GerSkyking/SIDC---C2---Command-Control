@@ -230,7 +230,7 @@ function hotLabels(): Record<HotAction, string> {
     dot: t("tool.dot"),
     markermove: t("tool.markermove"),
     measure: t("tool.measure"),
-    erase: t("tool.erase"),
+    erase: t("hot.erase"),
     text: t("tool.text"),
     fav: t("tool.fav"),
     place: t("tool.marker"),
