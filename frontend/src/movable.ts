@@ -100,6 +100,9 @@ export function makeMovable(
     noDrag?: boolean;
     /** Stapelrang in den Ecken links (Standard 0): höherer Rang stapelt sich über bzw. unter Panels mit niedrigerem. */
     dockStack?: number;
+    /** Fläche oben mittig nur, wenn dort kein Panel mit niedrigerem Rang (z. B. die Werkzeugleiste) eingerastet ist —
+     *  deren Werkzeug-Panels öffnen darunter. Sonst wird sie nicht angeboten bzw. das Panel weicht auf defaultDock aus. */
+    topExclusive?: boolean;
   },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
@@ -348,36 +351,49 @@ export function makeMovable(
     return { left: opts.docks?.left ?? 0, top, width: w, height: Math.min(h, avail) };
   };
   const dockAllowed = () => dockIds.length > 0 && !window.matchMedia("(max-width: 760px)").matches;
+  // Fläche oben mittig belegt durch ein Panel mit niedrigerem Rang (topExclusive)?
+  const topTaken = (): boolean => {
+    if (!opts.topExclusive) return false;
+    let taken = false;
+    topCenterBottoms.forEach((_b, other) => {
+      if (other !== el && shown(other) && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0)) taken = true;
+    });
+    return taken;
+  };
+  // Angezeigte Fläche: bei belegter Fläche oben mittig vorübergehend die Standardfläche (gespeichert bleibt „oben“)
+  const effectiveDock = (d: Dock): Dock =>
+    d === "top" && topTaken() && opts.defaultDock && opts.defaultDock !== "top" ? opts.defaultDock : d;
   const applyDock = () => {
     if (!shown(el)) return;
     if (!docked || !dockAllowed()) {
       if (el.classList.contains("mv-horizontal")) setHorizontal(false);
       return;
     }
-    const d = dockRect(docked);
-    setHorizontal(docked === "top");
+    const eff = effectiveDock(docked);
+    const d = dockRect(eff);
+    setHorizontal(eff === "top");
     el.style.left = `${Math.round(d.left)}px`;
     el.style.top = `${Math.round(d.top)}px`;
     el.style.right = "auto";
     el.style.bottom = "auto";
     fit();
-    if (docked === "left" && d.height < el.offsetHeight) {
+    if (eff === "left" && d.height < el.offsetHeight) {
       // Zu hoch für den Raum über einem Panel unten links: begrenzen und scrollen
       el.style.maxHeight = `${Math.floor(d.height)}px`;
       el.style.overflowY = "auto";
     }
     // „Daneben“-Flächen ohne Nachbar landen selbst in der Ecke: dann belegen sie die Ecke wie bottomLeft/topLeft
     // (sonst rechnet z. B. die links eingerastete Leiste sie beim Zentrieren nicht ein)
-    const inCornerBL = docked === "bottomLeftSide" && Math.round(d.left) <= (opts.docks?.bottomLeftSide?.left ?? 0);
-    const inCornerTL = docked === "topLeftSide" && Math.round(d.left) <= (opts.docks?.topLeftSide?.left ?? 0);
+    const inCornerBL = eff === "bottomLeftSide" && Math.round(d.left) <= (opts.docks?.bottomLeftSide?.left ?? 0);
+    const inCornerTL = eff === "topLeftSide" && Math.round(d.left) <= (opts.docks?.topLeftSide?.left ?? 0);
     setCorner(
       el,
-      docked === "bottomLeft" || inCornerBL ? Math.round(d.top) : null,
-      docked === "topLeft" || inCornerTL ? Math.round(d.top + el.offsetHeight) : null,
-      docked === "top" ? Math.round(d.top + el.offsetHeight) : null,
-      docked === "bottomLeft" ? Math.round(d.left + el.offsetWidth) : null,
-      docked === "topLeft" ? Math.round(d.left + el.offsetWidth) : null,
-      docked === "topLeft" ? Math.round(d.top) : null,
+      eff === "bottomLeft" || inCornerBL ? Math.round(d.top) : null,
+      eff === "topLeft" || inCornerTL ? Math.round(d.top + el.offsetHeight) : null,
+      eff === "top" ? Math.round(d.top + el.offsetHeight) : null,
+      eff === "bottomLeft" ? Math.round(d.left + el.offsetWidth) : null,
+      eff === "topLeft" ? Math.round(d.left + el.offsetWidth) : null,
+      eff === "topLeft" ? Math.round(d.top) : null,
     );
   };
   const zones = new Map<Dock, HTMLElement>();
@@ -385,6 +401,7 @@ export function makeMovable(
     if (!dockAllowed()) return;
     const seen = new Set<string>();
     for (const id of dockIds) {
+      if (id === "top" && topTaken()) continue; // oben mittig belegt (Werkzeugleiste) → nicht anbieten
       const d = dockRect(id);
       // Flächen an derselben Stelle (z. B. „daneben“ ohne Bezugs-Panel = Ecke) nur einmal anbieten
       const key = `${Math.round(d.left)}/${Math.round(d.top)}`;
