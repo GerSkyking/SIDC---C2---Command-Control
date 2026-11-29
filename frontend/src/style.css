@@ -3324,3 +3324,6 @@ a.login-oidc:hover { background: var(--elevated); }
   .img-rail.ws-palette { right: 48px; transform: translateX(calc(100% + 48px + 1rem)); }
   .img-rail.ws-palette.open { transform: none; }
 }
+/* Werkzeug-Panels beim Aufzoomen (toolPanels.ts): kein kurz aufblitzender Scrollbalken */
+.tp-opening { overflow: hidden !important; scrollbar-width: none; }
+.tp-opening::-webkit-scrollbar { display: none; }

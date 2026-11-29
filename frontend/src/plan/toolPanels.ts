@@ -45,13 +45,18 @@ export function anchorToolPanel(panel: HTMLElement, button: HTMLElement, toolbar
     if (wasHidden && !nowHidden) {
       position();
       if (!reduced()) {
-        panel.animate(
+        // Während des Aufzoomens keinen Scrollbalken zeigen (Höhenbegrenzung greift kurz, bevor die Lage stimmt)
+        panel.classList.add("tp-opening");
+        const anim = panel.animate(
           [
             { opacity: 0, transform: "scale(0.85)" },
             { opacity: 1, transform: "none" },
           ],
           { duration: 180, easing: "cubic-bezier(.2,.9,.3,1)" },
         );
+        const done = () => panel.classList.remove("tp-opening");
+        anim.onfinish = done;
+        anim.oncancel = done;
       }
     }
     wasHidden = nowHidden;
