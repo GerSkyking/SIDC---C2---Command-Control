@@ -294,7 +294,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     <div id="map"></div>
     <div id="annots" class="annots"></div>
     <div id="plan-images" class="plan-images"></div>
-    <div class="toolbar" id="toolbar">
+    <div class="toolbar ws-palette" id="toolbar">
       ${
         canEdit
           ? iconBtn("pan", { data: { mode: "move" }, active: true, title: t("tool.move") + hk("mapMove") }) +

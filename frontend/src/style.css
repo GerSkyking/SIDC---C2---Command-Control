@@ -3175,3 +3175,16 @@ a.login-oidc:hover { background: var(--elevated); }
   .pub-phase-bar { padding-inline: .5rem; }
   .pub-phase-label { display: none; }
 }
+
+/* Werkzeugleiste der Karte in der Arbeitsflächen-Palette: Fläche wie das Band, aktives Werkzeug wie in Seitenleiste und Band */
+.toolbar.ws-palette { background: var(--surface-2); border-color: var(--border); gap: .15rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); }
+:root[data-theme="light"] .toolbar.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.toolbar.ws-palette button { border-radius: var(--r-sm); color: var(--fg); }
+.toolbar.ws-palette button .ic-a { fill: none; }
+.toolbar.ws-palette button:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); }
+.toolbar.ws-palette button.active,
+.toolbar.ws-palette button.active:hover:not(:disabled) { background: var(--accent-weak); border-color: var(--border); color: var(--accent); }
+.toolbar.ws-palette button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.toolbar.ws-palette .tb-sep { margin: .25rem .35rem; }
+.toolbar.ws-palette > .mv-bar { justify-content: center; margin: -.1rem 0 .1rem; color: var(--muted); }
