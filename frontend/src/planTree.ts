@@ -229,8 +229,7 @@ export function renderPlanTree(
     row.className = "tree-row tree-leaf";
     row.draggable = true;
     const canManage = p.level === "owner" || p.level === "editor";
-    row.innerHTML =
-      planLabel(p) + `<span class="badge" title="${t("tip.plan.level")}">${t("acl.role." + p.level)}</span>`;
+    renderPlanLabel(row, p);
     rowActions(row, p.name,
       (canManage
         ? action(t("common.rename"), "edit", "data-ren") + action(t("plans.moveTo"), "move", "data-move")
@@ -260,9 +259,20 @@ export function renderPlanTree(
     return row;
   };
 
-  const planLabel = (p: PlanItem): string =>
-    explorerLeafLabel(`#/plans/${p.id}`, p.name, "map",
-      opts.mapName ? `<span class="tree-map" title="${t("plans.map")}">${esc(opts.mapName(p.map_id))}</span>` : "");
+  const renderPlanLabel = (row: HTMLElement, p: PlanItem): void => {
+    row.innerHTML = explorerLeafLabel(`#/plans/${p.id}`, p.name, "map",
+      opts.mapName ? `<span class="tree-map" title="${t("plans.map")}">${esc(opts.mapName(p.map_id))}</span>` : "") +
+      `<span class="badge" title="${t("tip.plan.level")}">${t("acl.role." + p.level)}</span>`;
+    const preview = document.createElement("img");
+    preview.className = "tree-thumb";
+    preview.alt = "";
+    preview.loading = "lazy";
+    preview.decoding = "async";
+    preview.draggable = false;
+    preview.addEventListener("load", () => preview.setAttribute("data-loaded", ""), { once: true });
+    preview.src = `/plans/${encodeURIComponent(p.id)}/thumbnail`;
+    row.querySelector(".tree-leaf-icon")!.append(preview);
+  };
 
   /** Virtueller Ordner „Projekte → Projektname → Pläne": nur Lesen/Öffnen, Rechte regelt die Plan-Freigabe. */
   const renderProjectPlans = (box: HTMLElement) => {
@@ -309,7 +319,7 @@ export function renderPlanTree(
       const row = document.createElement("div");
       row.className = "tree-row tree-leaf";
       setDepth(row, depth);
-      row.innerHTML = planLabel(p) + `<span class="badge" title="${t("tip.plan.level")}">${t("acl.role." + p.level)}</span>`;
+      renderPlanLabel(row, p);
       if (p.level === "owner") {
         rowActions(row, p.name, accessActions);
         wirePlanAccess(row, p);
