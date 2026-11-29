@@ -24,8 +24,9 @@ export function makeMovable(
     pinnable?: boolean;
     onClose?: () => void;
     resizable?: boolean;
-    /** Einrastfläche: Abstand vom linken Rand in px, vertikal mittig im Kartenbereich unter der Topbar. */
-    dockLeft?: number;
+    /** Einrastflächen. left: Abstand vom linken Rand in px, senkrecht und vertikal mittig unter der Topbar.
+     *  top: Abstand unter der Topbar in px, waagerecht (Klasse mv-horizontal) und horizontal mittig. */
+    docks?: { left?: number; top?: number };
   },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
@@ -174,52 +175,82 @@ export function makeMovable(
     }
   };
 
-  // ── Einrastfläche ──────────────────────────────────────────────────────
-  // Beim Ziehen erscheint links eine gestrichelte Fläche. Wird das Panel in ihrer Nähe
-  // losgelassen, rastet es ein und bleibt bei Fenster- oder Topbar-Änderungen mittig.
-  // Frei verschieben bleibt möglich: Loslassen außerhalb speichert wie bisher x/y.
-  let docked = false;
-  const dockRect = () => {
-    const guard = topGuard();
-    // Natürliche Höhe ohne die Begrenzung aus fit() messen (Flex-Kinder stauchen sonst mit)
+  // ── Einrastflächen ─────────────────────────────────────────────────────
+  // Beim Ziehen erscheinen gestrichelte Flächen (links senkrecht, oben waagerecht). Wird das
+  // Panel mit dem Griff in ihrer Nähe losgelassen, rastet es ein und bleibt bei Fenster- oder
+  // Topbar-Änderungen mittig. Loslassen außerhalb speichert wie bisher x/y.
+  type Dock = "left" | "top";
+  const dockIds = (Object.keys(opts.docks ?? {}) as Dock[]).filter((k) => opts.docks?.[k] !== undefined);
+  let docked: Dock | null = null;
+  const setHorizontal = (on: boolean) => el.classList.toggle("mv-horizontal", on);
+  // Natürliche Größe in der jeweiligen Ausrichtung, ohne die Begrenzung aus fit() (Flex-Kinder stauchen sonst mit)
+  const measure = (horizontal: boolean) => {
+    const was = el.classList.contains("mv-horizontal");
     const mh = el.style.maxHeight;
+    setHorizontal(horizontal);
     el.style.maxHeight = "";
-    const h = el.offsetHeight;
+    const size = { w: el.offsetWidth, h: el.offsetHeight };
     el.style.maxHeight = mh;
+    setHorizontal(was);
+    return size;
+  };
+  const dockRect = (d: Dock) => {
+    const guard = topGuard();
+    if (d === "top") {
+      const { w, h } = measure(true);
+      const top = guard - 6 + (opts.docks?.top ?? 0);
+      return { left: Math.max(4, (window.innerWidth - w) / 2), top, width: Math.min(w, window.innerWidth - 8), height: h };
+    }
+    const { w, h } = measure(false);
     const avail = window.innerHeight - guard - 8;
     const top = guard + Math.max(0, (avail - h) / 2);
-    return { left: opts.dockLeft ?? 0, top, width: el.offsetWidth, height: Math.min(h, avail) };
+    return { left: opts.docks?.left ?? 0, top, width: w, height: Math.min(h, avail) };
   };
-  const dockAllowed = () => opts.dockLeft !== undefined && !window.matchMedia("(max-width: 760px)").matches;
+  const dockAllowed = () => dockIds.length > 0 && !window.matchMedia("(max-width: 760px)").matches;
   const applyDock = () => {
-    if (!docked || !el.isConnected || el.hidden || !dockAllowed()) return;
-    const d = dockRect();
-    el.style.left = `${d.left}px`;
+    if (!el.isConnected || el.hidden) return;
+    if (!docked || !dockAllowed()) {
+      if (el.classList.contains("mv-horizontal")) setHorizontal(false);
+      return;
+    }
+    const d = dockRect(docked);
+    setHorizontal(docked === "top");
+    el.style.left = `${Math.round(d.left)}px`;
     el.style.top = `${Math.round(d.top)}px`;
     el.style.right = "auto";
     el.style.bottom = "auto";
     fit();
   };
-  let zone: HTMLElement | null = null;
-  const showZone = () => {
+  const zones = new Map<Dock, HTMLElement>();
+  const showZones = () => {
     if (!dockAllowed()) return;
-    zone ??= document.createElement("div");
-    zone.className = "mv-dock-zone ws-palette";
-    zone.setAttribute("aria-hidden", "true");
-    const d = dockRect();
-    Object.assign(zone.style, { left: `${d.left}px`, top: `${d.top}px`, width: `${d.width}px`, height: `${d.height}px` });
-    if (!zone.isConnected) document.body.appendChild(zone);
+    for (const id of dockIds) {
+      const z = zones.get(id) ?? document.createElement("div");
+      zones.set(id, z);
+      z.className = "mv-dock-zone ws-palette";
+      z.setAttribute("aria-hidden", "true");
+      const d = dockRect(id);
+      Object.assign(z.style, { left: `${d.left}px`, top: `${d.top}px`, width: `${d.width}px`, height: `${d.height}px` });
+      if (!z.isConnected) document.body.appendChild(z);
+    }
   };
-  const hideZone = () => zone?.remove();
-  // In Reichweite: linke Kante nahe der Fläche und vertikale Mitte des Panels innerhalb der Fläche (mit Toleranz)
-  const nearDock = () => {
-    if (!zone?.isConnected) return false;
-    const r = el.getBoundingClientRect();
-    const d = dockRect();
-    const cy = r.top + Math.min(r.height, 120) / 2;
-    return Math.abs(r.left - d.left) <= 60 && cy >= d.top - 60 && cy <= d.top + d.height + 60;
+  const hideZones = () => zones.forEach((z) => z.remove());
+  // Nächste Fläche zum Griff (Mauszeiger), höchstens 60 px entfernt
+  const nearestDock = (x: number, y: number): Dock | null => {
+    let best: Dock | null = null;
+    let bestDist = 60;
+    zones.forEach((z, id) => {
+      if (!z.isConnected) return;
+      const r = z.getBoundingClientRect();
+      const dist = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = id;
+      }
+    });
+    return best;
   };
-  if (opts.dockLeft !== undefined) {
+  if (dockIds.length) {
     window.addEventListener("resize", applyDock);
     // Topbar-Höhe (Band ein-/ausgeklappt) steht als Variable am Elternelement
     if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
@@ -229,8 +260,9 @@ export function makeMovable(
   const applyPos = () => {
     try {
       const p = JSON.parse(rd(posKey) || "null");
-      if (p && p.dock && opts.dockLeft !== undefined) {
-        docked = true;
+      const d: Dock | null = p?.dock === "top" ? "top" : p?.dock ? "left" : null; // früher {dock: 1} = links
+      if (d && dockIds.includes(d)) {
+        docked = d;
         applyDock();
       } else if (p && typeof p.x === "number") place(p.x, p.y);
     } catch {
@@ -293,29 +325,31 @@ export function makeMovable(
     const r = el.getBoundingClientRect();
     const dx = e.clientX - r.left;
     const dy = e.clientY - r.top;
-    docked = false;
-    showZone();
+    docked = null;
+    if (el.classList.contains("mv-horizontal")) setHorizontal(false); // beim Herausziehen wieder senkrecht
+    showZones();
     const onMove = (ev: MouseEvent) => {
       el.style.left = `${ev.clientX - dx}px`;
       el.style.top = `${ev.clientY - dy}px`;
       el.style.right = "auto";
       el.style.bottom = "auto";
       fit();
-      zone?.classList.toggle("near", nearDock());
+      const near = nearestDock(ev.clientX, ev.clientY);
+      zones.forEach((z, id) => z.classList.toggle("near", id === near));
     };
-    const onUp = () => {
+    const onUp = (ev: MouseEvent) => {
       document.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseup", onUp);
-      const snap = nearDock();
-      hideZone();
+      const snap = nearestDock(ev.clientX, ev.clientY);
+      hideZones();
       if (snap) {
-        docked = true;
+        docked = snap;
         delete el.dataset.mvOrigLeft;
         el.classList.add("mv-snapping");
         applyDock();
         setTimeout(() => el.classList.remove("mv-snapping"), 200);
         try {
-          uiSet(posKey, JSON.stringify({ dock: 1 }));
+          uiSet(posKey, JSON.stringify({ dock: snap }));
         } catch {
           /* ignore */
         }
@@ -332,7 +366,8 @@ export function makeMovable(
   });
 
   const reset = () => {
-    docked = false;
+    docked = null;
+    setHorizontal(false);
     try {
       for (const k of [posKey, ...(resizeHandle ? [sizeKey] : [])]) {
         uiRemove(k);

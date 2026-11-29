@@ -3196,3 +3196,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .mv-dock-zone.near { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 14%, transparent); }
 .mv-snapping { transition: left .16s ease-out, top .16s ease-out; }
 @media (prefers-reduced-motion: reduce) { .mv-snapping, .mv-dock-zone { transition: none; } }
+/* Werkzeugleiste oben eingerastet: waagerecht, Griff links */
+.toolbar.mv-horizontal { flex-direction: row; align-items: center; }
+.toolbar.mv-horizontal .tb-sep { width: 1px; height: 1.6rem; align-self: center; margin: 0 .3rem; flex: none; }
+.toolbar.ws-palette.mv-horizontal > .mv-bar { margin: 0 .1rem 0 -.1rem; align-self: stretch; }
+.toolbar.mv-horizontal button { flex: none; }
