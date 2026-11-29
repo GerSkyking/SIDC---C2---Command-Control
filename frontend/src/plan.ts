@@ -5,12 +5,14 @@
 // die Feature-Module unter plan/ in fester Reihenfolge (die Reihenfolge bestimmt, in welcher Reihenfolge
 // Karten-/Dokument-Listener registriert werden — siehe Kommentare bei den init-Aufrufen).
 import * as maplibregl from "maplibre-gl";
+import { openAclEditor } from "./acl";
 import { api, type ImagePlacement, type Me, type PlanImage } from "./api";
 import { loadAllMarkers, loadModifiers, loadPhaseLineStyle, loadTranslations, translate } from "./sidc/catalog";
 import type { Calibration } from "./sidc/sidc";
 import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
+import { toastError } from "./notify";
 import { iconBtn } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
@@ -278,6 +280,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         ${rbGroup("rb.screenshot",
           rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
           `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
+        ${myPlan?.level === "owner" ? rbGroup("rb.g.sharing",
+          rbBig("users", t("plans.shares"), { id: "plan-sharing", title: t("plans.sharesHint") })) : ""}
       </div>
       <button type="button" class="rb-scroll rb-scroll-prev" aria-label="${t("rb.scrollLeft")}" title="${t("rb.scrollLeft")}" hidden>${icon("chevron", 26)}</button>
       <button type="button" class="rb-scroll rb-scroll-next" aria-label="${t("rb.scrollRight")}" title="${t("rb.scrollRight")}" hidden>${icon("chevron", 26)}</button>
@@ -420,6 +424,17 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   };
   syncTopbarH();
   const stopRibbon = wireRibbon(topbarEl);
+  const sharing = topbarEl.querySelector<HTMLButtonElement>("#plan-sharing");
+  sharing?.addEventListener("click", async () => {
+    sharing.disabled = true;
+    try {
+      await openAclEditor(planId, snap.plan.name, () => sharing.focus(), isMB);
+    } catch (error) {
+      toastError(error);
+    } finally {
+      sharing.disabled = false;
+    }
+  });
   topbarEl.querySelector("#shotOpts")?.addEventListener("click", () => {
     const btn = topbarEl.querySelector<HTMLElement>("#shotOpts")!;
     const panel = topbarEl.querySelector<HTMLElement>("#shotOptsPanel")!;
