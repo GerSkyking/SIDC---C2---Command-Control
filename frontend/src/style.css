@@ -3284,3 +3284,18 @@ a.login-oidc:hover { background: var(--elevated); }
 .line-style .ls-range input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 .line-style .ls-range input[type="range"]:disabled { opacity: .5; }
 .line-style .ls-range-word > span { flex: 0 0 3.6rem; text-align: start; }
+
+/* Panel „Taktischer Layer“ (layerPick.ts): dauerhaft auf der Karte wie die Koordinatenanzeige */
+.layer-pick { position: absolute; z-index: 5; left: calc(50% + 125px); bottom: 36px; display: flex; flex-direction: column; gap: .1rem;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--fg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .3rem .6rem .5rem; }
+.layer-pick[hidden] { display: none; }
+:root[data-theme="light"] .layer-pick { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.layer-pick > .mv-bar { margin: -.1rem -.3rem .1rem; color: var(--muted); }
+.layer-pick label { font-size: .75rem; color: var(--muted); margin: 0 0 .2rem; }
+.layer-pick select { height: 2rem; min-width: 9rem; max-width: 14rem; font-size: .85rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); }
+.presenting .layer-pick { display: none; }
+@media (max-width: 760px) {
+  .layer-pick { left: auto; right: .4rem; bottom: auto; top: calc(var(--topbar-h, 3.2rem) + .4rem); }
+}

@@ -18,9 +18,6 @@ export function initToolbar(ctx: PlanCtx): void {
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
   const dotStylePanel = root.querySelector<HTMLDivElement>("#dotStyle")!;
   const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", pinnable: true });
-  // Messen-Menü: Phase + taktischer Layer für neue Messlinien (Standard: aktuelle Phase)
-  const measureStylePanel = root.querySelector<HTMLDivElement>("#measureStyle")!;
-  const mvMeasure = makeMovable(measureStylePanel, { plan: planId, key: "measurestyle", pinnable: true });
   const eraserPanel = root.querySelector<HTMLDivElement>("#eraserPanel")!;
   const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", pinnable: true });
   const eraserRing = root.querySelector<HTMLDivElement>("#eraserRing")!;
@@ -89,12 +86,7 @@ export function initToolbar(ctx: PlanCtx): void {
     lineStylePanel.hidden = mvLine.isPinned() ? false : m !== "line";
     dotStylePanel.hidden = mvDot.isPinned() ? false : m !== "dot";
     if (m === "dot") ctx.ui.syncDotPanel();
-    if (measureStylePanel) {
-      measureStylePanel.hidden = mvMeasure.isPinned() ? false : m !== "measure";
-      if (m === "measure") {
-        ctx.measurePhaseId = ctx.currentPhaseId || null;
-      }
-    }
+    if (m === "measure") ctx.measurePhaseId = ctx.currentPhaseId || null;
     if (m === "line") {
       ctx.linePhaseId = ctx.currentPhaseId || null;
     }

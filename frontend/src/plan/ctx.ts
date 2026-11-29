@@ -418,6 +418,8 @@ export interface PlanCtx {
   showUnitAiLabels: boolean;
   showMarkerInfo: boolean;
   tacLayers: TacLayer[];
+  /** Taktischer Layer für neue Elemente (null = Auto), gewählt im Panel „Taktischer Layer“. */
+  activeLayerId: string | null;
   planOrbatCache: Orbat[];
   hoverLngLat: { lng: number; lat: number } | null;
   hoverMarkerId: string | null;

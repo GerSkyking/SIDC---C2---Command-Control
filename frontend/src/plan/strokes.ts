@@ -16,30 +16,17 @@ import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
 import { isStrokeDot } from "./render";
 
 export function initStrokes(ctx: PlanCtx): void {
-  const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners, layerListeners } = ctx;
+  const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners } = ctx;
   const { zeusBlocked, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
   ctx.measurePhaseId = ctx.currentPhaseId || null;
-  let measureLayerId: string | null = null;
+  // Phase: immer die aktive Phase; taktischer Layer: gemeinsame Auswahl im Panel „Taktischer Layer“ (layerPick.ts)
   {
-    const ml = root.querySelector<HTMLSelectElement>("#mLayer")!;
-    const fill = () => {
-      ml.innerHTML =
-        `<option value="">${t("tac.autoOpt")}</option>` +
-        ctx.tacLayers.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
-      if (measureLayerId && !ctx.tacLayers.some((l) => l.id === measureLayerId)) measureLayerId = null;
-      ml.value = measureLayerId ?? "";
-    };
-    fill();
-    layerListeners.push(fill);
-    // Phase: immer die aktive Phase (Auswahl im Panel entfernt); weitere Phasen später über das Bearbeiten-Menü
-    ml.addEventListener("change", () => (measureLayerId = ml.value || null));
     phaseListeners.push(() => {
       ctx.measurePhaseId = ctx.currentPhaseId || null;
       redrawMeasure();
     });
   }
   ctx.linePhaseId = ctx.currentPhaseId || null;
-  let lineLayerId: string | null = null;
 
   const lineDoneBtn = root.querySelector<HTMLButtonElement>("#lineDone")!;
   const strokeGearBtn = root.querySelector<HTMLButtonElement>("#strokeGear")!;
@@ -303,7 +290,7 @@ export function initStrokes(ctx: PlanCtx): void {
         name: "",
         phase_id: ctx.measurePhaseId ?? ctx.currentPhaseId ?? null,
         extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
-        layer_id: measureLayerId,
+        layer_id: ctx.activeLayerId,
       });
     ctx.measureActive = [];
     ctx.measureCursor = null;
@@ -333,23 +320,10 @@ export function initStrokes(ctx: PlanCtx): void {
       sync();
     });
   }
-  {
-    const ll = root.querySelector<HTMLSelectElement>("#lLayer")!;
-    const fillLayers = () => {
-      ll.innerHTML =
-        `<option value="">${t("tac.autoOpt")}</option>` +
-        ctx.tacLayers.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
-      if (lineLayerId && !ctx.tacLayers.some((l) => l.id === lineLayerId)) lineLayerId = null;
-      ll.value = lineLayerId ?? "";
-    };
-    fillLayers();
-    layerListeners.push(fillLayers);
-    // Phase: immer die aktive Phase (Auswahl im Panel entfernt)
-    phaseListeners.push(() => {
-      ctx.linePhaseId = ctx.currentPhaseId || null;
-    });
-    ll.addEventListener("change", () => (lineLayerId = ll.value || null));
-  }
+  // Phase: immer die aktive Phase (Auswahl im Panel entfernt)
+  phaseListeners.push(() => {
+    ctx.linePhaseId = ctx.currentPhaseId || null;
+  });
   const finishLine = () => {
     if (ctx.linePts.length >= 2 && zeusBlocked()) return;
     if (ctx.linePts.length >= 2) commitStroke(lineData(ctx.linePts));
@@ -364,7 +338,7 @@ export function initStrokes(ctx: PlanCtx): void {
       width: ctx.lineWidth,
       phase_id: ctx.linePhaseId ?? ctx.currentPhaseId ?? null,
       extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
-      layer_id: lineLayerId,
+      layer_id: ctx.activeLayerId,
     };
   }
   // Linie zur Fläche geschlossen → Benennen-Dialog (Name, Symbol, Füllung), dann mit closed:true speichern

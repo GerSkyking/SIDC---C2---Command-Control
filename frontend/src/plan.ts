@@ -43,6 +43,7 @@ import { initTactical } from "./plan/tactical";
 import { initOrbatPanel } from "./plan/orbatPanel";
 import { initGrid } from "./plan/grid";
 import { initToolbar } from "./plan/toolbar";
+import { initLayerPick } from "./plan/layerPick";
 import { initStrokes } from "./plan/strokes";
 import { initDots } from "./plan/dots";
 import { initEraser } from "./plan/eraser";
@@ -202,6 +203,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     // Großer Beschreibungsblock im Marker-Hover — standardmäßig aus.
     showMarkerInfo: localStorage.getItem("sidc_markerinfo") === "1",
     tacLayers: ((snap.layers ?? []) as TacLayer[]).filter((l) => !l.is_default),
+    activeLayerId: null, // gemeinsame Auswahl „Taktischer Layer“ für neue Elemente (layerPick.ts)
     planOrbatCache: [],
     hoverLngLat: null,
     hoverMarkerId: null,
@@ -328,8 +330,6 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <div id="lc" class="line-colors"></div>
              <label>${t("line.width")}</label>
              <div class="ls-range"><input type="range" id="lw" min="0" max="0" step="1" aria-label="${t("line.width")}" /><span id="lw-v"></span></div>
-             <label>${t("wiz.layer")}</label>
-             <select id="lLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
            </div>
            <div class="line-style ws-palette" id="dotStyle" hidden>
              <div class="fav-head ls-head">${t("dot.heading")}<span data-ls-hint="${esc(t("dot.hint"))}"></span></div>
@@ -339,13 +339,10 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <div class="ls-range ls-range-word" title="${t("tip.dot.size")}"><input type="range" id="dSize" min="0" max="0" step="1" aria-label="${t("dot.size")}" /><span id="dSize-v"></span></div>
              <label>${t("dot.text")}</label>
              <input type="text" id="dText" maxlength="128" placeholder="${t("dot.textPh")}" aria-label="${t("dot.text")}" title="${t("tip.dot.text")}" />
-             <label>${t("wiz.layer")}</label>
-             <select id="dLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
            </div>
-           <div class="line-style ws-palette" id="measureStyle" hidden>
-             <div class="fav-head ls-head">${t("tool.measure").split(" – ")[0]}<span data-ls-hint="${esc(t("measure.hint"))}"></span></div>
-             <label>${t("wiz.layer")}</label>
-             <select id="mLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
+           <div class="layer-pick ws-palette" id="layerPick" hidden>
+             <label for="layerPickSel">${t("wiz.layer")}</label>
+             <select id="layerPickSel" title="${t("tip.layerPick")}"></select>
            </div>`
         : ""
     }
@@ -495,6 +492,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   if (!canEdit) return;
 
   initToolbar(ctx);
+  initLayerPick(ctx);
   initStrokes(ctx);
   initDots(ctx);
   initEraser(ctx);

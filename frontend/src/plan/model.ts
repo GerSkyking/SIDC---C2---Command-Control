@@ -206,7 +206,7 @@ export function createModel(ctx: PlanCtx) {
     Math.max(phaseOpacityOf(pid), ...(extras ?? []).map((x) => phaseOpacityOf(x)));
   const tplCtx = (): TplCtx => ({
     layers: ctx.tacLayers.map((l) => ({ id: l.id, name: l.name })),
-    layerId: null,
+    layerId: ctx.activeLayerId, // Vorauswahl aus dem Panel „Taktischer Layer“
     phases: samePlanePhases(ctx.currentPhaseId),
     phaseId: ctx.currentPhaseId,
   });
