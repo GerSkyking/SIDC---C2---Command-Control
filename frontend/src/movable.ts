@@ -25,17 +25,35 @@ const topLeftBottoms = new Map<HTMLElement, number>();
 const cornerStack = new Map<HTMLElement, number>();
 // Unterkanten der oben mittig eingerasteten Panels (gleiche Stapelregel)
 const topCenterBottoms = new Map<HTMLElement, number>();
-// Rechte Kanten der unten links eingerasteten Panels (für die Fläche „rechts daneben“)
+// Rechte Kanten der links eingerasteten Eck-Panels und Oberkanten oben links (für die Flächen „rechts daneben“)
 const bottomLeftRights = new Map<HTMLElement, number>();
-const setCorner = (el: HTMLElement, bl: number | null, tl: number | null, tc: number | null = null, blr: number | null = null): void => {
+const topLeftRights = new Map<HTMLElement, number>();
+const topLeftTops = new Map<HTMLElement, number>();
+const setCorner = (
+  el: HTMLElement,
+  bl: number | null,
+  tl: number | null,
+  tc: number | null = null,
+  blr: number | null = null,
+  tlr: number | null = null,
+  tlt: number | null = null,
+): void => {
   const same =
     (bottomLeftTops.get(el) ?? null) === bl &&
     (topLeftBottoms.get(el) ?? null) === tl &&
     (topCenterBottoms.get(el) ?? null) === tc &&
-    (bottomLeftRights.get(el) ?? null) === blr;
+    (bottomLeftRights.get(el) ?? null) === blr &&
+    (topLeftRights.get(el) ?? null) === tlr &&
+    (topLeftTops.get(el) ?? null) === tlt;
   if (same) return;
-  if (blr === null) bottomLeftRights.delete(el);
-  else bottomLeftRights.set(el, blr);
+  for (const [m, v] of [
+    [bottomLeftRights, blr],
+    [topLeftRights, tlr],
+    [topLeftTops, tlt],
+  ] as const) {
+    if (v === null) m.delete(el);
+    else m.set(el, v);
+  }
   for (const [m, v] of [
     [bottomLeftTops, bl],
     [topLeftBottoms, tl],
@@ -61,7 +79,8 @@ export function makeMovable(
      *  bottomLeft: Ecke unten links, Abstände vom linken und unteren Fensterrand in px.
      *  topLeft: Ecke oben links, Abstand vom linken Rand und unter der Topbar in px.
      *  bottomLeftSide: rechts neben dem untersten unten links eingerasteten Panel (8 px Abstand), gleiche Unterkante;
-     *  ohne solches Panel ab ``left`` px vom linken Rand. */
+     *  ohne solches Panel ab ``left`` px vom linken Rand.
+     *  topLeftSide: entsprechend rechts neben dem obersten oben links eingerasteten Panel, gleiche Oberkante. */
     docks?: {
       left?: number;
       top?: number;
@@ -69,9 +88,10 @@ export function makeMovable(
       bottomLeft?: { left: number; bottom: number };
       topLeft?: { left: number; top: number };
       bottomLeftSide?: { left: number; bottom: number };
+      topLeftSide?: { left: number; top: number };
     };
     /** Einrastfläche, die ohne gespeicherte Position (und nach dem Zurücksetzen) gilt. */
-    defaultDock?: "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide";
+    defaultDock?: "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide" | "topLeftSide";
     /** Stapelrang in den Ecken links (Standard 0): höherer Rang stapelt sich über bzw. unter Panels mit niedrigerem. */
     dockStack?: number;
   },
@@ -226,7 +246,7 @@ export function makeMovable(
   // Beim Ziehen erscheinen gestrichelte Flächen (links senkrecht, oben waagerecht). Wird das
   // Panel mit dem Griff in ihrer Nähe losgelassen, rastet es ein und bleibt bei Fenster- oder
   // Topbar-Änderungen mittig. Loslassen außerhalb speichert wie bisher x/y.
-  type Dock = "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide";
+  type Dock = "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide" | "topLeftSide";
   const dockIds = (Object.keys(opts.docks ?? {}) as Dock[]).filter((k) => opts.docks?.[k] !== undefined);
   let docked: Dock | null = null;
   const setHorizontal = (on: boolean) => el.classList.toggle("mv-horizontal", on);
@@ -258,6 +278,21 @@ export function makeMovable(
         left = Math.max(c.left, (bottomLeftRights.get(other) ?? c.left - 8) + 8);
       });
       return { left, top: Math.max(guard, window.innerHeight - h - c.bottom), width: w, height: h };
+    }
+    if (d === "topLeftSide") {
+      const { w, h } = measure(false);
+      const c = opts.docks?.topLeftSide ?? { left: 0, top: 0 };
+      // rechts neben dem obersten Panel der Ecke oben links, gleiche Oberkante
+      let left = c.left;
+      let top = guard - 6 + c.top;
+      let highest = Infinity;
+      topLeftTops.forEach((t, other) => {
+        if (other === el || !other.isConnected || other.hidden || t >= highest) return;
+        highest = t;
+        top = t;
+        left = Math.max(c.left, (topLeftRights.get(other) ?? c.left - 8) + 8);
+      });
+      return { left, top, width: w, height: h };
     }
     if (d === "topLeft") {
       const { w, h } = measure(false);
@@ -328,6 +363,8 @@ export function makeMovable(
       docked === "topLeft" ? Math.round(d.top + el.offsetHeight) : null,
       docked === "top" ? Math.round(d.top + el.offsetHeight) : null,
       docked === "bottomLeft" ? Math.round(d.left + el.offsetWidth) : null,
+      docked === "topLeft" ? Math.round(d.left + el.offsetWidth) : null,
+      docked === "topLeft" ? Math.round(d.top) : null,
     );
   };
   const zones = new Map<Dock, HTMLElement>();
@@ -371,7 +408,7 @@ export function makeMovable(
   const applyPos = () => {
     try {
       const p = JSON.parse(rd(posKey) || "null");
-      const d: Dock | null = ["top", "bottom", "bottomLeft", "topLeft", "bottomLeftSide"].includes(p?.dock) ? p.dock : p?.dock ? "left" : null; // früher {dock: 1} = links
+      const d: Dock | null = ["top", "bottom", "bottomLeft", "topLeft", "bottomLeftSide", "topLeftSide"].includes(p?.dock) ? p.dock : p?.dock ? "left" : null; // früher {dock: 1} = links
       if (d && dockIds.includes(d)) {
         docked = d;
         applyDock();
