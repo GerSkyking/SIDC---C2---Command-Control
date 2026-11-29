@@ -2884,3 +2884,55 @@ a.login-oidc:hover { background: var(--elevated); }
 .fbp-card { background: var(--surface-2); border-radius: var(--r-lg); }
 .fbp-card .row:last-child { justify-content: flex-end; }
 #fbp-err:empty { display: none; }
+
+/* ── Plan-Kopfleiste als Band (Ribbon) wie in Office: Kopf, Reiter, Band mit beschrifteten Gruppen, Zeitstrahl ── */
+#app > .plan-topbar { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; background: var(--surface-2); }
+.pt-head { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .25rem .75rem; }
+.pt-head .pt-back { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--r-sm); color: var(--fg); }
+.pt-head .pt-back:hover { background: var(--elevated); }
+.pt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-tabs { display: flex; align-items: flex-end; gap: .1rem; padding: 0 .75rem; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.pt-tab { flex: none; padding: .4rem .85rem; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: var(--r-sm) var(--r-sm) 0 0;
+  background: transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }
+.pt-tab:hover { color: var(--fg); background: var(--elevated); }
+.pt-tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.rb-collapsed .pt-tab.active { color: var(--fg); border-bottom-color: transparent; font-weight: 400; }
+.pt-tab:focus-visible { outline-offset: -2px; }
+.pt-tabs .pt-collapse { align-self: center; width: 1.8rem; height: 1.8rem; flex: none; }
+.pt-tabs .pt-collapse .ic { transform: rotate(180deg); transition: transform .15s ease; }
+.rb-collapsed .pt-collapse .ic { transform: none; }
+.pt-ribbon { display: flex; align-items: stretch; min-height: 5.4rem; padding: .35rem .5rem 0; background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; }
+.pt-ribbon[hidden] { display: none; }
+.rb-grp { display: flex; flex-direction: column; flex: none; padding: 0 .7rem; border-right: 1px solid var(--border); }
+.rb-grp[hidden] { display: none; }
+.rb-grp:last-child { border-right: 0; }
+.rb-body { display: flex; align-items: center; gap: .35rem; flex: 1; }
+.rb-body > div { display: flex; align-items: center; gap: .35rem; }
+.rb-label { padding: .15rem 0 .3rem; text-align: center; font-size: .7rem; color: var(--muted); white-space: nowrap; }
+.rb-stack { display: flex !important; flex-direction: column; align-items: stretch !important; gap: .2rem !important; }
+.rb-cap { font-size: .72rem; color: var(--muted); }
+.rb-big { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-width: 3.6rem; height: 3.6rem; padding: .2rem .45rem;
+  border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--fg); font: inherit; font-size: .75rem; cursor: pointer; white-space: nowrap; }
+.rb-big:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); }
+.rb-big:disabled { opacity: .45; cursor: default; }
+.rb-big.active { background: var(--accent-weak); color: var(--accent); border-color: var(--border); }
+.rb-small { display: inline-flex; align-items: center; gap: .4rem; height: 1.75rem; padding: 0 .5rem; border: 1px solid transparent; border-radius: var(--r-sm);
+  background: transparent; color: var(--fg); font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap; }
+.rb-small:hover { background: var(--elevated); border-color: var(--border); }
+.pt-ribbon select, .pt-ribbon input[type="datetime-local"] { height: 1.75rem; padding: 0 .45rem; font-size: .8rem; }
+.pt-ribbon .chk { display: flex; align-items: center; gap: .35rem; font-size: .8rem; white-space: nowrap; }
+.rb-slider { display: grid; gap: .1rem; font-size: .72rem; color: var(--muted); }
+.rb-slider-row { display: flex; align-items: center; gap: .4rem; color: var(--fg); }
+.rb-slider input[type="range"] { width: 8rem; }
+.pt-ribbon .mb-actas .seg-btn { padding: .35rem .7rem; }
+#app > .plan-topbar > .timeline { margin: 0; padding: .3rem .75rem .35rem; }
+@media (max-width: 760px) {
+  .pt-head { padding: calc(.25rem + env(safe-area-inset-top)) .5rem .25rem; }
+  .pt-tabs { padding: 0 .5rem; }
+  .pt-name { max-width: 50vw; }
+}
+.plan-topbar .pt-tab.active { background: transparent; }
+.plan-topbar .pt-tab.active:hover { background: var(--elevated); }
+.plan-topbar .pt-tab.active { color: var(--accent); border-color: transparent; border-bottom-color: var(--accent); }
+.rb-collapsed.plan-topbar .pt-tab.active { color: var(--fg); border-bottom-color: transparent; }
+#app > .plan-topbar .pt-ribbon .rb-big { font-size: .75rem; padding: .2rem .45rem; }

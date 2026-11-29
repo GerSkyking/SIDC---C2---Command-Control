@@ -11,7 +11,7 @@ import type { Calibration } from "./sidc/sidc";
 import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { iconBtn, wireTopbarMenu } from "./ui";
+import { iconBtn } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
@@ -228,32 +228,52 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   ctx.currentPhaseId = playerPhases()[0]?.id ?? phases[0]?.id ?? "";
 
   root.innerHTML = `
-    <div class="topbar">
-      <a href="#/" title="${t("nav.back")}">${icon("back")}</a>
-      <strong>${esc(snap.plan.name)}</strong>
-      <span class="badge" title="${t("plan.yourRole")}">${esc(myPlan?.level ?? "?")}</span>
-      <button id="t3d" title="${t("map.threeD")}">3D</button>
-      ${iconBtn("north", { id: "compass", cls: "compass", title: t("map.compass") + hk("north") })}
-      <label class="chk" title="${t("map.lockRotHint")}"><input type="checkbox" id="rotLock" /> ${t("map.lockRot")}</label>
-      ${
-        canEdit
-          ? iconBtn("undo", { id: "undo", title: t("edit.undo") + hk("undo") }) +
-            iconBtn("redo", { id: "redo", title: t("edit.redo") + hk("redo") })
-          : ""
-      }
-      <input type="datetime-local" id="dtg" title="${t("map.dtg")}" />
-      <span class="shot-wrap">${iconBtn("camera", { id: "shot", title: t("map.screenshot") })}${shotOptsMarkup()}</span>
-      ${iconBtn("pdf", { id: "briefing", title: t("briefing.export") })}
+    <div class="topbar plan-topbar">
+      <div class="pt-head">
+        <a href="#/" class="pt-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back")}</a>
+        <strong class="pt-name">${esc(snap.plan.name)}</strong>
+        <span class="badge" title="${t("plan.yourRole")}">${esc(myPlan?.level ?? "?")}</span>
+        <span class="grow"></span>
+        <span class="presence" id="presence"></span>
+        ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
+        ${iconBtn("help", { id: "help", title: t("help.open") })}
+        ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
+      </div>
+      <div class="pt-tabs" role="tablist" aria-label="${t("rb.label")}">
+        ${(["start", "phases", "view", "output", "history"] as const)
+          .map((k) => `<button type="button" class="pt-tab" role="tab" data-rb-tab="${k}" aria-controls="rb-${k}">${t("rb.tab." + k)}</button>`)
+          .join("")}
+        <span class="grow"></span>
+        <button type="button" class="icon-btn pt-collapse" id="rbCollapse" aria-expanded="true" title="${t("rb.collapse")}" aria-label="${t("rb.collapse")}">${icon("chevronDown", 16)}</button>
+      </div>
+      <div class="pt-ribbon" id="rb-start" role="tabpanel" data-rb="start">
+        ${canEdit ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
+        ${rbGroup("rb.g.phase", `<div class="rb-stack" id="rb-phase-start"></div>`)}
+        ${rbGroup("rb.g.plane", `<div id="rb-plane"></div>`, "rb-plane-grp")}
+      </div>
+      <div class="pt-ribbon" id="rb-phases" role="tabpanel" data-rb="phases" hidden>
+        ${rbGroup("rb.g.phases", `<div class="rb-row" id="rb-phases-ctl"></div>`)}
+        ${rbGroup("rb.g.display", `<div class="rb-row" id="rb-opacity"></div>`)}
+        ${rbGroup("rb.g.timeline", `<div class="rb-row" id="rb-zoom"></div>`)}
+      </div>
+      <div class="pt-ribbon" id="rb-view" role="tabpanel" data-rb="view" hidden>
+        ${rbGroup("rb.g.map",
+          rbBig("layers", "3D", { id: "t3d", title: t("map.threeD") }) +
+          rbBig("north", t("rb.north"), { id: "compass", cls: "compass", title: t("map.compass") + hk("north") }) +
+          `<div class="rb-stack"><label class="chk" title="${t("map.lockRotHint")}"><input type="checkbox" id="rotLock" /> ${t("rb.lockRot")}</label></div>`)}
+        ${rbGroup("rb.g.lang", `<div class="rb-stack"><span class="rb-cap">${t("rb.labels")}</span><select id="maplang" title="${t("map.lang")}" aria-label="${t("map.lang")}"></select></div>`)}
+        ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
+      </div>
+      <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
+        ${rbGroup("rb.g.image",
+          `<span class="shot-wrap">${rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") })}${shotOptsMarkup()}</span>` +
+          `<div class="rb-stack"><span class="rb-cap">${t("rb.dtg")}</span><input type="datetime-local" id="dtg" title="${t("map.dtg")}" aria-label="${t("map.dtg")}" /></div>`)}
+        ${rbGroup("rb.g.document", rbBig("pdf", t("rb.pdf"), { id: "briefing", title: t("briefing.export") }))}
+      </div>
+      <div class="pt-ribbon" id="rb-history" role="tabpanel" data-rb="history" hidden>
+        ${rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
+      </div>
       <div id="timeline" class="timeline"></div>
-      <select id="maplang" title="${t("map.lang")}"></select>
-      <span class="grow"></span>
-      ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
-      <span class="presence" id="presence"></span>
-      ${iconBtn("present", { id: "present", title: t("present.start") })}
-      ${iconBtn("versions", { id: "versions", title: t("versions.open") })}
-      ${iconBtn("help", { id: "help", title: t("help.open") })}
-      ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
-      ${iconBtn("menu", { id: "tbMore", title: t("topbar.more") })}
     </div>
     <div id="map"></div>
     <div id="annots" class="annots"></div>
@@ -390,7 +410,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     map.resize();
   };
   syncTopbarH();
-  wireTopbarMenu(topbarEl);
+  wireRibbon(topbarEl);
   const topbarRO = new ResizeObserver(syncTopbarH);
   topbarRO.observe(topbarEl);
   window.addEventListener("resize", syncTopbarH);
@@ -476,4 +496,81 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   initImages(ctx);
   initStarDialog(ctx);
   initMapClicks(ctx);
+}
+
+// ── Band (Ribbon) der Plan-Kopfleiste ──
+function rbBig(ic: string, label: string, o: { id?: string; title?: string; cls?: string } = {}): string {
+  return `<button type="button" class="rb-big ${o.cls ?? ""}" ${o.id ? `id="${o.id}"` : ""} ${o.title ? `title="${o.title}"` : ""}>${icon(ic, 22)}<span>${label}</span></button>`;
+}
+function rbGroup(labelKey: string, body: string, cls = ""): string {
+  return `<div class="rb-grp ${cls}" role="group" aria-label="${t(labelKey)}"><div class="rb-body">${body}</div><div class="rb-label">${t(labelKey)}</div></div>`;
+}
+
+/** Reiter, Einklappen (Pfeil oder Doppelklick auf einen Reiter); Reiter und Zustand bleiben pro Browser gemerkt. */
+function wireRibbon(bar: HTMLElement): void {
+  const tabs = [...bar.querySelectorAll<HTMLButtonElement>("[data-rb-tab]")];
+  const panels = [...bar.querySelectorAll<HTMLElement>("[data-rb]")];
+  const coll = bar.querySelector<HTMLButtonElement>("#rbCollapse")!;
+  const read = (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  };
+  const write = (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* ignore */
+    }
+  };
+  let current = tabs.find((b) => b.dataset.rbTab === read("sidc_rb_tab"))?.dataset.rbTab ?? "start";
+  let collapsed = read("sidc_rb_collapsed") === null ? matchMedia("(max-width: 760px)").matches : read("sidc_rb_collapsed") === "1";
+  const paint = () => {
+    tabs.forEach((b) => {
+      const on = b.dataset.rbTab === current;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    panels.forEach((p) => (p.hidden = collapsed || p.dataset.rb !== current));
+    bar.classList.toggle("rb-collapsed", collapsed);
+    coll.setAttribute("aria-expanded", String(!collapsed));
+    coll.title = t(collapsed ? "rb.expand" : "rb.collapse");
+    coll.setAttribute("aria-label", coll.title);
+  };
+  tabs.forEach((b, i) => {
+    b.addEventListener("click", () => {
+      // Eingeklappt: Klick auf einen Reiter klappt das Band wieder auf
+      if (collapsed) {
+        collapsed = false;
+        write("sidc_rb_collapsed", "0");
+      }
+      current = b.dataset.rbTab!;
+      write("sidc_rb_tab", current);
+      paint();
+    });
+    b.addEventListener("dblclick", () => {
+      collapsed = !collapsed;
+      write("sidc_rb_collapsed", collapsed ? "1" : "0");
+      paint();
+    });
+    b.addEventListener("keydown", (e) => {
+      const n = tabs.length;
+      const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      current = tabs[j].dataset.rbTab!;
+      write("sidc_rb_tab", current);
+      paint();
+      tabs[j].focus();
+    });
+  });
+  coll.addEventListener("click", () => {
+    collapsed = !collapsed;
+    write("sidc_rb_collapsed", collapsed ? "1" : "0");
+    paint();
+  });
+  paint();
 }

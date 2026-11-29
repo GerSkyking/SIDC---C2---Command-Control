@@ -340,9 +340,9 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       );
     };
 
-    // Handy: statt Zeitstrahl nur eine Phasen-Auswahl (Zeitstrahl per CSS ausgeblendet)
-    const mobSel =
-      `<select class="tl-mobsel" id="tl-mobsel" title="${t("phase.heading")}">` +
+    // Phasen-Auswahl (im Band unter „Start“ und „Phasen“; auf dem Handy statt des Zeitstrahls)
+    const phaseSel =
+      `<select class="tl-phasesel" title="${t("phase.heading")}" aria-label="${t("phase.heading")}">` +
       [...players, ...builders]
         .map((id) => {
           const p = phases.find((x) => x.id === id)!;
@@ -350,31 +350,39 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         })
         .join("") +
       `</select>`;
-    const ctl =
-      `<div class="tl-ctl">` +
-      mobSel +
-      `<button class="icon-btn" id="ph-notes" title="${t("notes.open") + hk("notes")}">${icon("notes", 16)}</button>` +
-      `<span class="tl-zoom"><button id="tl-zout" title="${t("tl.zoomOut")}">${icon("minus", 14)}</button><button id="tl-zin" title="${t("tl.zoomIn")}">${icon("plus", 14)}</button></span>` +
-      (isMB || canZeus
+    const notesBtn = `<button type="button" class="rb-small ph-notes" title="${t("notes.open") + hk("notes")}">${icon("notes", 16)}<span>${t("rb.notes")}</span></button>`;
+    const planeSeg =
+      isMB || canZeus
         ? `<span class="segmented mb-actas" role="group" aria-label="${t("mb.actAs")}">` +
           `<button class="seg-btn ${ctx.actAs === "player" ? "active" : ""}" data-as="player" title="${t("tip.actAs.player")}">${t("mb.player")}</button>` +
           (isMB ? `<button class="seg-btn ${ctx.actAs === "builder" ? "active" : ""}" data-as="builder" title="${t("tip.actAs.builder")}">${t("mb.builder")}</button>` : "") +
           (canZeus ? `<button class="seg-btn ${ctx.actAs === "zeus" ? "active" : ""}" data-as="zeus" title="${t("tip.actAs.zeus")}">${t("mb.zeus")}</button>` : "") +
           `</span>`
-        : "") +
-      (canEdit ? `<button id="ph-add" title="${t("phase.add")}">+ ${t("phase.heading")}</button>` : "") +
-      (isMB ? `<button id="ph-copy" title="${t("phase.copyHint")}">${t("phase.copy")}</button>` : "") +
-      `<label class="ph-op" title="${t("phase.outOpacityHint")}">${t("phase.outOpacity")}` +
-      `<input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></label>` +
+        : "";
+    const rbBig = (id: string, ic: string, label: string, title: string) =>
+      `<button type="button" class="rb-big" id="${id}" title="${title}">${icon(ic, 22)}<span>${label}</span></button>`;
+    const slot = (id: string, html: string) => {
+      const el = root.querySelector<HTMLElement>(`#${id}`);
+      if (el) el.innerHTML = html;
+      return el;
+    };
+    slot("rb-phase-start", phaseSel + notesBtn);
+    const planeSlot = slot("rb-plane", planeSeg);
+    planeSlot?.closest<HTMLElement>(".rb-grp")?.toggleAttribute("hidden", !planeSeg);
+    slot("rb-phases-ctl",
+      `<div class="rb-stack">${phaseSel}${notesBtn}</div>` +
+      (canEdit ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
+      (isMB ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : ""));
+    slot("rb-opacity",
+      `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
+      `<span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></span></label>` +
       (isMB
-        ? `<label class="ph-op" title="${t("mb.crossOpacityHint")}">${t("mb.crossOpacity")}` +
-          `<input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></label>`
-        : "") +
-      `</div>`;
-
+        ? `<label class="rb-slider" title="${t("mb.crossOpacityHint")}"><span>${t("mb.crossOpacity")}</span>` +
+          `<span class="rb-slider-row"><input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></span></label>`
+        : ""));
+    slot("rb-zoom", rbBig("tl-zout", "minus", t("rb.zoomOut"), t("tl.zoomOut")) + rbBig("tl-zin", "plus", t("rb.zoomIn"), t("tl.zoomIn")));
     timelineEl.innerHTML =
       `<div class="tl">` +
-      ctl +
       `<div class="tl-scroll"><div class="tl-canvas" style="width:${W}px">` +
       `<div class="tl-lane tl-player" style="height:${laneH(maxRow(rowP))}px">` +
       players.map((id) => bar(id, "player", rowP.get(id) ?? 0)).join("") +
@@ -389,7 +397,9 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         : "") +
       `</div></div></div>`;
 
-    timelineEl.querySelector<HTMLSelectElement>("#tl-mobsel")!.addEventListener("change", (e) => selectPhase((e.target as HTMLSelectElement).value));
+    root.querySelectorAll<HTMLSelectElement>(".tl-phasesel").forEach((sel) =>
+      sel.addEventListener("change", (e) => selectPhase((e.target as HTMLSelectElement).value)),
+    );
     const scEl = timelineEl.querySelector<HTMLElement>(".tl-scroll")!;
     if (tlFirstPaint) {
       scEl.scrollLeft = Math.max(0, xOf(first) - 48);
@@ -408,11 +418,11 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       const px = e.clientX - r.left + scEl.scrollLeft;
       setZoom(tlPxPerMin * (e.deltaY < 0 ? 1.18 : 1 / 1.18), px / tlPxPerMin, e.clientX - r.left);
     });
-    timelineEl.querySelector("#tl-zin")?.addEventListener("click", () => setZoom(tlPxPerMin * 1.7));
-    timelineEl.querySelector("#tl-zout")?.addEventListener("click", () => setZoom(tlPxPerMin / 1.7));
+    root.querySelector("#tl-zin")?.addEventListener("click", () => setZoom(tlPxPerMin * 1.7));
+    root.querySelector("#tl-zout")?.addEventListener("click", () => setZoom(tlPxPerMin / 1.7));
 
-    timelineEl.querySelector("#ph-notes")?.addEventListener("click", () => ctx.ui.toggleNotesWin());
-    timelineEl.querySelectorAll<HTMLButtonElement>("[data-as]").forEach((b) =>
+    root.querySelectorAll(".ph-notes").forEach((b) => b.addEventListener("click", () => ctx.ui.toggleNotesWin()));
+    root.querySelectorAll<HTMLButtonElement>("#rb-plane [data-as]").forEach((b) =>
       b.addEventListener("click", () => setActAs(b.dataset.as as ActAs)),
     );
 
@@ -491,13 +501,13 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       });
     });
 
-    timelineEl.querySelector("#ph-add")?.addEventListener("click", () => void addPlayerPhase());
-    timelineEl.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
+    root.querySelector("#ph-add")?.addEventListener("click", () => void addPlayerPhase());
+    root.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
     timelineEl.querySelector("#player-add")?.addEventListener("click", () => void addPlayerPhase());
     timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void addSubPhase(apid));
 
-    const op = timelineEl.querySelector<HTMLInputElement>("#ph-op")!;
-    const opv = timelineEl.querySelector<HTMLSpanElement>("#ph-op-v")!;
+    const op = root.querySelector<HTMLInputElement>("#ph-op")!;
+    const opv = root.querySelector<HTMLSpanElement>("#ph-op-v")!;
     op.addEventListener("input", () => {
       ctx.outOpacity = Number(op.value);
       opv.textContent = `${ctx.outOpacity}%`;
@@ -505,9 +515,9 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       void ctx.ui.refreshMarkers();
       ctx.ui.renderAnnots();
     });
-    const cop = timelineEl.querySelector<HTMLInputElement>("#cross-op");
+    const cop = root.querySelector<HTMLInputElement>("#cross-op");
     if (cop) {
-      const copv = timelineEl.querySelector<HTMLSpanElement>("#cross-op-v")!;
+      const copv = root.querySelector<HTMLSpanElement>("#cross-op-v")!;
       cop.addEventListener("input", () => {
         ctx.crossOpacity = Number(cop.value);
         copv.textContent = `${ctx.crossOpacity}%`;
