@@ -60,7 +60,7 @@ export function wireColorBox(box: HTMLElement, colors: LineColor[], get: () => n
 
 export function initDots(ctx: PlanCtx): void {
   const { root, strokes, lineColors, caps, phaseListeners, layerListeners } = ctx;
-  const { bindXPhases, zeusBlocked, selectablePhases, samePlanePhases } = ctx.model;
+  const { zeusBlocked, selectablePhases, samePlanePhases } = ctx.model;
 
   // ── Panel-Zustand (nur dieses Modul) ──
   const saved = ((): { color?: number; size?: number } => {
@@ -74,7 +74,6 @@ export function initDots(ctx: PlanCtx): void {
     typeof saved.color === "number" ? saved.color : (lineColors.find((c) => c.isDefault) ?? lineColors[0]).packedColor;
   let dotSize: number = typeof saved.size === "number" ? nearestSize(saved.size) : DOT_DEFAULT_SIZE;
   let dotPhaseId: string | null = ctx.currentPhaseId || null;
-  let dotExtra: string[] = [];
   let dotLayerId: string | null = null;
   const persist = () => {
     try {
@@ -100,14 +99,7 @@ export function initDots(ctx: PlanCtx): void {
   textIn.addEventListener("keydown", (e) => {
     if (e.key === "Enter") textIn.blur();
   });
-  const phaseSel = root.querySelector<HTMLSelectElement>("#dPhase")!;
   const layerSel = root.querySelector<HTMLSelectElement>("#dLayer")!;
-  const fillPhases = () => {
-    phaseSel.innerHTML = selectablePhases()
-      .map((ph) => `<option value="${esc(ph.id)}">${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`)
-      .join("");
-    phaseSel.value = dotPhaseId ?? "";
-  };
   const fillLayers = () => {
     layerSel.innerHTML =
       `<option value="">${t("tac.autoOpt")}</option>` +
@@ -115,20 +107,12 @@ export function initDots(ctx: PlanCtx): void {
     if (dotLayerId && !ctx.tacLayers.some((l) => l.id === dotLayerId)) dotLayerId = null;
     layerSel.value = dotLayerId ?? "";
   };
-  fillPhases();
   fillLayers();
   layerListeners.push(fillLayers);
   layerSel.addEventListener("change", () => (dotLayerId = layerSel.value || null));
-  const renderX = bindXPhases(root.querySelector<HTMLElement>("#dXph")!, () => dotPhaseId, () => dotExtra, (v) => (dotExtra = v));
-  phaseSel.addEventListener("change", () => {
-    dotPhaseId = phaseSel.value || ctx.currentPhaseId || null;
-    renderX();
-  });
-  // Beim Öffnen des Werkzeugs / Phasenwechsel: aktuelle Phase vorauswählen
+  // Phase: immer die aktive Phase (Auswahl im Panel entfernt); beim Öffnen des Werkzeugs / Phasenwechsel übernehmen
   const syncDotPanel = () => {
     dotPhaseId = ctx.currentPhaseId || null;
-    fillPhases();
-    renderX();
   };
   phaseListeners.push(syncDotPanel);
 
@@ -142,7 +126,7 @@ export function initDots(ctx: PlanCtx): void {
       width: dotSize,
       name: textIn.value.trim(),
       phase_id: dotPhaseId ?? ctx.currentPhaseId ?? null,
-      extra_phase_ids: [...dotExtra],
+      extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
       layer_id: dotLayerId,
     });
   };

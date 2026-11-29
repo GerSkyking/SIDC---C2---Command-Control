@@ -328,14 +328,6 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <div id="lc" class="line-colors"></div>
              <label>${t("line.width")}</label>
              <div class="ls-range"><input type="range" id="lw" min="0" max="0" step="1" aria-label="${t("line.width")}" /><span id="lw-v"></span></div>
-             <label>${t("phase.assign")}</label>
-             <select id="lPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">
-               ${selectablePhases()
-                 .map((ph) => `<option value="${esc(ph.id)}">${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`)
-                 .join("")}
-             </select>
-             <label>${t("phase.extra")}</label>
-             <div id="lXph"></div>
              <label>${t("wiz.layer")}</label>
              <select id="lLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
              <button class="primary" id="lineFinish">${t("line.finish")}</button>
@@ -348,23 +340,11 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <select id="dSize" aria-label="${t("dot.size")}" title="${t("tip.dot.size")}"></select>
              <label>${t("dot.text")}</label>
              <input type="text" id="dText" maxlength="128" placeholder="${t("dot.textPh")}" aria-label="${t("dot.text")}" title="${t("tip.dot.text")}" />
-             <label>${t("phase.assign")}</label>
-             <select id="dPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}"></select>
-             <label>${t("phase.extra")}</label>
-             <div id="dXph"></div>
              <label>${t("wiz.layer")}</label>
              <select id="dLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
            </div>
            <div class="line-style ws-palette" id="measureStyle" hidden>
              <div class="fav-head ls-head">${t("tool.measure").split(" – ")[0]}<span data-ls-hint="${esc(t("measure.hint"))}"></span></div>
-             <label>${t("phase.assign")}</label>
-             <select id="mPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">
-               ${selectablePhases()
-                 .map((ph) => `<option value="${esc(ph.id)}">${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`)
-                 .join("")}
-             </select>
-             <label>${t("phase.extra")}</label>
-             <div id="mXph"></div>
              <label>${t("wiz.layer")}</label>
              <select id="mLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
            </div>`

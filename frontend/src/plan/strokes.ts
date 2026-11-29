@@ -17,15 +17,10 @@ import { isStrokeDot } from "./render";
 
 export function initStrokes(ctx: PlanCtx): void {
   const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners, layerListeners } = ctx;
-  const { bindXPhases, zeusBlocked, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
+  const { zeusBlocked, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
   ctx.measurePhaseId = ctx.currentPhaseId || null;
   let measureLayerId: string | null = null;
-  let measureExtra: string[] = [];
-  let lineExtraPhases: string[] = [];
-  let renderMeasureX: () => void = () => {};
-  let renderLineX: () => void = () => {};
   {
-    const mp = root.querySelector<HTMLSelectElement>("#mPhase")!;
     const ml = root.querySelector<HTMLSelectElement>("#mLayer")!;
     const fill = () => {
       ml.innerHTML =
@@ -36,17 +31,10 @@ export function initStrokes(ctx: PlanCtx): void {
     };
     fill();
     layerListeners.push(fill);
-    mp.value = ctx.measurePhaseId ?? "";
-    renderMeasureX = bindXPhases(root.querySelector<HTMLElement>("#mXph")!, () => ctx.measurePhaseId, () => measureExtra, (v) => (measureExtra = v));
-    mp.addEventListener("change", () => {
-      ctx.measurePhaseId = mp.value || ctx.currentPhaseId || null;
-      renderMeasureX();
-    });
+    // Phase: immer die aktive Phase (Auswahl im Panel entfernt); weitere Phasen später über das Bearbeiten-Menü
     ml.addEventListener("change", () => (measureLayerId = ml.value || null));
     phaseListeners.push(() => {
       ctx.measurePhaseId = ctx.currentPhaseId || null;
-      mp.value = ctx.measurePhaseId ?? "";
-      renderMeasureX();
       redrawMeasure();
     });
   }
@@ -314,7 +302,7 @@ export function initStrokes(ctx: PlanCtx): void {
         width: 2,
         name: "",
         phase_id: ctx.measurePhaseId ?? ctx.currentPhaseId ?? null,
-        extra_phase_ids: [...measureExtra],
+        extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
         layer_id: measureLayerId,
       });
     ctx.measureActive = [];
@@ -346,9 +334,7 @@ export function initStrokes(ctx: PlanCtx): void {
     });
   }
   {
-    const lp = root.querySelector<HTMLSelectElement>("#lPhase")!;
     const ll = root.querySelector<HTMLSelectElement>("#lLayer")!;
-    lp.value = ctx.linePhaseId ?? "";
     const fillLayers = () => {
       ll.innerHTML =
         `<option value="">${t("tac.autoOpt")}</option>` +
@@ -358,15 +344,9 @@ export function initStrokes(ctx: PlanCtx): void {
     };
     fillLayers();
     layerListeners.push(fillLayers);
-    renderLineX = bindXPhases(root.querySelector<HTMLElement>("#lXph")!, () => ctx.linePhaseId, () => lineExtraPhases, (v) => (lineExtraPhases = v));
-    lp.addEventListener("change", () => {
-      ctx.linePhaseId = lp.value || ctx.currentPhaseId || null;
-      renderLineX();
-    });
+    // Phase: immer die aktive Phase (Auswahl im Panel entfernt)
     phaseListeners.push(() => {
       ctx.linePhaseId = ctx.currentPhaseId || null;
-      lp.value = ctx.linePhaseId ?? "";
-      renderLineX();
     });
     ll.addEventListener("change", () => (lineLayerId = ll.value || null));
   }
@@ -383,7 +363,7 @@ export function initStrokes(ctx: PlanCtx): void {
       color: ctx.lineColor,
       width: ctx.lineWidth,
       phase_id: ctx.linePhaseId ?? ctx.currentPhaseId ?? null,
-      extra_phase_ids: [...lineExtraPhases],
+      extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
       layer_id: lineLayerId,
     };
   }
@@ -671,7 +651,5 @@ export function initStrokes(ctx: PlanCtx): void {
     commitStroke,
     modifyStroke,
     deleteStroke,
-    renderMeasureX: () => renderMeasureX(),
-    renderLineX: () => renderLineX(),
   });
 }

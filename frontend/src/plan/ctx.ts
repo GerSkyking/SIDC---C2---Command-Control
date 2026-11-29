@@ -227,8 +227,6 @@ export interface PlanUi {
   finishLine: () => void;
   cancelLine: () => void;
   refreshLineDraft: () => void;
-  renderMeasureX: () => void;
-  renderLineX: () => void;
   /** Server hat einen Stroke mit dieser cid angelegt (Undo/Redo der Anlage). */
   strokeCommitted: (cid: string, id: string) => void;
   /** Stroke anlegen / Felder ändern / löschen — jeweils mit Undo/Redo. */
@@ -320,8 +318,6 @@ export function createUi(): PlanUi {
     finishLine: noop,
     cancelLine: noop,
     refreshLineDraft: noop,
-    renderMeasureX: noop,
-    renderLineX: noop,
     strokeCommitted: noop,
     commitStroke: noop,
     modifyStroke: noop,

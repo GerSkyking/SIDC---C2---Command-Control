@@ -93,16 +93,10 @@ export function initToolbar(ctx: PlanCtx): void {
       measureStylePanel.hidden = mvMeasure.isPinned() ? false : m !== "measure";
       if (m === "measure") {
         ctx.measurePhaseId = ctx.currentPhaseId || null;
-        const mp = root.querySelector<HTMLSelectElement>("#mPhase");
-        if (mp) mp.value = ctx.measurePhaseId ?? "";
-        ctx.ui.renderMeasureX();
       }
     }
     if (m === "line") {
       ctx.linePhaseId = ctx.currentPhaseId || null;
-      const lp = root.querySelector<HTMLSelectElement>("#lPhase");
-      if (lp) lp.value = ctx.linePhaseId ?? "";
-      ctx.ui.renderLineX();
     }
     if (m !== "line") {
       ctx.linePts = [];
