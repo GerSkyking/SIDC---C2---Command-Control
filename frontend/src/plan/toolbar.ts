@@ -129,8 +129,21 @@ export function initToolbar(ctx: PlanCtx): void {
     }
     ctx.ui.positionLineDone(); // nach dem Zurücksetzen der Kette: Haken ausblenden
   };
+  // Erneuter Klick auf das aktive Werkzeug blendet nur dessen Panel aus/ein (ersetzt das frühere ✕);
+  // das Werkzeug bleibt aktiv. Beim Werkzeugwechsel erscheint das Panel wieder.
+  const toolPanelOf: Partial<Record<Mode, HTMLElement>> = { line: lineStylePanel, dot: dotStylePanel, erase: eraserPanel };
   toolbar.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) =>
-    b.addEventListener("click", () => setMode(b.dataset.mode as Mode)),
+    b.addEventListener("click", () => {
+      const m = b.dataset.mode as Mode;
+      const panel = toolPanelOf[m];
+      if (m === ctx.mode && panel) {
+        panel.hidden = !panel.hidden;
+        b.setAttribute("aria-expanded", String(!panel.hidden));
+        return;
+      }
+      setMode(m);
+      if (panel) b.setAttribute("aria-expanded", "true");
+    }),
   );
   // „Ort markieren": erst auf die Karte klicken (Stern erscheint), dann sagen, was dort ist/passieren soll; Esc bricht ab.
   toolbar.querySelector("#tool-ref")?.addEventListener("click", () => {
