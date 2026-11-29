@@ -14,8 +14,10 @@ export async function imgToJpeg(url: string): Promise<string> {
   return c.toDataURL("image/jpeg", 0.9);
 }
 
+/** Gepackte ARGB-Farbe → "#rrggbb". -1 ist reines Weiß (so liefert die Linienpalette „Weiß“). Nur fehlende Werte
+ *  fallen auf Gold zurück; die Gruppenlinie der Marker behandelt ihren Standardwert -1 selbst (render.ts). */
 export function packedToHex(packed: number): string {
-  if (packed === undefined || packed === -1 || Number.isNaN(packed)) return "#ffd700";
+  if (packed === undefined || packed === null || Number.isNaN(packed)) return "#ffd700";
   const n = packed & 0xffffff;
   return "#" + n.toString(16).padStart(6, "0");
 }
@@ -25,7 +27,7 @@ export function hexToPacked(hex: string): number {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return -1;
   const p = (0xff000000 | parseInt(m[1], 16)) | 0;
-  // -1 bedeutet „Standardfarbe“ (packedToHex → Gold) — reines Weiß daher minimal abdunkeln
+  // -1 ist bei der Marker-Gruppenlinie „Standardfarbe“ (Gold) — reines Weiß aus der freien Wahl daher minimal abdunkeln
   return p === -1 ? -2 : p;
 }
 

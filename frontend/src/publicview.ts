@@ -109,8 +109,9 @@ interface An {
   area?: PArea | null;
 }
 
+// Strichfarbe: -1 ist Weiß aus der Linienpalette (nicht Gold), nur fehlende Werte fallen auf Gold zurück
 function hex(p: number): string {
-  return p === undefined || p === -1 ? "#ffd700" : "#" + (p & 0xffffff).toString(16).padStart(6, "0");
+  return p === undefined || p === null ? "#ffd700" : "#" + (p & 0xffffff).toString(16).padStart(6, "0");
 }
 
 export async function renderPublicView(root: HTMLElement, token: string): Promise<void> {

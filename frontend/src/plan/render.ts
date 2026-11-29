@@ -249,7 +249,7 @@ export function initRender(ctx: PlanCtx): void {
       if (list.length < 2) continue;
       list.sort((a, b) => a.point_index - b.point_index);
       const anchor = list[0];
-      const color = packedToHex(anchor.line_color);
+      const color = anchor.line_color === -1 ? "#ffd700" : packedToHex(anchor.line_color); // -1 = Standardfarbe Gold
       const width = anchor.line_width > 0 ? anchor.line_width : 2;
       // Je Segment eine eigene Linie, an BEIDEN Enden vom jeweiligen Marker eingerückt.
       for (let i = 1; i < list.length; i++) {
