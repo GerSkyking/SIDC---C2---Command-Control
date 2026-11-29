@@ -43,11 +43,13 @@ export function initLayerPick(ctx: PlanCtx): void {
     ctx.activeLayerId = sel.value || null;
     persist();
   });
-  // Einrastflächen wie die Koordinatenanzeige: oben mittig sowie links gestapelt an Anzeigegröße/Koordinaten
+  // Standard: rechts neben der unten links eingerasteten Anzeigegröße (gleiche Unterkante); außerdem oben mittig
+  // und oben links (gestapelt unter Anzeigegröße/Koordinaten)
   makeMovable(panel, {
     plan: planId,
     key: "layerpick",
-    docks: { top: 28, bottomLeft: { left: 48, bottom: 36 }, topLeft: { left: 48, top: 28 } },
+    docks: { bottomLeftSide: { left: 48, bottom: 36 }, top: 28, topLeft: { left: 48, top: 28 } },
+    defaultDock: "bottomLeftSide",
     dockStack: 2,
   });
 }
