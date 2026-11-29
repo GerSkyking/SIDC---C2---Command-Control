@@ -2854,3 +2854,20 @@ a.login-oidc:hover { background: var(--elevated); }
 .storage-total .storage-section-head > strong { color: var(--accent); font-size: 1.1rem; }
 .storage-db-table { padding-block: .15rem; font-size: .85rem; }
 .storage-db-table code { font-size: .8rem; }
+/* Chat-Dialoge (Neue Unterhaltung, Mitglieder) im Stil des Plan-Assistenten */
+.chat-dialog { width: min(30rem, calc(100% - 2rem)); }
+.chat-dialog-body { display: grid; gap: .75rem; }
+.chat-dialog-body input[type="search"], .chat-dialog-body #gn { width: 100%; }
+.chat-dialog-tabs { overflow-y: hidden; scrollbar-width: none; }
+.chat-dialog-tabs .proj-tab { background: transparent; border-top: 0; border-left: 0; border-right: 0; font: inherit; cursor: pointer; margin-bottom: -1px; }
+.chat-dialog-tabs .proj-tab:hover { background: var(--elevated); }
+.chat-dialog-hint { margin: 0; font-size: .82rem; }
+.chat-dialog .chat-pick button, .chat-dialog .chat-pick label { justify-content: flex-start; padding: .45rem .55rem; border: 0; border-radius: var(--r-sm); background: transparent; font: inherit; color: var(--fg); cursor: pointer; }
+.chat-dialog .chat-pick button:hover, .chat-dialog .chat-pick label:hover { background: var(--elevated); }
+.chat-dialog .chat-members li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem .2rem; }
+.chat-member-name { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; overflow-wrap: anywhere; }
+.chat-dialog .field { display: grid; gap: .3rem; }
+.chat-dialog .chat-leave { margin-right: auto; }
+.chat-dialog .plan-create-foot { justify-content: flex-end; gap: .5rem; }
+.link-actions { display: grid; gap: .5rem; }
+.link-actions button { width: 100%; justify-content: center; }

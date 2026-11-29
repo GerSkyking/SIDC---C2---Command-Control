@@ -321,22 +321,38 @@ async function renderLink(code: string): Promise<void> {
   }
   const account = `<strong>${esc(info?.account ?? "")}</strong>`;
   let body: string;
-  if (!info) body = `<div class="error" role="alert">${esc(failure)}</div>`;
-  else if (!info.valid) body = `<div class="error" role="alert">${t("auth.linkFailedText")}</div><a href="/">${t("nav.back")}</a>`;
+  if (!info) body = `<p class="error login-error" role="alert">${esc(failure)}</p><a class="login-back" href="/">${t("nav.back")}</a>`;
+  else if (!info.valid) body = `<p class="error login-error" role="alert">${t("auth.linkFailedText")}</p><a class="login-back" href="/">${t("nav.back")}</a>`;
   else if (!info.owner_session)
     body = `<p>${t("auth.linkAccount").replace("{name}", account)}</p>
-      <div class="error" role="alert">${t("auth.linkLoginFirst")}</div>
-      <a href="/?local=1" target="_blank" rel="noopener">${t("auth.linkLocalLogin")}</a>
-      <button id="linkRetry">${t("auth.linkRetry")}</button>`;
+      <p class="error login-error" role="alert">${t("auth.linkLoginFirst")}</p>
+      <div class="link-actions">
+        <a class="login-oidc" href="/?local=1" target="_blank" rel="noopener">${t("auth.linkLocalLogin")}</a>
+        <button type="button" class="primary" id="linkRetry">${t("auth.linkRetry")}</button>
+      </div>`;
   else
     body = `<p>${t("auth.linkAccount").replace("{name}", account)}</p>
-      ${providerText("auth.linkText", "p")}
-      ${providerText("auth.linkGo", "button", 'class="primary" id="linkGo"')}`;
+      ${providerText("auth.linkText", "p", 'class="muted"')}
+      <div class="link-actions">${providerText("auth.linkGo", "button", 'type="button" class="primary" id="linkGo"')}</div>`;
+  // Gleicher Rahmen wie die Anmeldeseite (Logo ohne Animation)
   app.innerHTML = `
-    <div class="center"><div class="card stack">
-      <div class="row"><h1 style="flex:1">${t("auth.linkTitle")}</h1>${themeSwitch()}${langSelect()}</div>
-      ${body}
-    </div></div>`;
+    <div class="workspace-shell login-page link-page">
+      <header class="login-tools">${themeSwitch()}${langSelect()}</header>
+      <main class="login-main">
+        <div class="login-brand">
+          ${logoSvg(88)}
+          <div><p class="login-name">SIDC – C2</p><p class="login-sub">Command &amp; Control</p></div>
+        </div>
+        <section class="login-card" aria-labelledby="linkTitle">
+          <h1 id="linkTitle">${t("auth.linkTitle")}</h1>
+          ${body}
+        </section>
+      </main>
+      <footer class="login-legal sb-legal">
+        <a href="#/impressum">${t("legal.imprint")}</a>
+        <a href="#/datenschutz">${t("legal.privacy")}</a>
+      </footer>
+    </div>`;
   fillProviderTexts(app, providerName);
   wireLangSelect(app);
   wireThemeSwitch(app);
