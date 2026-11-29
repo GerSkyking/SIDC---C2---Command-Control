@@ -3356,3 +3356,5 @@ a.login-oidc:hover { background: var(--elevated); }
 .hud.ws-palette { gap: .5rem; }
 .mk-scale.ws-palette { column-gap: .5rem; }
 .layer-pick > .mv-bar { margin-right: -.1rem; } /* Spaltenabstand des Layer-Panels ist .6rem */
+/* Werkzeugleiste senkrecht: Griff waagerecht mittig (der Platzhalter der Griffleiste schob ihn nach links) */
+.toolbar.ws-palette > .mv-bar .mv-sp { display: none; }
