@@ -34,7 +34,7 @@ const OPEN_KEY = "sidc_imgrail_open";
 
 export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail {
   const rail = document.createElement("aside");
-  rail.className = "img-rail";
+  rail.className = "img-rail ws-palette";
   let open = false;
   try {
     open = localStorage.getItem(OPEN_KEY) === "1";
@@ -60,7 +60,7 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
 
   // Toggle-Griff am rechten Rand
   const tab = document.createElement("button");
-  tab.className = "img-rail-tab";
+  tab.className = "img-rail-tab ws-palette";
   tab.title = t("imgrail.toggle");
   tab.innerHTML = `${icon("back", 16)}<span>${t("imgrail.title")}</span>`; // "<" = Leiste ausklappen (sie fährt von rechts herein)
   root.appendChild(tab);
