@@ -14,16 +14,21 @@ export function initTimeline(ctx: PlanCtx): void {
   dtgInput.title = t("phase.hHour");
   {
     const raw = snap.plan.h_hour as string | null | undefined;
-    if (raw) dtgInput.value = raw.slice(0, 16);
+    if (raw) dtgInput.value = fmtInput(parseNaive(raw));
   }
   dtgInput.addEventListener("change", () => {
     opStart = dtgInput.value ? new Date(dtgInput.value) : defaultHHour();
-    void api.patchPlan(planId, { h_hour: dtgInput.value || null }).catch((e) => toastError(e));
+    void api.patchPlan(planId, { h_hour: dtgInput.value ? opStart.toISOString() : null }).catch((e) => toastError(e));
     renderTimeline();
     ctx.ui.repaintNotesTimes();
   });
   // ── Zeitstrahl / Phasen ───────────────────────────────────────────────
   const timelineEl = root.querySelector<HTMLDivElement>("#timeline")!;
+  let lastPhaseClick: { id: string; time: number; x: number; y: number } | undefined;
+  timelineEl.addEventListener("mousedown", (event) => {
+    if (!(event.target as Element).closest(".tl-bar") ||
+        (event.target as Element).closest(".tl-edge, .tl-del")) lastPhaseClick = undefined;
+  }, { capture: true });
 
   const DUR = 60; // Standard-Dauer je Phase (min)
   const defaultHHour = (): Date => {
@@ -40,7 +45,8 @@ export function initTimeline(ctx: PlanCtx): void {
 
   let tlPxPerMin = Number(localStorage.getItem(`sidc_tl_zoom_${planId}`)) || 3.5;
   if (!Number.isFinite(tlPxPerMin) || tlPxPerMin <= 0) tlPxPerMin = 3.5;
-  const setZoom = (v: number, anchorMin?: number, anchorPx?: number) => {
+  let timelineStart = 0;
+  const setZoom = (v: number, anchorTime?: number, anchorPx?: number) => {
     tlPxPerMin = Math.max(0.015, Math.min(24, v));
     try {
       localStorage.setItem(`sidc_tl_zoom_${planId}`, String(tlPxPerMin));
@@ -49,8 +55,8 @@ export function initTimeline(ctx: PlanCtx): void {
     }
     renderTimeline();
     const sc = timelineEl.querySelector<HTMLElement>(".tl-scroll");
-    if (sc && anchorMin != null && anchorPx != null) {
-      sc.scrollLeft = anchorMin * tlPxPerMin - anchorPx;
+    if (sc && anchorTime != null && anchorPx != null) {
+      sc.scrollLeft = ((anchorTime - timelineStart) / 60000) * tlPxPerMin - anchorPx;
     }
   };
 
@@ -129,8 +135,8 @@ export function initTimeline(ctx: PlanCtx): void {
     if (!p) return;
     const oldS = p.start_at;
     const oldE = p.end_at;
-    p.start_at = s == null ? null : fmtInput(new Date(s));
-    p.end_at = e == null ? null : fmtInput(new Date(e));
+    p.start_at = s == null ? null : new Date(s).toISOString();
+    p.end_at = e == null ? null : new Date(e).toISOString();
     void api.patchPhase(planId, id, { start_at: p.start_at, end_at: p.end_at }).catch((err) => {
       // Rollback, sonst zeigt die UI Zeiten, die der Server nie bekommen hat
       p.start_at = oldS;
@@ -143,6 +149,11 @@ export function initTimeline(ctx: PlanCtx): void {
     ctx.ui.repaintNotesTimes();
   };
   function applyPhase(): void {
+    try {
+      sessionStorage.setItem(`sidc_active_phase_${planId}`, ctx.currentPhaseId);
+    } catch {
+      // Session storage may be unavailable.
+    }
     renderTimeline();
     void ctx.ui.refreshMarkers();
     phaseListeners.forEach((f) => f());
@@ -269,6 +280,12 @@ export function initTimeline(ctx: PlanCtx): void {
     ctx.ui.renderMapImages();
     ctx.ui.refreshImageRail();
   }
+  function centerActivePhase(sc: HTMLElement): void {
+    const active = sc.querySelector<HTMLElement>(".tl-bar.active");
+    if (sc.clientWidth && active) {
+      sc.scrollLeft = active.offsetLeft + (active.offsetWidth - sc.clientWidth) / 2;
+    }
+  }
   function renderTimeline(): void {
     const apid = activePlayerId();
     const prevScroll = timelineEl.querySelector<HTMLElement>(".tl-scroll")?.scrollLeft ?? -1;
@@ -276,7 +293,7 @@ export function initTimeline(ctx: PlanCtx): void {
     const step = tickMin();
     const stepMs = step * 60000;
     // Zeitbereich (Domäne)
-    // Nur Phasenbereich ±12 h (kein Auffüllen bis heute).
+    // Rand für das Zentrieren der ersten und letzten Phase, auch bei weitem Zoom.
     let dom0 = Infinity;
     let dom1 = -Infinity;
     for (const sp of spans.values()) {
@@ -288,11 +305,11 @@ export function initTimeline(ctx: PlanCtx): void {
       dom1 = dom0 + 4 * 3600e3;
     }
     const first = dom0;
-    dom0 -= 12 * 3600e3;
-    dom1 += 12 * 3600e3;
-    // Volle Breite nutzen: ist der Phasenbereich schmaler als der Platz, wird die Zeitachse nach rechts verlängert
     const availW = Math.floor(timelineEl.clientWidth || window.innerWidth - 24);
-    if (availW > 0) dom1 = Math.max(dom1, dom0 + (availW / tlPxPerMin) * 60000);
+    const padding = Math.max(12 * 3600e3, (availW / 2 / tlPxPerMin) * 60000);
+    dom0 -= padding;
+    dom1 += padding;
+    timelineStart = dom0;
     const xOf = (t: number) => ((t - dom0) / 60000) * tlPxPerMin;
     const W = Math.max(200, xOf(dom1));
 
@@ -328,20 +345,20 @@ export function initTimeline(ctx: PlanCtx): void {
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
 ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
         (canEdit && (plane === "player" || isMB) && !fixedRole ? `<span class="tl-edge tl-edge-l" data-edge="l" data-id="${id}" title="${t("tip.tl.edgeL")}"></span>` : "") +
-        (plane === "builder" && isMB && zeusOpen(id) ? `<span class="tl-zeus" title="${t("zeus.badge")}">Z</span>` : fixedRole && isMB ? `<span class="tl-zeus tl-zeus-off" title="${t("zeus.statusOff")}">Z</span>` : "") +
         (p.locked ? `<span class="tl-lock" title="${t("phase.lockedHint")}">${icon("lock", 10)}</span>` : "") +
         `<span class="tl-bar-name">${fixedRole ? "⚑ " : ""}${esc0(p.name)}</span>` +
+        (plane === "builder" && isMB && zeusOpen(id) ? `<span class="tl-zeus" title="${t("zeus.badge")}">Z</span>` : fixedRole && isMB ? `<span class="tl-zeus tl-zeus-off" title="${t("zeus.statusOff")}">Z</span>` : "") +
         (canEdit && (plane === "player" || isMB) && !fixedRole
-          ? `<span class="tl-edge tl-edge-r" data-edge="r" data-id="${id}" title="${t("tip.tl.edgeR")}"></span>` +
-            (p.locked
+          ? (p.locked
               ? ""
-              : `<button class="tl-del" data-del="${id}" title="${t("common.delete")}">${icon("x", 12)}</button>`)
+              : `<button type="button" class="tl-del" data-del="${id}" title="${t("common.delete")}">${icon("x", 12)}</button>`) +
+            `<span class="tl-edge tl-edge-r" data-edge="r" data-id="${id}" title="${t("tip.tl.edgeR")}"></span>`
           : "") +
         `</div>`
       );
     };
 
-    // Phasen-Auswahl (im Band unter „Start“ und „Phasen“; auf dem Handy statt des Zeitstrahls).
+    // Phasen-Auswahl im Start-Band, auf dem Handy statt des Zeitstrahls.
     // Nur die Phasen der gewählten Ebene: Spieler = obere Spur, Missionsbau = untere Spur, Zeus = beides (freigegeben).
     // Die Ebene wählt die Spur, die Auswahl den Abschnitt darin. Die aktuelle Phase bleibt immer wählbar.
     const laneIds = ctx.actAs === "builder" ? builders : ctx.actAs === "zeus" ? [...players, ...builders] : players;
@@ -356,7 +373,6 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         })
         .join("") +
       `</select>`;
-    const notesBtn = `<button type="button" class="rb-small ph-notes" title="${t("notes.open") + hk("notes")}">${icon("notes", 16)}<span>${t("rb.notes")}</span></button>`;
     const planeSeg =
       isMB || canZeus
         ? `<span class="segmented mb-actas" role="group" aria-label="${t("mb.actAs")}">` +
@@ -372,13 +388,13 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       if (el) el.innerHTML = html;
       return el;
     };
-    slot("rb-phase-start", phaseSel + notesBtn);
     const planeSlot = slot("rb-plane", planeSeg);
     planeSlot?.closest<HTMLElement>(".rb-grp")?.toggleAttribute("hidden", !planeSeg);
     slot("rb-phases-ctl",
-      `<div class="rb-stack">${phaseSel}${notesBtn}</div>` +
+      `<div class="tl-mobsel">${phaseSel}</div>` +
       (canEdit ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
-      (isMB ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : ""));
+      (isMB ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
+      rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")));
     slot("rb-opacity",
       `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
       `<span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></span></label>` +
@@ -386,22 +402,36 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         ? `<label class="rb-slider" title="${t("mb.crossOpacityHint")}"><span>${t("mb.crossOpacity")}</span>` +
           `<span class="rb-slider-row"><input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></span></label>`
         : ""));
-    slot("rb-zoom", rbBig("tl-zout", "minus", t("rb.zoomOut"), t("tl.zoomOut")) + rbBig("tl-zin", "plus", t("rb.zoomIn"), t("tl.zoomIn")));
+    const zoomOutHint = t("tl.zoomOut");
+    const zoomInHint = t("tl.zoomIn");
+    const playerHeight = laneH(maxRow(rowP));
+    const builderHeight = laneH(maxRow(rowB));
+    const lowerLayer = ctx.actAs === "zeus" ? "zeus" : "builder";
+    const showLowerLane = isMB || ctx.actAs === "zeus";
+    const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number) =>
+      `<span class="tl-layer-label tl-layer-${position}" style="height:${height}px" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
     timelineEl.innerHTML =
       `<div class="tl">` +
-      `<div class="tl-scroll"><div class="tl-canvas" style="width:${W}px">` +
-      `<div class="tl-lane tl-player" style="height:${laneH(maxRow(rowP))}px">` +
+      laneLabel("player", "upper", playerHeight) +
+      (showLowerLane ? laneLabel(lowerLayer, "lower", builderHeight) : "") +
+      `<div class="tl-scroll" tabindex="0" role="region" aria-label="${t("rb.g.timeline")}"><div class="tl-canvas" style="width:${W}px">` +
+      `<div class="tl-lane tl-player" style="height:${playerHeight}px">` +
       players.map((id) => bar(id, "player", rowP.get(id) ?? 0)).join("") +
-      (canEdit ? `<button id="player-add" class="tl-subadd" title="${t("phase.add")}" aria-label="${t("phase.add")}">+</button>` : "") +
       `</div>` +
       `<div class="tl-ruler">${ticks.join("")}</div>` +
-      (isMB || ctx.actAs === "zeus"
-        ? `<div class="tl-lane tl-builder" style="height:${laneH(maxRow(rowB))}px">` +
+      (showLowerLane
+        ? `<div class="tl-lane tl-builder" style="height:${builderHeight}px">` +
           builders.map((id) => bar(id, "builder", rowB.get(id) ?? 0)).join("") +
-          (canEdit && isMB ? `<button id="sub-add" class="tl-subadd" title="${t("tip.tl.subAdd")}" aria-label="${t("tip.tl.subAdd")}">+</button>` : "") +
           `</div>`
         : "") +
-      `</div></div></div>`;
+      `</div></div>` +
+      `<div class="tl-actions"><div class="tl-zoom" role="group" aria-label="${t("rb.g.timeline")}">` +
+      `<button type="button" id="tl-zout" title="${zoomOutHint}" aria-label="${zoomOutHint}">${icon("zoomOut", 14)}</button>` +
+      `<button type="button" id="tl-zin" title="${zoomInHint}" aria-label="${zoomInHint}">${icon("zoomIn", 14)}</button></div>` +
+      (canEdit ? `<button id="player-add" class="tl-subadd" title="${t("phase.add")}" aria-label="${t("phase.add")}">+</button>` : "") +
+      `</div>` +
+      (canEdit && isMB ? `<button id="sub-add" class="tl-subadd" title="${t("tip.tl.subAdd")}" aria-label="${t("tip.tl.subAdd")}">+</button>` : "") +
+      `</div>`;
 
     root.querySelectorAll<HTMLSelectElement>(".tl-phasesel").forEach((sel) =>
       sel.addEventListener("change", (e) => selectPhase((e.target as HTMLSelectElement).value)),
@@ -409,6 +439,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     const scEl = timelineEl.querySelector<HTMLElement>(".tl-scroll")!;
     if (tlFirstPaint) {
       scEl.scrollLeft = Math.max(0, xOf(first) - 48);
+      centerActivePhase(scEl);
       tlFirstPaint = false;
     } else if (tlKeepScroll >= 0) {
       scEl.scrollLeft = tlKeepScroll;
@@ -417,17 +448,41 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     }
     tlKeepScroll = -1;
 
+    let pan: { id: number; x: number; scrollLeft: number } | undefined;
+    scEl.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" || e.button !== 0 || !e.isPrimary ||
+          (e.target as Element).closest(".tl-bar, button") ||
+          scEl.scrollWidth <= scEl.clientWidth) return;
+      pan = { id: e.pointerId, x: e.clientX, scrollLeft: scEl.scrollLeft };
+      scEl.setPointerCapture(e.pointerId);
+      scEl.classList.add("is-panning");
+    });
+    scEl.addEventListener("pointermove", (e) => {
+      if (pan?.id !== e.pointerId) return;
+      scEl.scrollLeft = pan.scrollLeft + pan.x - e.clientX;
+    });
+    scEl.addEventListener("lostpointercapture", (e) => {
+      if (pan?.id !== e.pointerId) return;
+      pan = undefined;
+      scEl.classList.remove("is-panning");
+    });
+
     scEl.addEventListener("wheel", (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
       const r = scEl.getBoundingClientRect();
       const px = e.clientX - r.left + scEl.scrollLeft;
-      setZoom(tlPxPerMin * (e.deltaY < 0 ? 1.18 : 1 / 1.18), px / tlPxPerMin, e.clientX - r.left);
+      setZoom(tlPxPerMin * (e.deltaY < 0 ? 1.18 : 1 / 1.18), timelineStart + (px / tlPxPerMin) * 60000, e.clientX - r.left);
     });
-    root.querySelector("#tl-zin")?.addEventListener("click", () => setZoom(tlPxPerMin * 1.7));
-    root.querySelector("#tl-zout")?.addEventListener("click", () => setZoom(tlPxPerMin / 1.7));
+    for (const [id, factor] of [["tl-zin", 1.7], ["tl-zout", 1 / 1.7]] as const) {
+      timelineEl.querySelector<HTMLButtonElement>(`#${id}`)!.addEventListener("click", (e) => {
+        const keyboard = e.detail === 0;
+        setZoom(tlPxPerMin * factor);
+        if (keyboard) timelineEl.querySelector<HTMLButtonElement>(`#${id}`)?.focus();
+      });
+    }
 
-    root.querySelectorAll(".ph-notes").forEach((b) => b.addEventListener("click", () => ctx.ui.toggleNotesWin()));
+    root.querySelector("#ph-notes")?.addEventListener("click", () => ctx.ui.toggleNotesWin());
     root.querySelectorAll<HTMLButtonElement>("#rb-plane [data-as]").forEach((b) =>
       b.addEventListener("click", () => setActAs(b.dataset.as as ActAs)),
     );
@@ -450,12 +505,22 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       ctx.currentPhaseId = id;
       applyPhase();
     };
+    // Die Phasenauswahl zeichnet die Balken neu. Den zweiten Klick daher über die Phasen-ID erkennen.
+    const clickPhase = (id: string, e: MouseEvent): void => {
+      const previous = lastPhaseClick;
+      const doubleClick = previous?.id === id && e.timeStamp - previous.time <= 500 &&
+        Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 5;
+      lastPhaseClick = doubleClick ? undefined : { id, time: e.timeStamp, x: e.clientX, y: e.clientY };
+      pickPhase(id);
+      if (doubleClick && root.querySelector(".notes-win")?.hasAttribute("hidden")) ctx.ui.toggleNotesWin();
+    };
     const snap15 = (min: number) => Math.round(min / 15) * 15;
     timelineEl.querySelectorAll<HTMLElement>(".tl-bar").forEach((el) => {
       const id = el.dataset.pick!;
       const startDrag = (ev: MouseEvent, edge: "" | "l" | "r") => {
+        if (ev.button !== 0) return;
         if (!canEdit || (el.dataset.plane === "builder" && !isMB) || isNotesPhase(phases.find((x) => x.id === id))) {
-          if (!edge) pickPhase(id);
+          if (!edge) clickPhase(id, ev);
           return;
         }
         ev.preventDefault();
@@ -482,9 +547,10 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
           document.removeEventListener("mouseup", onUp);
           const dMin = snap15((e.clientX - x0) / tlPxPerMin);
           if (!moved && !edge) {
-            pickPhase(id);
+            clickPhase(id, e);
             return;
           }
+          lastPhaseClick = undefined;
           tlKeepScroll = scEl.scrollLeft;
           if (edge === "l") patchPhaseTimes(id, Math.min(sp.s + dMin * 60000, sp.e - 15 * 60000), sp.e);
           else if (edge === "r") patchPhaseTimes(id, sp.s, Math.max(sp.e + dMin * 60000, sp.s + 15 * 60000));
@@ -610,19 +676,23 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     let lastW = timelineEl.clientWidth;
     let rt = 0;
     const ro = new ResizeObserver(() => {
-      if (Math.abs(timelineEl.clientWidth - lastW) < 8) return;
+      if (timelineEl.clientWidth === lastW) return;
       lastW = timelineEl.clientWidth;
+      const sc = timelineEl.querySelector<HTMLElement>(".tl-scroll");
+      if (sc) centerActivePhase(sc);
       window.clearTimeout(rt);
-      rt = window.setTimeout(renderTimeline, 120);
+      rt = window.setTimeout(() => {
+        renderTimeline();
+        const resized = timelineEl.querySelector<HTMLElement>(".tl-scroll");
+        if (resized) centerActivePhase(resized);
+      }, 120);
     });
     ro.observe(timelineEl);
-    sig.addEventListener("abort", () => ro.disconnect());
+    sig.addEventListener("abort", () => {
+      ro.disconnect();
+      window.clearTimeout(rt);
+    });
   }
-  // Doppelklick auf eine Phase öffnet das Phasen-Notizen-Fenster (die erste Klickhälfte hat die Phase gewählt)
-  timelineEl.addEventListener("dblclick", (e) => {
-    if (!(e.target as HTMLElement).closest(".tl-bar") || (e.target as HTMLElement).closest(".tl-edge, .tl-del")) return;
-    if (document.querySelector(".notes-win")?.hasAttribute("hidden")) ctx.ui.toggleNotesWin();
-  });
   Object.assign(ctx.ui, {
     renderTimeline,
     applyPhase,

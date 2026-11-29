@@ -168,9 +168,12 @@ export function initHud(ctx: PlanCtx): void {
   initNavCube(map, navcube); // immer sichtbar (2D + 3D)
   navcube.hidden = false;
 
-  root.querySelector("#t3d")!.addEventListener("click", () => {
+  const threeDButton = root.querySelector<HTMLButtonElement>("#t3d")!;
+  threeDButton.setAttribute("aria-pressed", String(ctx.is3D));
+  threeDButton.addEventListener("click", () => {
     ctx.is3D = !ctx.is3D;
-    root.querySelector("#t3d")!.classList.toggle("active", ctx.is3D);
+    threeDButton.classList.toggle("active", ctx.is3D);
+    threeDButton.setAttribute("aria-pressed", String(ctx.is3D));
     const hasDem = !!map.getSource("terrain-dem");
     if (ctx.is3D) {
       if (hasDem) map.setTerrain({ source: "terrain-dem", exaggeration: 1.5 });

@@ -226,6 +226,15 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   ctx.model = createModel(ctx);
   const { playerPhases, selectablePhases, hk } = ctx.model;
   ctx.currentPhaseId = playerPhases()[0]?.id ?? phases[0]?.id ?? "";
+  try {
+    const saved = sessionStorage.getItem(`sidc_active_phase_${planId}`);
+    if (saved && selectablePhases().some((p) => p.id === saved && (p.plane !== "builder" ||
+      ctx.actAs === "builder" || (ctx.actAs === "zeus" && ctx.model.zeusOpen(p.id))))) {
+      ctx.currentPhaseId = saved;
+    }
+  } catch {
+    // Session storage may be unavailable.
+  }
 
   root.innerHTML = `
     <div class="topbar plan-topbar ws-palette">
@@ -240,38 +249,38 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
       </div>
       <div class="pt-tabs" role="tablist" aria-label="${t("rb.label")}">
-        ${(["start", "phases", "view", "output", "history"] as const)
+        ${(["start", "view", "output"] as const)
           .map((k) => `<button type="button" class="pt-tab" role="tab" data-rb-tab="${k}" aria-controls="rb-${k}">${t("rb.tab." + k)}</button>`)
           .join("")}
         <span class="grow"></span>
         <button type="button" class="icon-btn pt-collapse" id="rbCollapse" aria-expanded="true" title="${t("rb.collapse")}" aria-label="${t("rb.collapse")}">${icon("chevronDown", 16)}</button>
       </div>
+      <div class="rb-strip">
       <div class="pt-ribbon" id="rb-start" role="tabpanel" data-rb="start">
         ${canEdit ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
-        ${rbGroup("rb.g.phase", `<div class="rb-stack" id="rb-phase-start"></div>`)}
         ${rbGroup("rb.g.plane", `<div id="rb-plane"></div>`, "rb-plane-grp")}
-      </div>
-      <div class="pt-ribbon" id="rb-phases" role="tabpanel" data-rb="phases" hidden>
         ${rbGroup("rb.g.phases", `<div class="rb-row" id="rb-phases-ctl"></div>`)}
         ${rbGroup("rb.g.display", `<div class="rb-row" id="rb-opacity"></div>`)}
-        ${rbGroup("rb.g.timeline", `<div class="rb-row" id="rb-zoom"></div>`)}
+        ${rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
       </div>
       <div class="pt-ribbon" id="rb-view" role="tabpanel" data-rb="view" hidden>
         ${rbGroup("rb.g.map",
           rbBig("layers", "3D", { id: "t3d", title: t("map.threeD") }) +
           rbBig("north", t("rb.north"), { id: "compass", cls: "compass", title: t("map.compass") + hk("north") }) +
-          `<div class="rb-stack"><label class="chk" title="${t("map.lockRotHint")}"><input type="checkbox" id="rotLock" /> ${t("rb.lockRot")}</label></div>`)}
+          rbBig("lock", t("rb.lockRot"), { id: "rotLock", title: t("map.lockRotHint") }))}
         ${rbGroup("rb.g.lang", `<div class="rb-stack"><span class="rb-cap">${t("rb.labels")}</span><select id="maplang" title="${t("map.lang")}" aria-label="${t("map.lang")}"></select></div>`)}
         ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
       </div>
       <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
         ${rbGroup("rb.g.export",
-          rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
           rbBig("pdf", t("rb.pdf"), { id: "briefing", title: t("briefing.export") }) +
-          `<div class="rb-stack shot-wrap"><input type="datetime-local" id="dtg" title="${t("map.dtg")}" aria-label="${t("map.dtg")}" />${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
+          `<div class="rb-stack"><input type="datetime-local" id="dtg" title="${t("map.dtg")}" aria-label="${t("map.dtg")}" /></div>`)}
+        ${rbGroup("rb.screenshot",
+          rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
+          `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
       </div>
-      <div class="pt-ribbon" id="rb-history" role="tabpanel" data-rb="history" hidden>
-        ${rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
+      <button type="button" class="rb-scroll rb-scroll-prev" aria-label="${t("rb.scrollLeft")}" title="${t("rb.scrollLeft")}" hidden>${icon("chevron", 26)}</button>
+      <button type="button" class="rb-scroll rb-scroll-next" aria-label="${t("rb.scrollRight")}" title="${t("rb.scrollRight")}" hidden>${icon("chevron", 26)}</button>
       </div>
       <div id="timeline" class="timeline"></div>
     </div>
@@ -410,7 +419,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     map.resize();
   };
   syncTopbarH();
-  wireRibbon(topbarEl);
+  const stopRibbon = wireRibbon(topbarEl);
   topbarEl.querySelector("#shotOpts")?.addEventListener("click", () => {
     const btn = topbarEl.querySelector<HTMLElement>("#shotOpts")!;
     const panel = topbarEl.querySelector<HTMLElement>("#shotOptsPanel")!;
@@ -420,11 +429,13 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   });
   const topbarRO = new ResizeObserver(syncTopbarH);
   topbarRO.observe(topbarEl);
+  topbarRO.observe(root.querySelector("#timeline")!);
   window.addEventListener("resize", syncTopbarH);
   window.addEventListener(
     "hashchange",
     () => {
       topbarRO.disconnect();
+      stopRibbon();
       window.removeEventListener("resize", syncTopbarH);
       root.style.removeProperty("--topbar-h");
       life.abort();
@@ -481,6 +492,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
 
   initTimeline(ctx);
+  syncTopbarH();
   initPhaseNotes(ctx);
 
   await initLayers(ctx);
@@ -514,10 +526,34 @@ function rbGroup(labelKey: string, body: string, cls = ""): string {
 }
 
 /** Reiter, Einklappen (Pfeil oder Doppelklick auf einen Reiter); Reiter und Zustand bleiben pro Browser gemerkt. */
-function wireRibbon(bar: HTMLElement): void {
+function wireRibbon(bar: HTMLElement): () => void {
   const tabs = [...bar.querySelectorAll<HTMLButtonElement>("[data-rb-tab]")];
   const panels = [...bar.querySelectorAll<HTMLElement>("[data-rb]")];
   const coll = bar.querySelector<HTMLButtonElement>("#rbCollapse")!;
+  const prev = bar.querySelector<HTMLButtonElement>(".rb-scroll-prev")!;
+  const next = bar.querySelector<HTMLButtonElement>(".rb-scroll-next")!;
+  const visiblePanel = () => panels.find((panel) => !panel.hidden);
+  const syncArrows = () => {
+    const panel = visiblePanel();
+    prev.hidden = !panel || panel.scrollLeft <= 1;
+    next.hidden = !panel || panel.scrollWidth - panel.clientWidth - panel.scrollLeft <= 1;
+  };
+  const observer = new ResizeObserver(syncArrows);
+  panels.forEach((panel) => {
+    panel.addEventListener("scroll", syncArrows, { passive: true });
+    observer.observe(panel);
+    panel.querySelectorAll(".rb-grp").forEach((group) => observer.observe(group));
+  });
+  const scroll = (direction: number) => {
+    const panel = visiblePanel();
+    if (!panel) return;
+    panel.scrollBy({
+      left: direction * panel.clientWidth * .65,
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  };
+  prev.addEventListener("click", () => scroll(-1));
+  next.addEventListener("click", () => scroll(1));
   const read = (k: string) => {
     try {
       return localStorage.getItem(k);
@@ -546,6 +582,7 @@ function wireRibbon(bar: HTMLElement): void {
     coll.setAttribute("aria-expanded", String(!collapsed));
     coll.title = t(collapsed ? "rb.expand" : "rb.collapse");
     coll.setAttribute("aria-label", coll.title);
+    syncArrows();
   };
   tabs.forEach((b, i) => {
     b.addEventListener("click", () => {
@@ -580,4 +617,5 @@ function wireRibbon(bar: HTMLElement): void {
     paint();
   });
   paint();
+  return () => observer.disconnect();
 }

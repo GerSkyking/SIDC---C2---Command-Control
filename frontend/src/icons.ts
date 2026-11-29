@@ -17,6 +17,8 @@ const ICONS: Record<string, string> = {
   plus: L("M12 5v14M5 12h14"),
   minus: L("M5 12h14"),
   search: L("M11 4a7 7 0 105 12l4 4M11 4a7 7 0 015 12"),
+  zoomIn: L("M11 4a7 7 0 105 12l4 4M11 4a7 7 0 015 12M8 11h6m-3-3v6"),
+  zoomOut: L("M11 4a7 7 0 105 12l4 4M11 4a7 7 0 015 12M8 11h6"),
   trash: L("M5 7h14M10 7V5h4v2M6 7l1 12h10l1-12"),
   edit: L("M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"),
   clone: L("M9 9h10v10H9zM5 15H4V4h11v1"),

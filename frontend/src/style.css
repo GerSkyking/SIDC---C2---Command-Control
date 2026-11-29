@@ -273,13 +273,17 @@ select:disabled { cursor: default; opacity: .55; }
 .ph-op input[type="range"] { width: 6rem; padding: 0; flex: none; }
 
 /* ── Zeitstrahl ─────────────────────────────────────────────────────── */
-.tl { display: flex; flex-direction: column; gap: 0.2rem; width: 100%; }
+.tl { position: relative; display: flex; flex-direction: column; gap: 0.2rem; width: 100%; }
 .tl-ctl { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
 .tl-ctl .tl-zoom { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; }
 .tl-ctl .tl-zoom button { border: none; background: transparent; width: 1.5rem; height: 1.5rem; padding: 0; display: grid; place-items: center; }
 .tl-ctl .tl-zoom button:hover { background: var(--elevated); }
 .tl-ctl #ph-add { padding: 0.15rem 0.5rem; font-size: 0.8rem; }
-.tl-scroll { overflow-x: auto; overflow-y: hidden; width: 100%; overscroll-behavior-x: contain; }
+.tl-scroll { overflow-x: auto; overflow-y: hidden; width: 100%; overscroll-behavior-x: contain; scrollbar-width: none; }
+.tl-scroll::-webkit-scrollbar { display: none; }
+.tl-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tl-canvas { cursor: grab; user-select: none; }
+.tl-scroll.is-panning .tl-canvas, .tl-scroll.is-panning .tl-canvas * { cursor: grabbing; }
 .tl-canvas { position: relative; }
 .tl-ruler { position: relative; height: 16px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
   background: var(--surface-2); }
@@ -298,11 +302,18 @@ select:disabled { cursor: default; opacity: .55; }
 .tl-lock { display: inline-flex; align-items: center; padding-left: 0.3rem; opacity: 0.75; flex: none; }
 .tl-edge { width: 6px; align-self: stretch; cursor: ew-resize; flex: none; }
 .tl-edge:hover { background: var(--accent-weak); }
-.tl-del { position: absolute; right: 9px; top: 1px; width: 15px; height: 15px; padding: 0; border: none;
-  background: transparent; color: inherit; display: none; place-items: center; border-radius: 3px; }
-.tl-bar:hover .tl-del { display: grid; }
+.tl-del { flex: none; width: 15px; height: 15px; padding: 0; border: none;
+  background: transparent; color: inherit; display: grid; place-items: center; border-radius: 3px; opacity: 0; pointer-events: none; }
+.tl-bar:hover .tl-del, .tl-del:focus-visible { opacity: 1; pointer-events: auto; }
 .tl-del:hover { background: rgba(0,0,0,0.2); color: var(--danger); }
-.tl-subadd { position: absolute; right: 2px; top: 2px; padding: 0 0.4rem; font-size: 0.85rem; }
+.tl-actions { position: absolute; top: 6px; right: 6px; z-index: 3; display: flex; align-items: center; gap: 8px; }
+.tl-actions .tl-zoom { display: flex; }
+.tl-actions .tl-zoom button { display: grid; place-items: center; width: 24px; height: 20px; padding: 0; }
+.tl-actions .tl-zoom button:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.tl-actions .tl-zoom button:last-child { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: -1px; }
+.tl-actions .tl-zoom button:focus-visible { position: relative; z-index: 1; }
+.tl-subadd { padding: 0 0.4rem; font-size: 0.85rem; }
+#timeline #sub-add { position: absolute; right: 6px; bottom: 6px; z-index: 3; }
 
 /* Kompass in der Topbar */
 .compass .ic { transform: rotate(var(--rot, 0deg)); transition: transform 0.15s linear; }
@@ -1181,7 +1192,8 @@ button.danger .ic { color: var(--danger); }
 .tac-sep { margin: 0.4rem 0 0.2rem; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .tac-new { display: flex; gap: 0.3rem; margin-top: 0.4rem; }
 .tac-new input { flex: 1; min-width: 0; }
-.tl-zeus { position: absolute; right: 16px; top: 1px; font-size: 0.6rem; font-weight: 700; color: #ffe600; pointer-events: none; }
+.tl-zeus { flex: none; padding-inline: 3px; font-size: 0.6rem; font-weight: 700; line-height: 1; color: var(--accent); }
+.tl-bar.active .tl-zeus { color: var(--accent-fg); }
 .mk-acts .mk-act-del { color: var(--danger); }
 .mk-acts .mk-act-del:disabled { opacity: 0.4; }
 .mk-scale-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; width: 100%; padding: 0; border: 0; background: none; color: var(--muted); font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer; }
@@ -1236,7 +1248,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   /* Hover-only-Bedienelemente sind per Touch nicht erreichbar → dauerhaft zeigen */
   .annot-tools, .pimg-x, .pimg-gear { display: flex; }
   .pimg-x, .pimg-gear { display: grid; }
-  .tl-del { display: grid; }
+  .tl-del { opacity: 1; pointer-events: auto; }
 }
 @media (max-width: 760px) {
   html { -webkit-text-size-adjust: 100%; }
@@ -1333,8 +1345,8 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 
 .tl-mobsel { display: none; }
 @media (max-width: 760px) {
-  .tl-mobsel { display: block; flex: 1 1 100%; min-width: 0; }
-  .tl .tl-scroll, .tl .tl-zoom { display: none; }
+  .tl-mobsel { display: block; }
+  .tl .tl-scroll, .tl .tl-actions, .tl .tl-subadd, .tl .tl-layer-label { display: none; }
   .tl-ctl { row-gap: 0.4rem; }
 }
 /* Touch-Geräte (auch Querformat): Seite fest, kein Scrollen/Zoomen der Seite — nur die Karte bewegt sich */
@@ -2764,8 +2776,29 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 
 /* Plan-Zeitstrahl: volle Breite (die allgemeine .tl-Regel weiter oben begrenzt auf 56rem) */
 #timeline { min-width: 0; max-width: 100%; }
-#timeline .tl { max-width: none; width: 100%; min-width: 0; gap: 0.2rem; }
-#timeline .tl-scroll { min-width: 0; max-width: 100%; }
+#timeline .tl { --timeline-label-width: 6rem; --timeline-actions-width: 60px; max-width: none; width: 100%; min-width: 0; gap: 0.2rem; }
+#timeline .tl:has(.tl-subadd) { --timeline-actions-width: 90px; }
+.tl-layer-label {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  width: var(--timeline-label-width);
+  padding-inline: .35rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 600;
+}
+.tl-layer-upper { top: 0; }
+.tl-layer-lower { bottom: 0; }
+.tl-layer-label[aria-current="true"] { color: var(--accent); }
+#timeline .tl-scroll {
+  min-width: 0;
+  width: calc(100% - var(--timeline-label-width) - var(--timeline-actions-width));
+  margin-left: var(--timeline-label-width);
+  mask-image: linear-gradient(to right, transparent, black 20px, black calc(100% - 28px), transparent);
+}
+#timeline .tl-scroll:focus-visible { mask-image: none; }
 
 /* Eingeklappte Seitenleisten (translateX) dürfen keine Seiten-Scrollbar erzeugen */
 html, body { overflow-x: hidden; }
@@ -2891,7 +2924,7 @@ a.login-oidc:hover { background: var(--elevated); }
 #fbp-err:empty { display: none; }
 
 /* ── Plan-Kopfleiste als Band (Ribbon) wie in Office: Kopf, Reiter, Band mit beschrifteten Gruppen, Zeitstrahl ── */
-#app > .plan-topbar { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; background: var(--surface-2); }
+#app > .plan-topbar { display: flex; flex-flow: column nowrap; inline-size: 100%; align-items: stretch; gap: 0; padding: 0; background: var(--surface-2); }
 .pt-head { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .25rem .75rem; }
 .pt-head .pt-back { display: inline-grid; place-items: center; width: 2rem; height: 2rem; border-radius: var(--r-sm); color: var(--fg); }
 .pt-head .pt-back:hover { background: var(--elevated); }
@@ -2906,8 +2939,18 @@ a.login-oidc:hover { background: var(--elevated); }
 .pt-tabs .pt-collapse { align-self: center; width: 1.8rem; height: 1.8rem; flex: none; }
 .pt-tabs .pt-collapse .ic { transform: rotate(180deg); transition: transform .15s ease; }
 .rb-collapsed .pt-collapse .ic { transform: none; }
-.pt-ribbon { display: flex; align-items: stretch; min-height: 5.4rem; padding: .35rem .5rem 0; background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; }
+.rb-strip { position: relative; min-inline-size: 0; }
+.rb-collapsed .rb-strip { display: none; }
+.pt-ribbon { display: flex; align-items: stretch; height: 5.5rem; box-sizing: border-box; padding: .35rem .5rem 0; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-padding-inline: 3.5rem; }
 .pt-ribbon[hidden] { display: none; }
+.rb-scroll { position: absolute; inset-block: 0 1px; display: grid; place-items: center; width: 3.5rem; padding: 0; border: 0; border-radius: 0; color: var(--fg); }
+.rb-scroll, .rb-scroll:hover:not(:disabled) { background: linear-gradient(var(--rb-fade-direction, to left), var(--surface-2) 50%, transparent); }
+.rb-scroll[hidden] { display: none; }
+.rb-scroll-prev { left: 0; --rb-fade-direction: to right; }
+.rb-scroll-prev .ic { transform: rotate(180deg); }
+.rb-scroll-next { right: 0; }
+.rb-scroll:is(:hover, :focus-visible) > .ic { color: var(--accent); }
+.rb-scroll:focus-visible { outline-offset: -3px; }
 .rb-grp { display: flex; flex-direction: column; flex: none; padding: 0 .7rem; border-right: 1px solid var(--border); }
 .rb-grp[hidden] { display: none; }
 .rb-grp:last-child { border-right: 0; }
@@ -2921,6 +2964,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .rb-big:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); }
 .rb-big:disabled { opacity: .45; cursor: default; }
 .rb-big.active { background: var(--accent-weak); color: var(--accent); border-color: var(--border); }
+:is(#rotLock, #t3d)[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--accent); }
+:is(#rotLock, #t3d)[aria-pressed="true"]:hover { background: var(--elevated); border-color: var(--border); }
 .rb-small { display: inline-flex; align-items: center; gap: .4rem; height: 1.75rem; padding: 0 .5rem; border: 1px solid transparent; border-radius: var(--r-sm);
   background: transparent; color: var(--fg); font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap; }
 .rb-small:hover { background: var(--elevated); border-color: var(--border); }
@@ -2941,8 +2986,6 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-tab.active { color: var(--accent); border-color: transparent; border-bottom-color: var(--accent); }
 .rb-collapsed.plan-topbar .pt-tab.active { color: var(--fg); border-bottom-color: transparent; }
 #app > .plan-topbar .pt-ribbon .rb-big { font-size: .75rem; padding: .2rem .45rem; }
-/* Feste Bandhöhe: alle Reiter gleich hoch, kein Springen beim Wechsel */
-#app > .plan-topbar .pt-ribbon { height: 5.5rem; min-height: 0; box-sizing: border-box; overflow-y: hidden; }
 /* Plan-Zeitstrahl: Balken mittig in ihrer Spur, Text mittig im Balken (.tl-bar der Projekt-Zeitleiste setzt sonst flex-start) */
 #timeline .tl-bar { align-items: center; justify-content: flex-start; gap: 0; margin-top: 4px; }
 #timeline .tl-bar-name { line-height: 20px; }
@@ -2959,10 +3002,10 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-ribbon select { padding-block: 0; line-height: 1; align-items: center; }
 /* Phasenauswahl und Notizen bündig untereinander: gleiche Breite, gleiche Höhe, linke Kante und Schrift gleich */
 .plan-topbar .rb-stack { min-width: 7.5rem; }
-.plan-topbar .rb-stack > .tl-phasesel { width: 100%; height: 1.75rem; padding-inline: .5rem; font-size: .8rem; background: var(--surface); }
+.plan-topbar .tl-mobsel > .tl-phasesel { width: 100%; height: 1.75rem; padding-inline: .5rem; font-size: .8rem; background: var(--surface); }
 .plan-topbar .rb-stack > .rb-small { width: 100%; justify-content: flex-start; padding-inline: .5rem; }
 /* Text im Auswahlfeld vertikal mittig: Zeilenhöhe = Innenhöhe (ohne Rahmen) */
-.plan-topbar .rb-stack > .tl-phasesel { line-height: calc(1.75rem - 2px); padding-block: 0; }
+.plan-topbar .tl-mobsel > .tl-phasesel { line-height: calc(1.75rem - 2px); padding-block: 0; }
 /* Screenshot-Optionen im Band: Panel fest unter dem Knopf (das Band schneidet sonst ab), Position setzt plan.ts */
 .plan-topbar .pt-ribbon .shot-opts { position: fixed; right: auto; z-index: 30; }
 .plan-topbar .pt-ribbon .shot-wrap { position: static; }

@@ -61,7 +61,7 @@ export function mimeExt(fmt: ShotFormat): { mime: string; ext: string; quality?:
 export function shotOptsMarkup(label?: string): string {
   return `
     ${label
-      ? `<button type="button" id="shotOpts" class="rb-small shot-caret-lbl" title="${t("shot.options")}" aria-haspopup="true">${icon("settings", 16)}<span>${label}</span></button>`
+      ? `<button type="button" id="shotOpts" class="rb-big" title="${t("shot.options")}" aria-haspopup="true">${icon("settings", 22)}<span>${label}</span></button>`
       : `<button id="shotOpts" class="shot-caret" title="${t("shot.options")}" aria-haspopup="true">▾</button>`}
     <div id="shotOptsPanel" class="shot-opts" hidden>
       <label>${t("shot.resolution")}

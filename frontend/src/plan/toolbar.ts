@@ -136,8 +136,11 @@ export function initToolbar(ctx: PlanCtx): void {
     toast(t("tool.refPlace"), { kind: "info", timeout: 3500 });
   });
   {
-    const cb = root.querySelector<HTMLInputElement>("#rotLock")!;
-    cb.checked = rotLocked;
+    const button = root.querySelector<HTMLButtonElement>("#rotLock")!;
+    const paint = () => {
+      button.classList.toggle("active", rotLocked);
+      button.setAttribute("aria-pressed", String(rotLocked));
+    };
     const apply = () => {
       if (rotLocked) {
         map.easeTo({ bearing: 0, duration: 300 });
@@ -149,15 +152,17 @@ export function initToolbar(ctx: PlanCtx): void {
         map.keyboard.enableRotation();
       }
     };
-    cb.addEventListener("change", () => {
-      rotLocked = cb.checked;
+    button.addEventListener("click", () => {
+      rotLocked = !rotLocked;
       try {
         localStorage.setItem("sidc_rotlock", rotLocked ? "1" : "0");
       } catch {
         /* ignore */
       }
+      paint();
       apply();
     });
+    paint();
     if (rotLocked) apply();
   }
   root.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
