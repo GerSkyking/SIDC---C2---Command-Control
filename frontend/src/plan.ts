@@ -322,7 +322,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     ${
       canEdit
         ? `<div class="fav-panel" id="favPanel" hidden></div>
-           <div class="line-style" id="lineStyle" hidden>
+           <div class="line-style ws-palette" id="lineStyle" hidden>
              <div class="fav-head">${t("line.heading")}</div>
              <label>${t("line.color")}</label>
              <div id="lc" class="line-colors"></div>
@@ -344,7 +344,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <p class="muted" style="margin:.35rem 0 0;font-size:.72rem">${t("line.rmbHint")}</p>
           <p class="muted" style="margin:.2rem 0 0;font-size:.72rem">${t("line.closeHint")}</p>
            </div>
-           <div class="line-style" id="dotStyle" hidden>
+           <div class="line-style ws-palette" id="dotStyle" hidden>
              <div class="fav-head">${t("dot.heading")}</div>
              <label>${t("line.color")}</label>
              <div id="dc" class="line-colors" title="${t("tip.dot.color")}"></div>
@@ -360,7 +360,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
              <select id="dLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
              <p class="muted" style="margin:.35rem 0 0;font-size:.72rem">${t("dot.hint")}</p>
            </div>
-           <div class="line-style" id="measureStyle" hidden>
+           <div class="line-style ws-palette" id="measureStyle" hidden>
              <div class="fav-head">${t("tool.measure").split(" – ")[0]}</div>
              <label>${t("phase.assign")}</label>
              <select id="mPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">

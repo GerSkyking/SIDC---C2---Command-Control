@@ -322,23 +322,8 @@ export function initStrokes(ctx: PlanCtx): void {
     redrawMeasure();
   };
   // Linien-Stil-Panel
-  const lcBox = root.querySelector<HTMLDivElement>("#lc")!;
-  const drawColors = () =>
-    (lcBox.innerHTML = lineColors
-      .map(
-        (c) =>
-          `<button data-pc="${c.packedColor}" title="${esc(c.name)}" style="background:rgb(${c.red},${c.green},${c.blue})" class="${
-            c.packedColor === ctx.lineColor ? "active" : ""
-          }"></button>`,
-      )
-      .join(""));
-  drawColors();
-  lcBox.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("[data-pc]") as HTMLElement | null;
-    if (!b) return;
-    ctx.lineColor = Number(b.dataset.pc);
-    drawColors();
-  });
+  // Farbe: Linienpalette plus freie Farbwahl (wie beim Punkt-Werkzeug)
+  wireColorBox(root.querySelector<HTMLDivElement>("#lc")!, lineColors, () => ctx.lineColor, (c) => (ctx.lineColor = c));
   root.querySelector<HTMLSelectElement>("#lw")!.addEventListener("change", (e) => {
     ctx.lineWidth = Number((e.target as HTMLSelectElement).value);
   });
