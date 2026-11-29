@@ -92,6 +92,9 @@ export function makeMovable(
     };
     /** Einrastfläche, die ohne gespeicherte Position (und nach dem Zurücksetzen) gilt. */
     defaultDock?: "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide" | "topLeftSide";
+    /** Fest verankertes Panel: kein Griff, nicht verschiebbar, keine gespeicherte Position (Pin/Schließen bleiben).
+     *  Die Position setzt der Aufrufer (z. B. neben dem Werkzeugknopf, toolPanels.ts). */
+    noDrag?: boolean;
     /** Stapelrang in den Ecken links (Standard 0): höherer Rang stapelt sich über bzw. unter Panels mit niedrigerem. */
     dockStack?: number;
   },
@@ -107,7 +110,7 @@ export function makeMovable(
   const bar = document.createElement("div");
   bar.className = "mv-bar";
   bar.innerHTML =
-    `<span class="mv-grip" title="${t("ui.dragHint")}">${icon("drag", 14)}</span>` +
+    (opts.noDrag ? "" : `<span class="mv-grip" title="${t("ui.dragHint")}">${icon("drag", 14)}</span>`) +
     `<span class="mv-sp"></span>` +
     (opts.pinnable
       ? `<button type="button" class="mv-pin" title="${t("ui.pin")}">${icon("pin", 14)}</button>`
@@ -430,7 +433,7 @@ export function makeMovable(
       /* ignore */
     }
   };
-  applyPos();
+  if (!opts.noDrag) applyPos();
 
   // Rechte Bilder-Leiste offen: verschobene Fenster weichen nach links aus (nur Anzeige, gespeicherte Position bleibt)
   const avoidRail = () => {
@@ -480,7 +483,8 @@ export function makeMovable(
     opts.onClose?.();
   });
 
-  const grip = bar.querySelector<HTMLElement>(".mv-grip")!;
+  // Fest verankerte Panels (noDrag) haben keinen Griff: Ziehen/Zurücksetzen entfallen
+  const grip = bar.querySelector<HTMLElement>(".mv-grip") ?? document.createElement("span");
   grip.addEventListener("mousedown", (e) => {
     e.preventDefault();
     const r = el.getBoundingClientRect();

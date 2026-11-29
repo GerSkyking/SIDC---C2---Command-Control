@@ -2,6 +2,7 @@
 // Tastenkürzel und Freischaltung der Werkzeuge nach Server-Rechten (applyCaps).
 import { t } from "../i18n";
 import { makeMovable } from "../movable";
+import { anchorToolPanel } from "./toolPanels";
 import { toast } from "../notify";
 import { actionForKey } from "../settings";
 import type { MarkerTemplate } from "../sidc/wizard";
@@ -16,12 +17,21 @@ export function initToolbar(ctx: PlanCtx): void {
   // Standard (ohne gespeicherte Position und nach Doppelklick auf den Griff): links eingerastet
   makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 });
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
-  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", pinnable: true });
+  // Werkzeug-Panels fest am Knopf (nicht verschiebbar), öffnen mit Zoom aus dem Knopf (toolPanels.ts)
+  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", pinnable: true, noDrag: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
   const dotStylePanel = root.querySelector<HTMLDivElement>("#dotStyle")!;
-  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", pinnable: true });
+  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", pinnable: true, noDrag: true });
   const eraserPanel = root.querySelector<HTMLDivElement>("#eraserPanel")!;
-  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", pinnable: true });
+  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", pinnable: true, noDrag: true });
+  for (const [panel, mode] of [
+    [lineStylePanel, "line"],
+    [dotStylePanel, "dot"],
+    [eraserPanel, "erase"],
+  ] as const) {
+    const btn = toolbar.querySelector<HTMLElement>(`[data-mode="${mode}"]`);
+    if (btn) anchorToolPanel(panel, btn, toolbar);
+  }
   const eraserRing = root.querySelector<HTMLDivElement>("#eraserRing")!;
   const modeCursor = (m: Mode = ctx.mode): string =>
     m === "place" || m === "line" || m === "dot" || m === "point" || m === "measure" || m === "text" || m === "ref" || m === "area"
