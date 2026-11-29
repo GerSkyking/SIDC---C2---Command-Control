@@ -161,7 +161,7 @@ function keybindSection(): string {
   return `<h3>${en ? "Your tool shortcuts" : "Deine Werkzeugkürzel"}</h3>
     <ul class="help-keys">${rows}<li>${esc(t("search.helpKey"))}</li></ul>
     <p class="muted">${en ? "Ctrl+Z / Ctrl+Y also undo/redo." : "Strg+Z / Strg+Y machen rückgängig bzw. wiederholen."}</p>
-    <button type="button" class="linklike" data-change-keys>${esc(t("help.changeKeys"))}</button>`;
+    <button type="button" data-change-keys>${icon("keyboard", 16)}${esc(t("help.changeKeys"))}</button>`;
 }
 
 export function openHelp(): void {
@@ -185,7 +185,7 @@ export function openHelp(): void {
         </div>
       </div>
       <div class="plan-create-body help-body">
-        ${tabs.map(({ id, main, details }) => `<div class="help-panel" id="help-panel-${id}" role="tabpanel" aria-labelledby="help-tab-${id}" tabindex="0" hidden>
+        ${tabs.map(({ id, main, details }) => `<div class="help-panel" id="help-panel-${id}" role="tabpanel" aria-labelledby="help-tab-${id}" tabindex="0" inert>
           <section class="help-section help-main">${main}</section>
           <div class="help-details">${details.map((content) => `<section class="help-section">${content}</section>`).join("")}</div>
         </div>`).join("")}
@@ -199,9 +199,9 @@ export function openHelp(): void {
       button.classList.toggle("active", active);
       button.setAttribute("aria-selected", String(active));
       button.tabIndex = active ? 0 : -1;
-      panels[i].hidden = !active;
+      panels[i].inert = !active;
     });
-    dialog.scrollTop = 0;
+    panels[index].scrollTop = 0;
     if (focus) buttons[index].focus();
   };
   buttons.forEach((button, i) => {
