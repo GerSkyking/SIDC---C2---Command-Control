@@ -4,7 +4,6 @@ import { makeMovable } from "../movable";
 import { initNavCube } from "../navcube";
 import { wireScaleBox } from "../scalebox";
 import { lngLatToWorld } from "../sidc/sidc";
-import { wireThemeSwitch } from "../ui";
 import type { PlanCtx } from "./ctx";
 
 export function initHud(ctx: PlanCtx): void {
@@ -190,7 +189,6 @@ export function initHud(ctx: PlanCtx): void {
   });
 
   // ── Kompass + Nach-Norden-Button ──────────────────────────────────────
-  wireThemeSwitch(root);
   const compass = root.querySelector<HTMLButtonElement>("#compass")!;
   const syncCompass = () => {
     compass.style.setProperty("--rot", `${-map.getBearing()}deg`);

@@ -8,11 +8,10 @@ import * as maplibregl from "maplibre-gl";
 import { api, type ImagePlacement, type Me, type PlanImage } from "./api";
 import { loadAllMarkers, loadModifiers, loadPhaseLineStyle, loadTranslations, translate } from "./sidc/catalog";
 import type { Calibration } from "./sidc/sidc";
-import { openAclEditor } from "./acl";
 import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { iconBtn, logoutAndReload, themeSwitch, wireTopbarMenu } from "./ui";
+import { iconBtn, wireTopbarMenu } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
@@ -254,9 +253,6 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       ${iconBtn("versions", { id: "versions", title: t("versions.open") })}
       ${iconBtn("help", { id: "help", title: t("help.open") })}
       ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
-      ${myPlan?.level === "owner" ? `<button id="acl" title="${t("plans.sharesHint")}">${t("plans.shares")}</button>` : ""}
-      ${themeSwitch()}
-      ${iconBtn("logout", { id: "logoutBtn", title: t("auth.logout") })}
       ${iconBtn("menu", { id: "tbMore", title: t("topbar.more") })}
     </div>
     <div id="map"></div>
@@ -453,9 +449,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
   initExport(ctx);
 
-  root.querySelector("#acl")?.addEventListener("click", () => openAclEditor(planId, snap.plan.name, undefined, isMB));
   root.querySelector("#help")!.addEventListener("click", openHelp);
-  root.querySelector("#logoutBtn")!.addEventListener("click", logoutAndReload);
   root.querySelector("#present")!.addEventListener("click", () => ctx.ui.startPresent());
 
 
