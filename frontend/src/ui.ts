@@ -119,7 +119,7 @@ export function userMenu(me: { username: string; display_name?: string | null; r
   </div>`;
 }
 
-function wireUserMenu(root: ParentNode): void {
+export function wireUserMenu(root: ParentNode): void {
   const btn = root.querySelector<HTMLButtonElement>(".user-menu-btn");
   const menu = root.querySelector<HTMLElement>(".user-menu-pop");
   if (!btn || !menu) return;
@@ -130,8 +130,9 @@ function wireUserMenu(root: ParentNode): void {
     if (!open) return;
     const a = btn.getBoundingClientRect();
     const w = menu.getBoundingClientRect().width;
-    menu.style.top = `${a.bottom + 4}px`;
-    menu.style.left = `${Math.max(8, Math.min(a.right, window.innerWidth - 8) - w)}px`;
+    const zoom = menu.offsetWidth ? w / menu.offsetWidth : 1;
+    menu.style.top = `${(a.bottom + 4) / zoom}px`;
+    menu.style.left = `${Math.max(8, Math.min(a.right, window.innerWidth - 8) - w) / zoom}px`;
     menu.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
   });
   menu.addEventListener("keydown", (e) => {

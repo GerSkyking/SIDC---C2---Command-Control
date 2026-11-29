@@ -1,7 +1,6 @@
 // Hilfe-Overlay: erklärt Werkzeuge, Topbar und Tastenkürzel.
 import { getLang, t } from "./i18n";
 import { icon } from "./icons";
-import { a11yModal } from "./notify";
 import { hotkeyRows, openSettings } from "./settings";
 
 const DE = `
@@ -20,12 +19,12 @@ const DE = `
 - **Favoriten** – gespeicherte Marker per Klick platzieren.
 - **Rückgängig / Wiederholen** (Topbar) – eigene Verschiebe-/Bearbeiten-Aktionen zurücknehmen (**Strg+Z / Strg+Y**).
 
-### Topbar
+### Ribbon und Karte
 - **3D** – Kippen an/aus (in 2D nur Drehen).
 - **Navigations-Würfel** – Flächen = frontale Ansicht, obere Ecken = isometrisch, Ziehen dreht/kippt (Achse wird beim Ziehen automatisch gesperrt), Home-Button setzt die Ausgangsansicht zurück, Ring zeigt die Nordrichtung.
 - **Text** – blendet Einheits-/Zusatztext an normalen Markern aus; die Beschriftung an Control-Measure-Symbolen (Phase Line, Boundary, CFL, Known Point, …) bleibt dabei immer stehen.
 - **Datum/Zeit** – für den Screenshot-Zeitstempel (leer = jetzt).
-- **Screenshot** – über den Pfeil neben der Kamera lassen sich Auflösung (Aktuell / feste Größe / benutzerdefinierte Breite×Höhe) und Format (PNG/JPEG/WebP) einstellen; PNG/JPEG/WebP-Export nur mit Karteninhalt (DTG unten links), Dateiname *Plan_Phase_Zeit*.
+- **Screenshot** – unter **Ausgabe → Optionen** stellst du Auflösung und Format ein (PNG, JPEG, WebP). Der Export enthält den Karteninhalt. Dateiname: *Plan_Phase_Zeit*.
 - **Briefing-PDF** – je Phase eine Seite (Karte auf die Phasen-Marker gerahmt) + Notizen inkl. eingefügter Bilder.
 - **Taktische Layer** (Listen-Symbol neben Ebenen) – BLUFOR / REDFOR / Zivil-GREENFOR / Unbekannt automatisch nach Identität, dazu eigene Layer (anlegen, löschen); jeweils Haken + Deckkraft nur für dich. Eigene Layer wählst du beim Platzieren, im Bearbeiten-Panel und bei Linien.
 - **Zeus** – eigene Rolle (Admin → Nutzer/Gruppen). Missionsbauer geben Missionsbau-Phasen für Zeus frei (Standard 48 h, oder unbegrenzt); Zeus sieht dann die Spieler-Phase plus die freigegebenen Missionsbau-Phasen und kann dort arbeiten, setzt aber keine Elemente in Spieler-Phasen. Umschalter *Spieler / Zeus* im Zeitstrahl.
@@ -44,7 +43,7 @@ const DE = `
 - **Mittlere Maustaste ziehen** – Marker verschieben (im Karten-Modus).
 - **Doppelklick** – bei aktiver Linie/Lineal: beenden.
 
-### Zahnrad-Einstellungen (pro Nutzer)
+### Einstellungen (Kontomenü)
 Anzeigename, Theme, **Größe der oberen Leiste**, **Karte** (Sat-Bild: Helligkeit/Kontrast/Sättigung, Straßenfarben, Orte-Gruppen ein/aus), Tastenkürzel, API-Tokens, eigene Daten.
 
 ### Notizen
@@ -73,12 +72,12 @@ const EN = `
 - **Favorites** – place a saved marker with one click.
 - **Undo / Redo** (top bar) – revert your own move/edit actions (**Ctrl+Z / Ctrl+Y**).
 
-### Top bar
+### Ribbon and map
 - **3D** – tilt on/off (2D only rotates).
 - **Navigation cube** – faces = a straight-on view, top corners = isometric, dragging rotates/tilts (the axis locks automatically once you drag), the home button resets to the starting view, the ring shows north.
 - **Text** – hides unit/extra text on normal markers; labels on control-measure symbols (phase line, boundary, CFL, known point, …) always stay visible.
 - **Date/time** – for the screenshot timestamp (empty = now).
-- **Screenshot** – the arrow next to the camera opens resolution (current / fixed sizes / custom width×height) and format (PNG/JPEG/WebP) options; export is map content only (DTG bottom-left), filename *Plan_Phase_Time*.
+- **Screenshot** – choose the resolution and format (PNG, JPEG, WebP) under **Output → Options**. The export contains the map. Filename: *Plan_Phase_Time*.
 - **Briefing PDF** – one page per phase (map framed to that phase's markers) + notes, including any inserted images.
 - **Tactical layers** (list icon next to Layers) – BLUFOR / REDFOR / civilian-GREENFOR / unknown automatically by identity, plus custom layers (create, delete); each with checkbox + opacity just for you. Pick custom layers when placing, in the edit panel and for lines.
 - **Zeus** – its own role (Admin → users/groups). Mission builders release builder phases to Zeus (default 48 h, or unlimited); Zeus then sees the player phase plus the released builder phases and can work there, but places nothing in player phases. *Player / Zeus* switch in the timeline.
@@ -97,7 +96,7 @@ const EN = `
 - **Middle-mouse drag** – move a marker (in pan mode).
 - **Double-click** – with an active line/ruler: finish it.
 
-### Gear settings (per user)
+### Settings (account menu)
 Display name, theme, **top bar size**, **Map** (sat image brightness/contrast/saturation, road colours, place groups on/off), keybinds, API tokens, your data.
 
 ### Notes
@@ -133,7 +132,7 @@ function mini(md: string): string {
         out.push("</ul>");
         inList = false;
       }
-      out.push(`<h4>${fmt(h[2])}</h4>`);
+      out.push(`<h3>${fmt(h[2])}</h3>`);
     } else if (li) {
       if (!inList) {
         out.push("<ul>");
@@ -159,33 +158,38 @@ function keybindSection(): string {
   const rows = hotkeyRows()
     .map((r) => `<li><kbd>${esc(r.key)}</kbd> – ${esc(r.label)}</li>`)
     .join("");
-  return `<h4>${en ? "Your keybinds (tools)" : "Deine Tastenbelegung (Werkzeuge)"}</h4>
+  return `<h3>${en ? "Your tool shortcuts" : "Deine Werkzeugkürzel"}</h3>
     <ul class="help-keys">${rows}<li>${esc(t("search.helpKey"))}</li></ul>
-    <p class="muted" style="font-size:.78rem">${en ? "Ctrl+Z / Ctrl+Y also undo/redo." : "Strg+Z / Strg+Y machen ebenfalls rückgängig/wiederholen."}
-      <button type="button" class="linklike" data-change-keys>${esc(t("help.changeKeys"))}</button></p>`;
+    <p class="muted">${en ? "Ctrl+Z / Ctrl+Y also undo/redo." : "Strg+Z / Strg+Y machen rückgängig bzw. wiederholen."}</p>
+    <button type="button" class="linklike" data-change-keys>${esc(t("help.changeKeys"))}</button>`;
 }
 
 export function openHelp(): void {
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card help-card">
-      <div class="row"><h1 style="flex:1;margin:0">${t("help.title")}</h1><button class="help-x icon-btn" title="${t("common.close")}">${icon("x")}</button></div>
-      <div class="help-body">${mini(getLang() === "en" ? EN : DE)}${keybindSection()}</div>
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create help-card ws-palette";
+  dialog.setAttribute("aria-labelledby", "plan-help-title");
+  const [toolbar, ribbon, shortcuts, ...other] = (getLang() === "en" ? EN : DE).trim().split(/\n(?=### )/);
+  dialog.innerHTML = `<div class="plan-create-form">
+      <header class="plan-create-head">
+        <h2 id="plan-help-title">${t("help.title")}</h2>
+        <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body help-body">
+        <section class="help-section">${mini(toolbar)}</section>
+        <section class="help-section">${mini(ribbon)}</section>
+        <div class="help-aside">
+          ${[keybindSection(), mini(shortcuts), ...other.map(mini)].map((content) =>
+            `<section class="help-section">${content}</section>`).join("")}
+        </div>
+      </div>
     </div>`;
-  document.body.appendChild(back);
-  a11yModal(back);
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") close();
-  };
-  const close = () => {
-    back.remove();
-    document.removeEventListener("keydown", onKey);
-  };
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.querySelector(".help-x")!.addEventListener("click", close);
-  back.querySelector("[data-change-keys]")!.addEventListener("click", () => {
-    close();
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
+  dialog.querySelector("[data-change-keys]")!.addEventListener("click", () => {
+    dialog.close();
     openSettings("keys");
   });
-  document.addEventListener("keydown", onKey);
+  document.body.append(dialog);
+  dialog.showModal();
 }

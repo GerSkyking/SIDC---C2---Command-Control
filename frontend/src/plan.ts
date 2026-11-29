@@ -13,7 +13,7 @@ import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { toastError } from "./notify";
-import { iconBtn } from "./ui";
+import { iconBtn, userMenu, wireUserMenu } from "./ui";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
 import { shotOptsMarkup } from "./screenshot";
@@ -255,7 +255,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
             <span class="presence" id="presence"></span>
             ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
             ${iconBtn("help", { id: "help", title: t("help.open") })}
-            ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
+            ${userMenu(me)}
             ${rbCollapseButton()}
           </div>
         </div>
@@ -427,6 +427,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   };
   syncTopbarH();
   const stopRibbon = wireRibbon(topbarEl);
+  wireUserMenu(topbarEl);
   const wireAccessButton = (id: string, mode: "permissions" | "sharing") => {
     const button = topbarEl.querySelector<HTMLButtonElement>(`#${id}`);
     button?.addEventListener("click", async () => {

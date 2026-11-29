@@ -3,7 +3,7 @@
 import { t } from "../i18n";
 import { makeMovable } from "../movable";
 import { toast } from "../notify";
-import { actionForKey, openSettings } from "../settings";
+import { actionForKey } from "../settings";
 import type { MarkerTemplate } from "../sidc/wizard";
 import type { Marker, Mode, PlanCtx } from "./ctx";
 import { openMarkerInfo } from "./markerInfo";
@@ -165,8 +165,6 @@ export function initToolbar(ctx: PlanCtx): void {
     paint();
     if (rotLocked) apply();
   }
-  root.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
-
   // Tastenkürzel (pro Nutzer, im Einstellungs-Menü umbelegbar).
   let clipboardMarker: MarkerTemplate | null = null;
   const markerToTpl = (m: Marker): MarkerTemplate => ({
