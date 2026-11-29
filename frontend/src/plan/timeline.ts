@@ -341,13 +341,18 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       );
     };
 
-    // Phasen-Auswahl (im Band unter „Start“ und „Phasen“; auf dem Handy statt des Zeitstrahls)
+    // Phasen-Auswahl (im Band unter „Start“ und „Phasen“; auf dem Handy statt des Zeitstrahls).
+    // Nur die Phasen der gewählten Ebene: Spieler = obere Spur, Missionsbau = untere Spur, Zeus = beides (freigegeben).
+    // Die Ebene wählt die Spur, die Auswahl den Abschnitt darin. Die aktuelle Phase bleibt immer wählbar.
+    const laneIds = ctx.actAs === "builder" ? builders : ctx.actAs === "zeus" ? [...players, ...builders] : players;
+    const selIds = laneIds.includes(ctx.currentPhaseId) || !phases.some((x) => x.id === ctx.currentPhaseId) ? laneIds : [ctx.currentPhaseId, ...laneIds];
     const phaseSel =
       `<select class="tl-phasesel" title="${t("phase.heading")}" aria-label="${t("phase.heading")}">` +
-      [...players, ...builders]
+      selIds
         .map((id) => {
           const p = phases.find((x) => x.id === id)!;
-          return `<option value="${id}" ${id === ctx.currentPhaseId ? "selected" : ""}>${p.plane === "builder" ? "⚑ " : ""}${esc0(p.name)}</option>`;
+          const flag = ctx.actAs === "zeus" && p.plane === "builder" ? "⚑ " : "";
+          return `<option value="${id}" ${id === ctx.currentPhaseId ? "selected" : ""}>${flag}${esc0(p.name)}</option>`;
         })
         .join("") +
       `</select>`;
