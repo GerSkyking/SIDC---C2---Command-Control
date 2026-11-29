@@ -3317,9 +3317,10 @@ a.login-oidc:hover { background: var(--elevated); }
 @media (min-width: 761px) {
   .maplibregl-ctrl-bottom-right { right: 38px; bottom: 26px; } /* + 10 px Rand der MapLibre-Steuerung = 48/36 */
   /* Würfel: 48 + 29 (Zoom) + 33 Abstand — gedreht (45°) ragt er 14 px über das Quadrat hinaus, bleibt 12 px Luft.
-     Home-Knopf hängt 24 px darunter → Unterkante 36 */
-  .navcube { right: 110px; bottom: 60px; }
-  .scale-bar { right: 196px; bottom: 36px; } /* links neben dem Home-Knopf (der 6 px links über den Würfel ragt) + 12 */
+     Unterkante 36 wie die übrigen Elemente; Home-Knopf links daneben (Unterkante bündig, 22 px Abstand wegen Drehung) */
+  .navcube { right: 110px; bottom: 36px; }
+  .navcube .navcube-home { left: -40px; bottom: 0; }
+  .scale-bar { right: 216px; bottom: 36px; } /* links neben dem Home-Knopf (110 + 54 + 40) + 12 */
   .img-rail.ws-palette { right: 48px; transform: translateX(calc(100% + 48px + 1rem)); }
   .img-rail.ws-palette.open { transform: none; }
 }
