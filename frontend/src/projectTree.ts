@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
-import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
+import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, markExplorerBranch, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 import { relTime } from "./projectUtil";
 import { hoverHint } from "./ui";
 
@@ -307,6 +307,7 @@ export function renderProjectTree(
 
       const kids = document.createElement("div");
       kids.className = "tree-kids";
+      markExplorerBranch(kids, depth);
       const mountKids = () => {
         if (kids.childElementCount) return;
         renderChildren(f.id, kids, depth + 1);

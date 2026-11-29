@@ -9,7 +9,7 @@ import { esc } from "./esc";
 import { codeOf, copyCode } from "./projectRefs";
 import { hoverHint } from "./ui";
 
-import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
+import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, markExplorerBranch, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
@@ -301,6 +301,7 @@ export function renderPlanTree(
         syncExplorerFolderToggle(toggle, expanded);
         if (expanded && !kids) {
           kids = contents();
+          markExplorerBranch(kids, depth);
           group.append(kids);
         }
         if (kids) kids.hidden = !expanded;
@@ -415,8 +416,8 @@ export function renderPlanTree(
 
       const renderFolderContents = () => {
         const kids = document.createElement("div");
-        kids.className = "tree-kids plan-folder-children";
-        setDepth(kids, depth);
+        kids.className = "tree-kids";
+        markExplorerBranch(kids, depth);
         renderChildren(f.id, kids, depth + 1);
         for (const p of folderPlans.get(f.id) ?? []) {
           const pr = planRow(p);

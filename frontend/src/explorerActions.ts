@@ -15,6 +15,11 @@ export function syncExplorerFolderToggle(button: HTMLButtonElement, expanded: bo
     icon(expanded ? "chevronDown" : "chevron", 16) + icon(expanded ? "folderOpen" : "folder", 16);
 }
 
+export function markExplorerBranch(children: HTMLElement, parentDepth: number): void {
+  children.classList.add("tree-branch");
+  children.style.setProperty("--tree-depth", String(parentDepth));
+}
+
 export function explorerLeafLabel(href: string, label: string, symbol: string, details = ""): string {
   return `<span class="tree-leaf-icon" aria-hidden="true">${icon(symbol, 16)}</span>
     <span class="tree-leaf-label"><a href="${esc(href)}" class="tree-name">${esc(label)}</a>${details}</span>`;
