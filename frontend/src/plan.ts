@@ -304,8 +304,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
             iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") }) +
             iconBtn("line", { data: { mode: "line" }, title: t("tool.line") + hk("line") }) +
             iconBtn("dot", { data: { mode: "dot" }, title: t("tool.dot") + hk("dot") }) +
-            iconBtn("ruler", { data: { mode: "measure" }, title: t("tool.measure") + hk("measure") }) +
             iconBtn("eraser", { data: { mode: "erase" }, title: t("tool.erase") + hk("erase") }) +
+            iconBtn("ruler", { data: { mode: "measure" }, title: t("tool.measure") + hk("measure") }) +
             iconBtn("textbox", { data: { mode: "text" }, title: t("tool.text") + hk("text") }) +
             iconBtn("marker", { id: "tool-marker", title: t("tool.marker") + hk("place") }) +
             // Verweise setzen braucht nur der Missionsbau, daher eigene Gruppe; ohne Projekt gesperrt
