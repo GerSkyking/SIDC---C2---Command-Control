@@ -753,7 +753,13 @@ function editNode(
   relVisible.checked = !!existing?.rel_visible;
   relType.checked = !!existing?.rel_show_type;
   rel.value = String(n.rel_strength ?? 50);
-  relOut.textContent = relText(Number(rel.value));
+  const syncStrength = () => {
+    const value = rel.valueAsNumber;
+    const min = Number(rel.min);
+    relOut.textContent = relText(value);
+    rel.style.setProperty("--rb-fill", `${(value - min) / (Number(rel.max) - min) * 100}%`);
+  };
+  syncStrength();
   notes.value = n.notes ?? "";
 
   let symSidc = n.sidc ?? "";
@@ -769,7 +775,7 @@ function editNode(
     );
   });
   symInput.addEventListener("change", () => setSym(symInput.value.trim()));
-  rel.addEventListener("input", () => (relOut.textContent = relText(Number(rel.value))));
+  rel.addEventListener("input", syncStrength);
 
   let saved = false;
   closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
