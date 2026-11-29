@@ -578,26 +578,26 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     timelineEl.querySelector("#player-add")?.addEventListener("click", () => void addPlayerPhase());
     timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void addSubPhase(apid));
 
-    const op = root.querySelector<HTMLInputElement>("#ph-op")!;
-    const opv = root.querySelector<HTMLSpanElement>("#ph-op-v")!;
-    op.addEventListener("input", () => {
-      ctx.outOpacity = Number(op.value);
-      opv.textContent = `${ctx.outOpacity}%`;
-      localStorage.setItem("sidc_phaseopacity", String(ctx.outOpacity));
-      void ctx.ui.refreshMarkers();
-      ctx.ui.renderAnnots();
-    });
-    const cop = root.querySelector<HTMLInputElement>("#cross-op");
-    if (cop) {
-      const copv = root.querySelector<HTMLSpanElement>("#cross-op-v")!;
-      cop.addEventListener("input", () => {
-        ctx.crossOpacity = Number(cop.value);
-        copv.textContent = `${ctx.crossOpacity}%`;
-        localStorage.setItem("sidc_crossopacity", String(ctx.crossOpacity));
+    const bindOpacity = (id: string, key: "outOpacity" | "crossOpacity", storageKey: string) => {
+      const slider = root.querySelector<HTMLInputElement>(`#${id}`);
+      if (!slider) return;
+      const output = root.querySelector<HTMLSpanElement>(`#${id}-v`)!;
+      const sync = () => {
+        const percent = `${slider.value}%`;
+        slider.style.setProperty("--rb-fill", percent);
+        output.textContent = percent;
+      };
+      sync();
+      slider.addEventListener("input", () => {
+        ctx[key] = slider.valueAsNumber;
+        sync();
+        localStorage.setItem(storageKey, slider.value);
         void ctx.ui.refreshMarkers();
         ctx.ui.renderAnnots();
       });
-    }
+    };
+    bindOpacity("ph-op", "outOpacity", "sidc_phaseopacity");
+    bindOpacity("cross-op", "crossOpacity", "sidc_crossopacity");
   }
   // ── Inhalt der aktuellen Phase in eine Phase (dieses oder eines anderen Plans) kopieren ──
   async function openCopyPhase(): Promise<void> {
