@@ -166,9 +166,13 @@ export function initMarkers(ctx: PlanCtx): void {
     const b = document.createElement("b");
     b.textContent = markerLabel(m) || "—";
     b.className = "mk-tip-title";
-    tip.append(b);
+    // Infokarte; die Aktionen schweben als runde Knöpfe daneben (wie bei Punkten und Linien)
+    const card = document.createElement("div");
+    card.className = "mk-tip-card";
+    card.append(b);
+    tip.append(card);
     const lyName = ctx.tacLayers.find((l) => l.id === m.layer_id)?.name;
-    appendTipRows(tip, [
+    appendTipRows(card, [
       ...(lyName ? [{ ic: "layers", label: t("wiz.layer"), value: lyName }] : []),
       { ic: "user", label: t("marker.author"), value: m.author || "—" },
       { ic: "clock", label: t("phase.assign"), value: phaseNameOf(m.phase_id) },
@@ -177,9 +181,9 @@ export function initMarkers(ctx: PlanCtx): void {
       const d = document.createElement("div");
       d.className = "mk-tip-info";
       d.textContent = info;
-      tip.append(d);
+      card.append(d);
     }
-    // Aktions-Icons: Löschen · Verschieben · Bearbeiten
+    // Aktions-Icons: Bearbeiten · Verschieben · Löschen
     if (!m.released) {
       const acts = document.createElement("div");
       acts.className = "mk-acts";
@@ -205,7 +209,7 @@ export function initMarkers(ctx: PlanCtx): void {
         hideHoverNow();
         void openEditPanel(m);
       });
-      acts.append(del, mv, ed);
+      acts.append(ed, mv, del);
       tip.append(acts);
     }
     tip.addEventListener("mouseenter", () => window.clearTimeout(hoverHideTimer));

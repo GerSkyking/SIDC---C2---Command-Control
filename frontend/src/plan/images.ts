@@ -116,8 +116,11 @@ export function initImages(ctx: PlanCtx): void {
     const b = document.createElement("b");
     b.textContent = i.caption || i.filename;
     b.className = "mk-tip-title";
-    tip.append(b);
-    appendTipRows(tip, [
+    const card = document.createElement("div");
+    card.className = "mk-tip-card";
+    card.append(b);
+    tip.append(card);
+    appendTipRows(card, [
       { ic: "user", label: t("marker.author"), value: i.author || "—" },
       { ic: "clock", label: t("phase.assign"), value: phaseNameOf(p.phase_id) },
     ]);
@@ -125,7 +128,7 @@ export function initImages(ctx: PlanCtx): void {
       const d = document.createElement("div");
       d.className = "mk-tip-info";
       d.textContent = i.note;
-      tip.append(d);
+      card.append(d);
     }
     // world_x/world_y ist die linke obere Ecke des Bilds (siehe positionImages) —
     // Popup horizontal auf die Bildmitte verschieben und über die obere Kante

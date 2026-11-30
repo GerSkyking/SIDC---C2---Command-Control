@@ -3499,3 +3499,22 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-popup .mk-acts .icon-btn:hover:not(:disabled) { background: var(--elevated); }
 .mk-popup .mk-acts .mk-act-del { color: var(--danger); }
 .mk-popup .mk-acts .mk-act-del:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+
+/* ── Entwurf: Hover-Fenster als Infokarte + schwebende runde Aktionsknöpfe (wie Punkt/Linie, .line-done) ── */
+.mk-popup .maplibregl-popup-content { background: transparent; border: 0; box-shadow: none; padding: 0; }
+:root[data-theme="light"] .mk-popup .maplibregl-popup-content { box-shadow: none; }
+.mk-popup .maplibregl-popup-tip { display: none; }
+.mk-popup .mk-tip { display: flex; flex-direction: column; align-items: center; gap: .45rem; }
+.mk-popup.maplibregl-popup-anchor-top .mk-tip, .mk-popup.maplibregl-popup-anchor-top-left .mk-tip,
+.mk-popup.maplibregl-popup-anchor-top-right .mk-tip { flex-direction: column-reverse; }
+.mk-tip-card { background: var(--surface-2); color: var(--fg); border: 1px solid var(--border); border-radius: var(--r-md);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .5rem .7rem .55rem; }
+:root[data-theme="light"] .mk-tip-card { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.mk-popup .mk-tip-card .mk-tip-title { margin-bottom: .3rem; }
+.mk-popup .mk-acts { display: flex; gap: .4rem; margin: 0; padding: 0; border: 0; }
+.mk-popup .mk-acts .icon-btn { width: 2rem; height: 2rem; padding: 0; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--fg); box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+.mk-popup .mk-acts .icon-btn:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); }
+.mk-popup .mk-acts .mk-act-del { color: var(--danger); }
+.mk-popup .mk-acts .mk-act-del:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.mk-popup .mk-acts .icon-btn:disabled { opacity: .45; }
