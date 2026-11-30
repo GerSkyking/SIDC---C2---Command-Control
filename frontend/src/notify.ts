@@ -9,22 +9,24 @@ let host: HTMLElement | null = null;
 function toastHost(): HTMLElement {
   if (!host || !document.body.contains(host)) {
     host = document.createElement("div");
-    host.className = "toast-host";
+    host.className = "toast-host ws-palette"; // Farben der Arbeitsfläche, auch außerhalb von .workspace-shell
     document.body.appendChild(host);
   }
   placeToastHost(host);
   return host;
 }
 
-/** Desktop: oben rechts direkt unter der Kopfzeile, rechtsbündig mit ihren Knöpfen; mobil bleibt es unten (CSS). */
+/** Desktop: oben rechts unter Kopf- bzw. Reiterzeile, rechtsbündig mit ihren Knöpfen; mobil bleibt es unten (CSS). */
 function placeToastHost(h: HTMLElement): void {
   if (window.matchMedia("(max-width: 760px)").matches) {
     h.style.top = h.style.right = "";
     h.classList.remove("toast-top");
     return;
   }
+  // Planeditor: unter der Reiterzeile (sonst verdeckt die Meldung Reiter und Einklappen), sonst unter der Kopfleiste
+  const tabs = document.querySelector<HTMLElement>(".plan-topbar .pt-tabs");
   const head = document.querySelector<HTMLElement>(".pt-head") ?? document.querySelector<HTMLElement>(".topbar");
-  const r = head?.getBoundingClientRect();
+  const r = (tabs?.getClientRects().length ? tabs : head)?.getBoundingClientRect();
   if (!r || !r.height) {
     h.style.top = h.style.right = "";
     h.classList.remove("toast-top");

@@ -3471,3 +3471,6 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-identity { gap: .5rem; }
 .plan-topbar .pt-identity .pt-name { font-size: 1.2rem; line-height: 1.2; letter-spacing: .005em; }
 .plan-topbar .pt-identity .app-logo { width: 26px; height: 26px; }
+/* Meldungen: Größe und Schrift wie die übrigen Palette-Panels */
+.toast-host.ws-palette .toast { font-size: .85rem; padding: .45rem .35rem .45rem .7rem; color: var(--fg); }
+.toast-host.ws-palette .toast-dot { margin-top: .35rem; }
