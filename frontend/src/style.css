@@ -3474,3 +3474,21 @@ a.login-oidc:hover { background: var(--elevated); }
 .toast-host.ws-palette .toast-success { border-left-color: var(--ok); }
 .toast-host.ws-palette .toast-warn { border-left-color: var(--warn); }
 .toast-host.ws-palette .toast-info { border-left-color: var(--accent); }
+
+/* ── Hover-Fenster für Marker und Kartenbilder in der Arbeitsflächen-Palette ── */
+.mk-popup .maplibregl-popup-content { background: var(--surface-2); color: var(--fg); border: 1px solid var(--border);
+  border-radius: var(--r-md); box-shadow: 0 6px 18px rgb(0 0 0 / .28); padding: .55rem .6rem .5rem .7rem; }
+:root[data-theme="light"] .mk-popup .maplibregl-popup-content { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.mk-popup .maplibregl-popup-tip { border-top-color: var(--border) !important; border-bottom-color: var(--border) !important; }
+.mk-popup .mk-tip { font-size: .8rem; line-height: 1.3; }
+.mk-popup .mk-tip-title { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .35rem; }
+.mk-tip-rows { display: flex; flex-direction: column; gap: .25rem; }
+.mk-tip-row { display: flex; align-items: center; gap: .45rem; min-width: 0; }
+.mk-tip-row .ic { flex: none; color: var(--muted); }
+.mk-tip-val { overflow: hidden; text-overflow: ellipsis; }
+.mk-popup .mk-tip-info { margin-top: .45rem; padding-top: .45rem; font-size: .78rem; }
+.mk-popup .mk-acts { gap: .25rem; margin-top: .5rem; padding-top: .45rem; border-top: 1px solid var(--border); }
+.mk-popup .mk-acts .icon-btn { width: 1.9rem; height: 1.9rem; background: transparent; border-color: transparent; color: var(--muted); border-radius: var(--r-sm); }
+.mk-popup .mk-acts .icon-btn:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); color: var(--fg); }
+.mk-popup .mk-acts .mk-act-del { color: var(--danger); }
+.mk-popup .mk-acts .mk-act-del:hover:not(:disabled) { color: var(--danger); }

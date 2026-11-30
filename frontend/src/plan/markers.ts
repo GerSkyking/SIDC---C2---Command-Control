@@ -11,6 +11,7 @@ import { isTextMarker, withModifiers, type SidcModifiers } from "../sidc/sidc";
 import { iconSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
+import { appendTipRows } from "./tipRows";
 import type { Marker, PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
@@ -90,7 +91,7 @@ export function initMarkers(ctx: PlanCtx): void {
 
   // Hover: Channel / Ersteller / Phase des Markers
   // maxWidth: Der Standard (240px) schneidet lange Titel ab; das Fenster darf mit dem Titel wachsen
-  const hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "min(36rem, 92vw)" });
+  const hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
   let hoverHideTimer = 0;
   // Marker per Aktions-Icon verschieben: folgt der Maus (Dokument-Listener, weil das Popup
   // mit dem Marker wandert und unter dem Zeiger liegt), loslassen setzt ihn ab.
@@ -164,15 +165,14 @@ export function initMarkers(ctx: PlanCtx): void {
     tip.className = "mk-tip";
     const b = document.createElement("b");
     b.textContent = markerLabel(m) || "—";
-    tip.append(b, document.createElement("br"));
+    b.className = "mk-tip-title";
+    tip.append(b);
     const lyName = ctx.tacLayers.find((l) => l.id === m.layer_id)?.name;
-    for (const [k, v] of [
-      ...(lyName ? [[t("wiz.layer"), lyName]] : []),
-      [t("marker.author"), m.author || "—"],
-      [t("phase.assign"), phaseNameOf(m.phase_id)],
-    ] as [string, string][]) {
-      tip.append(`${k}: ${v}`, document.createElement("br"));
-    }
+    appendTipRows(tip, [
+      ...(lyName ? [{ ic: "layers", label: t("wiz.layer"), value: lyName }] : []),
+      { ic: "user", label: t("marker.author"), value: m.author || "—" },
+      { ic: "clock", label: t("phase.assign"), value: phaseNameOf(m.phase_id) },
+    ]);
     if (info) {
       const d = document.createElement("div");
       d.className = "mk-tip-info";

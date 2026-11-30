@@ -8,6 +8,7 @@ import { icon } from "../icons";
 import { mountImageRail, IMAGE_DND_TYPE } from "../imagerail";
 import { renderPlacementSettings } from "../imagePanel";
 import { openLightbox } from "../lightbox";
+import { appendTipRows } from "./tipRows";
 import type { PlanCtx } from "./ctx";
 
 export function initImages(ctx: PlanCtx): void {
@@ -108,19 +109,18 @@ export function initImages(ctx: PlanCtx): void {
     positionImgPopover();
   }
   // Hover: Name / Notiz / Ersteller / Phase des Kartenbilds (analog Marker-Hover).
-  const imgHoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, anchor: "bottom" });
+  const imgHoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, anchor: "bottom", className: "mk-popup ws-palette" });
   const showImgHover = (p: ImagePlacement, i: PlanImage) => {
     const tip = document.createElement("div");
     tip.className = "mk-tip";
     const b = document.createElement("b");
     b.textContent = i.caption || i.filename;
-    tip.append(b, document.createElement("br"));
-    for (const [k, v] of [
-      [t("marker.author"), i.author || "—"],
-      [t("phase.assign"), phaseNameOf(p.phase_id)],
-    ] as [string, string][]) {
-      tip.append(`${k}: ${v}`, document.createElement("br"));
-    }
+    b.className = "mk-tip-title";
+    tip.append(b);
+    appendTipRows(tip, [
+      { ic: "user", label: t("marker.author"), value: i.author || "—" },
+      { ic: "clock", label: t("phase.assign"), value: phaseNameOf(p.phase_id) },
+    ]);
     if (i.note) {
       const d = document.createElement("div");
       d.className = "mk-tip-info";
