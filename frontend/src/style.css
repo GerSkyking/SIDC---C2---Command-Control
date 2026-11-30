@@ -3518,3 +3518,9 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-popup .mk-acts .mk-act-del { color: var(--danger); }
 .mk-popup .mk-acts .mk-act-del:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
 .mk-popup .mk-acts .icon-btn:disabled { opacity: .45; }
+/* Marker-Hover kompakt: Infokarte erst über den runden „i“-Knopf (Hover/Fokus, Klick hält sie offen) */
+.mk-tip-compact .mk-tip-card { display: none; }
+.mk-tip-compact.info-on .mk-tip-card { display: block; animation: mk-card-in .14s ease-out; }
+@keyframes mk-card-in { from { opacity: 0; transform: translateY(4px); } }
+.mk-popup .mk-acts .mk-act-info.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #1b1e25); }
+@media (prefers-reduced-motion: reduce) { .mk-tip-compact.info-on .mk-tip-card { animation: none; } }

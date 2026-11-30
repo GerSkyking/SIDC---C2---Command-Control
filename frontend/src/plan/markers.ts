@@ -183,19 +183,38 @@ export function initMarkers(ctx: PlanCtx): void {
       d.textContent = info;
       card.append(d);
     }
-    // Aktions-Icons: Bearbeiten · Verschieben · Löschen
+    // Runde Knöpfe am Marker: Info (Karte nur bei Hover/Klick auf „i“) · Bearbeiten · Verschieben · Löschen
+    tip.classList.add("mk-tip-compact");
+    const acts = document.createElement("div");
+    acts.className = "mk-acts";
+    const mkBtn = (ic: string, title: string, ok: boolean, cls = ""): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `icon-btn ${cls}`.trim();
+      b.title = title;
+      b.disabled = !ok;
+      b.innerHTML = icon(ic, 16);
+      return b;
+    };
+    const inf = mkBtn("info", t("common.info"), true, "mk-act-info");
+    inf.setAttribute("aria-expanded", "false");
+    let infoPinned = false;
+    const setInfo = (on: boolean) => {
+      tip.classList.toggle("info-on", on);
+      inf.setAttribute("aria-expanded", String(on));
+    };
+    inf.addEventListener("mouseenter", () => setInfo(true));
+    inf.addEventListener("mouseleave", () => setInfo(infoPinned));
+    inf.addEventListener("focus", () => setInfo(true));
+    inf.addEventListener("blur", () => setInfo(infoPinned));
+    inf.addEventListener("click", () => {
+      infoPinned = !infoPinned;
+      inf.classList.toggle("active", infoPinned);
+      setInfo(infoPinned);
+    });
+    acts.append(inf);
+    tip.append(acts);
     if (!m.released) {
-      const acts = document.createElement("div");
-      acts.className = "mk-acts";
-      const mkBtn = (ic: string, title: string, ok: boolean, cls = ""): HTMLButtonElement => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = `icon-btn ${cls}`.trim();
-        b.title = title;
-        b.disabled = !ok;
-        b.innerHTML = icon(ic, 16);
-        return b;
-      };
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
       const mv = mkBtn("markerMove", t("tool.markermove"), caps.move && !m.locked);
       const ed = mkBtn("settings", t("common.edit"), caps.move);
@@ -210,7 +229,6 @@ export function initMarkers(ctx: PlanCtx): void {
         void openEditPanel(m);
       });
       acts.append(ed, mv, del);
-      tip.append(acts);
     }
     tip.addEventListener("mouseenter", () => window.clearTimeout(hoverHideTimer));
     tip.addEventListener("mouseleave", () => hideHover());
