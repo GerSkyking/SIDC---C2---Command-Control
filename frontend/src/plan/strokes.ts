@@ -423,41 +423,63 @@ export function initStrokes(ctx: PlanCtx): void {
     const isClosed = s.closed === true && s.points.length >= 3;
     const back = document.createElement("div");
     back.className = "edit-modal area-name-dlg";
-    back.innerHTML = `<div class="card" style="width:min(24rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("line.edit")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <label class="chk-lbl" title="${t("tip.draw.phase")}">${t("phase.assign")}
-        <select data-sphase>
-          ${selectablePhases()
-            .map(
-              (ph) =>
-                `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-            )
-            .join("")}
-        </select></label>
-      <label class="chk-lbl">${t("phase.extra")}<div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id)}</div></label>
-      ${
-        `<label class="chk-lbl">${t("wiz.layer")}${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id)}</label>`
-      }
-      <div class="chk-lbl" data-scolor-wrap>${t("line.color")}<div class="line-colors" data-scolorbox></div></div>
-      <label class="chk-lbl">${t("line.width")}
-        <select data-swidth>${lineWidths
-          .map((w) => `<option value="${w.width}" ${w.width === s.width ? "selected" : ""}>${w.width}</option>`)
-          .join("")}</select></label>
-      <label class="chk" style="margin-top:.5rem" title="${t("areaName.closedHint")}"><input type="checkbox" data-sclosed ${isClosed ? "checked" : ""} ${
-        s.points.length < 3 ? "disabled" : ""
-      }/> <span>${t("areaName.closed")}</span></label>
-      <div data-area-block ${isClosed ? "" : "hidden"}>${areaFieldsHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>
-      <div class="row" style="margin-top:.6rem"><button class="primary" data-save style="flex:1">${t("common.save")}</button></div>
+    const isMeasure = s.kind === MEASURE_KIND;
+    const title = t(isMeasure ? "measure.title" : "line.title");
+    // Stärke als Regler über die festen Linienstärken (wie im Linien-Panel)
+    const widths = lineWidths.map((w) => w.width);
+    if (!widths.includes(s.width)) widths.push(s.width);
+    widths.sort((a, b) => a - b);
+    const wIdx = Math.max(0, widths.indexOf(s.width));
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette" role="dialog" aria-label="${esc(title)}">
+      <div class="mke-head">
+        <span class="mke-ic">${icon(isMeasure ? "ruler" : "line", 20)}</span>
+        <strong>${esc(title)}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.assign")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>
+            <select data-sphase aria-label="${t("phase.assign")}">
+              ${selectablePhases()
+                .map(
+                  (ph) =>
+                    `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                )
+                .join("")}
+            </select></div>
+          <div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id)}</div>
+        </div>
+        <div class="mke-f"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id)}</div></div>
+      </section>
+      <section class="mke-sec" data-slook ${isMeasure ? "hidden" : ""}>
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-f"><label>${t("line.color")}</label><div class="line-colors mke-colors" data-scolorbox></div></div>
+        <div class="mke-f"><label>${t("line.width")}</label>
+          <div class="mke-range"><input type="range" data-swidth min="0" max="${widths.length - 1}" step="1" value="${wIdx}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx]}" />
+            <span data-swidthv>${widths[wIdx]}</span></div></div>
+        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" data-sclosed ${isClosed ? "checked" : ""} ${
+          s.points.length < 3 ? "disabled" : ""
+        }/> <span>${t("areaName.closed")}</span></label>
+        <div data-area-block ${isClosed ? "" : "hidden"}>${areaFieldsHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>
+      </section>
+      <div class="mke-foot"><span class="grow"></span><button type="button" class="primary" data-save>${t("common.save")}</button></div>
     </div>`;
     document.body.appendChild(back);
     let pickedColor = s.color;
     wireColorBox(back.querySelector<HTMLElement>("[data-scolorbox]")!, lineColors, () => pickedColor, (c) => (pickedColor = c));
-    if (s.kind === MEASURE_KIND) {
-      // Lineal: nur Phase/Zusatzphasen/Ebene sinnvoll — Farbe, Breite und Fläche ausblenden
-      back.querySelector<HTMLElement>("[data-scolor-wrap]")?.setAttribute("hidden", "");
-      for (const sel of ["[data-swidth]", "[data-sclosed]"])
-        back.querySelector<HTMLElement>(sel)?.closest("label")?.setAttribute("hidden", "");
-      back.querySelector<HTMLElement>("[data-area-block]")?.setAttribute("hidden", "");
+    // Lineal: nur Phase/Zusatzphasen/Ebene sinnvoll — Abschnitt Darstellung ist dort ausgeblendet (data-slook)
+    {
+      const wr = back.querySelector<HTMLInputElement>("[data-swidth]")!;
+      const wv = back.querySelector<HTMLElement>("[data-swidthv]")!;
+      const fill = () => {
+        const w = widths[Number(wr.value)] ?? s.width;
+        wv.textContent = String(w);
+        wr.setAttribute("aria-valuetext", String(w));
+        wr.style.setProperty("--rb-fill", `${widths.length > 1 ? (Number(wr.value) / (widths.length - 1)) * 100 : 100}%`);
+      };
+      wr.addEventListener("input", fill);
+      fill();
     }
     const readArea = wireAreaFields(back,{ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) }, root, back);
     const closedIn = back.querySelector<HTMLInputElement>("[data-sclosed]")!;
@@ -480,7 +502,7 @@ export function initStrokes(ctx: PlanCtx): void {
           ? back.querySelector<HTMLSelectElement>("[data-slayer]")!.value || null
           : (s.layer_id ?? null),
         color: pickedColor,
-        width: Number(back.querySelector<HTMLSelectElement>("[data-swidth]")!.value),
+        width: widths[Number(back.querySelector<HTMLInputElement>("[data-swidth]")!.value)] ?? s.width,
         closed: closedIn.checked && s.points.length >= 3,
       };
       // Name/Symbol/Füllung nur bei geschlossener Fläche (bei offener Linie bleiben sie gespeichert)

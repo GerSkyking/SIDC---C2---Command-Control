@@ -3588,3 +3588,14 @@ a.login-oidc:hover { background: var(--elevated); }
 @media (max-width: 480px) { .mk-edit .mke-grid { grid-template-columns: 1fr; } .mk-edit .mke-foot { flex-wrap: wrap; } }
 .mk-edit select { display: flex; align-items: center; }
 .mk-edit .mke-foot .grow { flex: 1; }
+/* Linie/Messlinie bearbeiten: gleiche Palette wie Marker bearbeiten */
+.mk-edit .mke-ic { display: grid; place-items: center; width: 28px; height: 28px; color: var(--accent); }
+.mk-edit .mke-sec[hidden] { display: none; }
+.mk-edit .mke-colors { display: flex; flex-wrap: wrap; gap: .45rem; }
+.mk-edit .mke-colors :is(button, input[type="color"]) { width: 1.75rem; height: 1.75rem; border-radius: var(--r-sm); border: 1px solid var(--border); }
+.mk-edit .mke-colors :is(button, input[type="color"]).active { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mk-edit [data-area-block] { display: flex; flex-direction: column; gap: .4rem; }
+.mk-edit [data-area-block] label { display: block; }
+.mk-edit .mke-foot .primary { min-width: 8rem; }
+.mk-edit .mke-sec + .mke-foot, .mk-edit .mke-sec[hidden] + .mke-foot { margin-top: 0; }
+.mk-edit .mke-sec:has(+ .mke-foot) { border-bottom: 0; }
