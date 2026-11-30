@@ -61,13 +61,13 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             const sub = subExpandable(n.id);
             const subAllOpen = sub.length > 0 && sub.every((x) => orbOpen.has(x));
             return (
-              `<div class="orb-row" style="margin-left:${d * 0.9}rem">` +
+              `<div class="orb-row" style="--d:${d}"><span class="orb-tws">` +
               (ch.length
                 ? `<button class="orb-tw" data-otw="${n.id}" title="${t("orbat.toggleOne")}">${icon(op ? "chevronDown" : "chevron", 12)}</button>` +
                   `<button class="orb-tw" data-otwall="${n.id}" data-sub="${sub.join(",")}" title="${t("orbat.toggleAll")}">${icon(subAllOpen ? "minus" : "plus", 12)}</button>`
                 : `<span class="orb-tw"></span>`) +
-              `<span class="orb-name">${esc(n.name)}</span>` +
-              `<span class="orb-qty">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}${ch.length ? ` <span class="orb-sub-sum">+${descSum(n.id)}</span>` : ""}</span>${st(n.status)}` +
+              `</span><span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>` +
+              `<span class="orb-qty">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}</span><span class="orb-sub-sum">${ch.length ? `+${descSum(n.id)}` : ""}</span>${st(n.status)}` +
               (isMB && canEdit && !o.released
                 ? `<button class="icon-btn" data-oplace="${esc(n.id)}" data-osidc="${esc(n.sidc ?? "")}" data-oname="${esc(n.name ?? "")}" title="${t("orbat.placeOnMap")}">${icon("marker", 12)}</button>`
                 : "") +

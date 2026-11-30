@@ -3449,3 +3449,17 @@ a.login-oidc:hover { background: var(--elevated); }
 .toast-top .toast-out { opacity: 0; transform: translateX(calc(100% + 1rem)); transition: opacity .2s, transform .2s ease-in; }
 @keyframes toast-slide { from { opacity: 0; transform: translateX(calc(100% + 1rem)); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .toast-top .toast { animation: none; } .toast-top .toast-out { transform: none; } }
+
+/* ── ORBAT im Plan: feste Spalten (Name | Stärke | Unterstärke | Status | Platzieren), Einrückung nur links ── */
+.orbat-panel.ws-palette .orb-row { display: grid; grid-template-columns: 2.3rem minmax(0, 1fr) 2.6rem 2.6rem 6.4rem 1.75rem;
+  align-items: center; column-gap: .35rem; margin-left: 0; min-height: 2.1rem; padding: .15rem .25rem .15rem calc(var(--d, 0) * .9rem + .15rem);
+  border-radius: var(--r-sm); }
+.orbat-panel.ws-palette .orb-tws { display: flex; align-items: center; }
+.orbat-panel.ws-palette .orb-tws .orb-tw + .orb-tw { margin-left: 0; }
+.orbat-panel.ws-palette .orb-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orbat-panel.ws-palette .orb-qty { text-align: right; }
+.orbat-panel.ws-palette .orb-sub-sum { font-variant-numeric: tabular-nums; font-size: .78rem; }
+.orbat-panel.ws-palette .orb-row .st-pill { justify-self: start; white-space: nowrap; }
+.orbat-panel.ws-palette .orb-row > .icon-btn { grid-column: 6; width: 1.75rem; height: 1.75rem; padding: 0; color: var(--muted);
+  background: transparent; border-color: transparent; }
+.orbat-panel.ws-palette .orb-row > .icon-btn:hover { color: var(--fg); background: var(--surface); border-color: var(--border); }
