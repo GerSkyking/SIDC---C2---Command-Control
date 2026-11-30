@@ -421,54 +421,82 @@ export function initMarkers(ctx: PlanCtx): void {
           `</details>`
         : "";
 
+    const tintLbl = isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color");
+    const scalePct = Math.round((m.scale ?? 1) * 100);
+    p.classList.add("mk-edit", "ws-palette");
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", t("marker.heading"));
     p.innerHTML = `
-      <div class="fav-head"><img class="edit-ico" src="${esc(iconSrc(m.sidc))}" width="26" height="26" data-hide-on-error/> ${t("marker.heading")}</div>
-      <label>${t("marker.unitText")}</label><input data-unit value="${esc(m.unit_text)}" aria-label="${t("marker.unitText")}" title="${t("tip.mk.unit")}" />
-      <label>${t("marker.aiText")}</label><input data-ai value="${esc(m.ai_text)}" aria-label="${t("marker.aiText")}" title="${t("tip.mk.ai")}" />
-      <label>${t("marker.iconRot")}</label><input data-rot type="number" value="${m.icon_rotation || 0}" aria-label="${t("marker.iconRot")}" title="${t("tip.mk.rot")}" />
-      <label>${isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color")}</label>
-      <div class="row"><input type="color" data-tint value="${esc(m.tint || (isTextMarker(m.sidc) ? "#e6e9ee" : "#000000"))}" aria-label="${isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color")}" />
-        <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div>
-      <label class="ph-op" title="${t("tip.mk.scale")}">${t("marker.scale")}
-        <input type="range" min="25" max="300" step="5" data-mscale value="${Math.round((m.scale ?? 1) * 100)}" />
-        <span data-mscalev>${Math.round((m.scale ?? 1) * 100)}%</span></label>
-      <label>${t("phase.assign")}</label>
-      <select data-phase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">
-        ${selectablePhases()
-          .map(
-            (ph) =>
-              `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-          )
-          .join("")}
-      </select>
-      <label>${t("phase.extra")}</label>
-      ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id)}
-      <label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.tacLayers, m.layer_id)}
-      <label class="chk" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${t("marker.locked")}</span></label>
-      ${
-        isMB
-          ? `<label>${t("orbat.nodeLink")}</label>
-             <select data-onode title="${t("tip.mk.onode")}" aria-label="${t("orbat.nodeLink")}">
-               <option value="">${t("orbat.nodeNone")}</option>
-               ${orbatNodeOpts
-                 .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
-                 .join("")}
-             </select>
-             <label>${t("orbat.markerStrength")}</label>
-             <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" title="${t("tip.mk.ostr")}" />`
-          : ""
-      }
+      <div class="mke-head">
+        <img class="edit-ico" src="${esc(iconSrc(m.sidc))}" width="28" height="28" alt="" data-hide-on-error/>
+        <strong>${t("marker.heading")}</strong>
+        <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.label")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f"><label>${t("marker.unitText")}</label><input data-unit value="${esc(m.unit_text)}" aria-label="${t("marker.unitText")}" title="${t("tip.mk.unit")}" /></div>
+          <div class="mke-f"><label>${t("marker.aiText")}</label><input data-ai value="${esc(m.ai_text)}" aria-label="${t("marker.aiText")}" title="${t("tip.mk.ai")}" /></div>
+        </div>
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f"><label>${tintLbl}</label>
+            <div class="mke-color"><input type="color" data-tint value="${esc(m.tint || (isTextMarker(m.sidc) ? "#e6e9ee" : "#000000"))}" aria-label="${tintLbl}" />
+              <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div></div>
+          <div class="mke-f"><label>${t("marker.iconRot")}</label>
+            <div class="mke-unit"><input data-rot type="number" value="${m.icon_rotation || 0}" aria-label="${t("marker.iconRot")}" title="${t("tip.mk.rot")}" /><span>°</span></div></div>
+        </div>
+        <div class="mke-f" title="${t("tip.mk.scale")}"><label>${t("marker.scale")}</label>
+          <div class="mke-range"><input type="range" min="25" max="300" step="5" data-mscale value="${scalePct}" aria-label="${t("marker.scale")}" />
+            <span data-mscalev>${scalePct}%</span></div></div>
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.assign")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f"><label>${t("phase.assign")}</label>
+            <select data-phase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">
+              ${selectablePhases()
+                .map(
+                  (ph) =>
+                    `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                )
+                .join("")}
+            </select></div>
+          <div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.tacLayers, m.layer_id)}</div>
+        </div>
+        <div class="mke-f"><label>${t("phase.extra")}</label>
+          ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id)}</div>
+        ${
+          isMB
+            ? `<div class="mke-grid mke-grid-orbat">
+                 <div class="mke-f"><label>${t("orbat.nodeLink")}</label>
+                   <select data-onode title="${t("tip.mk.onode")}" aria-label="${t("orbat.nodeLink")}">
+                     <option value="">${t("orbat.nodeNone")}</option>
+                     ${orbatNodeOpts
+                       .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
+                       .join("")}
+                   </select></div>
+                 <div class="mke-f"><label>${t("orbat.markerStrength")}</label>
+                   <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" title="${t("tip.mk.ostr")}" /></div>
+               </div>`
+            : ""
+        }
+        <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
+      </section>
       ${advHtml}
       ${
         ctx.ui.canEditArea(m)
-          ? `<button type="button" data-area title="${t("area.markerHint")}">${icon("line", 14)} ${t(m.area ? "area.edit" : "area.draw")}</button>`
+          ? `<button type="button" class="mke-area" data-area title="${t("area.markerHint")}">${icon("line", 14)} ${t(m.area ? "area.edit" : "area.draw")}</button>`
           : ""
       }
-      <div class="row">
-        <button class="primary" data-apply>${t("common.apply")}</button>
-        <button data-fav title="${t("tip.mk.fav")}">${t("fav.add")}</button>
-        <button data-clone title="${t("tip.mk.clone")}">${t("marker.clone")}</button>
-        <button class="danger" data-del>${icon("trash", 14)} ${t("common.delete")}</button>
+      <div class="mke-foot">
+        <button type="button" class="icon-btn mke-del" data-del title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("trash", 16)}</button>
+        <span class="grow"></span>
+        <button type="button" data-fav title="${t("tip.mk.fav")}">${t("fav.add")}</button>
+        <button type="button" data-clone title="${t("tip.mk.clone")}">${t("marker.clone")}</button>
+        <button type="button" class="primary" data-apply>${t("common.apply")}</button>
       </div>`;
     back.appendChild(p);
 
@@ -512,7 +540,12 @@ export function initMarkers(ctx: PlanCtx): void {
     {
       const ms = p.querySelector<HTMLInputElement>("[data-mscale]")!;
       const mv = p.querySelector<HTMLSpanElement>("[data-mscalev]")!;
-      ms.addEventListener("input", () => (mv.textContent = `${ms.value}%`));
+      const fill = () => {
+        mv.textContent = `${ms.value}%`;
+        ms.style.setProperty("--rb-fill", `${((Number(ms.value) - 25) / (300 - 25)) * 100}%`);
+      };
+      ms.addEventListener("input", fill);
+      fill();
     }
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -524,6 +557,7 @@ export function initMarkers(ctx: PlanCtx): void {
     back.addEventListener("mousedown", (e) => {
       if (e.target === back) close();
     });
+    p.querySelector("[data-close]")?.addEventListener("click", () => close());
     document.addEventListener("keydown", onEsc, { signal: sig });
     p.querySelector("[data-apply]")!.addEventListener("click", () => {
       const data: Record<string, unknown> = {
