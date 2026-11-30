@@ -15,7 +15,6 @@ import { MEASURE_KIND, normPattern, normStrength } from "../mapAreas";
 import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
 import { isStrokeDot } from "./render";
 import { appendTipRows } from "./tipRows";
-import { DOT_SIZES } from "../mapAreas";
 
 export function initStrokes(ctx: PlanCtx): void {
   const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners } = ctx;
@@ -61,11 +60,10 @@ export function initStrokes(ctx: PlanCtx): void {
     b.textContent = s.name?.trim() || t("dot.title");
     tip.append(b);
     const lyName = ctx.tacLayers.find((l) => l.id === s.layer_id)?.name;
-    const si = DOT_SIZES.findIndex((w) => w === s.width);
     appendTipRows(tip, [
       ...(lyName ? [{ ic: "layers", label: t("wiz.layer"), value: lyName }] : []),
+      { ic: "user", label: t("marker.author"), value: s.author || "—" },
       { ic: "clock", label: t("phase.assign"), value: ctx.model.phaseNameOf(s.phase_id ?? null) },
-      ...(si >= 0 ? [{ ic: "dot", label: t("dot.size"), value: t(["dot.sizeS", "dot.sizeM", "dot.sizeL"][si]) }] : []),
     ]);
     strokeInfoCard.replaceChildren(tip);
     strokeInfoCard.hidden = false;

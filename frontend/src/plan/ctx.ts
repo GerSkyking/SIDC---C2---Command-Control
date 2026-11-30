@@ -65,6 +65,8 @@ export interface Stroke {
   kind?: string;
   /** Zusatztext zum Flächen-Symbol */
   ai_text?: string;
+  /** Ersteller (Anzeigename), vom Server angereichert */
+  author?: string | null;
 }
 export type Mode = "move" | "markermove" | "point" | "line" | "dot" | "erase" | "place" | "measure" | "text" | "ref" | "area";
 /** Standardfrist für Zeus-Freigaben (Phasen und Missionsbau-Notizen), in Stunden. */

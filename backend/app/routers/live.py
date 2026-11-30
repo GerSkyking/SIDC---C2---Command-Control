@@ -167,7 +167,7 @@ def _marker_out(m: Marker, author: str | None = None) -> dict:
     }
 
 
-def _author_of(db, obj: Marker | PlanImage) -> str | None:
+def _author_of(db, obj: Marker | PlanImage | Stroke) -> str | None:
     if not obj.created_by:
         return None
     u = db.get(User, obj.created_by)
@@ -798,11 +798,12 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
         )
         db.add(s)
         db.commit()
-        return _stroke_out(s)
+        return _stroke_out(s, _author_of(db, s))
 
 
-def _stroke_out(s: Stroke) -> dict:
+def _stroke_out(s: Stroke, author: str | None = None) -> dict:
     return {
+        "author": author,
         "id": s.id, "phase_id": s.phase_id, "layer_id": s.layer_id, "kind": s.kind,
         "channel": s.channel, "points": s.points, "color": s.color, "width": s.width,
         "extra_phase_ids": list(s.extra_phase_ids or []),
@@ -880,7 +881,7 @@ def _update_stroke(plan_id: str, stroke_id: str, data: dict) -> dict | None:
         # Geschlossen nur mit mindestens 3 Punkten (auch nach Punkt-Änderung)
         s.closed = s.kind not in (STROKE_DOT, STROKE_MEASURE) and bool(s.closed) and len(s.points or []) >= 3
         db.commit()
-        return _stroke_out(s)
+        return _stroke_out(s, _author_of(db, s))
 
 
 def _delete_stroke(plan_id: str, stroke_id: str) -> str | None:

@@ -666,6 +666,16 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     for idct in snap["images"]:
         src = img_by_id.get(idct["id"])
         idct["author"] = img_names.get(src.created_by or "") if src else None
+    # Ersteller-Namen für Punkte/Linien (Info am ausgewählten Punkt)
+    st_rows = {s.id: s for s in db.scalars(select(Stroke).where(Stroke.plan_id == plan.id))}
+    st_uids = {s.created_by for s in st_rows.values() if s.created_by}
+    st_names = (
+        {u.id: u.label for u in db.scalars(select(User).where(User.id.in_(st_uids)))}
+        if st_uids else {}
+    )
+    for sd in snap["strokes"]:
+        src = st_rows.get(sd["id"])
+        sd["author"] = st_names.get(src.created_by or "") if src else None
     if not builder:
         snap["markers"].extend(released_markers(db, plan.id))
     return {
