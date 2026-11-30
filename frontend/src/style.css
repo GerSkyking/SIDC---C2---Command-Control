@@ -3467,3 +3467,7 @@ a.login-oidc:hover { background: var(--elevated); }
 /* ── Planeditor: Reiter wieder in eigener Zeile unter der Kopfzeile, App-Logo vor dem Plantitel ── */
 .pt-identity .app-logo { width: 22px; height: 22px; margin-right: .15rem; }
 .plan-topbar .pt-header-band { border-bottom: 0; }
+/* Plantitel größer; Zeilenhöhe bleibt durch die 2,2-rem-Knöpfe bestimmt */
+.plan-topbar .pt-identity { gap: .5rem; }
+.plan-topbar .pt-identity .pt-name { font-size: 1.2rem; line-height: 1.2; letter-spacing: .005em; }
+.plan-topbar .pt-identity .app-logo { width: 26px; height: 26px; }
