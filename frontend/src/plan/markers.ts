@@ -156,21 +156,43 @@ export function initMarkers(ctx: PlanCtx): void {
     }
     return tip;
   };
+  // Auswahlrahmen: dezente goldene Umrandung um das Symbol (ohne Text), Größe und Drehung wie das Symbol
+  const ringEl = document.createElement("div");
+  ringEl.className = "mk-sel-ring ws-palette"; // Gold der Arbeitsfläche
+  const selRing = new maplibregl.Marker({ element: ringEl, rotationAlignment: "viewport", pitchAlignment: "viewport" });
+  const placeRing = (m: Marker): void => {
+    const f = map.querySourceFeatures("markers", { filter: ["==", ["get", "id"], m.id] })[0];
+    const pr = f?.properties ?? {};
+    const img = pr.icon && !pr.dot && !pr.istext ? map.getImage(String(pr.icon)) : null;
+    const k = 0.8 * Number(pr.scale ?? 1);
+    // Symbolgröße in CSS-Pixeln; ohne Bild (Punkt-/Text-Marker) ein kleiner Kreis
+    const w = img ? (img.data.width / img.pixelRatio) * k : 18;
+    const h = img ? (img.data.height / img.pixelRatio) * k : 18;
+    ringEl.style.width = `${Math.round(w + 8)}px`;
+    ringEl.style.height = `${Math.round(h + 8)}px`;
+    ringEl.classList.toggle("round", !img);
+    selRing.setLngLat([m.world_x, m.world_y]).setRotation(Number(pr.rot ?? 0)).addTo(map);
+  };
   function selectMarker(id: string | null): void {
     const m = id ? markers.get(id) : undefined;
     selId = m ? m.id : null;
     if (!m) {
       selPopup.remove();
+      selRing.remove();
       return;
     }
     selPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(buildMenu(m)).addTo(map);
+    placeRing(m);
   }
   // Marker verschoben (auch von anderen), gelöscht oder ausgeblendet: Menü nachführen
   map.on("sourcedata", (e) => {
     if (!selId || e.sourceId !== "markers" || ctx.dragId) return;
     const m = markers.get(selId);
     if (!m || phaseOpacity(m) <= 0) selectMarker(null);
-    else selPopup.setLngLat([m.world_x, m.world_y]);
+    else {
+      selPopup.setLngLat([m.world_x, m.world_y]);
+      placeRing(m);
+    }
   });
   document.addEventListener(
     "keydown",
@@ -221,7 +243,10 @@ export function initMarkers(ctx: PlanCtx): void {
       if (!mm) return;
       if (!moved) {
         moved = true;
-        if (selId === mm.id) selPopup.remove();
+        if (selId === mm.id) {
+          selPopup.remove();
+          selRing.remove();
+        }
       }
       ctx.ui.shiftMarkerArea(mm, ev.lngLat.lng, ev.lngLat.lat);
       mm.world_x = ev.lngLat.lng;
