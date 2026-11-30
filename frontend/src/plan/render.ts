@@ -369,7 +369,7 @@ export function initRender(ctx: PlanCtx): void {
       source: "strokeverts",
       filter: ["has", "dotR"],
       paint: {
-        "circle-radius": ["+", ["get", "dotR"], 5],
+        "circle-radius": ["+", ["get", "dotR"], 3],
         "circle-color": "rgba(0,0,0,0)",
         "circle-stroke-color": "rgba(255,211,79,0.25)",
         "circle-stroke-width": 4,
@@ -382,7 +382,7 @@ export function initRender(ctx: PlanCtx): void {
       source: "strokeverts",
       filter: ["!", ["has", "mid"]],
       paint: {
-        "circle-radius": ["case", ["has", "dotR"], ["+", ["get", "dotR"], 4], IS_MOBILE ? 11 : 8],
+        "circle-radius": ["case", ["has", "dotR"], ["+", ["get", "dotR"], 2], IS_MOBILE ? 11 : 8],
         "circle-color": ["case", ["has", "dotR"], "rgba(255,211,79,0.12)", "#ffc720"],
         "circle-stroke-color": ["case", ["has", "dotR"], "#ffd34f", "#fff"],
         "circle-stroke-width": 2,

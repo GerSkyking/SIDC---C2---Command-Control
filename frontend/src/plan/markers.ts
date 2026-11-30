@@ -87,7 +87,7 @@ export function initMarkers(ctx: PlanCtx): void {
 
   // Menü des ausgewählten Markers: Infokarte hinter „i“ und runde Aktionsknöpfe
   // maxWidth: Der Standard (240px) schneidet lange Titel ab; das Fenster darf mit dem Titel wachsen
-  const selPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 23, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
+  const selPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 21, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
   let selId: string | null = null;
   const buildMenu = (m: Marker): HTMLElement => {
     const info = ctx.showMarkerInfo ? markerInfoText(m.sidc) : "";
@@ -168,8 +168,8 @@ export function initMarkers(ctx: PlanCtx): void {
     // Symbolgröße in CSS-Pixeln; ohne Bild (Punkt-/Text-Marker) ein kleiner Kreis
     const w = img ? (img.data.width / img.pixelRatio) * k : 18;
     const h = img ? (img.data.height / img.pixelRatio) * k : 18;
-    ringEl.style.width = `${Math.round(w + 8)}px`;
-    ringEl.style.height = `${Math.round(h + 8)}px`;
+    ringEl.style.width = `${Math.round(w + 4)}px`;
+    ringEl.style.height = `${Math.round(h + 4)}px`;
     ringEl.classList.toggle("round", !img);
     selRing.setLngLat([m.world_x, m.world_y]).setRotation(Number(pr.rot ?? 0)).addTo(map);
   };

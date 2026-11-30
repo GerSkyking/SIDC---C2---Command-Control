@@ -3525,7 +3525,7 @@ a.login-oidc:hover { background: var(--elevated); }
 @media (prefers-reduced-motion: reduce) { .mk-tip-compact.info-on .mk-tip-card { animation: none; } }
 
 /* Ausgewählter Marker: dezente goldene Umrandung um das Symbol (Größe/Drehung per JS, Text bleibt außen vor) */
-.mk-sel-ring { pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 6px;
+.mk-sel-ring { pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
 .mk-sel-ring.round { border-radius: 50%; }

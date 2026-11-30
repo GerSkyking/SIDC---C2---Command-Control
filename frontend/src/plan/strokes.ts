@@ -72,7 +72,7 @@ export function initStrokes(ctx: PlanCtx): void {
     const total = btns.length * 32 + (btns.length - 1) * 6;
     btns.forEach((b, i) => {
       b.style.left = `${Math.round(bx - total / 2 + i * 38)}px`;
-      b.style.top = `${Math.round(by - 52)}px`;
+      b.style.top = `${Math.round(by - 50)}px`;
     });
   };
   lineDoneBtn.addEventListener("click", () => {
