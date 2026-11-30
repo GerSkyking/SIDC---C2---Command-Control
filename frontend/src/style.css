@@ -3492,3 +3492,10 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-popup .mk-acts .icon-btn:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); color: var(--fg); }
 .mk-popup .mk-acts .mk-act-del { color: var(--danger); }
 .mk-popup .mk-acts .mk-act-del:hover:not(:disabled) { color: var(--danger); }
+/* Ersteller und Phase nebeneinander; Aktionen als gleich breite Knopfgruppe über die volle Breite */
+.mk-tip-rows { flex-direction: row; flex-wrap: wrap; column-gap: .9rem; row-gap: .25rem; }
+.mk-popup .mk-acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .3rem; }
+.mk-popup .mk-acts .icon-btn { width: auto; height: 1.85rem; background: var(--surface); border: 1px solid var(--border); color: var(--fg); }
+.mk-popup .mk-acts .icon-btn:hover:not(:disabled) { background: var(--elevated); }
+.mk-popup .mk-acts .mk-act-del { color: var(--danger); }
+.mk-popup .mk-acts .mk-act-del:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }

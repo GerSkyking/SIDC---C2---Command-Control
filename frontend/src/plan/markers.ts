@@ -194,7 +194,7 @@ export function initMarkers(ctx: PlanCtx): void {
       };
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
       const mv = mkBtn("markerMove", t("tool.markermove"), caps.move && !m.locked);
-      const ed = mkBtn("edit", t("common.rename"), caps.move);
+      const ed = mkBtn("settings", t("common.edit"), caps.move);
       del.addEventListener("click", async () => {
         hideHoverNow();
         if (!(await confirmDialog(t("marker.confirmDelete"), { danger: true, trash: true }))) return;
