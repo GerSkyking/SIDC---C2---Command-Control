@@ -3599,3 +3599,4 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-edit .mke-foot .primary { min-width: 8rem; }
 .mk-edit .mke-sec + .mke-foot, .mk-edit .mke-sec[hidden] + .mke-foot { margin-top: 0; }
 .mk-edit .mke-sec:has(+ .mke-foot) { border-bottom: 0; }
+.mk-edit .mke-range-word > span { flex: 0 0 4rem; }

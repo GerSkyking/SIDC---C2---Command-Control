@@ -14,11 +14,6 @@ import { isStrokeDot } from "./render";
 
 const STYLE_KEY = "sidc_dot_style"; // zuletzt gewählte Farbe/Größe (nur für mich)
 
-/** Größen-Auswahl (klein/mittel/groß) als <option>-Liste. */
-const sizeOptions = (sel: number): string =>
-  DOT_SIZES.map(
-    (w, i) => `<option value="${w}" ${w === sel ? "selected" : ""}>${t(["dot.sizeS", "dot.sizeM", "dot.sizeL"][i])}</option>`,
-  ).join("");
 /** Nächstliegende Standardgröße (für ältere/fremde Werte). */
 const nearestSize = (w: number): number =>
   DOT_SIZES.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a), DOT_DEFAULT_SIZE as number);
@@ -139,26 +134,44 @@ export function initDots(ctx: PlanCtx): void {
     let color = s.color;
     const back = document.createElement("div");
     back.className = "edit-modal area-name-dlg";
-    back.innerHTML = `<div class="card" style="width:min(22rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("dot.edit")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <label class="chk-lbl">${t("line.color")}</label>
-      <div class="line-colors" data-dcolors></div>
-      <label class="chk-lbl" title="${t("tip.dot.size")}">${t("dot.size")}
-        <select data-dsize>${sizeOptions(nearestSize(s.width))}</select></label>
-      <label class="chk-lbl" title="${t("tip.dot.text")}">${t("dot.text")}
-        <input data-dtext maxlength="128" value="${esc(s.name ?? "")}" placeholder="${t("dot.textPh")}" /></label>
-      <label class="chk-lbl" title="${t("tip.draw.phase")}">${t("phase.assign")}
-        <select data-sphase>${selectablePhases()
-          .map(
-            (ph) =>
-              `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-          )
-          .join("")}</select></label>
-      <label class="chk-lbl" title="${t("tip.draw.extra")}">${t("phase.extra")}<div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id ?? null), s.extra_phase_ids ?? [], s.phase_id ?? null)}</div></label>
-      <label class="chk-lbl" title="${t("tip.draw.layer")}">${t("wiz.layer")}${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id ?? null)}</label>
-      <div class="row" style="margin-top:.6rem;gap:.4rem">
-        <button class="danger" data-del title="${t("dot.delete")}">${icon("trash", 16)}</button>
-        <button class="primary" data-save style="flex:1">${t("common.save")}</button>
+    const sizeIdx = Math.max(0, DOT_SIZES.indexOf(nearestSize(s.width) as (typeof DOT_SIZES)[number]));
+    const sizeWord = (i: number): string => t(["dot.sizeS", "dot.sizeM", "dot.sizeL"][i] ?? "dot.sizeM");
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette" role="dialog" aria-label="${t("dot.title")}">
+      <div class="mke-head">
+        <span class="mke-ic">${icon("dot", 20)}</span>
+        <strong>${t("dot.title")}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.label")}</h3>
+        <div class="mke-f" title="${t("tip.dot.text")}"><label>${t("dot.text")}</label>
+          <input data-dtext maxlength="128" value="${esc(s.name ?? "")}" placeholder="${t("dot.textPh")}" aria-label="${t("dot.text")}" /></div>
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-f"><label>${t("line.color")}</label><div class="line-colors mke-colors" data-dcolors></div></div>
+        <div class="mke-f" title="${t("tip.dot.size")}"><label>${t("dot.size")}</label>
+          <div class="mke-range mke-range-word"><input type="range" data-dsize min="0" max="${DOT_SIZES.length - 1}" step="1" value="${sizeIdx}" aria-label="${t("dot.size")}" aria-valuetext="${sizeWord(sizeIdx)}" />
+            <span data-dsizev>${sizeWord(sizeIdx)}</span></div></div>
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.assign")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>
+            <select data-sphase aria-label="${t("phase.assign")}">${selectablePhases()
+              .map(
+                (ph) =>
+                  `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+              )
+              .join("")}</select></div>
+          <div class="mke-f" title="${t("tip.draw.layer")}"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id ?? null)}</div>
+        </div>
+        <div class="mke-f" title="${t("tip.draw.extra")}"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id ?? null), s.extra_phase_ids ?? [], s.phase_id ?? null)}</div></div>
+      </section>
+      <div class="mke-foot">
+        <button type="button" class="icon-btn mke-del" data-del title="${t("dot.delete")}" aria-label="${t("dot.delete")}">${icon("trash", 16)}</button>
+        <span class="grow"></span>
+        <button type="button" class="primary" data-save>${t("common.save")}</button>
       </div>
     </div>`;
     document.body.appendChild(back);
@@ -169,6 +182,18 @@ export function initDots(ctx: PlanCtx): void {
     back.addEventListener("keydown", (e) => {
       if (e.key === "Escape") close();
     });
+    {
+      const dr = back.querySelector<HTMLInputElement>("[data-dsize]")!;
+      const dv = back.querySelector<HTMLElement>("[data-dsizev]")!;
+      const fill = () => {
+        const i = Number(dr.value);
+        dv.textContent = sizeWord(i);
+        dr.setAttribute("aria-valuetext", sizeWord(i));
+        dr.style.setProperty("--rb-fill", `${DOT_SIZES.length > 1 ? (i / (DOT_SIZES.length - 1)) * 100 : 100}%`);
+      };
+      dr.addEventListener("input", fill);
+      fill();
+    }
     const sp = back.querySelector<HTMLSelectElement>("[data-sphase]")!;
     sp.addEventListener("change", () => {
       back.querySelector<HTMLElement>("[data-sx]")!.innerHTML = phaseMultiHtml(
@@ -187,7 +212,7 @@ export function initDots(ctx: PlanCtx): void {
     back.querySelector("[data-save]")!.addEventListener("click", () => {
       ctx.ui.modifyStroke(id, {
         color,
-        width: Number(back.querySelector<HTMLSelectElement>("[data-dsize]")!.value) || DOT_DEFAULT_SIZE,
+        width: DOT_SIZES[Number(back.querySelector<HTMLInputElement>("[data-dsize]")!.value)] ?? DOT_DEFAULT_SIZE,
         name: back.querySelector<HTMLInputElement>("[data-dtext]")!.value.trim(),
         phase_id: sp.value || ctx.currentPhaseId || null,
         extra_phase_ids: readPhaseMulti(back, "data-xphases"),
