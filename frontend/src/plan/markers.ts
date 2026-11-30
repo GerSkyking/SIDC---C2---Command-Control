@@ -60,104 +60,36 @@ export function initMarkers(ctx: PlanCtx): void {
   });
   // ── Karten-Interaktion ────────────────────────────────────────────────
   let suppressClick = false;
-  // Touch: ein Tipp auf einen Marker zeigt nur die Hover-Info (mit den Aktions-Icons), öffnet nicht das Bearbeiten
+  // Touch: ein Tipp auf einen Marker wählt ihn in jedem Modus aus (Menü mit den runden Knöpfen)
   let lastTouchAt = 0;
   map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true });
   const isTouchTap = () => Date.now() - lastTouchAt < 1000;
+  // Klick auf einen Marker wählt ihn aus und zeigt sein Menü (runde Knöpfe). Bearbeiten nur noch über das Zahnrad.
   const onMarkerClick = (e: maplibregl.MapLayerMouseEvent) => {
     if (ctx.dragId || suppressClick) return; // gerade verschoben
     const id = e.features?.[0]?.properties?.id as string;
     const m = markers.get(id);
     if (!m) return; // z. B. Flächen-Symbol (nur Anzeige): Klick geht an die Karte durch
+    if (phaseOpacity(m) <= 0) return;
+    if (ctx.mode !== "move" && ctx.mode !== "markermove" && !isTouchTap()) return;
     e.preventDefault();
-    if (isTouchTap()) {
-      showHover(e);
-      return;
-    }
-    if (m.released) return; // freigegebene Feind-Marker sind nur Anzeige
-    if (ctx.mode === "move" || ctx.mode === "markermove") {
-      openEditPanel(m);
-    }
+    selectMarker(m.id);
   };
   map.on("click", "marker-icon", onMarkerClick);
   map.on("click", "marker-dot", onMarkerClick); // Marker ohne PNG-Icon klickbar halten
   map.on("click", "marker-textmark", onMarkerClick); // Nur-Text-Marker
 
-  // Marker ziehen (siehe unten) — früh deklariert, weil der Hover-Handler prüft.
+  // Klick ins Leere hebt die Auswahl auf
   map.on("click", (e) => {
-    if (!isTouchTap()) return;
-    if (!map.queryRenderedFeatures(e.point, { layers: ["marker-icon", "marker-dot", "marker-textmark"] }).length) hideHoverNow();
+    if (!selId) return;
+    if (!map.queryRenderedFeatures(e.point, { layers: ["marker-icon", "marker-dot", "marker-textmark"] }).length) selectMarker(null);
   });
 
-  // Hover: Channel / Ersteller / Phase des Markers
+  // Menü des ausgewählten Markers: Infokarte hinter „i“ und runde Aktionsknöpfe
   // maxWidth: Der Standard (240px) schneidet lange Titel ab; das Fenster darf mit dem Titel wachsen
-  const hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
-  let hoverHideTimer = 0;
-  // Marker per Aktions-Icon verschieben: folgt der Maus (Dokument-Listener, weil das Popup
-  // mit dem Marker wandert und unter dem Zeiger liegt), loslassen setzt ihn ab.
-  const startIconDrag = (id: string, ev: MouseEvent) => {
-    const m = markers.get(id);
-    if (!m || m.locked || !caps.move) return;
-    ev.preventDefault();
-    const fromX = m.world_x;
-    const fromY = m.world_y;
-    ctx.dragId = id;
-    map.dragPan.disable();
-    hoverPopup.remove();
-    map.getCanvas().style.cursor = "grabbing";
-    const toLL = (e: MouseEvent) => {
-      const r = map.getCanvas().getBoundingClientRect();
-      return map.unproject([e.clientX - r.left, e.clientY - r.top]);
-    };
-    const onMove = (e: MouseEvent) => {
-      const ll = toLL(e);
-      ctx.ui.shiftMarkerArea(m, ll.lng, ll.lat);
-      m.world_x = ll.lng;
-      m.world_y = ll.lat;
-      ctx.ui.redrawMarkersOnly();
-    };
-    // Erst der nächste Klick setzt den Marker ab (Escape bricht ab); dieser Klick selbst gehört nicht der Karte.
-    const finish = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("click", onClick, true);
-      document.removeEventListener("keydown", onKey, true);
-      ctx.dragId = null;
-      if (ctx.mode === "move") map.dragPan.enable();
-      map.getCanvas().style.cursor = ctx.ui.modeCursor();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      finish();
-      ctx.ui.shiftMarkerArea(m, fromX, fromY);
-      m.world_x = fromX;
-      m.world_y = fromY;
-      ctx.ui.redrawMarkersOnly();
-    };
-    const onClick = (e: MouseEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
-      finish();
-      const ll = toLL(e);
-      socket.send({ type: "marker.move", id, world_x: ll.lng, world_y: ll.lat });
-      ctx.ui.pushCmd({
-        undo: () => socket.send({ type: "marker.move", id, world_x: fromX, world_y: fromY }),
-        redo: () => socket.send({ type: "marker.move", id, world_x: ll.lng, world_y: ll.lat }),
-      });
-    };
-    document.addEventListener("mousemove", onMove, { signal: sig });
-    document.addEventListener("keydown", onKey, { capture: true, signal: sig });
-    setTimeout(() => document.addEventListener("click", onClick, { capture: true, signal: sig }), 0);
-  };
-  const showHover = (e: maplibregl.MapLayerMouseEvent) => {
-    if (ctx.dragId) return;
-    const id = e.features?.[0]?.properties?.id as string | undefined;
-    const m = id ? markers.get(id) : undefined;
-    // Komplett ausgeblendete Marker (Opacity 0 — fremde Phase/Ebene/Channel) zeigen
-    // keine Hover-Info, auch wenn ihre Trefferfläche noch da ist.
-    if (!m || phaseOpacity(m) <= 0) return;
-    window.clearTimeout(hoverHideTimer);
-    ctx.hoverMarkerId = m.id;
-    map.getCanvas().style.cursor = "pointer";
+  const selPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 10, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
+  let selId: string | null = null;
+  const buildMenu = (m: Marker): HTMLElement => {
     const info = ctx.showMarkerInfo ? markerInfoText(m.sidc) : "";
     // setDOMContent statt setHTML: keine HTML-Zeichenkette -> kein Sanitizer-Pfad,
     // Werte landen ausschließlich als textContent.
@@ -183,7 +115,7 @@ export function initMarkers(ctx: PlanCtx): void {
       d.textContent = info;
       card.append(d);
     }
-    // Runde Knöpfe am Marker: Info (Karte nur bei Hover/Klick auf „i“) · Bearbeiten · Verschieben · Löschen
+    // Runde Knöpfe am ausgewählten Marker: Info (Karte nur beim Hover auf „i“) · Bearbeiten · Löschen; verschoben wird durch Ziehen
     tip.classList.add("mk-tip-compact");
     const acts = document.createElement("div");
     acts.className = "mk-acts";
@@ -198,66 +130,82 @@ export function initMarkers(ctx: PlanCtx): void {
     };
     const inf = mkBtn("info", t("common.info"), true, "mk-act-info");
     inf.setAttribute("aria-expanded", "false");
-    let infoPinned = false;
     const setInfo = (on: boolean) => {
       tip.classList.toggle("info-on", on);
       inf.setAttribute("aria-expanded", String(on));
     };
     inf.addEventListener("mouseenter", () => setInfo(true));
-    inf.addEventListener("mouseleave", () => setInfo(infoPinned));
+    inf.addEventListener("mouseleave", () => setInfo(false));
     inf.addEventListener("focus", () => setInfo(true));
-    inf.addEventListener("blur", () => setInfo(infoPinned));
-    inf.addEventListener("click", () => {
-      infoPinned = !infoPinned;
-      inf.classList.toggle("active", infoPinned);
-      setInfo(infoPinned);
-    });
+    inf.addEventListener("blur", () => setInfo(false));
     acts.append(inf);
     tip.append(acts);
     if (!m.released) {
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
-      const mv = mkBtn("markerMove", t("tool.markermove"), caps.move && !m.locked);
       const ed = mkBtn("settings", t("common.edit"), caps.move);
       del.addEventListener("click", async () => {
-        hideHoverNow();
+        selectMarker(null);
         if (!(await confirmDialog(t("marker.confirmDelete"), { danger: true, trash: true }))) return;
         socket.send({ type: "marker.delete", id: m.id });
       });
-      mv.addEventListener("click", (ev) => startIconDrag(m.id, ev));
       ed.addEventListener("click", () => {
-        hideHoverNow();
+        selectMarker(null);
         void openEditPanel(m);
       });
-      acts.append(ed, mv, del);
+      acts.append(ed, del);
     }
-    tip.addEventListener("mouseenter", () => window.clearTimeout(hoverHideTimer));
-    tip.addEventListener("mouseleave", () => hideHover());
-    window.clearTimeout(hoverHideTimer);
-    hoverPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(tip).addTo(map);
+    return tip;
   };
-  const hideHoverNow = () => {
-    window.clearTimeout(hoverHideTimer);
-    ctx.hoverMarkerId = null;
-    map.getCanvas().style.cursor = ctx.ui.modeCursor(); // nicht hart auf Default zurück
-    hoverPopup.remove();
-  };
-  // verzögert, damit der Zeiger vom Marker aufs Popup (mit den Icons) wandern kann
-  const hideHover = () => {
-    window.clearTimeout(hoverHideTimer);
-    hoverHideTimer = window.setTimeout(hideHoverNow, 350);
-  };
+  function selectMarker(id: string | null): void {
+    const m = id ? markers.get(id) : undefined;
+    selId = m ? m.id : null;
+    if (!m) {
+      selPopup.remove();
+      return;
+    }
+    selPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(buildMenu(m)).addTo(map);
+  }
+  // Marker verschoben (auch von anderen), gelöscht oder ausgeblendet: Menü nachführen
+  map.on("sourcedata", (e) => {
+    if (!selId || e.sourceId !== "markers" || ctx.dragId) return;
+    const m = markers.get(selId);
+    if (!m || phaseOpacity(m) <= 0) selectMarker(null);
+    else selPopup.setLngLat([m.world_x, m.world_y]);
+  });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !selId) return;
+      const tg = e.target;
+      if (tg instanceof Element && tg.closest("input, textarea, select, [contenteditable]")) return;
+      selectMarker(null);
+    },
+    { signal: sig },
+  );
+  // Hover: nur Zeiger und Ziel für Tastenkürzel (Kopieren, Info …), kein Menü
   for (const ly of ["marker-icon", "marker-dot", "marker-textmark"]) {
-    map.on("mouseenter", ly, showHover);
-    map.on("mouseleave", ly, hideHover);
+    map.on("mouseenter", ly, (e: maplibregl.MapLayerMouseEvent) => {
+      if (ctx.dragId) return;
+      const id = e.features?.[0]?.properties?.id as string | undefined;
+      const m = id ? markers.get(id) : undefined;
+      if (!m || phaseOpacity(m) <= 0) return;
+      ctx.hoverMarkerId = m.id;
+      map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", ly, () => {
+      ctx.hoverMarkerId = null;
+      if (!ctx.dragId) map.getCanvas().style.cursor = ctx.ui.modeCursor();
+    });
   }
 
   // Marker ziehen: im Modus "markermove" (linke Taste) ODER im Karten-Modus mit
   // gehaltener mittlerer Maustaste.
   const onMarkerMouseDown = (e: maplibregl.MapLayerMouseEvent) => {
     const midBtn = e.originalEvent.button === 1;
-    const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && midBtn));
-    if (!wantDrag) return;
     const id = e.features?.[0]?.properties?.id as string;
+    const leftOnSel = e.originalEvent.button === 0 && !!id && id === selId;
+    const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && (midBtn || leftOnSel)));
+    if (!wantDrag) return;
     const m = id ? markers.get(id) : undefined;
     if (!m || m.locked) return;
     e.preventDefault();
@@ -267,9 +215,14 @@ export function initMarkers(ctx: PlanCtx): void {
     ctx.dragId = id;
     map.dragPan.disable();
     map.getCanvas().style.cursor = "grabbing";
+    let moved = false;
     const onMove = (ev: maplibregl.MapMouseEvent) => {
       const mm = markers.get(ctx.dragId!);
       if (!mm) return;
+      if (!moved) {
+        moved = true;
+        if (selId === mm.id) selPopup.remove();
+      }
       ctx.ui.shiftMarkerArea(mm, ev.lngLat.lng, ev.lngLat.lat);
       mm.world_x = ev.lngLat.lng;
       mm.world_y = ev.lngLat.lat;
@@ -283,7 +236,8 @@ export function initMarkers(ctx: PlanCtx): void {
       setTimeout(() => (suppressClick = false), 0);
       if (ctx.mode === "move") map.dragPan.enable();
       map.getCanvas().style.cursor = ctx.ui.modeCursor();
-      if (finished) {
+      if (finished && selId === finished) selectMarker(finished); // Menü an der neuen Lage
+      if (finished && moved) {
         const cr = map.getCanvas().getBoundingClientRect();
         const ll = map.unproject([ev.clientX - cr.left, ev.clientY - cr.top]);
         const ax = ll.lng;
@@ -323,7 +277,6 @@ export function initMarkers(ctx: PlanCtx): void {
     map.dragRotate.disable();
     map.dragPan.disable();
     map.getCanvas().style.cursor = "alias";
-    hoverPopup.remove();
     const onMove = (ev: MouseEvent) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
       moved = true;

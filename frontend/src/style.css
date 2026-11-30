@@ -3522,5 +3522,4 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-tip-compact .mk-tip-card { display: none; }
 .mk-tip-compact.info-on .mk-tip-card { display: block; animation: mk-card-in .14s ease-out; }
 @keyframes mk-card-in { from { opacity: 0; transform: translateY(4px); } }
-.mk-popup .mk-acts .mk-act-info.active { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #1b1e25); }
 @media (prefers-reduced-motion: reduce) { .mk-tip-compact.info-on .mk-tip-card { animation: none; } }
