@@ -12,14 +12,36 @@ function toastHost(): HTMLElement {
     host.className = "toast-host";
     document.body.appendChild(host);
   }
+  placeToastHost(host);
   return host;
+}
+
+/** Desktop: oben rechts direkt unter der Kopfzeile, rechtsbündig mit ihren Knöpfen; mobil bleibt es unten (CSS). */
+function placeToastHost(h: HTMLElement): void {
+  if (window.matchMedia("(max-width: 760px)").matches) {
+    h.style.top = h.style.right = "";
+    h.classList.remove("toast-top");
+    return;
+  }
+  const head = document.querySelector<HTMLElement>(".pt-head") ?? document.querySelector<HTMLElement>(".topbar");
+  const r = head?.getBoundingClientRect();
+  if (!r || !r.height) {
+    h.style.top = h.style.right = "";
+    h.classList.remove("toast-top");
+    return;
+  }
+  const ctl = head!.querySelector<HTMLElement>(".pt-controls") ?? head;
+  h.classList.add("toast-top");
+  h.style.top = `${Math.round(r.bottom + 8)}px`;
+  h.style.right = `${Math.max(8, Math.round(window.innerWidth - ctl!.getBoundingClientRect().right))}px`;
 }
 
 export function toast(message: string, opts: { kind?: ToastKind; timeout?: number } = {}): void {
   const kind = opts.kind ?? "info";
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
-  el.innerHTML = `<span class="toast-msg"></span><button class="toast-x icon-btn" aria-label="${t("common.close")}">${icon("x", 13)}</button>`;
+  el.setAttribute("role", kind === "error" ? "alert" : "status");
+  el.innerHTML = `<span class="toast-dot" aria-hidden="true"></span><span class="toast-msg"></span><button class="toast-x icon-btn" aria-label="${t("common.close")}">${icon("x", 13)}</button>`;
   el.querySelector(".toast-msg")!.textContent = message;
   toastHost().appendChild(el);
   const remove = () => {
