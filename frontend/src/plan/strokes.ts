@@ -14,6 +14,8 @@ import { areaFieldsHtml, openAreaNameDialog, wireAreaFields } from "./strokeArea
 import { MEASURE_KIND, normPattern, normStrength } from "../mapAreas";
 import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
 import { isStrokeDot } from "./render";
+import { appendTipRows } from "./tipRows";
+import { DOT_SIZES } from "../mapAreas";
 
 export function initStrokes(ctx: PlanCtx): void {
   const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners } = ctx;
@@ -31,6 +33,52 @@ export function initStrokes(ctx: PlanCtx): void {
   const lineDoneBtn = root.querySelector<HTMLButtonElement>("#lineDone")!;
   const strokeGearBtn = root.querySelector<HTMLButtonElement>("#strokeGear")!;
   const strokeDelBtn = root.querySelector<HTMLButtonElement>("#strokeDel")!;
+  // Punkt bearbeiten: statt des Hakens ein „i“, dessen Hover eine Infokarte zum Punkt zeigt (wie beim Marker)
+  const strokeInfoBtn = document.createElement("button");
+  strokeInfoBtn.type = "button";
+  strokeInfoBtn.className = "line-done line-gear ws-palette";
+  strokeInfoBtn.id = "strokeInfo";
+  strokeInfoBtn.title = t("common.info");
+  strokeInfoBtn.setAttribute("aria-expanded", "false");
+  strokeInfoBtn.innerHTML = icon("info", 16);
+  strokeInfoBtn.hidden = true;
+  const strokeInfoCard = document.createElement("div");
+  strokeInfoCard.className = "mk-tip-card stroke-info-card ws-palette";
+  strokeInfoCard.hidden = true;
+  strokeDelBtn.after(strokeInfoBtn, strokeInfoCard);
+  let groupMidX = 0; // Mitte der Knopfgruppe (= Ankerpunkt), gesetzt in positionLineDone
+  const showStrokeInfo = (on: boolean) => {
+    const s = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    strokeInfoBtn.setAttribute("aria-expanded", String(on && !!s));
+    if (!on || !s) {
+      strokeInfoCard.hidden = true;
+      return;
+    }
+    const tip = document.createElement("div");
+    tip.className = "mk-tip";
+    const b = document.createElement("b");
+    b.className = "mk-tip-title";
+    b.textContent = s.name?.trim() || t("dot.title");
+    tip.append(b);
+    const lyName = ctx.tacLayers.find((l) => l.id === s.layer_id)?.name;
+    const si = DOT_SIZES.findIndex((w) => w === s.width);
+    appendTipRows(tip, [
+      ...(lyName ? [{ ic: "layers", label: t("wiz.layer"), value: lyName }] : []),
+      { ic: "clock", label: t("phase.assign"), value: ctx.model.phaseNameOf(s.phase_id ?? null) },
+      ...(si >= 0 ? [{ ic: "dot", label: t("dot.size"), value: t(["dot.sizeS", "dot.sizeM", "dot.sizeL"][si]) }] : []),
+    ]);
+    strokeInfoCard.replaceChildren(tip);
+    strokeInfoCard.hidden = false;
+    // mittig über der Knopfgruppe, 6 px Abstand
+    const br = strokeInfoBtn.getBoundingClientRect();
+    const rr = root.getBoundingClientRect();
+    strokeInfoCard.style.left = `${Math.round(groupMidX - strokeInfoCard.offsetWidth / 2)}px`;
+    strokeInfoCard.style.top = `${Math.round(br.top - rr.top - 6 - strokeInfoCard.offsetHeight)}px`;
+  };
+  strokeInfoBtn.addEventListener("mouseenter", () => showStrokeInfo(true));
+  strokeInfoBtn.addEventListener("mouseleave", () => showStrokeInfo(false));
+  strokeInfoBtn.addEventListener("focus", () => showStrokeInfo(true));
+  strokeInfoBtn.addEventListener("blur", () => showStrokeInfo(false));
   // Anker für den grünen Haken (und das Zahnrad): letzter Punkt der laufenden
   // Linie bzw. der gerade bearbeiteten Linie/Messlinie.
   // Marker-Kette (Phasenlinie aus Markern) läuft: Haken/Papierkorb am letzten gesetzten Punkt
@@ -51,10 +99,14 @@ export function initStrokes(ctx: PlanCtx): void {
     const running = (ctx.mode === "line" && ctx.linePts.length >= 2) || (ctx.mode === "measure" && ctx.measureActive.length >= 2);
     const showGear = !!ctx.editStrokeId && !running;
     const showDel = !!ctx.editStrokeId || running || chainRunning(); // laufend: Löschen = verwerfen
+    const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    const dotEdit = !!es && isStrokeDot(es) && !running;
     if (!a) {
       lineDoneBtn.hidden = true;
       strokeGearBtn.hidden = true;
       strokeDelBtn.hidden = true;
+      strokeInfoBtn.hidden = true;
+      strokeInfoCard.hidden = true;
       return;
     }
     const p = map.project(a);
@@ -65,11 +117,15 @@ export function initStrokes(ctx: PlanCtx): void {
     const bx = mr.left - rr.left + p.x;
     const by = mr.top - rr.top + p.y;
     // Knopfgruppe mittig über dem Ankerpunkt (wie das Marker-Menü): 32 px Knöpfe, 6 px Abstand
-    const btns = [lineDoneBtn, ...(showGear ? [strokeGearBtn] : []), ...(showDel ? [strokeDelBtn] : [])];
-    lineDoneBtn.hidden = false;
+    const first = dotEdit ? strokeInfoBtn : lineDoneBtn;
+    const btns = [first, ...(showGear ? [strokeGearBtn] : []), ...(showDel ? [strokeDelBtn] : [])];
+    lineDoneBtn.hidden = dotEdit;
+    strokeInfoBtn.hidden = !dotEdit;
+    if (!dotEdit) strokeInfoCard.hidden = true;
     strokeGearBtn.hidden = !showGear;
     strokeDelBtn.hidden = !showDel;
     const total = btns.length * 32 + (btns.length - 1) * 6;
+    groupMidX = bx;
     btns.forEach((b, i) => {
       b.style.left = `${Math.round(bx - total / 2 + i * 38)}px`;
       b.style.top = `${Math.round(by - 50)}px`;

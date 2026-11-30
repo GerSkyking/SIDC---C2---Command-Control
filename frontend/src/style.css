@@ -3536,3 +3536,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .line-gear.ws-palette:hover:not(:disabled) { background: var(--elevated); filter: none; }
 .line-del.ws-palette { color: var(--danger); }
 .line-del.ws-palette:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+/* Infokarte zum Punkt (Hover auf „i“), mittig über der Knopfgruppe */
+.stroke-info-card { position: absolute; z-index: 9; pointer-events: none; white-space: nowrap; font-size: .8rem; }
+.stroke-info-card[hidden] { display: none; }
+.stroke-info-card .mk-tip-title { display: block; font-size: .9rem; font-weight: 600; margin-bottom: .3rem; }
