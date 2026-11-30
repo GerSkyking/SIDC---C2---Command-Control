@@ -22,3 +22,15 @@ export function appendTipRows(tip: HTMLElement, rows: TipRow[]): void {
   }
   tip.append(box);
 }
+
+/** Ruft fn auf, sobald die Karte fertig gezeichnet hat (idle), spätestens nach 500 ms. */
+export function afterDraw(map: { once: (ev: "idle", fn: () => void) => unknown }, fn: () => void): void {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+  map.once("idle", run);
+  window.setTimeout(run, 500);
+}

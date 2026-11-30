@@ -11,7 +11,7 @@ import { isTextMarker, withModifiers, type SidcModifiers } from "../sidc/sidc";
 import { iconSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
-import { appendTipRows } from "./tipRows";
+import { afterDraw, appendTipRows } from "./tipRows";
 import type { Marker, PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
@@ -261,7 +261,11 @@ export function initMarkers(ctx: PlanCtx): void {
       setTimeout(() => (suppressClick = false), 0);
       if (ctx.mode === "move") map.dragPan.enable();
       map.getCanvas().style.cursor = ctx.ui.modeCursor();
-      if (finished && selId === finished) selectMarker(finished); // Menü an der neuen Lage
+      // Menü und Rahmen erst wieder zeigen, wenn die Karte den Marker an der neuen Lage gezeichnet hat
+      if (finished && selId === finished) {
+        if (moved) afterDraw(map, () => selId === finished && !ctx.dragId && selectMarker(finished));
+        else selectMarker(finished);
+      }
       if (finished && moved) {
         const cr = map.getCanvas().getBoundingClientRect();
         const ll = map.unproject([ev.clientX - cr.left, ev.clientY - cr.top]);

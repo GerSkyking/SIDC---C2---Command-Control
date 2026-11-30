@@ -14,7 +14,7 @@ import { areaFieldsHtml, openAreaNameDialog, wireAreaFields } from "./strokeArea
 import { MEASURE_KIND, normPattern, normStrength } from "../mapAreas";
 import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
 import { isStrokeDot } from "./render";
-import { appendTipRows } from "./tipRows";
+import { afterDraw, appendTipRows } from "./tipRows";
 
 export function initStrokes(ctx: PlanCtx): void {
   const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners } = ctx;
@@ -545,10 +545,24 @@ export function initStrokes(ctx: PlanCtx): void {
     e.preventDefault();
     map.dragPan.disable();
     map.getCanvas().style.cursor = "grabbing";
+    // Punkt: Auswahlring und Knöpfe würden dem Punkt vorauseilen (eigene kleine Quelle bzw. DOM,
+    // der Punkt selbst hängt an der großen Linienquelle) — beim Ziehen ausblenden, danach neu setzen.
+    const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    const isDot = !!es && isStrokeDot(es);
+    let hidden = false;
     const onMove = (ev: maplibregl.MapMouseEvent) => {
       pts[idx] = [ev.lngLat.lng, ev.lngLat.lat];
       if (ctx.editStrokeId) ctx.ui.refreshStrokes();
       else redrawMeasure();
+      if (isDot) {
+        if (!hidden) {
+          hidden = true;
+          (map.getSource("strokeverts") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
+          for (const b of [lineDoneBtn, strokeGearBtn, strokeDelBtn, strokeInfoBtn]) b.hidden = true;
+          strokeInfoCard.hidden = true;
+        }
+        return;
+      }
       ctx.ui.refreshStrokeVerts();
       positionLineDone(); // Haken/Zahnrad/Papierkorb folgen dem Punkt
     };
@@ -557,6 +571,12 @@ export function initStrokes(ctx: PlanCtx): void {
       map.dragPan.enable();
       map.getCanvas().style.cursor = ctx.ui.modeCursor();
       if (ctx.editStrokeId) saveVerts(ctx.editStrokeId, before, pts);
+      // erst nach dem Zeichnen des Punkts an der neuen Lage wieder einblenden
+      if (hidden)
+        afterDraw(map, () => {
+          ctx.ui.refreshStrokeVerts();
+          positionLineDone();
+        });
     };
     map.on("mousemove", onMove);
     // document statt map: Loslassen außerhalb der Karte darf den Drag nicht hängen lassen
