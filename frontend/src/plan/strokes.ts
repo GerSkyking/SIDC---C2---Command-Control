@@ -57,7 +57,7 @@ export function initStrokes(ctx: PlanCtx): void {
     tip.className = "mk-tip";
     const b = document.createElement("b");
     b.className = "mk-tip-title";
-    b.textContent = s.name?.trim() || t("dot.title");
+    b.textContent = s.name?.trim() || t(isStrokeDot(s) ? "dot.title" : s.kind === MEASURE_KIND ? "measure.title" : "line.title");
     tip.append(b);
     const lyName = ctx.tacLayers.find((l) => l.id === s.layer_id)?.name;
     appendTipRows(tip, [
@@ -98,7 +98,8 @@ export function initStrokes(ctx: PlanCtx): void {
     const showGear = !!ctx.editStrokeId && !running;
     const showDel = !!ctx.editStrokeId || running || chainRunning(); // laufend: Löschen = verwerfen
     const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
-    const dotEdit = !!es && isStrokeDot(es) && !running;
+    // bestehender Punkt / bestehende Linie ausgewählt: „i“ statt Haken (Haken nur beim laufenden Zeichnen)
+    const dotEdit = !!es && !running && !chainRunning();
     if (!a) {
       lineDoneBtn.hidden = true;
       strokeGearBtn.hidden = true;
