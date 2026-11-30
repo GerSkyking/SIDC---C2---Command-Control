@@ -87,7 +87,7 @@ export function initMarkers(ctx: PlanCtx): void {
 
   // Menü des ausgewählten Markers: Infokarte hinter „i“ und runde Aktionsknöpfe
   // maxWidth: Der Standard (240px) schneidet lange Titel ab; das Fenster darf mit dem Titel wachsen
-  const selPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 24, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
+  const selPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 19, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
   let selId: string | null = null;
   const buildMenu = (m: Marker): HTMLElement => {
     const info = ctx.showMarkerInfo ? markerInfoText(m.sidc) : "";
