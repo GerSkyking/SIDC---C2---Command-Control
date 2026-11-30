@@ -3529,3 +3529,10 @@ a.login-oidc:hover { background: var(--elevated); }
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
 .mk-sel-ring.round { border-radius: 50%; }
+
+/* Runde Knöpfe an Punkt/Linie im selben Stil wie das Marker-Menü */
+.line-done.ws-palette { box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+.line-gear.ws-palette { background: var(--surface-2); border: 1px solid var(--border); color: var(--fg); }
+.line-gear.ws-palette:hover:not(:disabled) { background: var(--elevated); filter: none; }
+.line-del.ws-palette { color: var(--danger); }
+.line-del.ws-palette:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }

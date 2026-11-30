@@ -369,9 +369,9 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         <span id="mkTextScaleV">${Math.round(ctx.textScale * 100)}%</span>
       </div>
     </div>
-    <button class="line-done" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
-    <button class="line-done line-gear" id="strokeGear" title="${t("line.edit")}" hidden>${icon("settings", 16)}</button>
-    <button class="line-done line-gear line-del" id="strokeDel" title="${t("line.delete")}" hidden>${icon("trash", 16)}</button>
+    <button class="line-done ws-palette" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
+    <button class="line-done line-gear ws-palette" id="strokeGear" title="${t("line.edit")}" hidden>${icon("settings", 16)}</button>
+    <button class="line-done line-gear line-del ws-palette" id="strokeDel" title="${t("line.delete")}" hidden>${icon("trash", 16)}</button>
     <div class="eraser-ring" id="eraserRing" hidden></div>
     <div class="eraser-panel line-style ws-palette" id="eraserPanel" hidden>
       <div class="fav-head ls-head">${t("tool.erase").split(" – ")[0]}<span data-ls-hint="${esc(t("tip.erase.size"))}"></span></div>

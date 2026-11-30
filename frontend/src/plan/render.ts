@@ -10,6 +10,7 @@ import {
   areaFeatures,
   areaCentroid,
   areaLabelFeature,
+  DOT_DEFAULT_SIZE,
   DOT_KIND,
   MEASURE_KIND,
   dotFeature,
@@ -361,15 +362,29 @@ export function initRender(ctx: PlanCtx): void {
     });
 
     map.addSource("strokeverts", { type: "geojson", data: emptyFC() });
+    // Schein des Auswahlrings um einen Punkt
+    map.addLayer({
+      id: "strokeverts-glow",
+      type: "circle",
+      source: "strokeverts",
+      filter: ["has", "dotR"],
+      paint: {
+        "circle-radius": ["+", ["get", "dotR"], 5],
+        "circle-color": "rgba(0,0,0,0)",
+        "circle-stroke-color": "rgba(255,211,79,0.25)",
+        "circle-stroke-width": 4,
+        "circle-blur": 0.2,
+      },
+    });
     map.addLayer({
       id: "strokeverts",
       type: "circle",
       source: "strokeverts",
       filter: ["!", ["has", "mid"]],
       paint: {
-        "circle-radius": IS_MOBILE ? 11 : 8,
-        "circle-color": "#ffc720",
-        "circle-stroke-color": "#fff",
+        "circle-radius": ["case", ["has", "dotR"], ["+", ["get", "dotR"], 4], IS_MOBILE ? 11 : 8],
+        "circle-color": ["case", ["has", "dotR"], "rgba(255,211,79,0.12)", "#ffc720"],
+        "circle-stroke-color": ["case", ["has", "dotR"], "#ffd34f", "#fff"],
         "circle-stroke-width": 2,
       },
     });
@@ -698,11 +713,14 @@ export function initRender(ctx: PlanCtx): void {
     ctx.editStrokeId ? strokes.get(ctx.editStrokeId)?.points : undefined;
   const refreshStrokeVerts = () => {
     const pts = editPts() ?? [];
-    const closed = !!(ctx.editStrokeId && strokes.get(ctx.editStrokeId)?.closed) && pts.length >= 3;
+    const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    const closed = !!es?.closed && pts.length >= 3;
+    // Punkt (kind "dot"): statt gefülltem Griff ein goldener Auswahlring um den Punkt (wie beim Marker)
+    const dotR = es && isStrokeDot(es) ? (es.width > 0 ? Math.min(30, es.width) : DOT_DEFAULT_SIZE) : 0;
     const feats: GeoJSON.Feature[] = pts.map((pt, i) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: pt },
-      properties: { i },
+      properties: dotR ? { i, dotR } : { i },
     }));
     // Mittelpunkte (i = Index des Segmentstarts; geschlossene Fläche hat zusätzlich Segment letzter → erster)
     const segs = pts.length < 2 ? 0 : closed ? pts.length : pts.length - 1;

@@ -64,19 +64,16 @@ export function initStrokes(ctx: PlanCtx): void {
     const rr = root.getBoundingClientRect();
     const bx = mr.left - rr.left + p.x;
     const by = mr.top - rr.top + p.y;
+    // Knopfgruppe mittig über dem Ankerpunkt (wie das Marker-Menü): 32 px Knöpfe, 6 px Abstand
+    const btns = [lineDoneBtn, ...(showGear ? [strokeGearBtn] : []), ...(showDel ? [strokeDelBtn] : [])];
     lineDoneBtn.hidden = false;
-    lineDoneBtn.style.left = `${Math.round(bx - 16)}px`;
-    lineDoneBtn.style.top = `${Math.round(by - 46)}px`;
     strokeGearBtn.hidden = !showGear;
-    if (showGear) {
-      strokeGearBtn.style.left = `${Math.round(bx + 22)}px`;
-      strokeGearBtn.style.top = `${Math.round(by - 46)}px`;
-    }
     strokeDelBtn.hidden = !showDel;
-    if (showDel) {
-      strokeDelBtn.style.left = `${Math.round(bx + (showGear ? 60 : 22))}px`;
-      strokeDelBtn.style.top = `${Math.round(by - 46)}px`;
-    }
+    const total = btns.length * 32 + (btns.length - 1) * 6;
+    btns.forEach((b, i) => {
+      b.style.left = `${Math.round(bx - total / 2 + i * 38)}px`;
+      b.style.top = `${Math.round(by - 52)}px`;
+    });
   };
   lineDoneBtn.addEventListener("click", () => {
     if (chainRunning()) ctx.ui.setMode("move"); // Kette fertig
