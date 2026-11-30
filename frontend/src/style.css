@@ -3414,3 +3414,21 @@ a.login-oidc:hover { background: var(--elevated); }
 .orbat-panel.ws-palette .orb-plan-item .row .icon-btn { width: 1.75rem; height: 1.75rem; padding: 0; color: var(--muted);
   background: transparent; border-color: transparent; }
 .orbat-panel.ws-palette .orb-plan-item .row .icon-btn:hover { color: var(--danger); background: var(--surface); border-color: var(--border); }
+
+/* ── Suche im Plan in der Arbeitsflächen-Palette; Lage per JS unter dem Suchknopf ── */
+.psearch.ws-palette { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md);
+  box-shadow: 0 6px 18px rgb(0 0 0 / .28); width: min(24rem, calc(100vw - 24px)); z-index: 45; }
+:root[data-theme="light"] .psearch.ws-palette { box-shadow: 0 4px 14px rgb(0 0 0 / .1); }
+.psearch.ws-palette .psearch-row { gap: .5rem; padding: .3rem .3rem .3rem .7rem; }
+.psearch.ws-palette .psearch-row > svg { color: var(--muted); opacity: 1; }
+.psearch.ws-palette .psearch-row input { font-size: .9rem; padding: .4rem 0; }
+.psearch.ws-palette .psearch-row input::placeholder { color: var(--muted); }
+.psearch.ws-palette .psearch-row .icon-btn { width: 2rem; height: 2rem; flex: none; }
+.psearch.ws-palette:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.psearch.ws-palette .psearch-list { padding: .25rem; }
+.psearch.ws-palette .psearch-item { border-radius: var(--r-sm); padding: .4rem .5rem; }
+.psearch.ws-palette .psearch-ic { background: var(--elevated); }
+.psearch.ws-palette .psearch-sub { color: var(--muted); }
+.psearch.ws-palette .psearch-empty { color: var(--muted); }
+.psearch.ws-palette .psearch-item.sel .psearch-sub { color: inherit; opacity: .8; }
+.psearch.ws-palette .psearch-item.sel .psearch-ic { background: rgb(0 0 0 / .18); color: inherit; }

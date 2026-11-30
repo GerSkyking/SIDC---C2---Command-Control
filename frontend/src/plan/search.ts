@@ -352,7 +352,7 @@ export function initSearch(ctx: PlanCtx): void {
 
   // ── Oberfläche ──
   const box = document.createElement("div");
-  box.className = "psearch";
+  box.className = "psearch ws-palette";
   box.id = "planSearch";
   box.hidden = true;
   box.innerHTML =
@@ -400,8 +400,31 @@ export function initSearch(ctx: PlanCtx): void {
     renderList();
   };
 
+  // Lage: rechtsbündig unter dem Suchknopf, 28 px unter dem Band (Raster, auf Höhe des Bilder-Tabs), nie über dem Tab
+  const mobile = (): boolean => window.matchMedia("(max-width: 760px)").matches;
+  function place(): void {
+    if (mobile()) {
+      box.style.right = box.style.top = "";
+      return;
+    }
+    const rr = root.getBoundingClientRect();
+    const btn = root.querySelector<HTMLElement>("#planSearchBtn")?.getBoundingClientRect();
+    const bar = root.querySelector<HTMLElement>(".topbar")?.getBoundingClientRect();
+    let right = btn && btn.width ? rr.right - btn.right : 12;
+    const tab = root.querySelector<HTMLElement>(".img-rail-tab");
+    if (tab && !tab.classList.contains("hidden") && tab.getClientRects().length) right = Math.max(right, tab.offsetWidth + 12);
+    box.style.right = `${Math.round(right)}px`;
+    if (bar) box.style.top = `${Math.round(bar.bottom - rr.top + 28)}px`;
+  }
+  window.addEventListener("resize", () => isOpen() && place());
+
   function open(): void {
     box.hidden = false;
+    place();
+    if (!mobile() && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      box.style.transformOrigin = "top right";
+      box.animate([{ opacity: 0, transform: "scale(0.85)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "cubic-bezier(.2,.9,.3,1)" });
+    }
     // Mobil: aufgeklapptes Topbar-Menü schließen, damit das Feld frei liegt
     root.querySelector(".topbar")?.classList.remove("tb-open");
     input.focus();
