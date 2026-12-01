@@ -3619,3 +3619,24 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-edit .mke-note { display: flex; align-items: center; gap: .45rem; margin: .75rem 1rem 0; padding: .45rem .65rem; border-radius: var(--r-sm);
   background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--fg); font-size: .8rem; }
 .mk-edit .mke-note .ic { flex: none; color: var(--accent); }
+
+/* Schalter für Ein/Aus-Einstellungen (Mehrfachauswahl bleibt Checkbox) */
+input[type="checkbox"].sw.sw {
+  appearance: none; -webkit-appearance: none;
+  flex: none; position: relative; box-sizing: border-box;
+  width: 2.1rem; min-width: 2.1rem; height: 1.2rem; margin: 0; padding: 0;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2);
+  cursor: pointer; vertical-align: middle; transition: background-color .15s, border-color .15s;
+}
+input[type="checkbox"].sw.sw::before {
+  content: ""; position: absolute; top: 50%; left: 2px;
+  width: .85rem; height: .85rem; border-radius: 50%;
+  background: var(--muted); transform: translateY(-50%); transition: transform .15s, background-color .15s;
+}
+input[type="checkbox"].sw.sw:checked { background: var(--accent); border-color: var(--accent); }
+input[type="checkbox"].sw.sw:checked::before { background: var(--accent-fg); transform: translate(.88rem, -50%); }
+input[type="checkbox"].sw.sw:hover:not(:disabled) { border-color: var(--accent); }
+input[type="checkbox"].sw.sw:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+input[type="checkbox"].sw.sw:disabled { opacity: .45; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"].sw.sw, input[type="checkbox"].sw.sw::before { transition: none; } }
+label:has(> input.sw) { cursor: pointer; }

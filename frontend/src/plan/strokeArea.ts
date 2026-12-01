@@ -64,7 +64,7 @@ export function areaFieldsHtml(f: AreaFields): string {
     // Rückfall/Profi-Eingabe: SIDC direkt (z. B. ohne hochgeladenen Marker-Katalog)
     `<details class="area-sidc-raw"><summary class="muted" style="font-size:.75rem" title="${t("tip.area.sidcRaw")}">${t("areaName.sidcRaw")}</summary>` +
     `<input data-area-sidc-in maxlength="30" spellcheck="false" aria-label="${t("areaName.sidcRaw")}" placeholder="10031000001211000000" value="${esc(f.sidc)}" /></details>` +
-    `<label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" data-area-fill ${f.fill ? "checked" : ""}/> <span>${t("areaName.fill")}</span></label>` +
+    `<label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-area-fill ${f.fill ? "checked" : ""}/> <span>${t("areaName.fill")}</span></label>` +
     `<div data-area-fillopts>` +
     `<div class="chk-lbl">${t("areaName.pattern")}${patternPickerHtml(f.fill_pattern)}</div>` +
     `<label class="chk-lbl ph-op" title="${t("tip.area.strength")}">${t("areaName.strength")}` +

@@ -70,7 +70,7 @@ export function mountNotifySettings(host: HTMLElement): void {
                 (c) => `<div class="ntf-i" data-id="${esc(c.id)}">
                   <div class="ntf-h"><strong>${esc(c.name)}</strong> <span class="muted">${esc(typeLabel(c.type))}</span>
                     <span class="grow"></span>
-                    <label class="ntf-k" title="${t("tip.ntf.enabled")}"><input type="checkbox" data-en ${c.enabled ? "checked" : ""} /> ${t("ntf.enabled")}</label></div>
+                    <label class="ntf-k" title="${t("tip.ntf.enabled")}"><input type="checkbox" class="sw" role="switch" data-en ${c.enabled ? "checked" : ""} /> ${t("ntf.enabled")}</label></div>
                   <div class="ntf-kinds">${kindBoxes(c.kinds, "k" + c.id)}</div>
                   ${c.last_error ? `<div class="error" style="font-size:.78rem">${esc(c.last_error)}</div>` : c.last_ok_at ? `<div class="muted" style="font-size:.75rem">${t("ntf.lastOk")}</div>` : ""}
                   <div class="row" style="gap:.4rem"><button data-test title="${t("tip.ntf.test")}">${t("ntf.test")}</button><button data-save title="${t("tip.ntf.save")}">${t("common.save")}</button><button class="danger" data-del>${t("common.delete")}</button></div>

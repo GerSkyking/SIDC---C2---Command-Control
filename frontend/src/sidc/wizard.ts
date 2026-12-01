@@ -237,10 +237,10 @@ export async function openWizard(
         <div class="row"><input type="color" data-tint value="${tint || "#000000"}" aria-label="${t("marker.color")}" />
           <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div>
         <div class="wiz-flags">
-          <label title="${t("tip.wiz.lock")}"><input type="checkbox" data-lock ${lockV ? "checked" : ""}/> ${t("wiz.locked")}</label>
-          <label title="${t("tip.wiz.ts")}"><input type="checkbox" data-ts ${tsV ? "checked" : ""}/> ${t("wiz.timestamp")}</label>
+          <label title="${t("tip.wiz.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${lockV ? "checked" : ""}/> ${t("wiz.locked")}</label>
+          <label title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts ${tsV ? "checked" : ""}/> ${t("wiz.timestamp")}</label>
         </div>
-        <label class="chk" title="${t("area.markerHint")}"><input type="checkbox" data-draw-area ${drawAreaV ? "checked" : ""}/> <span>${t("area.afterCreateMarker")}</span></label>
+        <label class="chk" title="${t("area.markerHint")}"><input type="checkbox" class="sw" role="switch" data-draw-area ${drawAreaV ? "checked" : ""}/> <span>${t("area.afterCreateMarker")}</span></label>
         ${modDefs ? `<button class="wiz-adv-toggle">${advOpen ? "▾" : "▸"} ${t("wiz.advanced")}</button>` : ""}
         <button class="primary wiz-place">${t("wiz.place")}</button>
        </div>

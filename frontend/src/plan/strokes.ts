@@ -458,7 +458,7 @@ export function initStrokes(ctx: PlanCtx): void {
         <div class="mke-f"><label>${t("line.width")}</label>
           <div class="mke-range"><input type="range" data-swidth min="0" max="${widths.length - 1}" step="1" value="${wIdx}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx]}" />
             <span data-swidthv>${widths[wIdx]}</span></div></div>
-        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" data-sclosed ${isClosed ? "checked" : ""} ${
+        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-sclosed ${isClosed ? "checked" : ""} ${
           s.points.length < 3 ? "disabled" : ""
         }/> <span>${t("areaName.closed")}</span></label>
         <div data-area-block ${isClosed ? "" : "hidden"}>${areaFieldsHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>

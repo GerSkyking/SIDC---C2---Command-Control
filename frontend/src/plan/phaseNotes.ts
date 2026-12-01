@@ -86,8 +86,8 @@ export function initPhaseNotes(ctx: PlanCtx): void {
           (isMB ? `<span class="nt-zbadge" role="status">${t("notes.perPin")}</span>` : "")
         : "") +
       (isMB && canEdit && ph.plane === "builder" && !isNotesPhase(ph)
-        ? `<span class="nt-zeus"><label class="chk" title="${t("tip.ph.playerRel")}"><input type="checkbox" data-prel ${ph.player_released ? "checked" : ""}/> ${t("phase.playerRelease")}</label>` +
-          `<label class="chk" title="${t("tip.ph.zeusRel")}"><input type="checkbox" data-zrel ${ph.zeus_released ? "checked" : ""}/> ${t("zeus.release")}</label>` +
+        ? `<span class="nt-zeus"><label class="chk" title="${t("tip.ph.playerRel")}"><input type="checkbox" class="sw" role="switch" data-prel ${ph.player_released ? "checked" : ""}/> ${t("phase.playerRelease")}</label>` +
+          `<label class="chk" title="${t("tip.ph.zeusRel")}"><input type="checkbox" class="sw" role="switch" data-zrel ${ph.zeus_released ? "checked" : ""}/> ${t("zeus.release")}</label>` +
           `<label>${t("zeus.hours")}<input type="number" min="0" step="1" data-zhours style="width:4.5rem" value="${
             ph.zeus_released && ph.zeus_until
               ? Math.max(1, Math.round((parseUtc(ph.zeus_until) - Date.now()) / 3600e3))

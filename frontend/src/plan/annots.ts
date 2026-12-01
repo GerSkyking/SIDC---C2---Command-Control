@@ -179,7 +179,7 @@ export function initAnnots(ctx: PlanCtx): void {
       ${annotVisHtml(a)}
       <label class="ph-op" style="margin-top:.4rem">${t("annot.width")}
         <input type="range" min="140" max="480" step="10" value="${a.width}" data-w /></label>
-      <label class="chk" style="margin-top:.3rem"><input type="checkbox" data-fix ${a.scale_fixed ? "checked" : ""}/> <span>${t("annot.scaleWithMap")}</span></label>
+      <label class="chk" style="margin-top:.3rem"><input type="checkbox" class="sw" role="switch" data-fix ${a.scale_fixed ? "checked" : ""}/> <span>${t("annot.scaleWithMap")}</span></label>
       <p class="muted" style="margin:.2rem 0 0;font-size:.75rem">${t("annot.resizeHint")}</p>
       <div class="notes-view annot-prev"></div>
       <div class="row" style="margin-top:.6rem">

@@ -713,8 +713,8 @@ function editNode(
         <fieldset class="plan-create-grant orb-rel-edit">
           <legend>${t("orbat.relTitle")}</legend>
           <div class="plan-create-flags">
-            <label title="${t("tip.orb.relVisible")}"><input type="checkbox" id="on-rel-visible" />${t("orbat.relVisible")}</label>
-            <label title="${t("tip.orb.relType")}"><input type="checkbox" id="on-rel-type" />${t("orbat.relShowType")}</label>
+            <label title="${t("tip.orb.relVisible")}"><input type="checkbox" class="sw" role="switch" id="on-rel-visible" />${t("orbat.relVisible")}</label>
+            <label title="${t("tip.orb.relType")}"><input type="checkbox" class="sw" role="switch" id="on-rel-type" />${t("orbat.relShowType")}</label>
           </div>
           <div class="field orb-rel-strength"><label for="on-rel-strength">${t("orbat.relStrength")}</label>
             <span class="orb-range"><input id="on-rel-strength" type="range" min="-5" max="100" step="5" aria-describedby="on-rel-value" />

@@ -168,7 +168,7 @@ export interface PlacementPanelCtx {
 export function renderPlacementSettings(host: HTMLElement, placement: PlacementLike, ctx: PlacementPanelCtx): void {
   host.innerHTML = `
     <label class="is-lbl" title="${t("tip.img.placePhase")}">${t("phase.assign")}<select data-ps-phase>${phaseOptions(ctx.phases, ctx.isMB, placement.phase_id)}</select></label>
-    <label class="ir-chk" title="${t("tip.img.scale")}"><input type="checkbox" data-ps-scale ${placement.scale_fixed ? "checked" : ""}/> ${t("img.scaleWithMap")}</label>
+    <label class="ir-chk" title="${t("tip.img.scale")}"><input type="checkbox" class="sw" role="switch" data-ps-scale ${placement.scale_fixed ? "checked" : ""}/> ${t("img.scaleWithMap")}</label>
     <div class="is-foot">
       <span class="grow"></span>
       <div class="is-foot-actions" data-ps-actions>

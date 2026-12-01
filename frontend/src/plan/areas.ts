@@ -280,9 +280,9 @@ export function initAreas(ctx: PlanCtx): void {
       <label class="chk-lbl">${t("line.width")}<select data-as-width>${widths
         .map((w) => `<option value="${w}" ${w === (before.width ?? 2.5) ? "selected" : ""}>${w}</option>`)
         .join("")}</select></label>
-      <label class="chk" style="margin-top:.5rem" title="${t("areaName.closedHint")}"><input type="checkbox" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
+      <label class="chk" style="margin-top:.5rem" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
       <div data-as-fillblock ${closed0 ? "" : "hidden"}>
-        <label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
+        <label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
         <div data-as-fillopts ${before.fill === false ? "hidden" : ""}>
           <div class="chk-lbl">${t("areaName.pattern")}${patternPickerHtml(before.pattern, "data-as-pattern")}</div>
           <label class="chk-lbl ph-op" title="${t("tip.area.strength")}">${t("areaName.strength")}

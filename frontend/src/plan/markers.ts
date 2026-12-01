@@ -540,7 +540,7 @@ export function initMarkers(ctx: PlanCtx): void {
         <div class="mke-f" title="${t("tip.mk.scale")}"><label>${t("marker.scale")}</label>
           <div class="mke-range"><input type="range" min="25" max="300" step="5" data-mscale value="${scalePct}" aria-label="${t("marker.scale")}" />
             <span data-mscalev>${scalePct}%</span></div></div>
-        <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
+        <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
       </section>
       ${advHtml}
       </div>

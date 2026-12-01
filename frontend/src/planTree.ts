@@ -523,7 +523,7 @@ function cloneDialog(
         <option value="">${t("folder.root")}</option>
         ${folders.map((f) => `<option value="${f.id}" ${f.id === p.folder_id ? "selected" : ""}>${esc(path(f))}</option>`).join("")}
       </select>
-      <label title="${t("tip.plan.cloneAcl")}"><input type="checkbox" id="cl-acl" /> ${t("plans.cloneAcl")}</label>
+      <label title="${t("tip.plan.cloneAcl")}"><input type="checkbox" class="sw" role="switch" id="cl-acl" /> ${t("plans.cloneAcl")}</label>
       <div class="row">
         <button class="primary" id="cl-go">${t("plans.clone")}</button>
         <button id="cl-x">${t("common.cancel")}</button>

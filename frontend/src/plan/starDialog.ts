@@ -81,7 +81,7 @@ export function initStarDialog(ctx: PlanCtx): void {
         <label style="flex:0 1 9rem">${t("star.due")}<input type="date" data-sdue/></label>
         <label style="flex:0 1 8rem">${t("star.prio")}<select data-sprio><option value="low">${t("star.prio.low")}</option><option value="normal" selected>${t("star.prio.normal")}</option><option value="high">${t("star.prio.high")}</option></select></label>
       </div>
-      <label class="chk star-area-chk"><input type="checkbox" data-sarea/> ${t("area.afterCreate")}</label>
+      <label class="chk star-area-chk"><input type="checkbox" class="sw" role="switch" data-sarea/> ${t("area.afterCreate")}</label>
       ${ctx.ui.starColorHtml("")}
       ${ctx.ui.annotVisHtml({ phase_id: ctx.currentPhaseId || null, extra_phase_ids: [], zeus_released: false, zeus_until: null, mb: mbDefault })}
       <div class="row" style="margin-top:.8rem">

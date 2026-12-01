@@ -314,7 +314,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         <span class="admin-row-lock">${icon("lock", 15)}</span>
         <div><strong>${t("admin.protected")}</strong><p class="muted">${t("admin.protectedHint")}</p></div>
       </div>` : ""}
-      <label class="admin-check" title="${t("tip.admin.active")}"><input type="checkbox" id="eu-active" ${u.is_active ? "checked" : ""} ${editable ? "" : "disabled"} /> ${t("admin.activeLong")}</label>
+      <label class="admin-check" title="${t("tip.admin.active")}"><input type="checkbox" class="sw" role="switch" id="eu-active" ${u.is_active ? "checked" : ""} ${editable ? "" : "disabled"} /> ${t("admin.activeLong")}</label>
       ${rightsFieldset("eu", u, () => rlock, managed)}`, t("common.save"), !editable && rlock);
     d.dialog.querySelector<HTMLInputElement>("#eu-name")!.value = u.display_name ?? "";
     d.onSubmit(() => {

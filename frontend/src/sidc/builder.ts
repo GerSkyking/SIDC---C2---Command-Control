@@ -125,8 +125,8 @@ export async function renderMarkerBuilder(host: HTMLElement, opts: BuilderOpts):
                <div class="row"><input type="color" data-tint value="#000000" aria-label="${t("marker.color")}" />
                  <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div>
                <div class="mkb-flags">
-                 <label title="${t("tip.wiz.lock")}"><input type="checkbox" data-lock/> ${t("wiz.locked")}</label>
-                 <label title="${t("tip.wiz.ts")}"><input type="checkbox" data-ts checked/> ${t("wiz.timestamp")}</label>
+                 <label title="${t("tip.wiz.lock")}"><input type="checkbox" class="sw" role="switch" data-lock/> ${t("wiz.locked")}</label>
+                 <label title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts checked/> ${t("wiz.timestamp")}</label>
                </div>`
             : ""
         }
