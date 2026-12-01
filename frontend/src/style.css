@@ -3703,3 +3703,19 @@ label:has(> input.sw) { cursor: pointer; }
 .mk-edit .pat-opt.active span { color: var(--fg); }
 .area-name-dlg .card.area-new { display: flex; flex-direction: column; gap: .6rem; }
 .area-name-dlg .card.area-new > .row:first-child, .area-name-dlg .card.area-new > p { margin: 0; }
+/* Phasen-Notizen: Feinschliff (Dialog-Hintergrund, Feldfarben, Abschnitt „Notiz“) */
+.notes-win { background: var(--surface-2); }
+.notes-win .notes-times input:not([type="checkbox"]) { color: var(--fg); background: var(--surface); border: 1px solid var(--border); }
+.notes-win .notes-times input:not([type="checkbox"]):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.notes-win .notes-times input:disabled { opacity: 1; color: var(--muted); }
+.notes-win .notes-sec-h { display: flex; align-items: center; gap: .4rem; min-height: 2rem; margin-bottom: -.2rem; }
+.notes-win .notes-sec-h h3 { margin: 0; font-size: .72rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.notes-win .notes-sec-h .grow { flex: 1; }
+.notes-win .notes-sec-h .mdtb-toggle { width: 2rem; height: 2rem; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: var(--muted); border-radius: var(--r-sm); }
+.notes-win .notes-sec-h .mdtb-toggle:hover { color: var(--fg); background: var(--elevated); }
+.notes-win .notes-sec-h .mdtb-toggle.on { color: var(--accent); }
+.notes-win .mdtb-head:not(:has(.mdtb-bar:not([hidden]))) { display: none; }
+.notes-win .mdtb-bar { padding: .3rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); }
+.notes-win .notes-edit { font-family: inherit; font-size: .88rem; }
+.notes-win .notes-tabs button.active:hover { border-color: var(--accent); }
+.notes-win .notes-tabs button:not(.active):hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }

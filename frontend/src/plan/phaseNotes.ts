@@ -24,12 +24,14 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     <div class="notes-tabs"></div>
     <div class="notes-times"></div>
     <div class="notes-split">
+      <div class="notes-sec-h"><h3>${t("notes.text")}</h3><span class="grow"></span></div>
       <textarea class="notes-edit" placeholder="${t("notes.hint")}" ${canEdit ? "" : "readonly"}></textarea>
       <div class="notes-view"></div>
     </div>`;
   root.appendChild(notesWin);
   const placeNotesWin = () => {
-    let pos = { x: window.innerWidth - 380, y: 96 };
+    const w = notesWin.offsetWidth || 384;
+    let pos = { x: window.innerWidth - w - 16, y: 96 };
     try {
       const raw = localStorage.getItem("sidc_noteswin");
       if (raw) pos = JSON.parse(raw);
@@ -38,7 +40,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     }
     // Immer sichtbar halten, auch wenn die gespeicherte Position von einem
     // größeren Fenster stammt.
-    const x = Math.max(0, Math.min(pos.x, window.innerWidth - 120));
+    const x = Math.max(0, Math.min(pos.x, window.innerWidth - w - 8));
     const y = Math.max(0, Math.min(pos.y, window.innerHeight - 80));
     notesWin.style.left = `${x}px`;
     notesWin.style.top = `${y}px`;
@@ -60,7 +62,12 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   const nTabs = notesWin.querySelector<HTMLDivElement>(".notes-tabs")!;
   const nTimes = notesWin.querySelector<HTMLDivElement>(".notes-times")!;
   const nEdit = notesWin.querySelector<HTMLTextAreaElement>(".notes-edit")!;
-  if (canEdit) attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
+  if (canEdit) {
+    attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
+    // Umschalter der Formatierleiste in die Abschnittszeile „Notiz“ (statt allein über dem Textfeld)
+    const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
+    if (tg) notesWin.querySelector(".notes-sec-h")!.appendChild(tg);
+  }
   const nView = notesWin.querySelector<HTMLDivElement>(".notes-view")!;
   let notesTabId = ctx.currentPhaseId;
   const saveTimers = new Map<string, number>();
