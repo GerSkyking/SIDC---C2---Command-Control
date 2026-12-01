@@ -54,23 +54,36 @@ export const defaultAreaFill = (): Pick<AreaFields, "fill" | "fill_pattern" | "f
   fill_strength: DEFAULT_FILL_STRENGTH,
 });
 
-/** HTML der Flächen-Felder (Name, Symbol, Füllung). */
-export function areaFieldsHtml(f: AreaFields): string {
+/** Beschriftung einer Fläche: Name, Zusatztext, Symbol. */
+export function areaLabelHtml(f: AreaFields): string {
   return (
-    `<label class="chk-lbl">${t("areaName.name")}<input data-area-name maxlength="128" value="${esc(f.name)}" placeholder="${t("areaName.namePh")}" /></label>` +
-    `<label class="chk-lbl">${t("wiz.aiText")}<input data-area-ai maxlength="128" value="${esc(f.ai_text)}" /></label>` +
-    `<label class="chk-lbl">${t("areaName.symbol")}</label>` +
-    `<div class="area-sym" data-area-sym></div>` +
+    `<div class="mke-grid area-txt">` +
+    `<div class="mke-f"><label for="area-name-in">${t("areaName.name")}</label><input id="area-name-in" data-area-name maxlength="128" value="${esc(f.name)}" placeholder="${t("areaName.namePh")}" /></div>` +
+    `<div class="mke-f"><label for="area-ai-in">${t("wiz.aiText")}</label><input id="area-ai-in" data-area-ai maxlength="128" value="${esc(f.ai_text)}" /></div>` +
+    `</div>` +
+    `<div class="mke-f"><label>${t("areaName.symbol")}</label><div class="area-sym" data-area-sym></div></div>` +
     // Rückfall/Profi-Eingabe: SIDC direkt (z. B. ohne hochgeladenen Marker-Katalog)
     `<details class="area-sidc-raw"><summary class="muted" style="font-size:.75rem" title="${t("tip.area.sidcRaw")}">${t("areaName.sidcRaw")}</summary>` +
-    `<input data-area-sidc-in maxlength="30" spellcheck="false" aria-label="${t("areaName.sidcRaw")}" placeholder="10031000001211000000" value="${esc(f.sidc)}" /></details>` +
-    `<label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-area-fill ${f.fill ? "checked" : ""}/> <span>${t("areaName.fill")}</span></label>` +
-    `<div data-area-fillopts>` +
-    `<div class="chk-lbl">${t("areaName.pattern")}${patternPickerHtml(f.fill_pattern)}</div>` +
-    `<label class="chk-lbl ph-op" title="${t("tip.area.strength")}">${t("areaName.strength")}` +
-    `<input type="range" min="5" max="100" step="5" data-area-strength value="${normStrength(f.fill_strength)}" /> <span data-area-strengthv>${normStrength(f.fill_strength)}%</span></label>` +
+    `<input data-area-sidc-in maxlength="30" spellcheck="false" aria-label="${t("areaName.sidcRaw")}" placeholder="10031000001211000000" value="${esc(f.sidc)}" /></details>`
+  );
+}
+
+/** Füllung einer Fläche: Schalter, Muster, Stärke. */
+export function areaFillHtml(f: AreaFields): string {
+  const st = normStrength(f.fill_strength);
+  return (
+    `<label class="chk mke-lock" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-area-fill ${f.fill ? "checked" : ""}/> <span>${t("areaName.fill")}</span></label>` +
+    `<div data-area-fillopts class="area-fillopts">` +
+    `<div class="mke-f"><label>${t("areaName.pattern")}</label>${patternPickerHtml(f.fill_pattern)}</div>` +
+    `<div class="mke-f" title="${t("tip.area.strength")}"><label>${t("areaName.strength")}</label>` +
+    `<div class="mke-range"><input type="range" min="5" max="100" step="5" data-area-strength value="${st}" aria-label="${t("areaName.strength")}" /><span data-area-strengthv>${st}%</span></div></div>` +
     `</div>`
   );
+}
+
+/** HTML der Flächen-Felder (Name, Symbol, Füllung). */
+export function areaFieldsHtml(f: AreaFields): string {
+  return areaLabelHtml(f) + areaFillHtml(f);
 }
 
 /**
@@ -135,10 +148,14 @@ export function wireAreaFields(host: HTMLElement, f: AreaFields, wizardHost: HTM
     if (opts) opts.hidden = !(fillIn?.checked ?? true);
   };
   fillIn?.addEventListener("change", syncFill);
-  strIn?.addEventListener("input", () => {
+  const paintStr = () => {
+    if (!strIn) return;
     const v = host.querySelector<HTMLElement>("[data-area-strengthv]");
     if (v) v.textContent = `${strIn.value}%`;
-  });
+    strIn.style.setProperty("--rb-fill", `${((Number(strIn.value) - 5) / 95) * 100}%`);
+  };
+  strIn?.addEventListener("input", paintStr);
+  paintStr();
   syncFill();
   const readPattern = wirePatternPicker(host);
   return () => ({
@@ -158,7 +175,7 @@ export function wireAreaFields(host: HTMLElement, f: AreaFields, wizardHost: HTM
 export function openAreaNameDialog(wizardHost: HTMLElement, sig: AbortSignal, done: (f: AreaFields) => void): void {
   const back = document.createElement("div");
   back.className = "edit-modal area-name-dlg";
-  back.innerHTML = `<div class="card" style="width:min(24rem,96vw)">
+  back.innerHTML = `<div class="card mk-edit area-new" style="width:min(24rem,96vw)">
     <div class="row"><h1 style="flex:1;margin:0">${t("areaName.title")}</h1></div>
     <p class="muted" style="margin:.2rem 0 .3rem;font-size:.8rem">${t("areaName.intro")}</p>
     ${areaFieldsHtml({ name: "", ai_text: "", sidc: "", ...defaultAreaFill() })}

@@ -3685,3 +3685,21 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .notes-view:empty { display: none; }
 .notes-win .notes-times label.nt-f { align-items: stretch; text-align: start; }
 .notes-win .notes-times .nt-name input { flex: none; }
+
+/* Flächen-Felder (Linien-Dialog und Dialog nach dem Schließen) */
+.mk-edit .area-sym { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.mk-edit .area-sym img { width: 28px; height: 28px; object-fit: contain; }
+.mk-edit .area-sym button { height: 2.2rem; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .75rem; font-size: .85rem; }
+.mk-edit .area-sym-hint { flex: 1 1 100%; margin: 0; font-size: .76rem; }
+.mk-edit .area-sidc-raw { margin-top: -.2rem; }
+.mk-edit .area-sidc-raw input { margin-top: .35rem; width: 100%; }
+.mk-edit [data-area-fillblock] { display: flex; flex-direction: column; gap: .6rem; }
+.mk-edit [data-area-fillblock][hidden], .mk-edit .area-fillopts[hidden] { display: none; }
+.mk-edit .area-fillopts { display: flex; flex-direction: column; gap: .6rem; }
+.mk-edit .pat-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; margin: 0; }
+.mk-edit .pat-opt { flex-direction: column; justify-content: flex-start; gap: .3rem; padding: .4rem .25rem; text-align: center; font-size: .7rem; line-height: 1.2; border-radius: var(--r-sm); background: var(--surface); min-width: 0; }
+.mk-edit .pat-opt img { width: 100%; max-width: 44px; height: 28px; }
+.mk-edit .pat-opt span { overflow-wrap: anywhere; color: var(--muted); }
+.mk-edit .pat-opt.active span { color: var(--fg); }
+.area-name-dlg .card.area-new { display: flex; flex-direction: column; gap: .6rem; }
+.area-name-dlg .card.area-new > .row:first-child, .area-name-dlg .card.area-new > p { margin: 0; }

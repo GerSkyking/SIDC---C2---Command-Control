@@ -13,6 +13,7 @@ import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
 import { afterDraw, appendTipRows } from "./tipRows";
 import { hexToPacked, packedToHex } from "./geo";
+import { wireEditTabs } from "./editTabs";
 import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
@@ -631,36 +632,7 @@ export function initMarkers(ctx: PlanCtx): void {
     if (tint) refreshIco();
     root.appendChild(back);
     {
-      // Zwei Reiter (Allgemein | Zuordnung); Höhe bleibt beim Wechsel gleich (größerer Reiter zählt)
-      const tabs = [...p.querySelectorAll<HTMLButtonElement>("[data-mtab]")];
-      const panes = [...p.querySelectorAll<HTMLElement>("[data-mpane]")];
-      const host = p.querySelector<HTMLElement>(".mke-panes")!;
-      let maxH = 0;
-      for (const pn of panes) {
-        const was = pn.hidden;
-        pn.hidden = false;
-        maxH = Math.max(maxH, pn.offsetHeight);
-        pn.hidden = was;
-      }
-      if (maxH) host.style.minHeight = `${maxH}px`;
-      const show = (key: string, focus = false) => {
-        for (const tb of tabs) {
-          const on = tb.dataset.mtab === key;
-          tb.setAttribute("aria-selected", String(on));
-          tb.tabIndex = on ? 0 : -1;
-          if (on && focus) tb.focus();
-        }
-        for (const pn of panes) pn.hidden = pn.dataset.mpane !== key;
-      };
-      tabs.forEach((tb, i) => {
-        tb.addEventListener("click", () => show(tb.dataset.mtab!));
-        tb.addEventListener("keydown", (e) => {
-          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-          e.preventDefault();
-          const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-          show(n.dataset.mtab!, true);
-        });
-      });
+      wireEditTabs(p); // Allgemein | Zuordnung, Höhe bleibt beim Wechsel gleich
     }
     {
       // Stärke erst zeigen, wenn ein ORBAT-Knoten gewählt ist

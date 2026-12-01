@@ -10,7 +10,8 @@ import { lngLatToWorld } from "../sidc/sidc";
 import { cid } from "../ws";
 import { AREA_CLOSE_PX, type LngLat2, type PlanCtx, type Stroke } from "./ctx";
 import { wireColorBox } from "./dots";
-import { areaFieldsHtml, openAreaNameDialog, wireAreaFields } from "./strokeArea";
+import { areaFillHtml, areaLabelHtml, openAreaNameDialog, wireAreaFields } from "./strokeArea";
+import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 import { MEASURE_KIND, normPattern, normStrength } from "../mapAreas";
 import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
 import { isStrokeDot } from "./render";
@@ -436,8 +437,27 @@ export function initStrokes(ctx: PlanCtx): void {
         <strong>${esc(title)}</strong>
         <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
+      ${isMeasure ? "" : editTabsHtml("lne", esc(title), [["gen", t("mke.tab.general")], ["asg", t("mke.sec.assign")]])}
+      <div class="mke-panes">
+      ${isMeasure ? "" : `${editPaneOpen("lne", "gen", true)}
+      <section class="mke-sec" data-area-block ${isClosed ? "" : "hidden"}>
+        <h3>${t("mke.sec.label")}</h3>
+        ${areaLabelHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}
+      </section>
       <section class="mke-sec">
-        <h3>${t("mke.sec.assign")}</h3>
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-f"><label>${t("line.color")}</label><div class="line-colors mke-colors" data-scolorbox></div></div>
+        <div class="mke-f"><label>${t("line.width")}</label>
+          <div class="mke-range"><input type="range" data-swidth min="0" max="${widths.length - 1}" step="1" value="${wIdx}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx]}" />
+            <span data-swidthv>${widths[wIdx]}</span></div></div>
+        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-sclosed ${isClosed ? "checked" : ""} ${
+          s.points.length < 3 ? "disabled" : ""
+        }/> <span>${t("areaName.closed")}</span></label>
+        <div data-area-fillblock ${isClosed ? "" : "hidden"}>${areaFillHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>
+      </section>
+      </div>`}
+      ${isMeasure ? `<div class="mke-pane">` : editPaneOpen("lne", "asg", false)}
+      <section class="mke-sec">
         <div class="mke-grid">
           <div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>
             <select data-sphase aria-label="${t("phase.assign")}">
@@ -452,38 +472,34 @@ export function initStrokes(ctx: PlanCtx): void {
         </div>
         <div class="mke-f"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id, true)}</div></div>
       </section>
-      <section class="mke-sec" data-slook ${isMeasure ? "hidden" : ""}>
-        <h3>${t("mke.sec.look")}</h3>
-        <div class="mke-f"><label>${t("line.color")}</label><div class="line-colors mke-colors" data-scolorbox></div></div>
-        <div class="mke-f"><label>${t("line.width")}</label>
-          <div class="mke-range"><input type="range" data-swidth min="0" max="${widths.length - 1}" step="1" value="${wIdx}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx]}" />
-            <span data-swidthv>${widths[wIdx]}</span></div></div>
-        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-sclosed ${isClosed ? "checked" : ""} ${
-          s.points.length < 3 ? "disabled" : ""
-        }/> <span>${t("areaName.closed")}</span></label>
-        <div data-area-block ${isClosed ? "" : "hidden"}>${areaFieldsHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>
-      </section>
+      </div>
+      </div>
       <div class="mke-foot"><span class="grow"></span><button type="button" class="primary" data-save>${t("common.save")}</button></div>
     </div>`;
     document.body.appendChild(back);
+    wireEditTabs(back);
     let pickedColor = s.color;
-    wireColorBox(back.querySelector<HTMLElement>("[data-scolorbox]")!, lineColors, () => pickedColor, (c) => (pickedColor = c));
+    const colorBox = back.querySelector<HTMLElement>("[data-scolorbox]");
+    if (colorBox) wireColorBox(colorBox, lineColors, () => pickedColor, (c) => (pickedColor = c));
     // Lineal: nur Phase/Zusatzphasen/Ebene sinnvoll — Abschnitt Darstellung ist dort ausgeblendet (data-slook)
     {
-      const wr = back.querySelector<HTMLInputElement>("[data-swidth]")!;
-      const wv = back.querySelector<HTMLElement>("[data-swidthv]")!;
+      const wr = back.querySelector<HTMLInputElement>("[data-swidth]");
+      const wv = back.querySelector<HTMLElement>("[data-swidthv]");
       const fill = () => {
+        if (!wr || !wv) return;
         const w = widths[Number(wr.value)] ?? s.width;
         wv.textContent = String(w);
         wr.setAttribute("aria-valuetext", String(w));
         wr.style.setProperty("--rb-fill", `${widths.length > 1 ? (Number(wr.value) / (widths.length - 1)) * 100 : 100}%`);
       };
-      wr.addEventListener("input", fill);
+      wr?.addEventListener("input", fill);
       fill();
     }
-    const readArea = wireAreaFields(back,{ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) }, root, back);
-    const closedIn = back.querySelector<HTMLInputElement>("[data-sclosed]")!;
-    closedIn.addEventListener("change", () => (back.querySelector<HTMLElement>("[data-area-block]")!.hidden = !closedIn.checked));
+    const readArea = isMeasure ? null : wireAreaFields(back, { name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) }, root, back);
+    const closedIn = back.querySelector<HTMLInputElement>("[data-sclosed]");
+    closedIn?.addEventListener("change", () => {
+      for (const el of back.querySelectorAll<HTMLElement>("[data-area-block], [data-area-fillblock]")) el.hidden = !closedIn.checked;
+    });
     const close = () => back.remove();
     back.addEventListener("mousedown", (e) => e.target === back && close());
     back.querySelector("[data-x]")!.addEventListener("click", close);
@@ -502,11 +518,11 @@ export function initStrokes(ctx: PlanCtx): void {
           ? back.querySelector<HTMLSelectElement>("[data-slayer]")!.value || null
           : (s.layer_id ?? null),
         color: pickedColor,
-        width: widths[Number(back.querySelector<HTMLInputElement>("[data-swidth]")!.value)] ?? s.width,
-        closed: closedIn.checked && s.points.length >= 3,
+        width: widths[Number(back.querySelector<HTMLInputElement>("[data-swidth]")?.value ?? wIdx)] ?? s.width,
+        closed: (closedIn ? closedIn.checked : isClosed) && s.points.length >= 3,
       };
       // Name/Symbol/Füllung nur bei geschlossener Fläche (bei offener Linie bleiben sie gespeichert)
-      if (data.closed) Object.assign(data, readArea());
+      if (data.closed && readArea) Object.assign(data, readArea());
       modifyStroke(strokeId, data);
       close();
     });
