@@ -84,7 +84,7 @@ async function renderList(app: HTMLElement, me: Me): Promise<void> {
       <header class="plan-workspace-heading">
         <h1 id="proj-list-title">${t("common.overview")}</h1>
         <div class="proj-list-actions">
-          <label class="proj-arch" id="projArch" hidden><input type="checkbox" /> <span></span></label>
+          <label class="proj-arch" id="projArch" hidden><input type="checkbox" class="sw" role="switch" /> <span></span></label>
           ${canCreate ? `<button type="button" class="primary" id="pj-new" disabled aria-haspopup="dialog" aria-controls="pj-dialog">${icon("plus", 16)} ${t("proj.newTitle")}</button>` : ""}
         </div>
       </header>

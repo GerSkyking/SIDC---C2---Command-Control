@@ -55,7 +55,7 @@ export function mountMembers(host: HTMLElement, ctx: ProjCtx): void {
                         ? `<select data-role aria-label="${t("proj.members.role")} · ${esc(nameOf(m))}">${ROLES.map((r) => `<option value="${r}" ${r === m.role ? "selected" : ""}>${t("proj.role." + r)}</option>`).join("")}</select>`
                         : `<span class="badge">${esc(t("proj.role." + m.role))}</span>`
                     }</div>
-                    <label class="mem-builder" title="${t("proj.members.builderHint")}"><input type="checkbox" data-builder ${m.is_builder ? "checked" : ""} ${ctx.isOwner && ctx.me.is_mission_builder_effective ? "" : "disabled"} aria-label="${t("admin.missionBuilder")} · ${esc(nameOf(m))}" /> ${t("admin.missionBuilder")}</label>
+                    <label class="mem-builder" title="${t("proj.members.builderHint")}"><input type="checkbox" class="sw" role="switch" data-builder ${m.is_builder ? "checked" : ""} ${ctx.isOwner && ctx.me.is_mission_builder_effective ? "" : "disabled"} aria-label="${t("admin.missionBuilder")} · ${esc(nameOf(m))}" /> ${t("admin.missionBuilder")}</label>
                     ${ctx.isOwner ? `<button type="button" class="icon-btn mem-remove" data-rm title="${t("proj.members.remove")}" aria-label="${t("proj.members.remove")} · ${esc(nameOf(m))}">${icon("x", 16)}</button>` : ""}
                   </li>`,
                 )
