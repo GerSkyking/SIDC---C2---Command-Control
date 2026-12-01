@@ -3037,7 +3037,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .rb-grp { display: flex; flex-direction: column; flex: none; padding: 0 .7rem; border-right: 1px solid var(--border); }
 .rb-grp[hidden] { display: none; }
 .rb-grp:last-child { border-right: 0; }
-.rb-body { display: flex; align-items: center; gap: .35rem; flex: 1; }
+.rb-body { display: flex; align-items: center; justify-content: center; gap: .35rem; flex: 1; }
 .rb-body > div { display: flex; align-items: center; gap: .35rem; }
 .rb-label { padding: .15rem 0 .3rem; text-align: center; font-size: .7rem; color: var(--muted); white-space: nowrap; }
 .rb-stack { display: flex !important; flex-direction: column; align-items: stretch !important; gap: .2rem !important; }
