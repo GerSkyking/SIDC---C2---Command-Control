@@ -1,7 +1,7 @@
 // Radierer: Kreis mit einstellbarem Radius (Bildschirm-Pixel) — löscht beim Klicken/Ziehen alles im Kreis:
 // Marker, Phasenlinien, Messlinien.
 import { lngLatToWorld } from "../sidc/sidc";
-import type { PlanCtx } from "./ctx";
+import { markerChain, type PlanCtx } from "./ctx";
 import { fmtDist, polyHit } from "./geo";
 import { ringOf } from "../mapAreas";
 import { isStrokeArea } from "./render";
@@ -75,7 +75,9 @@ export function initEraser(ctx: PlanCtx): void {
       for (const m of markers.values()) {
         if (m.released || m.locked || phaseOpacity(m) <= 0) continue;
         const p = map.project([m.world_x, m.world_y]);
-        if (Math.hypot(p.x - px, p.y - py) <= eraserR + 8 && once(m.id)) socket.send({ type: "marker.delete", id: m.id });
+        if (Math.hypot(p.x - px, p.y - py) > eraserR + 8) continue;
+        // Marker-Linie (Phase Line): alle Punkte zusammen entfernen
+        for (const x of markerChain(markers, m)) if (!x.locked && once(x.id)) socket.send({ type: "marker.delete", id: x.id });
       }
   };
   map.on("mousedown", (e) => {

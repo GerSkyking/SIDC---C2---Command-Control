@@ -7,7 +7,7 @@ import { registerViewPanel } from "./panelView";
 import { toast } from "../notify";
 import { actionForKey } from "../settings";
 import type { MarkerTemplate } from "../sidc/wizard";
-import type { Marker, Mode, PlanCtx } from "./ctx";
+import { markerChain, type Marker, type Mode, type PlanCtx } from "./ctx";
 import { openMarkerInfo } from "./markerInfo";
 
 export function initToolbar(ctx: PlanCtx): void {
@@ -248,7 +248,9 @@ export function initToolbar(ctx: PlanCtx): void {
         if (!m || m.released) return;
         clipboardMarker = markerToTpl(m);
         toast(t("hot.copy"), { kind: "success", timeout: 1200 });
-        if (a === "cut" && caps.delete && !m.locked) socket.send({ type: "marker.delete", id: m.id });
+        // Marker-Linie (Phase Line): Ausschneiden entfernt alle Punkte
+        if (a === "cut" && caps.delete && !m.locked)
+          for (const x of markerChain(markers, m)) if (!x.locked) socket.send({ type: "marker.delete", id: x.id });
         break;
       }
       case "paste": {

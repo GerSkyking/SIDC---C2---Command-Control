@@ -12,7 +12,7 @@ import { iconSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
 import { afterDraw, appendTipRows } from "./tipRows";
-import type { Marker, PlanCtx } from "./ctx";
+import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
   const { map, socket, root, markers, caps, isMB, sig, modCat, subCatBySidc } = ctx;
@@ -377,12 +377,7 @@ export function initMarkers(ctx: PlanCtx): void {
     });
   }
   // ── Marker-Edit-Panel (zentriertes Fenster, Klick außerhalb schließt) ──
-  /** Alle Punkte einer Marker-Linie (gleiche linked_group_id, z. B. Phase Line) — sonst nur der Marker selbst. */
-  function chainOf(m: Marker): Marker[] {
-    if (m.linked_group_id == null || m.linked_group_id < 0) return [m];
-    const list = [...markers.values()].filter((x) => x.linked_group_id === m.linked_group_id);
-    return list.length ? list.sort((a, b) => a.point_index - b.point_index) : [m];
-  }
+  const chainOf = (m: Marker): Marker[] => markerChain(markers, m);
   /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
    * Position und Icon-Drehung bleiben je Punkt. */
   const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "sidc"] as const;

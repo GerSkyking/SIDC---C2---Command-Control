@@ -451,3 +451,11 @@ export interface PlanCtx {
   editAreaId: string | null;
   imgResizingId: string | null;
 }
+
+/** Alle Punkte einer Marker-Linie (gleiche linked_group_id, z. B. Phase Line), nach point_index —
+ * sonst nur der Marker selbst. Eine solche Linie gilt beim Bearbeiten und Löschen als ein Objekt. */
+export function markerChain(markers: Map<string, Marker>, m: Marker): Marker[] {
+  if (m.linked_group_id == null || m.linked_group_id < 0) return [m];
+  const list = [...markers.values()].filter((x) => x.linked_group_id === m.linked_group_id);
+  return list.length ? list.sort((a, b) => a.point_index - b.point_index) : [m];
+}
