@@ -45,7 +45,12 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   root.appendChild(notesWin);
   const placeNotesWin = () => {
     const w = notesWin.offsetWidth || 640;
-    let pos = { x: window.innerWidth - w - 16, y: 96 };
+    // Standard: knapp unter der Timeline, rechts mit Abstand vor dem Reiter „Bilder“ (live gemessen,
+    // passt so auch bei eingeklapptem Band oder ohne Bilder-Reiter)
+    const tl = document.getElementById("timeline")?.getBoundingClientRect();
+    const rail = document.querySelector<HTMLElement>(".img-rail-tab");
+    const railLeft = rail && !rail.hidden && rail.offsetWidth ? rail.getBoundingClientRect().left : window.innerWidth;
+    let pos = { x: railLeft - w - 12, y: tl && tl.height ? tl.bottom + 8 : 96 };
     try {
       const raw = localStorage.getItem("sidc_noteswin");
       if (raw) pos = JSON.parse(raw);
