@@ -3799,3 +3799,11 @@ label:has(> input.sw) { cursor: pointer; }
 /* Karteneinstellungen: Ortsgruppen (ohne .layer-row) mit denselben Zeilenmaßen wie die übrigen Schalterzeilen */
 label.chk:has(> input.sw[data-group]) { display: flex; align-items: center; gap: .55rem; min-height: 2rem; margin: 0; padding: .3rem 0; font-size: .85rem; color: var(--fg); cursor: pointer; }
 label.chk:has(> input.sw[data-group]) .muted { margin-left: -.2rem; }
+/* Karteneinstellungen: Straßenfarben mit sichtbarem Farbfeld und Hex-Wert (wie die übrigen Farbauswahlen) */
+.road-row .road-pick { display: inline-flex; align-items: center; gap: .6rem; }
+input[type="color"].road-color { flex: none; width: 2.2rem; height: 2.2rem; padding: .2rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; }
+input[type="color"].road-color:hover { border-color: color-mix(in srgb, var(--fg) 30%, var(--border)); }
+input[type="color"].road-color::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"].road-color::-webkit-color-swatch { border: 0; border-radius: 3px; }
+input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3px; }
+.road-row .road-hex { font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }

@@ -498,7 +498,9 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       }
       if (enfusionPresent.includes("roads")) {
         const cp = (k: keyof RoadColors, label: string) =>
-          `<div class="layer-row" title="${t("tip.layers.perUser")}"><label>${label}</label><input type="color" value="${esc(String(roadColors[k]))}" data-road="${k}" aria-label="${label}"/></div>`;
+          `<div class="layer-row road-row" title="${t("tip.layers.perUser")}"><label for="road-${k}">${label}</label>` +
+          `<span class="road-pick"><input type="color" id="road-${k}" class="road-color" value="${esc(String(roadColors[k]))}" data-road="${k}"/>` +
+          `<span class="road-hex" data-road-hex="${k}">${esc(String(roadColors[k]).toUpperCase())}</span></span></div>`;
         rows.push(
           `<div class="fav-head">${t("layers.roadColors")}</div>`,
           cp("main", t("layers.roadMain")),
@@ -533,6 +535,8 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
           const k = inp.dataset.road as keyof RoadColors;
           roadColors[k] = inp.value;
           roadOverrides[k] = inp.value;
+          const hex = box.querySelector<HTMLElement>(`[data-road-hex="${k}"]`);
+          if (hex) hex.textContent = inp.value.toUpperCase();
           saveMapPrefs(mapPrefs);
           setRoadColors(map, roadColors);
         }),
