@@ -305,7 +305,7 @@ export function openSettings(tab: SettingsTab): void {
       <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
     <div class="set-layout">
       <div class="set-tabs" role="tablist" aria-label="${t("settings.title")}">
-        ${tabs.map((x) => `<button type="button" class="set-tab" role="tab" id="set-tab-${x.id}" data-tab="${x.id}" aria-controls="set-panel-${x.id}">${icon(x.icon, 16)}<span>${t(x.label)}</span></button>`).join("")}
+        ${tabs.map((x) => `<button type="button" class="set-tab" role="tab" id="set-tab-${x.id}" data-tab="${x.id}" aria-controls="set-panel-${x.id}">${icon(x.icon, 16)}<span data-label="${t(x.label)}">${t(x.label)}</span></button>`).join("")}
       </div>
       <div class="set-panels">
         <section class="set-panel" role="tabpanel" id="set-panel-account" aria-labelledby="set-tab-account">

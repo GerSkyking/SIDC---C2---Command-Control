@@ -3790,3 +3790,6 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .np-tool.on, .notes-win .np-tool[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .notes-win .np-tool[hidden] { display: none; }
 @container notes (max-width: 30rem) { .notes-win .np-tool:not(.np-preview) span { display: none; } }
+/* Einstellungen: Breite der fetten Beschriftung vorhalten, damit Spalte und Trennlinie beim Reiterwechsel nicht springen */
+.set-tab span[data-label] { display: inline-flex; flex-direction: column; }
+.set-tab span[data-label]::after { content: attr(data-label) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; pointer-events: none; user-select: none; }
