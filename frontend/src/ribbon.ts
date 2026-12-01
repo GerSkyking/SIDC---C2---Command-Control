@@ -1,8 +1,8 @@
 import { t } from "./i18n";
 import { icon } from "./icons";
 
-export function rbBig(ic: string, label: string, o: { id?: string; title?: string; cls?: string; pressed?: boolean } = {}): string {
-  return `<button type="button" class="rb-big ${o.cls ?? ""}" ${o.id ? `id="${o.id}"` : ""} ${o.title ? `title="${o.title}"` : ""}${o.pressed === undefined ? "" : ` aria-pressed="${o.pressed}"`}>${icon(ic, 22)}<span>${label}</span></button>`;
+export function rbBig(ic: string, label: string, o: { id?: string; title?: string; cls?: string; pressed?: boolean; attrs?: string } = {}): string {
+  return `<button type="button" class="rb-big ${o.cls ?? ""}" ${o.id ? `id="${o.id}"` : ""} ${o.attrs ?? ""} ${o.title ? `title="${o.title}"` : ""}${o.pressed === undefined ? "" : ` aria-pressed="${o.pressed}"`}>${icon(ic, 22)}<span>${label}</span></button>`;
 }
 export function rbGroup(labelKey: string, body: string, cls = ""): string {
   return `<div class="rb-grp ${cls}" role="group" aria-label="${t(labelKey)}"><div class="rb-body">${body}</div><div class="rb-label">${t(labelKey)}</div></div>`;

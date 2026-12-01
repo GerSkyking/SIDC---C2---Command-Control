@@ -273,6 +273,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         ${rbGroup("rb.g.phases", `<div class="rb-row" id="rb-phases-ctl"></div>`)}
         ${rbGroup("rb.g.display", `<div class="rb-row" id="rb-opacity"></div>`)}
         ${rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
+        ${rbGroup("rb.g.settings", rbBig("map", t("rb.mapSettings"), { attrs: 'data-open-settings="map"', title: t("tip.rb.mapSettings") }))}
       </div>
       <div class="pt-ribbon" id="rb-view" role="tabpanel" data-rb="view" hidden>
         ${rbGroup("rb.g.map",

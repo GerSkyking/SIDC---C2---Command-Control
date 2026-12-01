@@ -276,7 +276,11 @@ const TABS: { id: SettingsTab; icon: string; label: string }[] = [
 
 document.addEventListener("click", (e) => {
   const el = (e.target as HTMLElement | null)?.closest?.("[data-open-account], [data-open-settings]");
-  if (el) openSettings(el.hasAttribute("data-open-account") ? "account" : "display");
+  if (!el) return;
+  // data-open-settings="map" usw. öffnet direkt diesen Reiter, ohne Wert „Darstellung“
+  const want = el.getAttribute("data-open-settings") as SettingsTab | null;
+  const ok: SettingsTab[] = ["account", "display", "keys", "notify", "map"];
+  openSettings(el.hasAttribute("data-open-account") ? "account" : want && ok.includes(want) ? want : "display");
 });
 
 export function openSettings(tab: SettingsTab): void {
