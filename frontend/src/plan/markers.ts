@@ -459,6 +459,7 @@ export function initMarkers(ctx: PlanCtx): void {
         <div class="mke-f" title="${t("tip.mk.scale")}"><label>${t("marker.scale")}</label>
           <div class="mke-range"><input type="range" min="25" max="300" step="5" data-mscale value="${scalePct}" aria-label="${t("marker.scale")}" />
             <span data-mscalev>${scalePct}%</span></div></div>
+        <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
       </section>
       ${advHtml}
       </div>
@@ -477,7 +478,7 @@ export function initMarkers(ctx: PlanCtx): void {
           <div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.tacLayers, m.layer_id)}</div>
         </div>
         <div class="mke-f"><label>${t("phase.extra")}</label>
-          ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id)}</div>
+          ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id, true)}</div>
         ${
           showOrbat
             ? `<div class="mke-grid mke-grid-orbat">
@@ -494,7 +495,6 @@ export function initMarkers(ctx: PlanCtx): void {
                <p class="mke-hint" id="mke-ostr-hint" data-ostr-hint ${m.orbat_node_id ? "" : "hidden"}>${t("orbat.strengthHint")}</p>`
             : ""
         }
-        <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
       </section>
       ${
         ctx.ui.canEditArea(m)
@@ -587,7 +587,7 @@ export function initMarkers(ctx: PlanCtx): void {
         const host = p.querySelector<HTMLElement>("[data-xphases]");
         if (!host) return;
         const cur = readPhaseMulti(p, "data-xphases");
-        host.outerHTML = phaseMultiHtml("data-xphases", samePlanePhases(phSel.value || null), cur, phSel.value || null);
+        host.outerHTML = phaseMultiHtml("data-xphases", samePlanePhases(phSel.value || null), cur, phSel.value || null, true);
       });
     }
     {

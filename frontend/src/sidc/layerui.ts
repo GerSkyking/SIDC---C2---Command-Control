@@ -30,9 +30,23 @@ export function layerSelectHtml(attr: string, layers: LayerOpt[], selected: stri
   );
 }
 
-/** Aufklappbare Mehrfachauswahl (Checkboxen) für weitere Phasen. */
-export function phaseMultiHtml(attr: string, phases: PhaseOpt[], selected: string[], exclude?: string | null): string {
+/** Mehrfachauswahl (Checkboxen) für weitere Phasen: aufklappbar, oder mit ``inline``
+ * direkt als umschaltbare Chips (Bearbeiten-Dialoge mit genug Platz). */
+export function phaseMultiHtml(attr: string, phases: PhaseOpt[], selected: string[], exclude?: string | null, inline = false): string {
   const list = phases.filter((p) => p.id !== exclude);
+  if (inline) {
+    if (!list.length) return `<span class="muted ph-chips-empty" ${attr}>${t("phase.extraNoOther")}</span>`;
+    return (
+      `<div class="ph-chips" role="group" aria-label="${t("phase.extra")}" ${attr}>` +
+      list
+        .map(
+          (p) =>
+            `<label class="ph-chip"><input type="checkbox" value="${esc(p.id)}" ${selected.includes(p.id) ? "checked" : ""}/><span>${p.builder ? "⚑ " : ""}${esc(p.name)}</span></label>`,
+        )
+        .join("") +
+      `</div>`
+    );
+  }
   if (!list.length) return `<span class="muted">—</span>`;
   const n = selected.filter((id) => list.some((p) => p.id === id)).length;
   return (

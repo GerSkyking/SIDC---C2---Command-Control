@@ -166,7 +166,7 @@ export function initDots(ctx: PlanCtx): void {
               .join("")}</select></div>
           <div class="mke-f" title="${t("tip.draw.layer")}"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id ?? null)}</div>
         </div>
-        <div class="mke-f" title="${t("tip.draw.extra")}"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id ?? null), s.extra_phase_ids ?? [], s.phase_id ?? null)}</div></div>
+        <div class="mke-f" title="${t("tip.draw.extra")}"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id ?? null), s.extra_phase_ids ?? [], s.phase_id ?? null, true)}</div></div>
       </section>
       <div class="mke-foot">
         <button type="button" class="icon-btn mke-del" data-del title="${t("dot.delete")}" aria-label="${t("dot.delete")}">${icon("trash", 16)}</button>
@@ -201,6 +201,7 @@ export function initDots(ctx: PlanCtx): void {
         samePlanePhases(sp.value),
         readPhaseMulti(back, "data-xphases"),
         sp.value,
+        true,
       );
     });
     back.querySelector("[data-del]")!.addEventListener("click", async () => {

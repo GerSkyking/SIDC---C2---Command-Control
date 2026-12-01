@@ -450,7 +450,7 @@ export function initStrokes(ctx: PlanCtx): void {
             </select></div>
           <div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id)}</div>
         </div>
-        <div class="mke-f"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id)}</div></div>
+        <div class="mke-f"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id, true)}</div></div>
       </section>
       <section class="mke-sec" data-slook ${isMeasure ? "hidden" : ""}>
         <h3>${t("mke.sec.look")}</h3>
@@ -491,7 +491,7 @@ export function initStrokes(ctx: PlanCtx): void {
       const sp = back.querySelector<HTMLSelectElement>("[data-sphase]")!;
       sp.addEventListener("change", () => {
         const host = back.querySelector<HTMLElement>("[data-sx]")!;
-        host.innerHTML = phaseMultiHtml("data-xphases", samePlanePhases(sp.value), readPhaseMulti(back, "data-xphases"), sp.value);
+        host.innerHTML = phaseMultiHtml("data-xphases", samePlanePhases(sp.value), readPhaseMulti(back, "data-xphases"), sp.value, true);
       });
     }
     back.querySelector("[data-save]")!.addEventListener("click", () => {
