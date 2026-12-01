@@ -31,9 +31,9 @@ export function initPhaseNotes(ctx: PlanCtx): void {
         ${
           canEdit
             ? `<div class="notes-tools">
-          <button type="button" class="notes-img icon-btn" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 15)}</button>
+          <button type="button" class="notes-img np-tool" title="${t("notes.insertImage")}">${icon("image", 17)} <span>${t("notes.image")}</span></button>
           <span class="grow"></span>
-          <button type="button" class="np-preview" aria-pressed="false">${icon("eye", 14)} ${t("notes.preview")}</button>
+          <button type="button" class="np-preview np-tool" aria-pressed="false">${icon("eye", 17)} <span>${t("notes.preview")}</span></button>
         </div>`
             : ""
         }
@@ -80,7 +80,12 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
     // Umschalter der Formatierleiste in die Werkzeugzeile über dem Text
     const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
-    if (tg) notesWin.querySelector(".notes-tools")!.prepend(tg);
+    if (tg) {
+      tg.classList.remove("icon-btn");
+      tg.classList.add("np-tool");
+      tg.innerHTML = `${icon("keyboard", 17)} <span>${t("notes.format")}</span>`;
+      notesWin.querySelector(".notes-tools")!.prepend(tg);
+    }
   }
   const nView = notesWin.querySelector<HTMLDivElement>(".notes-view")!;
   const nName = notesWin.querySelector<HTMLElement>(".np-name")!;

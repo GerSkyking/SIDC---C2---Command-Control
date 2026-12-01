@@ -3782,3 +3782,11 @@ label:has(> input.sw) { cursor: pointer; }
 }
 .notes-win .notes-main .mdtb-bar select { background: var(--surface-2); border: 1px solid var(--border); }
 .notes-win .notes-main .mdtb-bar select:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--border)); }
+/* Phasen-Notizen: Werkzeuge mit Beschriftung, gleiche Größe wie „Vorschau“ */
+.notes-win .notes-tools { gap: .25rem; padding: .35rem .75rem .35rem .85rem; }
+.notes-win .np-tool { display: inline-flex; align-items: center; gap: .45rem; height: 2.25rem; padding: 0 .7rem; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: .84rem; font-weight: 600; }
+.notes-win .np-tool:hover { color: var(--fg); background: var(--elevated); }
+.notes-win .np-tool .ic { width: 17px; height: 17px; }
+.notes-win .np-tool.on, .notes-win .np-tool[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.notes-win .np-tool[hidden] { display: none; }
+@container notes (max-width: 30rem) { .notes-win .np-tool:not(.np-preview) span { display: none; } }
