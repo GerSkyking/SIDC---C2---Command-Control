@@ -3610,3 +3610,5 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-edit .mke-pane { padding-bottom: .75rem; }
 .mk-edit .mke-pane > .mke-sec:last-child { border-bottom: 0; }
 .mk-edit .mke-panes + .mke-foot { margin-top: 0; }
+.mk-edit .mke-hint { margin: -.2rem 0 0; font-size: .76rem; color: var(--muted); }
+.mk-edit .mke-hint[hidden], .mk-edit .mke-f[hidden] { display: none; }

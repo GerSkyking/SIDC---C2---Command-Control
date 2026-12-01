@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { icon } from "../icons";
 import { confirmDialog, promptDialog, toastError } from "../notify";
 import { layerSelectHtml, phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
-import { isTextMarker, withModifiers, type SidcModifiers } from "../sidc/sidc";
+import { isForceSymbol, isTextMarker, withModifiers, type SidcModifiers } from "../sidc/sidc";
 import { iconSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
@@ -382,7 +382,9 @@ export function initMarkers(ctx: PlanCtx): void {
     if (isMB) await ctx.ui.ensureOrbatCache();
     root.querySelector("#editModal")?.remove(); // Doppelklick: zweiter Aufruf ist während des await dazugekommen
     const m0 = { ...m }; // Stand beim Öffnen des Formulars
-    const orbatNodeOpts = isMB
+    // ORBAT-Verknüpfung nur bei Einheiten-/Gerätesymbolen; bestehende Verknüpfung bleibt lösbar
+    const showOrbat = isMB && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
+    const orbatNodeOpts = showOrbat
       ? ctx.planOrbatCache
           .flatMap((o) => (o.nodes ?? []).map((n) => ({ id: n.id, label: `${o.name} · ${n.name}` })))
       : [];
@@ -477,7 +479,7 @@ export function initMarkers(ctx: PlanCtx): void {
         <div class="mke-f"><label>${t("phase.extra")}</label>
           ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id)}</div>
         ${
-          isMB
+          showOrbat
             ? `<div class="mke-grid mke-grid-orbat">
                  <div class="mke-f"><label>${t("orbat.nodeLink")}</label>
                    <select data-onode title="${t("tip.mk.onode")}" aria-label="${t("orbat.nodeLink")}">
@@ -486,9 +488,10 @@ export function initMarkers(ctx: PlanCtx): void {
                        .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
                        .join("")}
                    </select></div>
-                 <div class="mke-f"><label>${t("orbat.markerStrength")}</label>
-                   <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" title="${t("tip.mk.ostr")}" /></div>
-               </div>`
+                 <div class="mke-f" data-ostr-f ${m.orbat_node_id ? "" : "hidden"}><label>${t("orbat.markerStrength")}</label>
+                   <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" aria-describedby="mke-ostr-hint" title="${t("tip.mk.ostr")}" /></div>
+               </div>
+               <p class="mke-hint" id="mke-ostr-hint" data-ostr-hint ${m.orbat_node_id ? "" : "hidden"}>${t("orbat.strengthHint")}</p>`
             : ""
         }
         <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
@@ -570,6 +573,15 @@ export function initMarkers(ctx: PlanCtx): void {
       });
     }
     {
+      // Stärke erst zeigen, wenn ein ORBAT-Knoten gewählt ist
+      const on = p.querySelector<HTMLSelectElement>("[data-onode]");
+      on?.addEventListener("change", () => {
+        const off = !on.value;
+        p.querySelector<HTMLElement>("[data-ostr-f]")!.hidden = off;
+        p.querySelector<HTMLElement>("[data-ostr-hint]")!.hidden = off;
+      });
+    }
+    {
       const phSel = p.querySelector<HTMLSelectElement>("[data-phase]")!;
       phSel.addEventListener("change", () => {
         const host = p.querySelector<HTMLElement>("[data-xphases]");
@@ -613,7 +625,7 @@ export function initMarkers(ctx: PlanCtx): void {
         scale: Math.max(0.25, Math.min(3, Number(p.querySelector<HTMLInputElement>("[data-mscale]")!.value) / 100 || 1)),
         tint,
         ...(modDefs ? { sidc: nextSidc() } : {}),
-        ...(isMB
+        ...(showOrbat
           ? {
               orbat_node_id: p.querySelector<HTMLSelectElement>("[data-onode]")!.value || null,
               orbat_strength: Math.max(1, Number(p.querySelector<HTMLInputElement>("[data-ostr]")!.value) || 1),

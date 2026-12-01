@@ -159,6 +159,13 @@ export function markerLabelCategory(sidc: string): MarkerLabelCategory {
   return LINE_CM_FUNCTION_IDS.has(sidc.slice(10, 16)) ? "line" : "cm";
 }
 
+/** Einheiten-, Geräte- und Einrichtungssymbole (Luft, Weltraum, Land, See) — nur diese
+ * können eine ORBAT-Einheit darstellen; Führungs-/Kontrollzeichen, Aktivitäten usw. nicht. */
+const FORCE_SYMBOL_SETS = new Set(["01", "05", "10", "11", "15", "20", "30", "35"]);
+export function isForceSymbol(sidc: string): boolean {
+  return FORCE_SYMBOL_SETS.has((sidc || "").slice(4, 6));
+}
+
 /** "Only Text Marker" (Kategorie Spezial / "Clear for Text"): kein Symbol-Set, keine
  * Funktions-ID — es wird nur der Einheitstext angezeigt, ohne Icon/Punkt. */
 export function isTextMarker(sidc: string): boolean {
