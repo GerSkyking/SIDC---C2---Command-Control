@@ -233,6 +233,9 @@ export function initMarkers(ctx: PlanCtx): void {
       selRing.remove();
       return;
     }
+    // Immer nur ein ausgewähltes Element: Punkt/Linie/Fläche abwählen (der Marker-Klick erreicht den Karten-Klick nicht)
+    if (ctx.editStrokeId) ctx.ui.setEditStroke(null);
+    if (ctx.editAreaId) ctx.ui.setEditArea(null);
     selPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(buildMenu(m)).addTo(map);
     placeRing(m);
   }
