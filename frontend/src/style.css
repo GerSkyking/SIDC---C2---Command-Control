@@ -3612,12 +3612,7 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-edit .mke-panes + .mke-foot { margin-top: 0; }
 .mk-edit .mke-hint { margin: -.2rem 0 0; font-size: .76rem; color: var(--muted); }
 .mk-edit .mke-hint[hidden], .mk-edit .mke-f[hidden] { display: none; }
-.mk-edit .ph-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
-.mk-edit .ph-chip { position: relative; display: inline-flex; align-items: center; height: 2rem; padding: 0 .75rem; border: 1px solid var(--border);
-  border-radius: 999px; background: var(--surface); color: var(--fg); font-size: .85rem; cursor: pointer; user-select: none; }
-.mk-edit .ph-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.mk-edit .ph-chip:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.mk-edit .ph-chip:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
-.mk-edit .ph-chip:has(input:checked)::before { content: "✓"; margin-right: .35rem; color: var(--accent); font-weight: 700; }
-.mk-edit .ph-chip:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.mk-edit .ph-chips-empty { font-size: .85rem; }
+.mk-edit .ph-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .45rem .75rem; }
+.mk-edit .ph-checks label.chk { display: flex; align-items: center; gap: .5rem; min-width: 0; color: var(--fg); font-size: .88rem; }
+.mk-edit .ph-checks label.chk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-edit .ph-checks-empty { font-size: .85rem; }
