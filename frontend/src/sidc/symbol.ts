@@ -63,6 +63,26 @@ function recolorDark(img: RgbaImage, hex: string): RgbaImage {
   return { width: img.width, height: img.height, data };
 }
 
+/** Linienhafte Führungszeichen (Phase Line, Grenze …): der ganze Strich nimmt die Farbe an,
+ * nur helle Anteile (weißer Rand) bleiben. */
+function recolorAll(img: RgbaImage, hex: string): RgbaImage {
+  const rgb = parseHex(hex);
+  if (!rgb) return img;
+  const data = new Uint8ClampedArray(img.data);
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 0 && Math.min(data[i], data[i + 1], data[i + 2]) < 200) {
+      data[i] = rgb[0];
+      data[i + 1] = rgb[1];
+      data[i + 2] = rgb[2];
+    }
+  }
+  return { width: img.width, height: img.height, data };
+}
+/** Eigene Farbe anwenden: bei Linien-Zeichen der ganze Strich, sonst nur die dunklen Anteile. */
+function recolor(sidc: string, img: RgbaImage, hex: string): RgbaImage {
+  return markerLabelCategory(sidc) === "line" ? recolorAll(img, hex) : recolorDark(img, hex);
+}
+
 function toDataUrl(img: RgbaImage): string {
   const c = document.createElement("canvas");
   c.width = img.width;
@@ -89,7 +109,7 @@ export function iconSrc(sidc: string, size = 28, tint?: string): string {
       const canvas = sym.asCanvas() as HTMLCanvasElement;
       if (tint && canvas.width > 0 && canvas.height > 0) {
         const d = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
-        src = toDataUrl(recolorDark({ width: d.width, height: d.height, data: d.data }, tint));
+        src = toDataUrl(recolor(sidc, { width: d.width, height: d.height, data: d.data }, tint));
       } else {
         src = canvas.toDataURL("image/png");
       }
@@ -99,6 +119,30 @@ export function iconSrc(sidc: string, size = 28, tint?: string): string {
   }
   srcCache.set(key, src);
   return src;
+}
+
+/** Vorschau mit eigener Farbe aus dem vorgerenderten PNG — für SIDCs, die milsymbol nicht
+ * zeichnet (z. B. Phase Line); iconSrc() fiele dort auf das ungefärbte PNG zurück. */
+export function tintedPngSrc(sidc: string, tint: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        if (!c.width || !c.height) return resolve(null);
+        const g = c.getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height);
+        resolve(toDataUrl(recolor(sidc, { width: d.width, height: d.height, data: d.data }, tint)));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = iconUrl(sidc);
+  });
 }
 
 export interface SymbolFigure {
@@ -156,7 +200,7 @@ export async function ensureMapIcon(map: MlMap, sidc: string, tint?: string): Pr
       const ctx = c.getContext("2d")!;
       ctx.drawImage(src, 0, 0);
       const d = ctx.getImageData(0, 0, c.width, c.height);
-      out = recolorDark({ width: d.width, height: d.height, data: d.data }, tint);
+      out = recolor(sidc, { width: d.width, height: d.height, data: d.data }, tint);
     }
     // PNGs sind ~2x so groß wie die milsymbol-Canvas → pixelRatio 2 hält die Kartengröße gleich
     if (!map.hasImage(id)) map.addImage(id, out, { pixelRatio: PNG_PIXEL_RATIO });
@@ -168,7 +212,7 @@ export async function ensureMapIcon(map: MlMap, sidc: string, tint?: string): Pr
   // 2. milsymbol (nur für SIDCs ohne vorgerendertes Bild)
   const live = milsymbolImage(sidc, 32);
   if (live) {
-    if (!map.hasImage(id)) map.addImage(id, tint ? recolorDark(live, tint) : live);
+    if (!map.hasImage(id)) map.addImage(id, tint ? recolor(sidc, live, tint) : live);
     return true;
   }
   return false;

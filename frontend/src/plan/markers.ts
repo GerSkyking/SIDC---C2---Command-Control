@@ -7,11 +7,12 @@ import { t } from "../i18n";
 import { icon } from "../icons";
 import { confirmDialog, promptDialog, toastError } from "../notify";
 import { layerSelectHtml, phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
-import { isForceSymbol, isTextMarker, withModifiers, type SidcModifiers } from "../sidc/sidc";
-import { iconSrc } from "../sidc/symbol";
+import { isForceSymbol, isTextMarker, markerLabelCategory, withModifiers, type SidcModifiers } from "../sidc/sidc";
+import { iconSrc, tintedPngSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
 import { afterDraw, appendTipRows } from "./tipRows";
+import { hexToPacked, packedToHex } from "./geo";
 import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
@@ -410,7 +411,7 @@ export function initMarkers(ctx: PlanCtx): void {
   const chainOf = (m: Marker): Marker[] => markerChain(markers, m);
   /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
    * Position und Icon-Drehung bleiben je Punkt. */
-  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "sidc"] as const;
+  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc"] as const;
 
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
@@ -459,7 +460,15 @@ export function initMarkers(ctx: PlanCtx): void {
         : "";
 
     const chain = chainOf(m);
-    const tintLbl = isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color");
+    // Linienhafte Führungszeichen (Phase Line …): Farbe = Linienfarbe (Strich am Symbol + Verbindungslinie)
+    const isLineCm = markerLabelCategory(m.sidc) === "line";
+    const chainLineColor = chain[0]?.line_color ?? -1;
+    const tintDefault = isTextMarker(m.sidc)
+      ? "#e6e9ee"
+      : isLineCm
+        ? chainLineColor === -1 ? "#ffd700" : packedToHex(chainLineColor)
+        : "#000000";
+    const tintLbl = isTextMarker(m.sidc) ? t("marker.textColor") : isLineCm ? t("marker.lineColor") : t("marker.color");
     const scalePct = Math.round((m.scale ?? 1) * 100);
     p.classList.add("mk-edit", "ws-palette");
     p.setAttribute("role", "dialog");
@@ -488,7 +497,7 @@ export function initMarkers(ctx: PlanCtx): void {
         <h3>${t("mke.sec.look")}</h3>
         <div class="mke-grid">
           <div class="mke-f"><label>${tintLbl}</label>
-            <div class="mke-color"><input type="color" data-tint value="${esc(m.tint || (isTextMarker(m.sidc) ? "#e6e9ee" : "#000000"))}" aria-label="${tintLbl}" />
+            <div class="mke-color"><input type="color" data-tint value="${esc(m.tint || tintDefault)}" aria-label="${tintLbl}" />
               <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div></div>
           <div class="mke-f"><label>${t("marker.iconRot")}</label>
             <div class="mke-unit"><input data-rot type="number" value="${m.icon_rotation || 0}" aria-label="${t("marker.iconRot")}" title="${t("tip.mk.rot")}" /><span>°</span></div></div>
@@ -559,9 +568,18 @@ export function initMarkers(ctx: PlanCtx): void {
     };
     const nextSidc = () => withModifiers(m.sidc, readModSel());
     let tint = m.tint || "";
+    let lineReset = false; // „Standardfarbe“ bei Linien-Zeichen: Verbindungslinie wieder Gold (-1)
     const tintIn = p.querySelector<HTMLInputElement>("[data-tint]")!;
     const refreshIco = () => {
-      p.querySelector<HTMLImageElement>(".edit-ico")!.src = iconSrc(nextSidc(), 28, tint || undefined);
+      const ico = p.querySelector<HTMLImageElement>(".edit-ico")!;
+      const sidc = nextSidc();
+      const want = tint;
+      ico.src = iconSrc(sidc, 28, want || undefined);
+      // milsymbol kennt nicht jedes Zeichen (z. B. Phase Line) → dann das PNG selbst einfärben
+      if (want && !ico.src.startsWith("data:"))
+        void tintedPngSrc(sidc, want).then((src) => {
+          if (src && tint === want) ico.src = src;
+        });
     };
     tintIn.addEventListener("input", () => {
       tint = tintIn.value;
@@ -569,7 +587,8 @@ export function initMarkers(ctx: PlanCtx): void {
     });
     p.querySelector("[data-tint-reset]")!.addEventListener("click", () => {
       tint = "";
-      tintIn.value = isTextMarker(m.sidc) ? "#e6e9ee" : "#000000";
+      lineReset = true;
+      tintIn.value = isLineCm ? "#ffd700" : tintDefault;
       refreshIco();
     });
     p.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) =>
@@ -661,6 +680,8 @@ export function initMarkers(ctx: PlanCtx): void {
         extra_phase_ids: readPhaseMulti(p, "data-xphases"),
         scale: Math.max(0.25, Math.min(3, Number(p.querySelector<HTMLInputElement>("[data-mscale]")!.value) / 100 || 1)),
         tint,
+        // Linienfarbe gilt auch für die Verbindungslinie; ohne eigene Farbe bleibt die beim Zeichnen gewählte
+        ...(isLineCm ? { line_color: tint ? hexToPacked(tint) : lineReset ? -1 : chainLineColor } : {}),
         ...(modDefs ? { sidc: nextSidc() } : {}),
         ...(showOrbat
           ? {
