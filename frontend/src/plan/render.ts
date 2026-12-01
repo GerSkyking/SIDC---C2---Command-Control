@@ -241,10 +241,14 @@ export function initRender(ctx: PlanCtx): void {
       const ll = map.unproject([a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f]);
       return [ll.lng, ll.lat];
     };
-    // Abstand zum Icon-Rand (skaliert mit der Icon-Größe des Markers) — groß
-    // genug, dass das Symbol frei lesbar bleibt.
-    const gapPx = (m: Marker) =>
-      Math.max(38, 52 * Math.max(0.25, Math.min(3, m.scale ?? 1)) * ctx.personalScale);
+    // Abstand zum Symbol: halbe Symbolbreite wie gezeichnet (Bild ÷ pixelRatio × 0.8 × Größe) plus
+    // kleiner Rand — ein fester Mindestabstand ließ beim Herauszoomen kaum Linie übrig.
+    const gapPx = (m: Marker): number => {
+      const sc = Math.max(0.25, Math.min(3, m.scale ?? 1)) * ctx.personalScale;
+      const img = map.getImage(iconIdOf(m));
+      const w = img ? Math.max(img.data.width, img.data.height) / (img.pixelRatio || 1) : 32;
+      return (w * 0.8 * sc) / 2 + 6;
+    };
     const feats: GeoJSON.Feature[] = [];
     for (const list of byGroup.values()) {
       if (list.length < 2) continue;
