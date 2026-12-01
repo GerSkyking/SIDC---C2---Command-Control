@@ -466,7 +466,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const tintDefault = isTextMarker(m.sidc)
       ? "#e6e9ee"
       : isLineCm
-        ? chainLineColor === -1 ? "#ffd700" : packedToHex(chainLineColor)
+        ? chainLineColor === -1 ? "#000000" : packedToHex(chainLineColor)
         : "#000000";
     const tintLbl = isTextMarker(m.sidc) ? t("marker.textColor") : isLineCm ? t("marker.lineColor") : t("marker.color");
     const scalePct = Math.round((m.scale ?? 1) * 100);
@@ -568,7 +568,6 @@ export function initMarkers(ctx: PlanCtx): void {
     };
     const nextSidc = () => withModifiers(m.sidc, readModSel());
     let tint = m.tint || "";
-    let lineReset = false; // „Standardfarbe“ bei Linien-Zeichen: Verbindungslinie wieder Gold (-1)
     const tintIn = p.querySelector<HTMLInputElement>("[data-tint]")!;
     const refreshIco = () => {
       const ico = p.querySelector<HTMLImageElement>(".edit-ico")!;
@@ -586,9 +585,9 @@ export function initMarkers(ctx: PlanCtx): void {
       refreshIco();
     });
     p.querySelector("[data-tint-reset]")!.addEventListener("click", () => {
-      tint = "";
-      lineReset = true;
-      tintIn.value = isLineCm ? "#ffd700" : tintDefault;
+      // Linien-Zeichen: Standard = schwarz (Strich und Verbindungslinie), sonst eigene Farbe entfernen
+      tint = isLineCm ? "#000000" : "";
+      tintIn.value = isLineCm ? "#000000" : tintDefault;
       refreshIco();
     });
     p.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) =>
@@ -681,7 +680,7 @@ export function initMarkers(ctx: PlanCtx): void {
         scale: Math.max(0.25, Math.min(3, Number(p.querySelector<HTMLInputElement>("[data-mscale]")!.value) / 100 || 1)),
         tint,
         // Linienfarbe gilt auch für die Verbindungslinie; ohne eigene Farbe bleibt die beim Zeichnen gewählte
-        ...(isLineCm ? { line_color: tint ? hexToPacked(tint) : lineReset ? -1 : chainLineColor } : {}),
+        ...(isLineCm ? { line_color: tint ? hexToPacked(tint) : chainLineColor } : {}),
         ...(modDefs ? { sidc: nextSidc() } : {}),
         ...(showOrbat
           ? {
