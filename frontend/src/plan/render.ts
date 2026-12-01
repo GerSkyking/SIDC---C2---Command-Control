@@ -486,6 +486,20 @@ export function initRender(ctx: PlanCtx): void {
     });
 
     map.addSource("markers", { type: "geojson", data: markerFC() });
+    // Unsichtbare Trefferfläche um jedes Symbol: dünne Symbole (z. B. Phase Line) sind sonst
+    // nur auf dem Strich selbst anklickbar. Mit Deckkraft 0 bleibt der Layer abfragbar.
+    map.addLayer({
+      id: "marker-hit",
+      type: "circle",
+      source: "markers",
+      filter: ["!=", ["get", "istext"], true],
+      paint: {
+        "circle-radius": ["*", 16, ["coalesce", ["get", "scale"], 1]],
+        "circle-color": "#000",
+        "circle-opacity": 0,
+        "circle-stroke-width": 0,
+      },
+    });
     map.addLayer({
       id: "marker-dot",
       type: "circle",

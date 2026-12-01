@@ -64,6 +64,25 @@ export function initMarkers(ctx: PlanCtx): void {
   let lastTouchAt = 0;
   map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true });
   const isTouchTap = () => Date.now() - lastTouchAt < 1000;
+  // Anklickbare Teile eines Markers: unsichtbare Trefferfläche, Symbol, Punkt, Nur-Text und die
+  // Beschriftungen (bei der Phase Line z. B. „PL“ und „A“). Liegen mehrere übereinander, feuert
+  // MapLibre je Layer — onePerEvent sorgt dafür, dass ein Ereignis nur einmal behandelt wird.
+  const HIT_LAYERS = ["marker-hit", "marker-icon", "marker-dot", "marker-textmark", "marker-unittext", "marker-aitext"];
+  const onePerEvent = (fn: (e: maplibregl.MapLayerMouseEvent) => void) => {
+    const seen = new WeakSet<Event>();
+    return (e: maplibregl.MapLayerMouseEvent) => {
+      if (seen.has(e.originalEvent)) return;
+      seen.add(e.originalEvent);
+      fn(e);
+    };
+  };
+  const hitMarkerAt = (pt: maplibregl.PointLike): Marker | undefined => {
+    for (const f of map.queryRenderedFeatures(pt, { layers: HIT_LAYERS })) {
+      const m = markers.get(f.properties?.id as string);
+      if (m && phaseOpacity(m) > 0) return m;
+    }
+    return undefined;
+  };
   // Klick auf einen Marker wählt ihn aus und zeigt sein Menü (runde Knöpfe). Bearbeiten nur noch über das Zahnrad.
   const onMarkerClick = (e: maplibregl.MapLayerMouseEvent) => {
     if (ctx.dragId || suppressClick) return; // gerade verschoben
@@ -75,14 +94,15 @@ export function initMarkers(ctx: PlanCtx): void {
     e.preventDefault();
     selectMarker(m.id);
   };
-  map.on("click", "marker-icon", onMarkerClick);
-  map.on("click", "marker-dot", onMarkerClick); // Marker ohne PNG-Icon klickbar halten
-  map.on("click", "marker-textmark", onMarkerClick); // Nur-Text-Marker
+  {
+    const h = onePerEvent(onMarkerClick);
+    for (const ly of HIT_LAYERS) map.on("click", ly, h);
+  }
 
   // Klick ins Leere hebt die Auswahl auf
   map.on("click", (e) => {
     if (!selId) return;
-    if (!map.queryRenderedFeatures(e.point, { layers: ["marker-icon", "marker-dot", "marker-textmark"] }).length) selectMarker(null);
+    if (!hitMarkerAt(e.point)) selectMarker(null);
   });
 
   // Menü des ausgewählten Markers: Infokarte hinter „i“ und runde Aktionsknöpfe
@@ -205,7 +225,7 @@ export function initMarkers(ctx: PlanCtx): void {
     { signal: sig },
   );
   // Hover: nur Zeiger und Ziel für Tastenkürzel (Kopieren, Info …), kein Menü
-  for (const ly of ["marker-icon", "marker-dot", "marker-textmark"]) {
+  for (const ly of HIT_LAYERS) {
     map.on("mouseenter", ly, (e: maplibregl.MapLayerMouseEvent) => {
       if (ctx.dragId) return;
       const id = e.features?.[0]?.properties?.id as string | undefined;
@@ -214,7 +234,13 @@ export function initMarkers(ctx: PlanCtx): void {
       ctx.hoverMarkerId = m.id;
       map.getCanvas().style.cursor = "pointer";
     });
-    map.on("mouseleave", ly, () => {
+    map.on("mouseleave", ly, (e: maplibregl.MapLayerMouseEvent) => {
+      // Beim Wechsel zwischen überlappenden Teilen (Fläche → Beschriftung) bleibt der Marker aktiv
+      const still = hitMarkerAt(e.point);
+      if (still) {
+        ctx.hoverMarkerId = still.id;
+        return;
+      }
       ctx.hoverMarkerId = null;
       if (!ctx.dragId) map.getCanvas().style.cursor = ctx.ui.modeCursor();
     });
@@ -282,9 +308,10 @@ export function initMarkers(ctx: PlanCtx): void {
     // document statt map: Loslassen außerhalb der Karte darf dragId nicht hängen lassen
     document.addEventListener("mouseup", onUp, { once: true, signal: sig });
   };
-  map.on("mousedown", "marker-icon", onMarkerMouseDown);
-  map.on("mousedown", "marker-dot", onMarkerMouseDown);
-  map.on("mousedown", "marker-textmark", onMarkerMouseDown);
+  {
+    const h = onePerEvent(onMarkerMouseDown);
+    for (const ly of HIT_LAYERS) map.on("mousedown", ly, h);
+  }
   // Rechte Taste auf einem Marker halten und die Maus bewegen: Marker dreht sich um sich selbst
   // (ein eventueller Bereich bleibt stehen). Funktioniert für alle Marker, auch Text-Marker.
   const onMarkerRotateDown = (e: maplibregl.MapLayerMouseEvent) => {
@@ -333,7 +360,10 @@ export function initMarkers(ctx: PlanCtx): void {
     document.addEventListener("mouseup", onUp, { once: true, signal: sig });
   };
   let suppressCtx = false;
-  for (const ly of ["marker-icon", "marker-dot", "marker-textmark"]) map.on("mousedown", ly, onMarkerRotateDown);
+  {
+    const h = onePerEvent(onMarkerRotateDown);
+    for (const ly of HIT_LAYERS) map.on("mousedown", ly, h);
+  }
   map.getCanvas().addEventListener("contextmenu", (ev) => suppressCtx && ev.preventDefault());
   // Mittelklick auf dem Canvas nie als Browser-Autoscroll interpretieren
   map.getCanvas().addEventListener("mousedown", (ev) => {
