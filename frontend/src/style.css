@@ -3770,3 +3770,4 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .notes-times { flex-wrap: nowrap; }
 .notes-win .notes-times > *, .notes-win .notes-times .nt-name input { flex: none; }
 .notes-win .notes-times { align-items: stretch; text-align: start; }
+.notes-win.ws-palette[hidden] { display: none; }
