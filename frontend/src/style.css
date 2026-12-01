@@ -3679,8 +3679,8 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .nr-row { display: grid; grid-template-columns: .5rem minmax(0, 1fr) auto; align-items: center; gap: .55rem; width: 100%; min-height: 2.15rem; padding: 0 .55rem;
   border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg); font-size: .86rem; text-align: start; cursor: pointer; transition: background-color .15s cubic-bezier(.16, 1, .3, 1); }
 .notes-win .nr-row:hover { background: var(--elevated); }
-.notes-win .nr-row.active { background: color-mix(in srgb, var(--accent) 15%, transparent); font-weight: 600; }
-.notes-win .nr-row.active .nr-time { color: var(--accent); }
+.notes-win .nr-row.active { background: var(--accent-weak); font-weight: 600; } /* wie aktiver Eintrag der Hauptnavigation */
+.notes-win .nr-row.active .nr-dot { border-color: var(--focus); }
 .notes-win .nr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notes-win .nr-time { font-size: .74rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .notes-win .nr-dot { width: .5rem; height: .5rem; border-radius: 50%; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent); }
