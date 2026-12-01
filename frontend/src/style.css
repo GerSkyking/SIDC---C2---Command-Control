@@ -3793,3 +3793,6 @@ label:has(> input.sw) { cursor: pointer; }
 /* Einstellungen: Breite der fetten Beschriftung vorhalten, damit Spalte und Trennlinie beim Reiterwechsel nicht springen */
 .set-tab span[data-label] { display: inline-flex; flex-direction: column; }
 .set-tab span[data-label]::after { content: attr(data-label) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; pointer-events: none; user-select: none; }
+/* Karteneinstellungen: Ortsgruppen (ohne .layer-row) mit denselben Zeilenmaßen wie die übrigen Schalterzeilen */
+label.chk:has(> input.sw[data-group]) { display: flex; align-items: center; gap: .55rem; min-height: 2rem; margin: 0; padding: .3rem 0; font-size: .85rem; color: var(--fg); cursor: pointer; }
+label.chk:has(> input.sw[data-group]) .muted { margin-left: -.2rem; }
