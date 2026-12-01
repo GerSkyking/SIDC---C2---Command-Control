@@ -265,6 +265,7 @@ export function initRender(ctx: PlanCtx): void {
             coordinates: [trim(pa, pb, gapPx(a)), trim(pb, pa, gapPx(b))],
           },
           properties: {
+            id: a.id, // Klick auf die Linie wählt die Marker-Linie aus
             color,
             width,
             opacity: Math.min(phaseOpacity(a), phaseOpacity(b)),
@@ -359,6 +360,15 @@ export function initRender(ctx: PlanCtx): void {
         "line-opacity": ["coalesce", ["get", "opacity"], 1],
       },
       layout: { "line-cap": "round", "line-join": "round" },
+    });
+    // Unsichtbarer breiter Streifen über der Verbindungslinie zum Anklicken
+    map.addLayer({
+      id: "chains-hit",
+      type: "line",
+      source: "chains",
+      filter: [">", ["coalesce", ["get", "opacity"], 1], 0],
+      paint: { "line-color": "#000", "line-width": 14, "line-opacity": 0 },
+      layout: { "line-cap": "round" },
     });
 
     map.addSource("strokeverts", { type: "geojson", data: emptyFC() });

@@ -68,7 +68,9 @@ export function initMarkers(ctx: PlanCtx): void {
   // Anklickbare Teile eines Markers: unsichtbare Trefferfläche, Symbol, Punkt, Nur-Text und die
   // Beschriftungen (bei der Phase Line z. B. „PL“ und „A“). Liegen mehrere übereinander, feuert
   // MapLibre je Layer — onePerEvent sorgt dafür, dass ein Ereignis nur einmal behandelt wird.
-  const HIT_LAYERS = ["marker-hit", "marker-icon", "marker-dot", "marker-textmark", "marker-unittext", "marker-aitext"];
+  const HIT_LAYERS = ["marker-hit", "marker-icon", "marker-dot", "marker-textmark", "marker-unittext", "marker-aitext", "chains-hit"];
+  // Die Verbindungslinie einer Phase Line wählt nur aus — Ziehen und Drehen bleiben an den Punkten
+  const onLineOnly = (e: maplibregl.MapLayerMouseEvent) => e.features?.[0]?.layer?.id === "chains-hit";
   const onePerEvent = (fn: (e: maplibregl.MapLayerMouseEvent) => void) => {
     const seen = new WeakSet<Event>();
     return (e: maplibregl.MapLayerMouseEvent) => {
@@ -250,6 +252,7 @@ export function initMarkers(ctx: PlanCtx): void {
   // Marker ziehen: im Modus "markermove" (linke Taste) ODER im Karten-Modus mit
   // gehaltener mittlerer Maustaste.
   const onMarkerMouseDown = (e: maplibregl.MapLayerMouseEvent) => {
+    if (onLineOnly(e)) return;
     const midBtn = e.originalEvent.button === 1;
     const id = e.features?.[0]?.properties?.id as string;
     const leftOnSel = e.originalEvent.button === 0 && !!id && id === selId;
@@ -316,7 +319,7 @@ export function initMarkers(ctx: PlanCtx): void {
   // Rechte Taste auf einem Marker halten und die Maus bewegen: Marker dreht sich um sich selbst
   // (ein eventueller Bereich bleibt stehen). Funktioniert für alle Marker, auch Text-Marker.
   const onMarkerRotateDown = (e: maplibregl.MapLayerMouseEvent) => {
-    if (e.originalEvent.button !== 2 || !caps.move || ctx.mode !== "move") return;
+    if (e.originalEvent.button !== 2 || !caps.move || ctx.mode !== "move" || onLineOnly(e)) return;
     const id = e.features?.[0]?.properties?.id as string;
     const m = id ? markers.get(id) : undefined;
     if (!m || m.locked) return;
