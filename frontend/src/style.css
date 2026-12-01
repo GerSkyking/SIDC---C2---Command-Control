@@ -3752,3 +3752,14 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .notes-view { min-height: 8rem; max-height: 22rem; }
 .notes-win .notes-empty { margin: 0; font-size: .82rem; }
 .notes-win .notes-foot { display: flex; align-items: center; padding: .5rem 1rem; border-top: 1px solid var(--border); font-size: .74rem; color: var(--muted); }
+/* Phasen-Notizen: Schreiben/Vorschau als Segment wie der Ebenen-Umschalter (kein Unterstrich-Balken) */
+.notes-win .notes-mode { padding: .15rem; gap: .15rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg); }
+.notes-win .notes-mode button { height: 1.7rem; border-radius: calc(var(--r-md) - 3px); }
+.notes-win .notes-mode button.active { box-shadow: 0 1px 2px rgb(0 0 0 / .3); background: var(--elevated); color: var(--fg); }
+.notes-win .notes-edit::selection, .notes-win .notes-times input::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--fg); }
+.notes-win .notes-edit { caret-color: var(--accent); }
+.notes-win { scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+.notes-win :is(.notes-plane, .notes-mode) button { border: 1px solid transparent; }
+.notes-win :is(.notes-plane, .notes-mode) button.active { background: var(--elevated); border-color: color-mix(in srgb, var(--fg) 22%, var(--border)); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / .35); }
+.notes-win :is(.notes-plane, .notes-mode) button:not(.active) { color: var(--muted); }
+.notes-win :is(.notes-plane, .notes-mode) button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }

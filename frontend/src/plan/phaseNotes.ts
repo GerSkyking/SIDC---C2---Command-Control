@@ -15,7 +15,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   const { isNotesPhase, activePlayerId, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
   // ── Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase ────
   const notesWin = document.createElement("div");
-  notesWin.className = "notes-win";
+  notesWin.className = "notes-win ws-palette";
   notesWin.hidden = true;
   notesWin.innerHTML = `
     <div class="notes-head"><span class="notes-title">${t("notes.title")}</span><span class="grow"></span>
