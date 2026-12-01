@@ -18,9 +18,9 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   notesWin.className = "notes-win";
   notesWin.hidden = true;
   notesWin.innerHTML = `
-    <div class="notes-head"><span>${t("notes.title")}</span><span class="grow"></span>
-      ${canEdit ? `<button class="notes-img icon-btn" title="${t("notes.insertImage")}">${icon("image", 16)}</button>` : ""}
-      <button class="notes-x icon-btn" title="${t("common.close")}">${icon("x", 16)}</button></div>
+    <div class="notes-head"><span class="notes-title">${t("notes.title")}</span><span class="grow"></span>
+      ${canEdit ? `<button type="button" class="notes-img icon-btn" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 16)}</button>` : ""}
+      <button type="button" class="notes-x icon-btn" title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button></div>
     <div class="notes-tabs"></div>
     <div class="notes-times"></div>
     <div class="notes-split">
@@ -74,33 +74,38 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const sp = ctx.ui.computeSpans().get(ph.id);
     const val = (raw: string | null | undefined, fb?: number) =>
       raw ? fmtInput(parseNaive(raw)) : fb != null ? fmtInput(new Date(fb)) : "";
+    const edT = canEdit && !isNotesPhase(ph);
     nTimes.innerHTML =
-      `<label class="nt-name">${t("common.name")}<input data-nname ${canEdit && !isNotesPhase(ph) ? "" : "disabled"} value="${esc0(ph.name)}"/></label>` +
-      `<label title="${t("tip.ph.times")}">${t("phase.start")}<input type="datetime-local" data-nstart ${canEdit && !isNotesPhase(ph) ? "" : "disabled"} value="${val(ph.start_at, sp?.s)}"/></label>` +
-      `<label title="${t("tip.ph.times")}">${t("phase.end")}<input type="datetime-local" data-nend ${canEdit && !isNotesPhase(ph) ? "" : "disabled"} value="${val(ph.end_at, sp?.e)}"/></label>` +
-      (ph.start_at || ph.end_at
-        ? `<button data-ntclear title="${t("tip.ph.clear")}" aria-label="${t("tip.ph.clear")}">${icon("x", 12)}</button>`
-        : `<span class="muted" title="${t("tip.ph.auto")}">(auto)</span>`) +
+      `<label class="nt-f nt-name"><span>${t("common.name")}</span><input data-nname ${edT ? "" : "disabled"} value="${esc0(ph.name)}"/></label>` +
+      `<div class="nt-pair">` +
+      `<label class="nt-f" title="${t("tip.ph.times")}"><span>${t("phase.start")}</span><input type="datetime-local" data-nstart ${edT ? "" : "disabled"} value="${val(ph.start_at, sp?.s)}"/></label>` +
+      `<label class="nt-f" title="${t("tip.ph.times")}"><span>${t("phase.end")}</span><input type="datetime-local" data-nend ${edT ? "" : "disabled"} value="${val(ph.end_at, sp?.e)}"/></label>` +
+      `</div>` +
       (isNotesPhase(ph)
-        ? `<span class="nt-notes-info">⚑ ${t("notes.layerHint")}</span>` +
-          (isMB ? `<span class="nt-zbadge" role="status">${t("notes.perPin")}</span>` : "")
+        ? ""
+        : ph.start_at || ph.end_at
+          ? `<div class="nt-auto">${canEdit ? `<button type="button" class="nt-clear" data-ntclear title="${t("tip.ph.clear")}">${icon("x", 12)} ${t("notes.timesClear")}</button>` : ""}</div>`
+          : `<div class="nt-auto muted" title="${t("tip.ph.auto")}">${icon("clock", 12)} ${t("notes.timesAuto")}</div>`) +
+      (isNotesPhase(ph)
+        ? `<p class="nt-notes-info">⚑ ${t("notes.layerHint")}</p>` + (isMB ? `<span class="nt-zbadge" role="status">${t("notes.perPin")}</span>` : "")
         : "") +
       (isMB && canEdit && ph.plane === "builder" && !isNotesPhase(ph)
-        ? `<span class="nt-zeus"><label class="chk" title="${t("tip.ph.playerRel")}"><input type="checkbox" class="sw" role="switch" data-prel ${ph.player_released ? "checked" : ""}/> ${t("phase.playerRelease")}</label>` +
-          `<label class="chk" title="${t("tip.ph.zeusRel")}"><input type="checkbox" class="sw" role="switch" data-zrel ${ph.zeus_released ? "checked" : ""}/> ${t("zeus.release")}</label>` +
-          `<label>${t("zeus.hours")}<input type="number" min="0" step="1" data-zhours style="width:4.5rem" value="${
+        ? `<div class="nt-zeus"><h4>${t("notes.release")}</h4>` +
+          `<label class="nt-sw" title="${t("tip.ph.playerRel")}"><input type="checkbox" class="sw" role="switch" data-prel ${ph.player_released ? "checked" : ""}/> <span>${t("phase.playerRelease")}</span></label>` +
+          `<label class="nt-sw" title="${t("tip.ph.zeusRel")}"><input type="checkbox" class="sw" role="switch" data-zrel ${ph.zeus_released ? "checked" : ""}/> <span>${t("zeus.release")}</span></label>` +
+          `<label class="nt-f"><span>${t("zeus.hours")}</span><span class="nt-zrow"><input type="number" min="0" step="1" data-zhours value="${
             ph.zeus_released && ph.zeus_until
               ? Math.max(1, Math.round((parseUtc(ph.zeus_until) - Date.now()) / 3600e3))
               : ph.zeus_released
                 ? ""
                 : String(ZEUS_DEFAULT_H)
-          }" placeholder="${t("zeus.unlimited")}" title="${t("zeus.hoursHint")}"/></label>` +
+          }" placeholder="${t("zeus.unlimited")}" title="${t("zeus.hoursHint")}"/>` +
           `<button type="button" class="zq" data-zq="${ZEUS_DEFAULT_H}" title="${t("tip.ph.zq").replace("{h}", String(ZEUS_DEFAULT_H))}">${ZEUS_DEFAULT_H} h</button>` +
-          `<button type="button" class="zq" data-zq="" title="${t("tip.ph.zqInf")}">${t("zeus.unlimited")}</button>` +
+          `<button type="button" class="zq" data-zq="" title="${t("tip.ph.zqInf")}">${t("zeus.unlimited")}</button></span></label>` +
           (ph.zeus_released && ph.zeus_until
-            ? `<span class="muted">${t("zeus.until")} ${fmtInput(new Date(parseUtc(ph.zeus_until)))}</span>`
+            ? `<span class="muted nt-until">${t("zeus.until")} ${new Date(parseUtc(ph.zeus_until)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>`
             : "") +
-          `</span>`
+          `</div>`
         : "");
     if (!canEdit) return;
     const sendZeus = async () => {
@@ -187,7 +192,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     if (!ph) return;
     notesTabId = ph.id;
     const tabBtn = (p: (typeof phases)[number]) =>
-      `<button data-nt="${p.id}" class="${p.id === notesTabId ? "active" : ""}">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</button>`;
+      `<button type="button" data-nt="${p.id}" class="${p.id === notesTabId ? "active" : ""}" aria-pressed="${p.id === notesTabId}">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</button>`;
     const playerP = phases.filter((p) => (p.plane ?? "player") !== "builder");
     const builderP = phases.filter((p) => (p.plane ?? "player") === "builder" && !isNotesPhase(p));
     const addBtn = (attr: string, title: string) =>
