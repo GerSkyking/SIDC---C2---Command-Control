@@ -21,13 +21,19 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     <div class="notes-head"><span class="notes-title">${t("notes.title")}</span><span class="grow"></span>
       ${canEdit ? `<button type="button" class="notes-img icon-btn" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 16)}</button>` : ""}
       <button type="button" class="notes-x icon-btn" title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button></div>
+    <div class="notes-plane" role="tablist" aria-label="${t("notes.title")}"></div>
     <div class="notes-tabs"></div>
-    <div class="notes-times"></div>
+    <details class="notes-meta"><summary class="nm-sum" title="${t("notes.details")}"></summary><div class="notes-times"></div></details>
     <div class="notes-split">
-      <div class="notes-sec-h"><h3>${t("notes.text")}</h3><span class="grow"></span></div>
-      <textarea class="notes-edit" placeholder="${t("notes.hint")}" ${canEdit ? "" : "readonly"}></textarea>
+      <div class="notes-sec-h">
+        <div class="notes-mode" role="tablist" aria-label="${t("notes.text")}">
+          ${canEdit ? `<button type="button" role="tab" data-nmode="edit">${icon("edit", 13)} ${t("notes.write")}</button>` : ""}
+          <button type="button" role="tab" data-nmode="view">${icon("eye", 13)} ${t("notes.preview")}</button>
+        </div><span class="grow"></span></div>
+      <textarea class="notes-edit" placeholder="${t("notes.hint")}" aria-label="${t("notes.text")}" ${canEdit ? "" : "readonly"}></textarea>
       <div class="notes-view"></div>
-    </div>`;
+    </div>
+    ${canEdit ? `<div class="notes-foot"><span class="notes-status" role="status" aria-live="polite">${t("notes.autosave")}</span></div>` : ""}`;
   root.appendChild(notesWin);
   const placeNotesWin = () => {
     const w = notesWin.offsetWidth || 384;
@@ -69,6 +75,33 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     if (tg) notesWin.querySelector(".notes-sec-h")!.appendChild(tg);
   }
   const nView = notesWin.querySelector<HTMLDivElement>(".notes-view")!;
+  const nPlane = notesWin.querySelector<HTMLDivElement>(".notes-plane")!;
+  const nSum = notesWin.querySelector<HTMLElement>(".nm-sum")!;
+  const nStatus = notesWin.querySelector<HTMLElement>(".notes-status");
+  const editBox = (nEdit.closest(".mdtb") as HTMLElement | null) ?? nEdit;
+  // Schreiben | Vorschau (ohne Schreibrecht nur Vorschau)
+  let mode: "edit" | "view" = canEdit ? "edit" : "view";
+  const applyMode = () => {
+    editBox.hidden = mode !== "edit";
+    nView.hidden = mode !== "view";
+    notesWin.querySelectorAll<HTMLButtonElement>("[data-nmode]").forEach((b) => {
+      const on = b.dataset.nmode === mode;
+      b.setAttribute("aria-selected", String(on));
+      b.classList.toggle("active", on);
+    });
+    const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
+    if (tg) tg.hidden = mode !== "edit";
+  };
+  notesWin.querySelectorAll<HTMLButtonElement>("[data-nmode]").forEach((b) =>
+    b.addEventListener("click", () => {
+      mode = b.dataset.nmode as "edit" | "view";
+      applyMode();
+      if (mode === "edit") nEdit.focus();
+    }),
+  );
+  const setStatus = (key: string) => {
+    if (nStatus) nStatus.textContent = t(key);
+  };
   let notesTabId = ctx.currentPhaseId;
   const saveTimers = new Map<string, number>();
 
@@ -82,6 +115,23 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const val = (raw: string | null | undefined, fb?: number) =>
       raw ? fmtInput(parseNaive(raw)) : fb != null ? fmtInput(new Date(fb)) : "";
     const edT = canEdit && !isNotesPhase(ph);
+    {
+      const s0 = ph.start_at ? parseNaive(ph.start_at).getTime() : sp?.s;
+      const e0 = ph.end_at ? parseNaive(ph.end_at).getTime() : sp?.e;
+      const dt = (x: number) => new Date(x).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+      const tm = (x: number) => new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" });
+      const same = s0 != null && e0 != null && new Date(s0).toDateString() === new Date(e0).toDateString();
+      const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
+      const fixed = !!(ph.start_at || ph.end_at);
+      nSum.innerHTML =
+        `<span class="nm-main"><strong>${isNotesPhase(ph) ? "⚑ " : ""}${esc(ph.name)}</strong>` +
+        (range ? `<span class="nm-time">${icon("clock", 12)} ${range}</span>` : "") +
+        `</span>` +
+        (isNotesPhase(ph) ? "" : `<span class="nm-badge ${fixed ? "on" : ""}" title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
+        (ph.plane === "builder" && ph.player_released ? `<span class="nm-badge on" title="${t("phase.playerRelease")}">${t("mb.player")}</span>` : "") +
+        (ph.plane === "builder" && ph.zeus_released ? `<span class="nm-badge on" title="${t("zeus.release")}">Zeus</span>` : "") +
+        (edT || (isMB && canEdit) ? `<span class="nm-chev" aria-hidden="true">${icon("chevronDown", 14)}</span>` : "");
+    }
     nTimes.innerHTML =
       `<label class="nt-f nt-name"><span>${t("common.name")}</span><input data-nname ${edT ? "" : "disabled"} value="${esc0(ph.name)}"/></label>` +
       `<div class="nt-pair">` +
@@ -190,9 +240,16 @@ export function initPhaseNotes(ctx: PlanCtx): void {
       ph.id,
       window.setTimeout(() => {
         saveTimers.delete(ph.id);
-        void api.updatePhaseNotes(planId, ph.id, ph.notes).catch((err) => toastError(err));
+        void api
+          .updatePhaseNotes(planId, ph.id, ph.notes)
+          .then(() => setStatus("notes.saved"))
+          .catch((err) => {
+            setStatus("notes.saveFailed");
+            toastError(err);
+          });
       }, 600),
     );
+    setStatus("notes.saving");
   };
   const paintNotes = () => {
     const ph = phases.find((p) => p.id === notesTabId) ?? phases[0];
@@ -203,16 +260,31 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const playerP = phases.filter((p) => (p.plane ?? "player") !== "builder");
     const builderP = phases.filter((p) => (p.plane ?? "player") === "builder" && !isNotesPhase(p));
     const addBtn = (attr: string, title: string) =>
-      canEdit ? `<button class="notes-tab-add" ${attr} title="${title}">${icon("plus", 11)}</button>` : "";
-    nTabs.innerHTML =
-      `<div class="notes-tab-grp"><span class="notes-grp-h">${t("mb.player")}</span>${playerP.map(tabBtn).join("")}` +
-      addBtn("data-add-player", t("phase.add")) +
-      `</div>` +
-      (builderP.length || isMB
-        ? `<div class="notes-tab-sep"></div><div class="notes-tab-grp"><span class="notes-grp-h">${t("mb.builder")}</span>${builderP.map(tabBtn).join("")}` +
-          addBtn("data-add-sub", t("mb.subPhase")) +
-          `</div>`
-        : "");
+      canEdit ? `<button type="button" class="notes-tab-add" ${attr} title="${title}" aria-label="${title}">${icon("plus", 12)}</button>` : "";
+    const hasBuilder = builderP.length > 0 || isMB;
+    const onBuilder = hasBuilder && builderP.some((p) => p.id === ph.id);
+    // Ebene wählen (nur wenn es Missionsbau gibt), darunter nur die Phasen dieser Ebene
+    nPlane.hidden = !hasBuilder;
+    nPlane.innerHTML = hasBuilder
+      ? [
+          ["player", t("mb.player"), !onBuilder],
+          ["builder", t("mb.builder"), onBuilder],
+        ]
+          .map(([k, label, on]) => `<button type="button" role="tab" data-nplane="${k}" aria-selected="${on}" class="${on ? "active" : ""}">${label}</button>`)
+          .join("")
+      : "";
+    nPlane.querySelectorAll<HTMLButtonElement>("[data-nplane]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const list = b.dataset.nplane === "builder" ? builderP : playerP;
+        if (!list.length || list.some((p) => p.id === notesTabId)) return;
+        flushNotes();
+        notesTabId = list[0].id;
+        paintNotes();
+      }),
+    );
+    nTabs.innerHTML = onBuilder
+      ? builderP.map(tabBtn).join("") + addBtn("data-add-sub", t("mb.subPhase"))
+      : playerP.map(tabBtn).join("") + addBtn("data-add-player", t("phase.add"));
     nTabs.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();
@@ -223,10 +295,11 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     nTabs.querySelector("[data-add-player]")?.addEventListener("click", () => void ctx.ui.addPlayerPhase());
     nTabs.querySelector("[data-add-sub]")?.addEventListener("click", () => void ctx.ui.addSubPhase(activePlayerId()));
     nEdit.value = ph.notes ?? "";
-    nView.innerHTML = renderMarkdown(ph.notes ?? "");
+    nView.innerHTML = (ph.notes ?? "").trim() ? renderMarkdown(ph.notes ?? "") : `<p class="muted notes-empty">${t("notes.emptyView")}</p>`;
     wireNoteImageRefs(nView);
     wireRefs(nView);
     renderNotesTimes();
+    applyMode();
   };
   nEdit.addEventListener("input", () => {
     flushNotes();
@@ -238,6 +311,8 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const pick = await pickPlanImage();
     if (!pick) return;
     const s = nEdit.selectionStart ?? nEdit.value.length;
+    mode = "edit";
+    applyMode();
     nEdit.value = nEdit.value.slice(0, s) + `{{img:${pick}}}` + nEdit.value.slice(s);
     nEdit.dispatchEvent(new Event("input"));
     nEdit.focus();
