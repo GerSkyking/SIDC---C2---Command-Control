@@ -19,24 +19,32 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   notesWin.hidden = true;
   notesWin.innerHTML = `
     <div class="notes-head"><span class="notes-title">${t("notes.title")}</span><span class="grow"></span>
-      ${canEdit ? `<button type="button" class="notes-img icon-btn" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 16)}</button>` : ""}
       <button type="button" class="notes-x icon-btn" title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button></div>
-    <div class="notes-plane" role="tablist" aria-label="${t("notes.title")}"></div>
-    <div class="notes-tabs"></div>
-    <details class="notes-meta"><summary class="nm-sum" title="${t("notes.details")}"></summary><div class="notes-times"></div></details>
-    <div class="notes-split">
-      <div class="notes-sec-h">
-        <div class="notes-mode" role="tablist" aria-label="${t("notes.text")}">
-          ${canEdit ? `<button type="button" role="tab" data-nmode="edit">${icon("edit", 13)} ${t("notes.write")}</button>` : ""}
-          <button type="button" role="tab" data-nmode="view">${icon("eye", 13)} ${t("notes.preview")}</button>
-        </div><span class="grow"></span></div>
-      <textarea class="notes-edit" placeholder="${t("notes.hint")}" aria-label="${t("notes.text")}" ${canEdit ? "" : "readonly"}></textarea>
-      <div class="notes-view"></div>
-    </div>
-    ${canEdit ? `<div class="notes-foot"><span class="notes-status" role="status" aria-live="polite">${t("notes.autosave")}</span></div>` : ""}`;
+    <div class="notes-body">
+      <nav class="notes-rail" aria-label="${t("notes.phases")}"></nav>
+      <section class="notes-main">
+        <header class="np-head">
+          <div class="np-titles"><h2 class="np-name"></h2><p class="np-meta"></p></div>
+          <button type="button" class="np-edit icon-btn" aria-expanded="false" aria-controls="notes-times" title="${t("notes.details")}" aria-label="${t("notes.details")}">${icon("edit", 15)}</button>
+        </header>
+        <div class="notes-times" id="notes-times" hidden></div>
+        ${
+          canEdit
+            ? `<div class="notes-tools">
+          <button type="button" class="notes-img icon-btn" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 15)}</button>
+          <span class="grow"></span>
+          <button type="button" class="np-preview" aria-pressed="false">${icon("eye", 14)} ${t("notes.preview")}</button>
+        </div>`
+            : ""
+        }
+        <textarea class="notes-edit" placeholder="${t("notes.hint")}" aria-label="${t("notes.text")}" ${canEdit ? "" : "readonly"}></textarea>
+        <div class="notes-view"></div>
+        ${canEdit ? `<footer class="notes-foot"><span class="notes-status" data-state="idle" role="status" aria-live="polite">${t("notes.autosave")}</span></footer>` : ""}
+      </section>
+    </div>`;
   root.appendChild(notesWin);
   const placeNotesWin = () => {
-    const w = notesWin.offsetWidth || 384;
+    const w = notesWin.offsetWidth || 640;
     let pos = { x: window.innerWidth - w - 16, y: 96 };
     try {
       const raw = localStorage.getItem("sidc_noteswin");
@@ -65,43 +73,49 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   };
   window.addEventListener("resize", fitNotesWin, { signal: sig });
   placeNotesWin();
-  const nTabs = notesWin.querySelector<HTMLDivElement>(".notes-tabs")!;
+  const nRail = notesWin.querySelector<HTMLElement>(".notes-rail")!;
   const nTimes = notesWin.querySelector<HTMLDivElement>(".notes-times")!;
   const nEdit = notesWin.querySelector<HTMLTextAreaElement>(".notes-edit")!;
   if (canEdit) {
     attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
-    // Umschalter der Formatierleiste in die Abschnittszeile „Notiz“ (statt allein über dem Textfeld)
+    // Umschalter der Formatierleiste in die Werkzeugzeile über dem Text
     const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
-    if (tg) notesWin.querySelector(".notes-sec-h")!.appendChild(tg);
+    if (tg) notesWin.querySelector(".notes-tools")!.prepend(tg);
   }
   const nView = notesWin.querySelector<HTMLDivElement>(".notes-view")!;
-  const nPlane = notesWin.querySelector<HTMLDivElement>(".notes-plane")!;
-  const nSum = notesWin.querySelector<HTMLElement>(".nm-sum")!;
+  const nName = notesWin.querySelector<HTMLElement>(".np-name")!;
+  const nMeta = notesWin.querySelector<HTMLElement>(".np-meta")!;
+  const nEditBtn = notesWin.querySelector<HTMLButtonElement>(".np-edit")!;
   const nStatus = notesWin.querySelector<HTMLElement>(".notes-status");
+  const nPrev = notesWin.querySelector<HTMLButtonElement>(".np-preview");
   const editBox = (nEdit.closest(".mdtb") as HTMLElement | null) ?? nEdit;
-  // Schreiben | Vorschau (ohne Schreibrecht nur Vorschau)
+  // Schreiben oder Vorschau (ohne Schreibrecht nur Vorschau)
   let mode: "edit" | "view" = canEdit ? "edit" : "view";
   const applyMode = () => {
     editBox.hidden = mode !== "edit";
     nView.hidden = mode !== "view";
-    notesWin.querySelectorAll<HTMLButtonElement>("[data-nmode]").forEach((b) => {
-      const on = b.dataset.nmode === mode;
-      b.setAttribute("aria-selected", String(on));
-      b.classList.toggle("active", on);
-    });
+    nPrev?.setAttribute("aria-pressed", String(mode === "view"));
     const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
     if (tg) tg.hidden = mode !== "edit";
   };
-  notesWin.querySelectorAll<HTMLButtonElement>("[data-nmode]").forEach((b) =>
-    b.addEventListener("click", () => {
-      mode = b.dataset.nmode as "edit" | "view";
-      applyMode();
-      if (mode === "edit") nEdit.focus();
-    }),
-  );
+  applyMode();
+  nPrev?.addEventListener("click", () => {
+    mode = mode === "view" ? "edit" : "view";
+    applyMode();
+    if (mode === "edit") nEdit.focus();
+  });
+  // Phasendaten (Name, Zeiten, Freigaben) auf- und zuklappen
+  nEditBtn.addEventListener("click", () => {
+    nTimes.hidden = !nTimes.hidden;
+    nEditBtn.setAttribute("aria-expanded", String(!nTimes.hidden));
+    if (!nTimes.hidden) nTimes.querySelector<HTMLInputElement>("input:not([disabled])")?.focus();
+  });
   const setStatus = (key: string) => {
-    if (nStatus) nStatus.textContent = t(key);
+    if (!nStatus) return;
+    nStatus.textContent = t(key);
+    nStatus.dataset.state = key === "notes.saving" ? "saving" : key === "notes.saved" ? "saved" : key === "notes.saveFailed" ? "error" : "idle";
   };
+  const timeOf = (x: number | undefined) => (x == null ? "" : new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" }));
   let notesTabId = ctx.currentPhaseId;
   const saveTimers = new Map<string, number>();
 
@@ -123,14 +137,19 @@ export function initPhaseNotes(ctx: PlanCtx): void {
       const same = s0 != null && e0 != null && new Date(s0).toDateString() === new Date(e0).toDateString();
       const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
       const fixed = !!(ph.start_at || ph.end_at);
-      nSum.innerHTML =
-        `<span class="nm-main"><strong>${isNotesPhase(ph) ? "⚑ " : ""}${esc(ph.name)}</strong>` +
-        (range ? `<span class="nm-time">${icon("clock", 12)} ${range}</span>` : "") +
-        `</span>` +
-        (isNotesPhase(ph) ? "" : `<span class="nm-badge ${fixed ? "on" : ""}" title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
-        (ph.plane === "builder" && ph.player_released ? `<span class="nm-badge on" title="${t("phase.playerRelease")}">${t("mb.player")}</span>` : "") +
-        (ph.plane === "builder" && ph.zeus_released ? `<span class="nm-badge on" title="${t("zeus.release")}">Zeus</span>` : "") +
-        (edT || (isMB && canEdit) ? `<span class="nm-chev" aria-hidden="true">${icon("chevronDown", 14)}</span>` : "");
+      nName.textContent = `${isNotesPhase(ph) ? "⚑ " : ""}${ph.name}`;
+      const plane = (ph.plane ?? "player") === "builder" ? t("mb.builder") : t("mb.player");
+      nMeta.innerHTML =
+        `<span>${esc(plane)}</span>` +
+        (range ? `<span class="np-time">${icon("clock", 13)} ${range}</span>` : "") +
+        (isNotesPhase(ph) ? "" : `<span title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
+        (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "") +
+        (ph.plane === "builder" && ph.zeus_released ? `<span class="np-tag">${icon("check", 12)} Zeus</span>` : "");
+      nEditBtn.hidden = !(edT || (isMB && canEdit));
+      if (nEditBtn.hidden) {
+        nTimes.hidden = true;
+        nEditBtn.setAttribute("aria-expanded", "false");
+      }
     }
     nTimes.innerHTML =
       `<label class="nt-f nt-name"><span>${t("common.name")}</span><input data-nname ${edT ? "" : "disabled"} value="${esc0(ph.name)}"/></label>` +
@@ -255,45 +274,36 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const ph = phases.find((p) => p.id === notesTabId) ?? phases[0];
     if (!ph) return;
     notesTabId = ph.id;
-    const tabBtn = (p: (typeof phases)[number]) =>
-      `<button type="button" data-nt="${p.id}" class="${p.id === notesTabId ? "active" : ""}" aria-pressed="${p.id === notesTabId}">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</button>`;
     const playerP = phases.filter((p) => (p.plane ?? "player") !== "builder");
     const builderP = phases.filter((p) => (p.plane ?? "player") === "builder" && !isNotesPhase(p));
-    const addBtn = (attr: string, title: string) =>
-      canEdit ? `<button type="button" class="notes-tab-add" ${attr} title="${title}" aria-label="${title}">${icon("plus", 12)}</button>` : "";
-    const hasBuilder = builderP.length > 0 || isMB;
-    const onBuilder = hasBuilder && builderP.some((p) => p.id === ph.id);
-    // Ebene wählen (nur wenn es Missionsbau gibt), darunter nur die Phasen dieser Ebene
-    nPlane.hidden = !hasBuilder;
-    nPlane.innerHTML = hasBuilder
-      ? [
-          ["player", t("mb.player"), !onBuilder],
-          ["builder", t("mb.builder"), onBuilder],
-        ]
-          .map(([k, label, on]) => `<button type="button" role="tab" data-nplane="${k}" aria-selected="${on}" class="${on ? "active" : ""}">${label}</button>`)
-          .join("")
-      : "";
-    nPlane.querySelectorAll<HTMLButtonElement>("[data-nplane]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const list = b.dataset.nplane === "builder" ? builderP : playerP;
-        if (!list.length || list.some((p) => p.id === notesTabId)) return;
-        flushNotes();
-        notesTabId = list[0].id;
-        paintNotes();
-      }),
-    );
-    nTabs.innerHTML = onBuilder
-      ? builderP.map(tabBtn).join("") + addBtn("data-add-sub", t("mb.subPhase"))
-      : playerP.map(tabBtn).join("") + addBtn("data-add-player", t("phase.add"));
-    nTabs.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
+    const spans = ctx.ui.computeSpans();
+    const row = (p: (typeof phases)[number]) => {
+      const on = p.id === notesTabId;
+      const has = !!(p.notes ?? "").trim();
+      return (
+        `<button type="button" class="nr-row ${on ? "active" : ""}" data-nt="${p.id}" ${on ? 'aria-current="true"' : ""}>` +
+        `<span class="nr-dot ${has ? "on" : ""}" title="${t(has ? "notes.hasNote" : "notes.noNote")}"></span>` +
+        `<span class="nr-name">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</span>` +
+        `<span class="nr-time">${timeOf(spans.get(p.id)?.s)}</span></button>`
+      );
+    };
+    const grp = (label: string, list: typeof phases, addAttr: string, addTitle: string) =>
+      `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span>` +
+      (canEdit ? `<button type="button" class="nr-add icon-btn" ${addAttr} title="${addTitle}" aria-label="${addTitle}">${icon("plus", 13)}</button>` : "") +
+      `</div>${list.map(row).join("")}</div>`;
+    nRail.innerHTML =
+      grp(t("mb.player"), playerP, "data-add-player", t("phase.add")) +
+      (builderP.length || isMB ? grp(t("mb.builder"), builderP, "data-add-sub", t("mb.subPhase")) : "");
+    nRail.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();
         notesTabId = b.dataset.nt!;
         paintNotes();
       }),
     );
-    nTabs.querySelector("[data-add-player]")?.addEventListener("click", () => void ctx.ui.addPlayerPhase());
-    nTabs.querySelector("[data-add-sub]")?.addEventListener("click", () => void ctx.ui.addSubPhase(activePlayerId()));
+    nRail.querySelector("[data-add-player]")?.addEventListener("click", () => void ctx.ui.addPlayerPhase());
+    nRail.querySelector("[data-add-sub]")?.addEventListener("click", () => void ctx.ui.addSubPhase(activePlayerId()));
+    nRail.querySelector(".nr-row.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     nEdit.value = ph.notes ?? "";
     nView.innerHTML = (ph.notes ?? "").trim() ? renderMarkdown(ph.notes ?? "") : `<p class="muted notes-empty">${t("notes.emptyView")}</p>`;
     wireNoteImageRefs(nView);
@@ -303,6 +313,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   };
   nEdit.addEventListener("input", () => {
     flushNotes();
+    nRail.querySelector(".nr-row.active .nr-dot")?.classList.toggle("on", !!nEdit.value.trim());
     nView.innerHTML = renderMarkdown(nEdit.value);
     wireNoteImageRefs(nView);
     wireRefs(nView);
