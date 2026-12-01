@@ -49,6 +49,8 @@ export interface MarkerTemplate {
   tint?: string;
   /** nach dem Platzieren gleich einen Bereich um den Marker zeichnen */
   draw_area?: boolean;
+  /** Klon einer Marker-Linie (Phase Line): alle Punkte relativ zum Klickpunkt, mit Linienfarbe/-stärke */
+  clone_chain?: { points: { dx: number; dy: number; icon_rotation: number }[]; line_color: number; line_width: number; scale: number };
 }
 
 type Done = (t: MarkerTemplate) => void;

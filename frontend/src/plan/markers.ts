@@ -53,6 +53,35 @@ export function initMarkers(ctx: PlanCtx): void {
     socket.send({ type: "marker.create", cid: createCid, data });
     if (ctx.chainGroup != null) ctx.ui.positionLineDone(); // Haken/Papierkorb am letzten Kettenpunkt
   }
+  /** Geklonte Marker-Linie (Phase Line) als Ganzes setzen: neue Gruppe, alle Punkte um den Klickpunkt. */
+  function placeChainClone(pos: [number, number], tpl: MarkerTemplate): void {
+    const cc = tpl.clone_chain;
+    if (!cc || zeusBlocked()) return;
+    const group = Math.floor(Math.random() * 1e9);
+    cc.points.forEach((pt, i) => {
+      const data: Record<string, unknown> = {
+        sidc: tpl.sidc,
+        world_x: pos[0] + pt.dx,
+        world_y: pos[1] + pt.dy,
+        unit_text: tpl.unit_text,
+        ai_text: tpl.ai_text,
+        locked: tpl.locked,
+        timestamp_visible: tpl.timestamp_visible,
+        rotation_degrees: tpl.rotation_degrees,
+        icon_rotation: pt.icon_rotation,
+        scale: cc.scale,
+        phase_id: ctx.currentPhaseId || null,
+        linked_group_id: group,
+        point_index: i,
+        line_color: cc.line_color,
+        line_width: cc.line_width,
+      };
+      if (tpl.layer_id) data.layer_id = tpl.layer_id;
+      if (tpl.extra_phase_ids?.length) data.extra_phase_ids = tpl.extra_phase_ids;
+      if (tpl.tint) data.tint = tpl.tint;
+      socket.send({ type: "marker.create", cid: cid(), data });
+    });
+  }
   root.querySelector("#tool-marker")!.addEventListener("click", () => {
     ctx.pending = null;
     ctx.pendingPos = null;
@@ -740,6 +769,16 @@ export function initMarkers(ctx: PlanCtx): void {
     });
     p.querySelector("[data-clone]")!.addEventListener("click", () => {
       ctx.chainGroup = null;
+      // Marker-Linie: ganze Linie klonen — der Klick setzt den geöffneten Punkt, die übrigen folgen im gleichen Abstand
+      const cloneChain =
+        chain.length > 1
+          ? {
+              points: chain.map((x) => ({ dx: x.world_x - m.world_x, dy: x.world_y - m.world_y, icon_rotation: x.icon_rotation || 0 })),
+              line_color: chain[0].line_color,
+              line_width: chain[0].line_width,
+              scale: m.scale ?? 1,
+            }
+          : undefined;
       ctx.ui.setMode("place");
       ctx.awaitingPos = false;
       ctx.pending = {
@@ -754,6 +793,7 @@ export function initMarkers(ctx: PlanCtx): void {
         tint: m.tint || "",
         is_multipoint: false,
         max_line_points: 0,
+        clone_chain: cloneChain,
       };
       close();
     });
@@ -783,6 +823,11 @@ export function initMarkers(ctx: PlanCtx): void {
       const pos: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       if (ctx.awaitingPos) {
         startPlaceAt(pos);
+        return;
+      }
+      if (ctx.pending?.clone_chain) {
+        placeChainClone(pos, ctx.pending);
+        ctx.ui.setMode("move");
         return;
       }
       if (ctx.pending) {
