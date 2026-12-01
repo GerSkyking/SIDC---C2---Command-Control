@@ -31,7 +31,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
         ${
           canEdit
             ? `<div class="notes-tools">
-          <button type="button" class="notes-img np-tool" title="${t("notes.insertImage")}">${icon("image", 17)} <span>${t("notes.image")}</span></button>
+          <button type="button" class="notes-img np-tool np-icon" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 18)}</button>
           <span class="grow"></span>
           <button type="button" class="np-preview np-tool" aria-pressed="false">${icon("eye", 17)} <span>${t("notes.preview")}</span></button>
         </div>`
@@ -82,8 +82,10 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
     if (tg) {
       tg.classList.remove("icon-btn");
-      tg.classList.add("np-tool");
-      tg.innerHTML = `${icon("keyboard", 17)} <span>${t("notes.format")}</span>`;
+      tg.classList.add("np-tool", "np-icon");
+      tg.innerHTML = icon("keyboard", 18);
+      tg.setAttribute("aria-label", t("notes.format"));
+      tg.title = t("notes.format");
       notesWin.querySelector(".notes-tools")!.prepend(tg);
     }
   }
