@@ -146,7 +146,7 @@ export function initMarkers(ctx: PlanCtx): void {
       del.addEventListener("click", async () => {
         selectMarker(null);
         if (!(await confirmDialog(t("marker.confirmDelete"), { danger: true, trash: true }))) return;
-        socket.send({ type: "marker.delete", id: m.id });
+        for (const x of chainOf(m)) socket.send({ type: "marker.delete", id: x.id });
       });
       ed.addEventListener("click", () => {
         selectMarker(null);
@@ -377,6 +377,16 @@ export function initMarkers(ctx: PlanCtx): void {
     });
   }
   // ── Marker-Edit-Panel (zentriertes Fenster, Klick außerhalb schließt) ──
+  /** Alle Punkte einer Marker-Linie (gleiche linked_group_id, z. B. Phase Line) — sonst nur der Marker selbst. */
+  function chainOf(m: Marker): Marker[] {
+    if (m.linked_group_id == null || m.linked_group_id < 0) return [m];
+    const list = [...markers.values()].filter((x) => x.linked_group_id === m.linked_group_id);
+    return list.length ? list.sort((a, b) => a.point_index - b.point_index) : [m];
+  }
+  /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
+   * Position und Icon-Drehung bleiben je Punkt. */
+  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "sidc"] as const;
+
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
     if (isMB) await ctx.ui.ensureOrbatCache();
@@ -423,6 +433,7 @@ export function initMarkers(ctx: PlanCtx): void {
           `</details>`
         : "";
 
+    const chain = chainOf(m);
     const tintLbl = isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color");
     const scalePct = Math.round((m.scale ?? 1) * 100);
     p.classList.add("mk-edit", "ws-palette");
@@ -440,6 +451,7 @@ export function initMarkers(ctx: PlanCtx): void {
       </div>
       <div class="mke-panes">
       <div class="mke-pane" role="tabpanel" id="mke-pane-gen" aria-labelledby="mke-tab-gen" data-mpane="gen">
+      ${chain.length > 1 ? `<p class="mke-note">${icon("line", 14)} ${t("marker.chainNote").replace("{n}", String(chain.length))}</p>` : ""}
       <section class="mke-sec">
         <h3>${t("mke.sec.label")}</h3>
         <div class="mke-grid">
@@ -633,34 +645,40 @@ export function initMarkers(ctx: PlanCtx): void {
           : {}),
       };
       const wantLock = p.querySelector<HTMLInputElement>("[data-lock]")!.checked;
-      const mid = m.id;
       // Nur Felder senden, die im Formular tatsächlich geändert wurden (m0 = Stand beim Öffnen) —
       // sonst überschreibt "Übernehmen" zwischenzeitliche Änderungen anderer Spieler mit dem alten Stand.
       const norm = (v: unknown): string => JSON.stringify(v === "" || v === undefined ? null : v);
       const m0r = m0 as unknown as Record<string, unknown>;
-      for (const k of Object.keys(data)) if (norm(data[k]) === norm(m0r[k])) delete data[k];
+      const changed = Object.keys(data).filter((k) => norm(data[k]) !== norm(m0r[k]));
       const lockChanged = wantLock !== !!m0.locked;
-      if (!Object.keys(data).length && !lockChanged) {
+      // Marker-Linie (Phase Line): gemeinsame Felder an ALLE Punkte, damit Beschriftung,
+      // Phase usw. nie auseinanderlaufen — auch bisher abweichende Punkte werden angeglichen.
+      type Step = { id: string; data: Record<string, unknown>; before: Record<string, unknown>; lock?: [boolean, boolean] };
+      const steps: Step[] = [];
+      for (const x of chain) {
+        const cur = (markers.get(x.id) ?? x) as unknown as Record<string, unknown>;
+        const d: Record<string, unknown> = {};
+        if (x.id === m.id) for (const k of changed) d[k] = data[k];
+        else for (const k of CHAIN_SHARED) if (k in data && norm(data[k]) !== norm(cur[k])) d[k] = data[k];
+        const before: Record<string, unknown> = {};
+        for (const k of Object.keys(d)) before[k] = cur[k];
+        const lk: [boolean, boolean] | undefined =
+          lockChanged || (chain.length > 1 && !!cur.locked !== wantLock) ? [!!cur.locked, wantLock] : undefined;
+        if (Object.keys(d).length || lk) steps.push({ id: x.id, data: d, before, lock: lk });
+      }
+      if (!steps.length) {
         close();
         return;
       }
-      // Undo-Basis = aktueller Stand (nicht der beim Öffnen gemerkte)
-      const curM = (markers.get(mid) ?? m) as unknown as Record<string, unknown>;
-      const beforeData: Record<string, unknown> = {};
-      for (const k of Object.keys(data)) beforeData[k] = curM[k];
-      const beforeLock = !!curM.locked;
-      if (Object.keys(data).length) socket.send({ type: "marker.modify", id: mid, data });
-      if (lockChanged) socket.send({ type: "marker.lock", id: mid, locked: wantLock });
-      ctx.ui.pushCmd({
-        undo: () => {
-          if (Object.keys(beforeData).length) socket.send({ type: "marker.modify", id: mid, data: beforeData });
-          if (lockChanged) socket.send({ type: "marker.lock", id: mid, locked: beforeLock });
-        },
-        redo: () => {
-          if (Object.keys(data).length) socket.send({ type: "marker.modify", id: mid, data });
-          if (lockChanged) socket.send({ type: "marker.lock", id: mid, locked: wantLock });
-        },
-      });
+      const run = (undo: boolean) => {
+        for (const st of steps) {
+          const d = undo ? st.before : st.data;
+          if (Object.keys(d).length) socket.send({ type: "marker.modify", id: st.id, data: d });
+          if (st.lock) socket.send({ type: "marker.lock", id: st.id, locked: undo ? st.lock[0] : st.lock[1] });
+        }
+      };
+      run(false);
+      ctx.ui.pushCmd({ undo: () => run(true), redo: () => run(false) });
       close();
     });
     p.querySelector("[data-area]")?.addEventListener("click", () => {
@@ -669,7 +687,7 @@ export function initMarkers(ctx: PlanCtx): void {
       else ctx.ui.startAreaDraw(m.id);
     });
     p.querySelector("[data-del]")!.addEventListener("click", () => {
-      socket.send({ type: "marker.delete", id: m.id });
+      for (const x of chain) socket.send({ type: "marker.delete", id: x.id });
       close();
     });
     p.querySelector("[data-clone]")!.addEventListener("click", () => {

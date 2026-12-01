@@ -3616,3 +3616,6 @@ a.login-oidc:hover { background: var(--elevated); }
 .mk-edit .ph-checks label.chk { display: flex; align-items: center; gap: .5rem; min-width: 0; color: var(--fg); font-size: .88rem; }
 .mk-edit .ph-checks label.chk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mk-edit .ph-checks-empty { font-size: .85rem; }
+.mk-edit .mke-note { display: flex; align-items: center; gap: .45rem; margin: .75rem 1rem 0; padding: .45rem .65rem; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--fg); font-size: .8rem; }
+.mk-edit .mke-note .ic { flex: none; color: var(--accent); }
