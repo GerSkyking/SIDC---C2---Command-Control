@@ -432,6 +432,12 @@ export function initMarkers(ctx: PlanCtx): void {
         <strong>${t("marker.heading")}</strong>
         <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
+      <div class="mke-tabs" role="tablist" aria-label="${t("marker.heading")}">
+        <button type="button" role="tab" id="mke-tab-gen" aria-controls="mke-pane-gen" aria-selected="true" data-mtab="gen">${t("mke.tab.general")}</button>
+        <button type="button" role="tab" id="mke-tab-asg" aria-controls="mke-pane-asg" aria-selected="false" tabindex="-1" data-mtab="asg">${t("mke.sec.assign")}</button>
+      </div>
+      <div class="mke-panes">
+      <div class="mke-pane" role="tabpanel" id="mke-pane-gen" aria-labelledby="mke-tab-gen" data-mpane="gen">
       <section class="mke-sec">
         <h3>${t("mke.sec.label")}</h3>
         <div class="mke-grid">
@@ -452,8 +458,10 @@ export function initMarkers(ctx: PlanCtx): void {
           <div class="mke-range"><input type="range" min="25" max="300" step="5" data-mscale value="${scalePct}" aria-label="${t("marker.scale")}" />
             <span data-mscalev>${scalePct}%</span></div></div>
       </section>
+      ${advHtml}
+      </div>
+      <div class="mke-pane" role="tabpanel" id="mke-pane-asg" aria-labelledby="mke-tab-asg" data-mpane="asg" hidden>
       <section class="mke-sec">
-        <h3>${t("mke.sec.assign")}</h3>
         <div class="mke-grid">
           <div class="mke-f"><label>${t("phase.assign")}</label>
             <select data-phase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">
@@ -485,12 +493,13 @@ export function initMarkers(ctx: PlanCtx): void {
         }
         <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
       </section>
-      ${advHtml}
       ${
         ctx.ui.canEditArea(m)
           ? `<button type="button" class="mke-area" data-area title="${t("area.markerHint")}">${icon("line", 14)} ${t(m.area ? "area.edit" : "area.draw")}</button>`
           : ""
       }
+      </div>
+      </div>
       <div class="mke-foot">
         <button type="button" class="icon-btn mke-del" data-del title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("trash", 16)}</button>
         <span class="grow"></span>
@@ -528,6 +537,38 @@ export function initMarkers(ctx: PlanCtx): void {
     );
     if (tint) refreshIco();
     root.appendChild(back);
+    {
+      // Zwei Reiter (Allgemein | Zuordnung); Höhe bleibt beim Wechsel gleich (größerer Reiter zählt)
+      const tabs = [...p.querySelectorAll<HTMLButtonElement>("[data-mtab]")];
+      const panes = [...p.querySelectorAll<HTMLElement>("[data-mpane]")];
+      const host = p.querySelector<HTMLElement>(".mke-panes")!;
+      let maxH = 0;
+      for (const pn of panes) {
+        const was = pn.hidden;
+        pn.hidden = false;
+        maxH = Math.max(maxH, pn.offsetHeight);
+        pn.hidden = was;
+      }
+      if (maxH) host.style.minHeight = `${maxH}px`;
+      const show = (key: string, focus = false) => {
+        for (const tb of tabs) {
+          const on = tb.dataset.mtab === key;
+          tb.setAttribute("aria-selected", String(on));
+          tb.tabIndex = on ? 0 : -1;
+          if (on && focus) tb.focus();
+        }
+        for (const pn of panes) pn.hidden = pn.dataset.mpane !== key;
+      };
+      tabs.forEach((tb, i) => {
+        tb.addEventListener("click", () => show(tb.dataset.mtab!));
+        tb.addEventListener("keydown", (e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          e.preventDefault();
+          const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+          show(n.dataset.mtab!, true);
+        });
+      });
+    }
     {
       const phSel = p.querySelector<HTMLSelectElement>("[data-phase]")!;
       phSel.addEventListener("change", () => {
