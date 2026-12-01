@@ -433,7 +433,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
         ? `<input type="range" min="0" max="100" step="5" value="${Math.round(opac(name) * 100)}" data-op="${esc(name)}" title="${t("layers.opacityHint")}"/>`
         : "";
       rows.push(
-        `<div class="layer-row"><label${BASE_TIPS[name] ? ` title="${t(BASE_TIPS[name])}"` : ""}><input type="checkbox" data-base="${esc(name)}" ${on ? "checked" : ""}/> ${label}</label>${slider}</div>`,
+        `<div class="layer-row"><label${BASE_TIPS[name] ? ` title="${t(BASE_TIPS[name])}"` : ""}><input type="checkbox" class="sw" role="switch" data-base="${esc(name)}" ${on ? "checked" : ""}/> ${label}</label>${slider}</div>`,
       );
     }
     layersPanel.innerHTML = rows.join("");
@@ -460,8 +460,8 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     const disp = document.createElement("div");
     disp.innerHTML =
       `<div class="fav-head">${t("map.display")}</div>` +
-      `<div class="layer-row"><label class="chk" title="${t("map.labelsToggle")}"><input type="checkbox" data-lbl ${ctx.showUnitAiLabels ? "checked" : ""}/> ${t("map.labels")}</label></div>` +
-      `<div class="layer-row"><label class="chk" title="${t("map.infoToggle")}"><input type="checkbox" data-info ${ctx.showMarkerInfo ? "checked" : ""}/> ${t("map.info")}</label></div>`;
+      `<div class="layer-row"><label class="chk" title="${t("map.labelsToggle")}"><input type="checkbox" class="sw" role="switch" data-lbl ${ctx.showUnitAiLabels ? "checked" : ""}/> ${t("map.labels")}</label></div>` +
+      `<div class="layer-row"><label class="chk" title="${t("map.infoToggle")}"><input type="checkbox" class="sw" role="switch" data-info ${ctx.showMarkerInfo ? "checked" : ""}/> ${t("map.info")}</label></div>`;
     host.appendChild(disp);
     disp.querySelector<HTMLInputElement>("[data-lbl]")!.addEventListener("change", (e) => {
       ctx.showUnitAiLabels = (e.target as HTMLInputElement).checked;
@@ -511,7 +511,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
         rows.push(`<div class="fav-head">${t("layers.places")}</div>`);
         for (const g of locData.groups)
           rows.push(
-            `<label class="chk" title="${t("tip.layers.placeGroup")}"><input type="checkbox" data-group="${esc(g.key)}" ${groupVisible.get(g.key) !== false ? "checked" : ""}/> ${esc(g.label)} <span class="muted">${g.items.length}</span></label>`,
+            `<label class="chk" title="${t("tip.layers.placeGroup")}"><input type="checkbox" class="sw" role="switch" data-group="${esc(g.key)}" ${groupVisible.get(g.key) !== false ? "checked" : ""}/> ${esc(g.label)} <span class="muted">${g.items.length}</span></label>`,
           );
       }
       box.innerHTML = rows.length ? `<h4>${t("settings.map")}</h4>${rows.join("")}` : "";

@@ -429,7 +429,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     for (const k of enfusionPresent) ents.push([k, t(`layers.${k}`)]);
     for (const [name, label] of ents)
       rows.push(
-        `<div class="layer-row"><label${name === "sat" || name === "grid" ? ` title="${t("tip.layers." + name)}"` : ""}><input type="checkbox" data-base="${name}" ${
+        `<div class="layer-row"><label${name === "sat" || name === "grid" ? ` title="${t("tip.layers." + name)}"` : ""}><input type="checkbox" class="sw" role="switch" data-base="${name}" ${
           baseVisible[name] !== false ? "checked" : ""
         }/> ${label}</label></div>`,
       );

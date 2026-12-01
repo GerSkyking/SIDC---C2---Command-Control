@@ -32,7 +32,7 @@ export function initTactical(ctx: PlanCtx): void {
     const row = (key: string, label: string, del: boolean): string => {
       const st = tacState[key] ?? {};
       return (
-        `<div class="layer-row"><label title="${t("tip.tac.toggle")}"><input type="checkbox" data-tk="${esc(key)}" ${st.on === false ? "" : "checked"}/> ${esc(label)}</label>` +
+        `<div class="layer-row"><label title="${t("tip.tac.toggle")}"><input type="checkbox" class="sw" role="switch" data-tk="${esc(key)}" ${st.on === false ? "" : "checked"}/> ${esc(label)}</label>` +
         `<input type="range" min="0" max="100" step="5" value="${st.op ?? 100}" data-to="${esc(key)}" title="${t("layers.opacityHint")}"/>` +
         (del
           ? `<button class="icon-btn tac-del" data-tdel="${esc(key)}" title="${t("common.delete")}" aria-label="${t("common.delete")}: ${esc(label)}">${icon("trash", 14)}</button>`
