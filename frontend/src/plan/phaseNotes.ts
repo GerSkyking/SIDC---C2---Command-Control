@@ -12,7 +12,7 @@ import { esc0, fmtInput, parseNaive, parseUtc } from "./geo";
 
 export function initPhaseNotes(ctx: PlanCtx): void {
   const { root, planId, phases, phaseListeners, canEdit, isMB, projectId, sig } = ctx;
-  const { isNotesPhase, activePlayerId, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
+  const { isNotesPhase, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
   // ── Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase ────
   const notesWin = document.createElement("div");
   notesWin.className = "notes-win ws-palette";
@@ -287,13 +287,9 @@ export function initPhaseNotes(ctx: PlanCtx): void {
         `<span class="nr-time">${timeOf(spans.get(p.id)?.s)}</span></button>`
       );
     };
-    const grp = (label: string, list: typeof phases, addAttr: string, addTitle: string) =>
-      `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span>` +
-      (canEdit ? `<button type="button" class="nr-add icon-btn" ${addAttr} title="${addTitle}" aria-label="${addTitle}">${icon("plus", 13)}</button>` : "") +
-      `</div>${list.map(row).join("")}</div>`;
-    nRail.innerHTML =
-      grp(t("mb.player"), playerP, "data-add-player", t("phase.add")) +
-      (builderP.length || isMB ? grp(t("mb.builder"), builderP, "data-add-sub", t("mb.subPhase")) : "");
+    const grp = (label: string, list: typeof phases) =>
+      `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span></div>${list.map(row).join("")}</div>`;
+    nRail.innerHTML = grp(t("mb.player"), playerP) + (builderP.length ? grp(t("mb.builder"), builderP) : "");
     nRail.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();
@@ -301,8 +297,6 @@ export function initPhaseNotes(ctx: PlanCtx): void {
         paintNotes();
       }),
     );
-    nRail.querySelector("[data-add-player]")?.addEventListener("click", () => void ctx.ui.addPlayerPhase());
-    nRail.querySelector("[data-add-sub]")?.addEventListener("click", () => void ctx.ui.addSubPhase(activePlayerId()));
     nRail.querySelector(".nr-row.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     nEdit.value = ph.notes ?? "";
     nView.innerHTML = (ph.notes ?? "").trim() ? renderMarkdown(ph.notes ?? "") : `<p class="muted notes-empty">${t("notes.emptyView")}</p>`;
