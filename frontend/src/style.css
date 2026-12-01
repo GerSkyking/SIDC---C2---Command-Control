@@ -3771,3 +3771,15 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .notes-times > *, .notes-win .notes-times .nt-name input { flex: none; }
 .notes-win .notes-times { align-items: stretch; text-align: start; }
 .notes-win.ws-palette[hidden] { display: none; }
+
+/* Markdown-Formatierleiste: größere Treffer, mittige Auswahlfelder, Klappmenüs ohne Umbruch */
+.mdtb-bar { gap: .25rem; }
+.mdtb-btn { min-width: 2rem; height: 2rem; padding: 0 .45rem; font-size: .85rem; border-radius: var(--r-sm); }
+.mdtb-bar select { display: inline-flex; align-items: center; height: 2rem; max-width: 10rem; padding: 0 .55rem; font-size: .84rem; line-height: 1; border-radius: var(--r-sm); }
+.mdtb-bar .mdtb-ref, .mdtb-bar .mdtb-time { height: 2rem; padding: 0 .6rem; }
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .mdtb-bar select:not([multiple]):is(:not([size]), [size="1"])::picker(select) { inline-size: max-content; min-inline-size: max(anchor-size(width), 11rem); max-inline-size: min(20rem, calc(100vw - 1rem)); }
+  .mdtb-bar select:not([multiple]):is(:not([size]), [size="1"]) option { white-space: nowrap; overflow-wrap: normal; min-block-size: 2.1rem; font-size: .85rem; }
+}
+.notes-win .notes-main .mdtb-bar select { background: var(--surface-2); border: 1px solid var(--border); }
+.notes-win .notes-main .mdtb-bar select:hover { border-color: color-mix(in srgb, var(--fg) 25%, var(--border)); }
