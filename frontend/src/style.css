@@ -3675,6 +3675,7 @@ label:has(> input.sw) { cursor: pointer; }
 /* Phasenleiste */
 .notes-win .notes-rail { display: flex; flex-direction: column; gap: 1rem; padding: .75rem .45rem; overflow-y: auto; background: var(--surface); border-right: 1px solid var(--border); }
 .notes-win .nr-grp { display: flex; flex-direction: column; gap: .1rem; }
+.notes-win .nr-list { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
 .notes-win .nr-h { display: flex; align-items: center; justify-content: space-between; min-height: 1.6rem; padding: 0 .1rem .25rem .55rem; font-size: .75rem; font-weight: 600; color: var(--muted); }
 .notes-win .nr-row { display: grid; grid-template-columns: .5rem minmax(0, 1fr) auto; align-items: center; gap: .55rem; width: 100%; min-height: 2.15rem; padding: 0 .55rem;
   border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg); font-size: .86rem; text-align: start; cursor: pointer; transition: background-color .15s cubic-bezier(.16, 1, .3, 1); }
@@ -3758,9 +3759,10 @@ label:has(> input.sw) { cursor: pointer; }
   .notes-win .notes-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .notes-win .notes-rail { flex-direction: column; gap: .2rem; padding: .4rem .6rem; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--border); }
   /* je Gruppe eine eigene Zeile: Bezeichnung fest links, Phasen waagerecht scrollbar */
-  .notes-win .nr-grp { flex-direction: row; align-items: center; gap: .15rem; overflow-x: auto; scrollbar-width: none; }
-  .notes-win .nr-grp::-webkit-scrollbar { display: none; }
-  .notes-win .nr-h { position: sticky; left: 0; z-index: 1; flex: none; width: 6.5rem; padding: 0 .3rem 0 .2rem; background: var(--surface); }
+  .notes-win .nr-grp { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: .3rem; }
+  .notes-win .nr-h { padding: 0 .3rem 0 .2rem; }
+  .notes-win .nr-list { flex-direction: row; align-items: center; gap: .15rem; overflow-x: auto; scrollbar-width: none; }
+  .notes-win .nr-list::-webkit-scrollbar { display: none; }
   .notes-win .nr-row { flex: none; width: auto; grid-template-columns: .5rem auto; white-space: nowrap; }
   .notes-win .nr-time { display: none; }
   .notes-win .np-head { padding: .9rem .75rem .7rem 1rem; }
