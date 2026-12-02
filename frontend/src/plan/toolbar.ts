@@ -247,10 +247,12 @@ export function initToolbar(ctx: PlanCtx): void {
         const m = markers.get(ctx.hoverMarkerId);
         if (!m || m.released) return;
         clipboardMarker = markerToTpl(m);
-        toast(t("hot.copy"), { kind: "success", timeout: 1200 });
+        // Ausschneiden nur mit Löschrecht und ohne Sperre, sonst bleibt es beim Kopieren
+        const cut = a === "cut" && caps.delete && !m.locked;
+        const msg = cut ? "hot.cutDone" : a === "cut" ? "hot.cutLocked" : "hot.copyDone";
+        toast(t(msg), { kind: a === "cut" && !cut ? "info" : "success", timeout: a === "cut" && !cut ? 2500 : 1200 });
         // Marker-Linie (Phase Line): Ausschneiden entfernt alle Punkte
-        if (a === "cut" && caps.delete && !m.locked)
-          for (const x of markerChain(markers, m)) if (!x.locked) socket.send({ type: "marker.delete", id: x.id });
+        if (cut) for (const x of markerChain(markers, m)) if (!x.locked) socket.send({ type: "marker.delete", id: x.id });
         break;
       }
       case "paste": {
