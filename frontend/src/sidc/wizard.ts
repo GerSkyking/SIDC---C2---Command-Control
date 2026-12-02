@@ -169,6 +169,11 @@ export async function openWizard(
           <section class="mke-sec" data-pickview>
             <div class="wz-pick-h"><h3>${t("wz.sec.pick")}</h3>
               <button type="button" class="wz-back" data-tostage hidden>${icon("back", 14)}<span data-tostage-t></span></button></div>
+            <div class="mke-f"><label id="wz-fac-l">${t("wz.faction")}</label>
+              <div class="wz-aff wz-aff-pick" role="radiogroup" aria-labelledby="wz-fac-l">${AFFILIATIONS.map((a) => {
+                const [main, sub] = affParts(a.label);
+                return `<button type="button" role="radio" data-aff="${a.digit}" aria-checked="false" title="${esc(a.label)}"><img alt="" width="26" height="26" src="${iconSrc(frameSidc(a.digit), 26)}"/><span>${esc(main)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+              }).join("")}</div></div>
             ${
               quick
                 ? `<div class="segmented mke-seg" role="group" aria-label="${t("wz.sec.pick")}">
@@ -179,11 +184,6 @@ export async function openWizard(
             }
             <div class="wz-quick" data-srcpane="quick"></div>
             <div class="mke-stack" data-srcpane="builder">
-              <div class="mke-f"><label id="wz-fac-l">${t("wz.faction")}</label>
-                <div class="wz-aff wz-aff-pick" role="radiogroup" aria-labelledby="wz-fac-l">${AFFILIATIONS.map((a) => {
-                  const [main, sub] = affParts(a.label);
-                  return `<button type="button" role="radio" data-aff="${a.digit}" aria-checked="false" title="${esc(a.label)}"><img alt="" width="26" height="26" src="${iconSrc(frameSidc(a.digit), 26)}"/><span>${esc(main)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
-                }).join("")}</div></div>
               <div class="mke-grid wz-cat">
                 <div class="mke-f"><label>${t("wiz.catalog")}</label><div data-slot="cat"></div></div>
                 <div class="mke-f"><label>${t("marker.heading")}</label><div data-slot="marker"></div></div>
@@ -366,6 +366,7 @@ export async function openWizard(
       aff = b.dataset.aff!;
       setMarkerItems();
       paint();
+      quickApi?.refresh(); // QuickMenü zeigt den Zweig der neuen Fraktion
     });
     b.addEventListener("keydown", (e) => {
       if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key)) return;
@@ -462,8 +463,8 @@ export async function openWizard(
     quickHost.querySelectorAll(".wz-qbtn.active").forEach((b) => b.classList.remove("active"));
     btnEl?.classList.add("active");
   }
-  if (quick)
-    renderQuick(quickHost, quick.categoryRows.flatMap((r) => r.categories), cats, (e, identity, btn, el) => {
+  const quickApi = quick
+    ? renderQuick(quickHost, quick.categoryRows.flatMap((r) => r.categories), cats, (e, identity, btn, el) => {
       if (identity) aff = IDENTITY_TO_AFFILIATION[identity] ?? aff;
       setEntry(e, btn);
       syncCatalog();
@@ -472,7 +473,8 @@ export async function openWizard(
       aff = IDENTITY_TO_AFFILIATION[identity] ?? aff;
       setMarkerItems();
       paint();
-    });
+    }, () => aff)
+    : null;
 
   q("[data-change]").addEventListener("click", () => {
     picking = true;
@@ -532,7 +534,8 @@ function renderQuick(
   cats: CatalogCategory[],
   pick: (e: CatalogEntry, identity: string | null, btn: QuickMenuButton, el: HTMLElement) => void,
   onIdentity: (identity: string) => void,
-): void {
+  getAff: () => string,
+): { refresh: () => void } {
   const isMain = (label: string) => /^\s*main\s*$/i.test(label);
   const head = (crumb: string, back: (() => void) | null) => {
     host.innerHTML = "";
@@ -543,11 +546,11 @@ function renderQuick(
     bar.querySelector("button")!.addEventListener("click", back);
     host.appendChild(bar);
   };
-  const tile = (label: string, group: boolean) => {
+  const tile = (label: string, group: boolean, sidc?: string) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "wz-qbtn" + (group ? " group" : "");
-    b.innerHTML = `<span>${esc(label)}</span>${group ? icon("chevron", 14) : ""}`;
+    b.className = "wz-qbtn" + (group ? " group" : "") + (sidc ? " has-ic" : "");
+    b.innerHTML = `${sidc ? `<img alt="" width="24" height="24" src="${iconSrc(withAffiliation(sidc, getAff()), 24)}"/>` : ""}<span>${esc(label)}</span>${group ? icon("chevron", 14) : ""}`;
     return b;
   };
   const grid = () => {
@@ -557,7 +560,7 @@ function renderQuick(
     return g;
   };
 
-  const renderButtons = (rows: QuickMenuRow[], identity: string | null, crumb: string, back: () => void) => {
+  const renderButtons = (rows: QuickMenuRow[], identity: string | null, crumb: string, back: (() => void) | null) => {
     // Ebene mit nur einer Gruppe → direkt hineinspringen (Punkt „Main"/leere Zwischenstufen)
     const flat = rows.flatMap((r) => r.buttons);
     if (flat.length === 1 && flat[0].isGroup && flat[0].nestedRows.length) {
@@ -571,7 +574,8 @@ function renderQuick(
         const label = translate(btn.buttonLanguageKey) || btn.markerDescription;
         const group = btn.isGroup && btn.nestedRows.length > 0;
         if (isMain(label) && !group) continue;
-        const b = tile(label, group);
+        const hit = group ? undefined : findEntry(cats, btn.markerDescription);
+        const b = tile(label, group, hit?.sidc);
         b.addEventListener("click", () => {
           if (group) {
             renderButtons(btn.nestedRows, identity, label, () => renderButtons(rows, identity, crumb, back));
@@ -587,7 +591,7 @@ function renderQuick(
     }
   };
 
-  const openSubs = (cat: QuickMenuCategory, back: () => void) => {
+  const openSubs = (cat: QuickMenuCategory, back: (() => void) | null) => {
     const ident = cat.setsIdentity ? cat.identity : null;
     if (ident) onIdentity(ident);
     const catLabel = translate(cat.buttonLanguageKey || cat.categoryName);
@@ -607,7 +611,25 @@ function renderQuick(
     }
   };
 
+  // Fraktion steht oben im Dialog (wie beim Katalog): Wurzel = Zweig der gewählten Fraktion,
+  // Kategorien ohne eigene Fraktion folgen als Kacheln.
+  const facOf = (c: QuickMenuCategory) => (c.setsIdentity ? IDENTITY_TO_AFFILIATION[c.identity] : undefined);
   const top = () => {
+    const cur = categories.find((c) => facOf(c) === getAff());
+    if (cur) {
+      openSubs(cur, null);
+      const rest = categories.filter((c) => !facOf(c));
+      if (rest.length) {
+        const g = grid();
+        for (const cat of rest) {
+          const b = tile(translate(cat.buttonLanguageKey || cat.categoryName), true);
+          b.classList.add("cat");
+          b.addEventListener("click", () => openSubs(cat, top));
+          g.appendChild(b);
+        }
+      }
+      return;
+    }
     if (categories.length === 1) {
       openSubs(categories[0], top);
       return;
@@ -622,4 +644,5 @@ function renderQuick(
     }
   };
   top();
+  return { refresh: top };
 }

@@ -3913,6 +3913,9 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .wz-qbtn { display: flex; align-items: center; justify-content: space-between; gap: .4rem; min-height: 2.5rem; padding: .4rem .65rem; text-align: start;
   background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: .84rem; font-weight: 500; line-height: 1.25; }
 .wz-qbtn span { min-width: 0; overflow-wrap: anywhere; }
+.wz-qbtn.has-ic { justify-content: flex-start; gap: .55rem; }
+.wz-qbtn img { flex: none; width: 24px; height: 24px; object-fit: contain; }
+.wz-qbtn img.missing, .wz-qbtn img[data-ms-fallback]:not([src^="data"]) { visibility: hidden; }
 .wz-qbtn .ic { flex: none; color: var(--muted); }
 .wz-qbtn:hover { background: var(--elevated); border-color: color-mix(in srgb, var(--fg) 22%, var(--border)); }
 .wz-qbtn.cat { font-weight: 600; }
