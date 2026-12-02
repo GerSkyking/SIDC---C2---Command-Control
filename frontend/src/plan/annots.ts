@@ -46,8 +46,6 @@ export function initAnnots(ctx: PlanCtx): void {
     if (!head.match(REF_CODE_RE) || head.replace(REF_CODE_RE, "").trim()) return null;
     return { head: head.trim(), rest: lines.slice(i + 1).join("\n").trim() };
   };
-  const annotFirstLine = (s: string): string =>
-    (s.split("\n").find((l) => l.trim()) ?? "").replace(/^#{1,6}\s+/, "").trim() || t("annot.placeholder");
   // Referenz-Zoom für Notizen ohne eigenen ref_zoom (Altbestand): der Zoom beim
   // ersten Zeichnen der Notizen — so skalieren sie ab jetzt mit der Karte mit.
   let annotRefFallback = 0;
@@ -491,8 +489,9 @@ export function initAnnots(ctx: PlanCtx): void {
     if (!annotRefFallback) annotRefFallback = map.getZoom();
     annotsEl.innerHTML = "";
     for (const a of annots.values()) {
-      const collapsed = collapsedAnnots.has(a.id);
       const star = splitStar(a.text);
+      // Einklappen gibt es nur noch beim Stern-Pin; Textfelder bleiben immer offen
+      const collapsed = !!star && collapsedAnnots.has(a.id);
       const el = document.createElement("div");
       el.dataset.aid = a.id;
       el.style.opacity = String(annotOpacity(a));
@@ -512,18 +511,17 @@ export function initAnnots(ctx: PlanCtx): void {
           (collapsed ? "" : `<div class="annot-body">${renderMarkdown(star.head)}</div>`) +
           (star.rest && !collapsed ? `<div class="star-desc notes-view">${renderMarkdown(star.rest)}</div>` : "");
       } else {
-        el.className = "annot" + (collapsed ? " annot-collapsed" : "");
+        el.className = "annot annot-text ws-palette";
         el.style.width = `${a.width}px`;
-        if (a.height && !collapsed) el.style.height = `${a.height}px`;
-        else el.style.height = "";
-        body = collapsed
-          ? `<div class="annot-body">${esc(annotFirstLine(a.text))}</div>`
-          : `<div class="annot-body">${renderMarkdown(a.text || "")}</div>`;
+        el.style.height = a.height ? `${a.height}px` : "";
+        body = `<div class="annot-body">${renderMarkdown(a.text || "")}</div>`;
       }
       el.innerHTML =
         body +
         `<div class="annot-tools">` +
-        `<button class="icon-btn" data-acoll title="${t(collapsed ? "annot.expand" : "annot.collapse")}">${icon(collapsed ? "chevron" : "chevronDown", 14)}</button>` +
+        (star
+          ? `<button class="icon-btn" data-acoll title="${t(collapsed ? "annot.expand" : "annot.collapse")}">${icon(collapsed ? "chevron" : "chevronDown", 14)}</button>`
+          : "") +
         (canEdit && isMB && projectId && isNotesAnnot(a)
           ? `<button class="icon-btn annot-zeus ${annotZeusOpen(a) ? "on" : ""}" data-azq title="${t(annotZeusOpen(a) ? "annot.zeusTipOn" : "annot.zeusTipOff")}">${icon("eye", 14)}</button>`
           : "") +
@@ -532,7 +530,7 @@ export function initAnnots(ctx: PlanCtx): void {
           : "") +
         (canEdit
           ? `<button class="icon-btn" data-aedit title="${t("common.rename")}">${icon("edit", 14)}</button>` +
-            `<button class="icon-btn" data-adel title="${t("common.delete")}">${icon("x", 14)}</button>`
+            `<button class="icon-btn annot-del" data-adel title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon(star ? "x" : "trash", 14)}</button>`
           : "") +
         `</div>`;
       el.querySelector("[data-aarea]")?.addEventListener("click", (ev) => {
@@ -561,13 +559,16 @@ export function initAnnots(ctx: PlanCtx): void {
           void deleteStarDialog(a.id, star.head);
           return;
         }
+        // Rückfrage direkt im Textfeld: „Löschen“ bestätigt, Pfeil bricht ab
         const tools = el.querySelector<HTMLElement>(".annot-tools")!;
+        tools.classList.add("confirm");
         tools.innerHTML =
-          `<label class="annot-delok" title="${t("tip.common.delConfirm")}"><input type="checkbox" data-adok/> ${t("common.delete")}</label>` +
-          `<button class="icon-btn" data-adcancel title="${t("common.cancel")}">${icon("back", 12)}</button>`;
-        tools.querySelector("[data-adok]")!.addEventListener("change", () =>
-          socket.send({ type: "annotation.delete", id: a.id }),
-        );
+          `<button type="button" class="annot-delyes" data-adok title="${t("tip.common.delConfirm")}">${icon("trash", 13)}<span>${t("common.delete")}</span></button>` +
+          `<button type="button" class="icon-btn" data-adcancel title="${t("common.cancel")}" aria-label="${t("common.cancel")}">${icon("back", 13)}</button>`;
+        tools.querySelector("[data-adok]")!.addEventListener("click", (e) => {
+          e.stopPropagation();
+          socket.send({ type: "annotation.delete", id: a.id });
+        });
         tools.querySelector("[data-adcancel]")!.addEventListener("click", (e) => {
           e.stopPropagation();
           renderAnnots(); // Abbrechen → Werkzeuge wiederherstellen
