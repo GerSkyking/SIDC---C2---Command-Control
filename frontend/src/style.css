@@ -3661,7 +3661,7 @@ label:has(> input.sw) { cursor: pointer; }
 .area-name-dlg .card.area-new > .row:first-child, .area-name-dlg .card.area-new > p { margin: 0; }
 
 /* Phasen-Notizen: kleiner Arbeitsbereich — Phasenleiste links, Notiz rechts (schmal: Leiste oben) */
-.notes-win.ws-palette { width: 40rem; max-width: calc(100vw - 1rem); min-width: 20rem; display: flex; flex-direction: column; overflow: hidden; resize: horizontal;
+.notes-win.ws-palette { width: 40rem; max-width: calc(100vw - 1rem); min-width: 20rem; min-height: 18rem; display: flex; flex-direction: column; overflow: hidden; resize: both;
   background: var(--surface-2); color: var(--fg); border: 0; border-radius: var(--r-lg); box-shadow: 0 20px 50px rgb(0 0 0 / .5), 0 3px 8px rgb(0 0 0 / .35);
   container: notes / inline-size; scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 .notes-win .notes-head { display: flex; align-items: center; gap: .5rem; padding: .6rem .6rem .6rem 1rem; border-bottom: 1px solid var(--border); cursor: move; }
@@ -3756,11 +3756,12 @@ label:has(> input.sw) { cursor: pointer; }
 /* Schmal (Fenster schmal gezogen oder Mobil): Phasen als waagerechte Leiste über der Notiz */
 @container notes (max-width: 34rem) {
   .notes-win .notes-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .notes-win .notes-rail { flex-direction: row; gap: .9rem; padding: .5rem .6rem; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
-  .notes-win .notes-rail::-webkit-scrollbar { display: none; }
-  .notes-win .nr-grp { flex-direction: row; align-items: center; flex: none; gap: .15rem; }
-  .notes-win .nr-h { padding: 0 .3rem 0 .2rem; }
-  .notes-win .nr-row { width: auto; grid-template-columns: .5rem auto; white-space: nowrap; }
+  .notes-win .notes-rail { flex-direction: column; gap: .2rem; padding: .4rem .6rem; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--border); }
+  /* je Gruppe eine eigene Zeile: Bezeichnung fest links, Phasen waagerecht scrollbar */
+  .notes-win .nr-grp { flex-direction: row; align-items: center; gap: .15rem; overflow-x: auto; scrollbar-width: none; }
+  .notes-win .nr-grp::-webkit-scrollbar { display: none; }
+  .notes-win .nr-h { position: sticky; left: 0; z-index: 1; flex: none; width: 6.5rem; padding: 0 .3rem 0 .2rem; background: var(--surface); }
+  .notes-win .nr-row { flex: none; width: auto; grid-template-columns: .5rem auto; white-space: nowrap; }
   .notes-win .nr-time { display: none; }
   .notes-win .np-head { padding: .9rem .75rem .7rem 1rem; }
   .notes-win .notes-times { margin: 0 .75rem .9rem 1rem; }
