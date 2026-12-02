@@ -2,7 +2,9 @@
 // Echelon, Richtung, Texte, Channel, Lock/Timestamp). Ergebnis = MarkerTemplate,
 // das die Plan-Ansicht per Linksklick platziert (wie ATAKmaps placeOnClick).
 
-import { enhanceSelect } from "./combobox";
+import { combobox, enhanceSelect } from "./combobox";
+import { matchSidcInput } from "./builder";
+import { editPaneOpen, editTabsHtml, wireEditTabs } from "../plan/editTabs";
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
@@ -18,6 +20,8 @@ import {
   type CatalogEntry,
   type ModifierCatalog,
   type QuickMenuButton,
+  type QuickMenuCategory,
+  type QuickMenuRow,
 } from "./catalog";
 import {
   AFFILIATIONS,
@@ -29,6 +33,7 @@ import {
   withModifiers,
   type SidcModifiers,
 } from "./sidc";
+import type { ModifierOption } from "./catalog";
 import { layerSelectHtml, phaseMultiHtml, readPhaseMulti, type TplCtx } from "./layerui";
 import { iconSrc } from "./symbol";
 
@@ -83,10 +88,17 @@ function saveLast(patch: LastWiz): void {
   }
 }
 
+/**
+ * Marker setzen: oben die Live-Vorschau, darunter Reiter wie im Bearbeiten-Dialog.
+ * Symbol (wählen über QuickMenü oder Katalog, dann anpassen) · Allgemein (Beschriftung,
+ * Darstellung) · Zuordnung (Layer, weitere Phasen, Bereich). ``submitLabel`` z. B. „Übernehmen“,
+ * wenn nur ein Symbol ausgesucht wird (Flächen-Dialog).
+ */
 export async function openWizard(
   host: HTMLElement,
   onPick: Done,
   ctx: TplCtx = {},
+  submitLabel?: string,
 ): Promise<void> {
   const [cats, quick, mods] = await Promise.all([
     loadAllMarkers(),
@@ -99,335 +111,460 @@ export async function openWizard(
     return;
   }
 
+  const last = loadLast();
+  // ── Zustand ───────────────────────────────────────────────────────────
+  let src: "quick" | "builder" = last.tab === "builder" || !quick ? "builder" : "quick";
+  let entry: CatalogEntry | null = null;
+  let quickBtn: QuickMenuButton | null = null;
+  let aff = last.aff ?? "3";
+  let echelon = last.echelon ?? "00";
+  let dir = typeof last.dir === "number" ? last.dir : -1;
+  let tint = last.tint ?? "";
+  let modSel: SidcModifiers = {};
+  let lockTouched = typeof last.locked === "boolean";
+  let tsTouched = typeof last.timestamp === "boolean";
+  const hasAssign = !!ctx.layers || (!!ctx.phases && ctx.phases.length > 1);
+
+  const buildSidc = (): string => {
+    if (!entry) return "";
+    const s = echelon !== "00" ? withAffiliationAndEchelon(entry.sidc, aff, echelon) : withAffiliation(entry.sidc, aff);
+    return withModifiers(s, modSel);
+  };
+  const affParts = (label: string): [string, string] => {
+    const m = /^(.*?)\s*\((.*)\)\s*$/.exec(label);
+    return m ? [m[1], m[2]] : [label, ""];
+  };
+
+  const title = t("wz.title");
   const wrap = document.createElement("div");
   wrap.className = "wiz-backdrop";
   wrap.innerHTML = `
-    <div class="wiz">
-      <div class="wiz-head">
-        <button data-tab="quick" class="active">${t("wiz.quickMenu")}</button>
-        <button data-tab="builder">${t("wiz.builder")}</button>
-        <span class="grow"></span>
-        <button class="icon-btn" data-close title="${t("common.close")}">${icon("x")}</button>
+    <div class="wiz wz mk-edit ws-palette" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="mke-head">
+        <span class="mke-ic">${icon("marker", 20)}</span>
+        <strong>${esc(title)}</strong>
+        <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <div class="wiz-body"></div>
-      <div class="wiz-config" hidden></div>
+      <div class="wz-sym" aria-live="polite">
+        <span class="wz-sym-img"><img data-prev width="44" height="44" alt="" hidden/></span>
+        <div class="wz-sym-t"><strong data-name>${t("wz.none")}</strong><code data-sidc></code></div>
+      </div>
+      ${editTabsHtml("wze", esc(title), [
+        ["sym", t("wz.tab.symbol")],
+        ["gen", t("mke.tab.general")],
+        ...(hasAssign ? ([["asg", t("mke.sec.assign")]] as [string, string][]) : []),
+      ])}
+      <div class="mke-panes">
+        ${editPaneOpen("wze", "sym", true)}
+          <section class="mke-sec">
+            <h3>${t("wz.sec.pick")}</h3>
+            ${
+              quick
+                ? `<div class="segmented mke-seg" role="group" aria-label="${t("wz.sec.pick")}">
+                    <button type="button" class="seg-btn" data-src="quick">${t("wiz.quickMenu")}</button>
+                    <button type="button" class="seg-btn" data-src="builder">${t("wz.src.catalog")}</button>
+                  </div>`
+                : ""
+            }
+            <div class="wz-quick" data-srcpane="quick"></div>
+            <div class="mke-stack" data-srcpane="builder">
+              <div class="mke-grid wz-cat">
+                <div class="mke-f"><label>${t("wiz.catalog")}</label><div data-slot="cat"></div></div>
+                <div class="mke-f"><label>${t("marker.heading")}</label><div data-slot="marker"></div></div>
+              </div>
+              <details class="wz-sidc">
+                <summary>${t("wz.sidcToggle")}</summary>
+                <div class="mke-f"><label for="wz-sidcin">${t("wiz.sidcInput")}</label>
+                  <div class="wz-sidc-row"><input id="wz-sidcin" data-sidcin inputmode="numeric" maxlength="30" placeholder="10032500001101000000" title="${t("tip.area.sidcRaw")}" />
+                  <button type="button" data-sidcgo>${t("wiz.sidcGo")}</button></div></div>
+              </details>
+            </div>
+          </section>
+          <section class="mke-sec" data-adjust>
+            <h3>${t("wz.sec.adjust")}</h3>
+            <p class="mke-hint" data-adjust-empty>${t("wz.pickFirst")}</p>
+            <div class="mke-stack" data-adjust-body hidden>
+              <div class="mke-f"><label id="wz-aff-l">${t("wiz.affiliation")}</label>
+                <div class="wz-aff" role="radiogroup" aria-labelledby="wz-aff-l">${AFFILIATIONS.map((a) => {
+                  const [main, sub] = affParts(a.label);
+                  return `<button type="button" role="radio" data-aff="${a.digit}" aria-checked="false"><img alt="" width="30" height="30"/><span>${esc(main)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+                }).join("")}</div></div>
+              <div class="mke-grid">
+                <div class="mke-f" title="${t("tip.wiz.echelon")}"><label>${t("wiz.echelon")}</label>
+                  <select data-ech aria-label="${t("wiz.echelon")}">${AMPLIFIERS.map((m) => `<option value="${m.digits}">${m.label}</option>`).join("")}</select></div>
+                <div class="mke-f" data-dirf title="${t("tip.wiz.dir")}"><label>${t("wiz.direction")}</label>
+                  <select data-dir aria-label="${t("wiz.direction")}">${DIRECTIONS.map((d) => `<option value="${d.degrees}">${d.label}</option>`).join("")}</select></div>
+              </div>
+              <div class="mke-grid" data-mods></div>
+            </div>
+          </section>
+        </div>
+        ${editPaneOpen("wze", "gen", false)}
+          <section class="mke-sec">
+            <h3>${t("mke.sec.label")}</h3>
+            <div class="mke-grid">
+              <div class="mke-f"><label>${t("wiz.unitText")}</label><input data-unit maxlength="60" aria-label="${t("wiz.unitText")}" title="${t("tip.mk.unit")}" /></div>
+              <div class="mke-f"><label>${t("wiz.aiText")}</label><input data-ai maxlength="120" aria-label="${t("wiz.aiText")}" title="${t("tip.mk.ai")}" /></div>
+            </div>
+          </section>
+          <section class="mke-sec">
+            <h3>${t("mke.sec.look")}</h3>
+            <div class="mke-f"><label>${t("marker.color")}</label>
+              <div class="mke-color"><input type="color" data-tint value="${esc(tint || "#000000")}" aria-label="${t("marker.color")}" />
+                <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div></div>
+            <label class="chk mke-lock" title="${t("tip.wiz.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${last.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("wiz.locked")}</span></label>
+            <label class="chk mke-lock" title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts ${last.timestamp !== false ? "checked" : ""}/> <span>${icon("clock", 14)} ${t("wiz.timestamp")}</span></label>
+          </section>
+        </div>
+        ${
+          hasAssign
+            ? `${editPaneOpen("wze", "asg", false)}
+          <section class="mke-sec">
+            ${ctx.layers ? `<div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.layers, ctx.layerId)}</div>` : ""}
+            ${
+              ctx.phases && ctx.phases.length > 1
+                ? `<div class="mke-f"><label>${t("phase.extra")}</label>${phaseMultiHtml("data-xphases", ctx.phases, [], ctx.phaseId, true)}</div>`
+                : ""
+            }
+            <label class="chk mke-lock" data-areaf title="${t("area.markerHint")}"><input type="checkbox" class="sw" role="switch" data-draw-area/> <span>${t("area.afterCreateMarker")}</span></label>
+          </section>
+        </div>`
+            : ""
+        }
+      </div>
+      <div class="mke-foot">
+        <span class="grow"></span>
+        <button type="button" class="primary" data-place disabled>${esc(submitLabel ?? t("wz.place"))}</button>
+      </div>
     </div>`;
   host.appendChild(wrap);
+  const dlg = wrap.querySelector<HTMLElement>(".wz")!;
+  const q = <T extends HTMLElement>(sel: string) => dlg.querySelector<T>(sel)!;
 
-  const body = wrap.querySelector<HTMLDivElement>(".wiz-body")!;
-  const config = wrap.querySelector<HTMLDivElement>(".wiz-config")!;
   const close = () => {
+    document.removeEventListener("keydown", onKey, true);
     wrap.remove();
     ctx.onClose?.();
   };
-  wrap.querySelector("[data-close]")!.addEventListener("click", close);
-  wrap.addEventListener("click", (e) => e.target === wrap && close());
-
-  // Im QuickMenü gewählte Fraktion — der Baukasten übernimmt sie als Vorauswahl.
-  let pickedAff: string | null = null;
-  const onIdentity = (identity: string) => {
-    pickedAff = IDENTITY_TO_AFFILIATION[identity] ?? pickedAff;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    if ((e.target as HTMLElement | null)?.closest?.(".cbx-pop")) return; // Suche im Klappmenü schließt zuerst
+    e.stopPropagation();
+    close();
   };
+  document.addEventListener("keydown", onKey, true);
+  q("[data-close]").addEventListener("click", close);
+  wrap.addEventListener("mousedown", (e) => e.target === wrap && close());
 
-  const last = loadLast();
-  let tab: "quick" | "builder" = last.tab === "builder" ? "builder" : "quick";
-  wrap.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", (x as HTMLElement).dataset.tab === tab));
-  wrap.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) =>
-    b.addEventListener("click", () => {
-      tab = b.dataset.tab as "quick" | "builder";
-      saveLast({ tab });
-      wrap.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", x === b));
-      render();
-    }),
-  );
+  const prev = q<HTMLImageElement>("[data-prev]");
+  const nameOut = q<HTMLElement>("[data-name]");
+  const sidcOut = q<HTMLElement>("[data-sidc]");
+  const echSel = q<HTMLSelectElement>("[data-ech]");
+  const dirSel = q<HTMLSelectElement>("[data-dir]");
+  const placeBtn = q<HTMLButtonElement>("[data-place]");
+  echSel.value = echelon;
+  dirSel.value = String(dir);
 
-  // ── Konfig-Panel für einen gewählten Eintrag ────────────────────────────
-  function configure(entry: CatalogEntry, identity: string | null, btn?: QuickMenuButton): void {
-    // Zugehörigkeit aus dem QuickMenü hat Vorrang, sonst gilt der zuletzt gesetzte Marker
-    let aff = identity ? IDENTITY_TO_AFFILIATION[identity] ?? "1" : last.aff ?? "1";
-    let echelon = last.echelon ?? "00";
-    let dir = typeof last.dir === "number" ? last.dir : -1;
-    let lockV = last.locked ?? !!entry.defaultLocked;
-    let tsV = last.timestamp ?? entry.defaultTimestampVisible !== false;
-    let drawAreaV = false; // Bereich zeichnen gilt nur für diesen Marker (wird nicht gemerkt)
-    const modDefs: Record<string, import("./catalog").ModifierOption[]> | null =
-      (mods && entry.subCategory && (mods as ModifierCatalog)[entry.subCategory]) || null;
-    let advOpen = !!last.advOpen;
-    let tint = last.tint ?? ""; // eigene Markerfarbe (leer = Standard)
-    const modSel: SidcModifiers = {};
-
-    const buildSidc = () => {
-      let s =
-        echelon !== "00"
-          ? withAffiliationAndEchelon(entry.sidc, aff, echelon)
-          : withAffiliation(entry.sidc, aff);
-      return withModifiers(s, modSel);
+  // ── Vorschau + Anpassen ───────────────────────────────────────────────
+  const paint = () => {
+    const sidc = buildSidc();
+    prev.hidden = !sidc;
+    // Bild wird wiederverwendet: Rückfall-Markierung (installIconFallback) zurücksetzen, sonst bleibt es beim nächsten Symbol leer
+    const setImg = (img: HTMLImageElement, src: string) => {
+      if (img.getAttribute("src") === src) return;
+      delete img.dataset.msFallback;
+      img.src = src;
     };
-
-    const MOD_LABELS: Record<string, string> = {
-      modifier1: t("wiz.modifier1"),
-      modifier2: t("wiz.modifier2"),
-      modifier3: t("wiz.modifier3"),
-      modifier4: t("wiz.modifier4"),
-    };
-    const MOD_KEY: Record<string, keyof SidcModifiers> = {
-      modifier1: "m1",
-      modifier2: "m2",
-      modifier3: "m3",
-      modifier4: "m4",
-    };
-    const advPanel = () => {
-      if (!modDefs) return "";
-      const groups = ["modifier1", "modifier2", "modifier3", "modifier4"].filter(
-        (g) => (modDefs[g] ?? []).length,
-      );
-      return `<div class="wiz-adv">
-        <div class="wiz-adv-h">${t("wiz.advanced")}</div>
-        ${groups
+    if (sidc) setImg(prev, iconSrc(sidc, 44));
+    nameOut.textContent = entry ? translate(entry.name) : t("wz.none");
+    nameOut.classList.toggle("muted", !entry);
+    sidcOut.textContent = sidc;
+    q("[data-adjust-empty]").hidden = !!entry;
+    q("[data-adjust-body]").hidden = !entry;
+    placeBtn.disabled = !entry;
+    dlg.querySelectorAll<HTMLButtonElement>("[data-aff]").forEach((b) => {
+      const on = b.dataset.aff === aff;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+      const img = b.querySelector("img")!;
+      if (entry) setImg(img, iconSrc(withAffiliation(entry.sidc, b.dataset.aff!), 30));
+    });
+    q("[data-dirf]").hidden = quickBtn?.needsDirection === false;
+    const areaF = dlg.querySelector<HTMLElement>("[data-areaf]");
+    if (areaF) areaF.hidden = !!entry?.isMultiPointLine;
+  };
+  const MOD_KEY: Record<string, keyof SidcModifiers> = { modifier1: "m1", modifier2: "m2", modifier3: "m3", modifier4: "m4" };
+  const paintMods = () => {
+    const host = q<HTMLElement>("[data-mods]");
+    const md: Record<string, ModifierOption[]> | null =
+      (entry && mods && entry.subCategory && (mods as ModifierCatalog)[entry.subCategory]) || null;
+    host.innerHTML = md
+      ? ["modifier1", "modifier2", "modifier3", "modifier4"]
+          .filter((g) => (md[g] ?? []).length)
           .map((g) => {
             const key = MOD_KEY[g];
             const cur = modSel[key] ?? 0;
-            return `<label>${MOD_LABELS[g]}</label><select data-mod="${key}">
+            return `<div class="mke-f"><label>${t("wiz." + g)}</label><select data-mod="${key}" aria-label="${t("wiz." + g)}">
               <option value="0">—</option>
-              ${modDefs[g]
-                .map((o) => `<option value="${o.code}" ${o.code === cur ? "selected" : ""}>${o.description}</option>`)
-                .join("")}
-            </select>`;
+              ${md[g].map((o) => `<option value="${o.code}" ${o.code === cur ? "selected" : ""}>${esc(o.description)}</option>`).join("")}
+            </select></div>`;
           })
-          .join("")}
-      </div>`;
-    };
+          .join("")
+      : "";
+    host.hidden = !md;
+    host.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        modSel[sel.dataset.mod as keyof SidcModifiers] = Number(sel.value) || 0; // 0 setzt die Stelle aktiv zurück
+        paint();
+      });
+      enhanceSelect(sel);
+    });
+  };
+  /** Neues Symbol gewählt (QuickMenü, Katalog oder SIDC-Nummer). */
+  const setEntry = (e: CatalogEntry | null, btn: QuickMenuButton | null = null) => {
+    const changed = e !== entry;
+    entry = e;
+    quickBtn = btn;
+    if (changed) modSel = {};
+    if (e && !lockTouched) q<HTMLInputElement>("[data-lock]").checked = !!e.defaultLocked;
+    if (e && !tsTouched) q<HTMLInputElement>("[data-ts]").checked = e.defaultTimestampVisible !== false;
+    paintMods();
+    paint();
+  };
 
-    const draw = () => {
-      config.hidden = false;
-      config.classList.toggle("adv", advOpen && !!modDefs);
-      config.innerHTML = `
-       <div class="wiz-cfg-main">
-        <div class="wiz-cfg-title">
-          <img src="${iconSrc(buildSidc())}" width="34" height="34" data-hide-on-error/>
-          <strong>${esc(entry.name)}</strong>
-        </div>
-        <label>${t("wiz.affiliation")}</label>
-        <div class="wiz-aff">${AFFILIATIONS.map(
-          (a) => `<button data-aff="${a.digit}" class="${a.digit === aff ? "active" : ""}">${a.label}</button>`,
-        ).join("")}</div>
-        <label>${t("wiz.echelon")}</label><select data-echelon aria-label="${t("wiz.echelon")}" title="${t("tip.wiz.echelon")}">${AMPLIFIERS.map(
-          (m) => `<option value="${m.digits}" ${m.digits === echelon ? "selected" : ""}>${m.label}</option>`,
-        ).join("")}</select>
-        ${
-          btn?.needsDirection !== false
-            ? `<label>${t("wiz.direction")}</label><div class="wiz-dir" title="${t("tip.wiz.dir")}">${DIRECTIONS.map(
-                (d) => `<button data-dir="${d.degrees}" class="${d.degrees === dir ? "active" : ""}">${d.label}</button>`,
-              ).join("")}</div>`
-            : ""
-        }
-        <label>${t("wiz.unitText")}</label><input data-unit maxlength="60" aria-label="${t("wiz.unitText")}" title="${t("tip.mk.unit")}" />
-        <label>${t("wiz.aiText")}</label><input data-ai maxlength="120" aria-label="${t("wiz.aiText")}" title="${t("tip.mk.ai")}" />
-        ${
-          ctx.layers
-            ? `<label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.layers, ctx.layerId)}`
-            : ""
-        }
-        ${
-          ctx.phases && ctx.phases.length > 1
-            ? `<label>${t("phase.extra")}</label>${phaseMultiHtml("data-xphases", ctx.phases, [], ctx.phaseId)}`
-            : ""
-        }
-        <label>${t("marker.color")}</label>
-        <div class="row"><input type="color" data-tint value="${tint || "#000000"}" aria-label="${t("marker.color")}" />
-          <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div>
-        <div class="wiz-flags">
-          <label title="${t("tip.wiz.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${lockV ? "checked" : ""}/> ${t("wiz.locked")}</label>
-          <label title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts ${tsV ? "checked" : ""}/> ${t("wiz.timestamp")}</label>
-        </div>
-        <label class="chk" title="${t("area.markerHint")}"><input type="checkbox" class="sw" role="switch" data-draw-area ${drawAreaV ? "checked" : ""}/> <span>${t("area.afterCreateMarker")}</span></label>
-        ${modDefs ? `<button class="wiz-adv-toggle">${advOpen ? "▾" : "▸"} ${t("wiz.advanced")}</button>` : ""}
-        <button class="primary wiz-place">${t("wiz.place")}</button>
-       </div>
-       ${advOpen ? advPanel() : ""}`;
+  dlg.querySelectorAll<HTMLButtonElement>("[data-aff]").forEach((b, i, all) => {
+    b.addEventListener("click", () => {
+      aff = b.dataset.aff!;
+      setMarkerItems();
+      paint();
+    });
+    b.addEventListener("keydown", (e) => {
+      if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+      e.preventDefault();
+      const n = all[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length];
+      n.click();
+      n.focus();
+    });
+  });
+  echSel.addEventListener("change", () => {
+    echelon = echSel.value;
+    paint();
+  });
+  dirSel.addEventListener("change", () => (dir = Number(dirSel.value)));
+  q<HTMLInputElement>("[data-lock]").addEventListener("change", () => (lockTouched = true));
+  q<HTMLInputElement>("[data-ts]").addEventListener("change", () => (tsTouched = true));
+  q<HTMLInputElement>("[data-tint]").addEventListener("input", (e) => (tint = (e.target as HTMLInputElement).value));
+  q("[data-tint-reset]").addEventListener("click", () => {
+    tint = "";
+    q<HTMLInputElement>("[data-tint]").value = "#000000";
+  });
 
-      config.querySelectorAll<HTMLButtonElement>("[data-aff]").forEach((b) =>
-        b.addEventListener("click", () => {
-          aff = b.dataset.aff!;
-          draw();
-        }),
-      );
-      config.querySelector<HTMLSelectElement>("[data-echelon]")?.addEventListener("change", (e) => {
-        echelon = (e.target as HTMLSelectElement).value;
-        draw();
-      });
-      config.querySelectorAll<HTMLButtonElement>("[data-dir]").forEach((b) =>
-        b.addEventListener("click", () => {
-          dir = Number(b.dataset.dir);
-          draw();
-        }),
-      );
-      config.querySelector(".wiz-adv-toggle")?.addEventListener("click", () => {
-        advOpen = !advOpen;
-        draw();
-      });
-      config.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) =>
-        sel.addEventListener("change", () => {
-          const k = sel.dataset.mod as keyof SidcModifiers;
-          modSel[k] = Number(sel.value) || 0; // 0 setzt die SIDC-Stelle aktiv zurück
-          draw();
-        }),
-      );
-      config.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach(enhanceSelect);
-      config.querySelector<HTMLInputElement>("[data-draw-area]")?.addEventListener("change", (e) => (drawAreaV = (e.target as HTMLInputElement).checked));
-      config.querySelector<HTMLInputElement>("[data-lock]")?.addEventListener("change", (e) => (lockV = (e.target as HTMLInputElement).checked));
-      config.querySelector<HTMLInputElement>("[data-ts]")?.addEventListener("change", (e) => (tsV = (e.target as HTMLInputElement).checked));
-      config.querySelector<HTMLInputElement>("[data-tint]")?.addEventListener("input", (e) => {
-        tint = (e.target as HTMLInputElement).value; // ohne draw(): Farbwähler bleibt offen
-      });
-      config.querySelector("[data-tint-reset]")?.addEventListener("click", () => {
-        tint = "";
-        draw();
-      });
-      const place = () => {
-        const sidc = buildSidc();
-        saveLast({
-          tab: "quick",
-          aff,
-          echelon,
-          dir,
-          tint,
-          locked: config.querySelector<HTMLInputElement>("[data-lock]")!.checked,
-          timestamp: config.querySelector<HTMLInputElement>("[data-ts]")!.checked,
-          advOpen,
-        });
-        onPick({
-          sidc,
-          unit_text: config.querySelector<HTMLInputElement>("[data-unit]")!.value,
-          ai_text: config.querySelector<HTMLInputElement>("[data-ai]")!.value,
-          layer_id: config.querySelector<HTMLSelectElement>("[data-layer]")?.value || null,
-          extra_phase_ids: readPhaseMulti(config, "data-xphases"),
-          locked: config.querySelector<HTMLInputElement>("[data-lock]")!.checked,
-          timestamp_visible: config.querySelector<HTMLInputElement>("[data-ts]")!.checked,
-          rotation_degrees: dir,
-          tint,
-          is_multipoint: !!entry.isMultiPointLine,
-          max_line_points: entry.maxLinePoints ?? 0,
-          draw_area: drawAreaV && !entry.isMultiPointLine,
-        });
-        close();
-      };
-      config.querySelector(".wiz-place")!.addEventListener("click", place);
-      // gleicher Button oben neben „Zurück", damit man nicht nach unten scrollen muss
-      const qnav = body.querySelector(".wiz-quick");
-      qnav?.querySelector(".wiz-place-top")?.remove();
-      const top = document.createElement("button");
-      top.className = "primary wiz-place-top";
-      top.textContent = t("wiz.place");
-      top.addEventListener("click", place);
-      const bk = qnav?.querySelector(".wiz-back");
-      if (bk) bk.after(top);
-      else qnav?.prepend(top);
-    };
-    draw();
+  // ── Katalog: Kategorie + Marker durchsuchbar ──────────────────────────
+  let catKey = "";
+  const markerBox = combobox([], { placeholder: t("marker.heading") }, (v) => {
+    setEntry(cats.flatMap((c) => c.entries).find((e) => e.sidc + "|" + e.name === v) ?? null);
+    markQuick(null);
+  });
+  function setMarkerItems(): void {
+    const items = catKey
+      ? (cats!.find((c) => c.key === catKey)?.entries ?? []).map((e) => ({
+          value: e.sidc + "|" + e.name,
+          label: translate(e.name),
+          icon: iconSrc(withAffiliation(e.sidc, aff), 22),
+        }))
+      : cats!.flatMap((c) =>
+          c.entries.map((e) => ({ value: e.sidc + "|" + e.name, label: translate(e.name), sub: c.label, icon: iconSrc(withAffiliation(e.sidc, aff), 22) })),
+        );
+    markerBox.setItems(items);
+    if (entry) markerBox.set(entry.sidc + "|" + entry.name);
   }
+  const catBox = combobox(
+    [{ value: "", label: t("wiz.builder.allCats") }, ...cats.map((c) => ({ value: c.key, label: c.label, sub: `${c.entries.length}` }))],
+    { placeholder: t("wiz.catalog") },
+    (v) => {
+      catKey = v;
+      setMarkerItems();
+    },
+  );
+  q('[data-slot="cat"]').replaceWith(catBox.el);
+  q('[data-slot="marker"]').replaceWith(markerBox.el);
+  catBox.set("");
+  setMarkerItems();
+  const syncCatalog = () => {
+    if (!entry) return;
+    const cat = cats.find((c) => c.entries.includes(entry!));
+    catKey = cat?.key ?? "";
+    catBox.set(catKey);
+    setMarkerItems();
+  };
 
-  // ── Baum-/Listen-Rendering ─────────────────────────────────────────────
-  function render(): void {
-    config.hidden = true;
-    body.innerHTML = "";
-
-    if (tab === "builder") {
-      void import("./builder").then(({ renderMarkerBuilder }) =>
-        renderMarkerBuilder(body, {
-          templateFields: true,
-          ctx,
-          defaultAffiliation: pickedAff ?? last.aff ?? "3",
-          submitLabel: t("wiz.place"),
-          onTemplate: (tpl) => {
-            saveLast({ tab: "builder", aff: tpl.sidc[3] });
-            onPick(tpl);
-            close();
-          },
-        }),
-      );
+  // SIDC-Nummer → nächstpassender Marker, übernehmen und gleich platzieren
+  const sidcIn = q<HTMLInputElement>("[data-sidcin]");
+  const sidcGo = () => {
+    const hit = matchSidcInput(cats, sidcIn.value);
+    if (!hit) {
+      sidcIn.classList.add("invalid");
       return;
     }
-
-    if (!quick) {
-      body.innerHTML = `<p class="muted">${t("wiz.noQuick")}</p>`;
-      return;
+    if (hit.aff) aff = hit.aff;
+    if (hit.echelon) echelon = echSel.value = hit.echelon;
+    setEntry(hit.entry);
+    if (hit.mods) {
+      modSel = { ...hit.mods };
+      paintMods();
+      paint();
     }
-    renderQuick(body, quick.categoryRows.flatMap((r) => r.categories), cats!, configure, onIdentity);
-  }
+    syncCatalog();
+    markQuick(null);
+    place();
+  };
+  q("[data-sidcgo]").addEventListener("click", sidcGo);
+  sidcIn.addEventListener("input", () => sidcIn.classList.remove("invalid"));
+  sidcIn.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sidcGo();
+    }
+  });
 
-  render();
+  // ── QuickMenü ─────────────────────────────────────────────────────────
+  const quickHost = q<HTMLElement>("[data-srcpane=quick]");
+  function markQuick(btnEl: HTMLElement | null): void {
+    quickHost.querySelectorAll(".wz-qbtn.active").forEach((b) => b.classList.remove("active"));
+    btnEl?.classList.add("active");
+  }
+  if (quick)
+    renderQuick(quickHost, quick.categoryRows.flatMap((r) => r.categories), cats, (e, identity, btn, el) => {
+      if (identity) aff = IDENTITY_TO_AFFILIATION[identity] ?? aff;
+      setEntry(e, btn);
+      syncCatalog();
+      markQuick(el);
+    }, (identity) => {
+      aff = IDENTITY_TO_AFFILIATION[identity] ?? aff;
+      setMarkerItems();
+      paint();
+    });
+
+  const showSrc = (v: "quick" | "builder") => {
+    src = v;
+    dlg.querySelectorAll<HTMLButtonElement>("[data-src]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.src === v);
+      b.setAttribute("aria-pressed", String(b.dataset.src === v));
+    });
+    dlg.querySelectorAll<HTMLElement>("[data-srcpane]").forEach((p) => (p.hidden = p.dataset.srcpane !== v));
+  };
+  dlg.querySelectorAll<HTMLButtonElement>("[data-src]").forEach((b) => b.addEventListener("click", () => showSrc(b.dataset.src as "quick" | "builder")));
+  showSrc(src);
+
+  // ── Platzieren ────────────────────────────────────────────────────────
+  function place(): void {
+    if (!entry) return;
+    const lock = q<HTMLInputElement>("[data-lock]").checked;
+    const ts = q<HTMLInputElement>("[data-ts]").checked;
+    const dirOn = quickBtn?.needsDirection !== false;
+    saveLast({ tab: src, aff, echelon, dir, tint, locked: lock, timestamp: ts });
+    onPick({
+      sidc: buildSidc(),
+      unit_text: q<HTMLInputElement>("[data-unit]").value,
+      ai_text: q<HTMLInputElement>("[data-ai]").value,
+      layer_id: dlg.querySelector<HTMLSelectElement>("[data-layer]")?.value || null,
+      extra_phase_ids: readPhaseMulti(dlg, "data-xphases"),
+      locked: lock,
+      timestamp_visible: ts,
+      rotation_degrees: dirOn ? dir : -1,
+      tint,
+      is_multipoint: !!entry.isMultiPointLine,
+      max_line_points: entry.maxLinePoints ?? 0,
+      draw_area: !!dlg.querySelector<HTMLInputElement>("[data-draw-area]")?.checked && !entry.isMultiPointLine,
+    });
+    close();
+  }
+  placeBtn.addEventListener("click", place);
+
+  paintMods();
+  paint();
+  wireEditTabs(dlg);
 }
 
+/** QuickMenü als Kachelraster mit Brotkrumen-Zurück; Gruppen tragen einen Pfeil, Marker nicht. */
 function renderQuick(
   host: HTMLElement,
-  categories: import("./catalog").QuickMenuCategory[],
+  categories: QuickMenuCategory[],
   cats: CatalogCategory[],
-  configure: (e: CatalogEntry, identity: string | null, btn?: QuickMenuButton) => void,
+  pick: (e: CatalogEntry, identity: string | null, btn: QuickMenuButton, el: HTMLElement) => void,
   onIdentity: (identity: string) => void,
 ): void {
-  const nav = document.createElement("div");
-  nav.className = "wiz-quick";
-  host.appendChild(nav);
-
   const isMain = (label: string) => /^\s*main\s*$/i.test(label);
+  const head = (crumb: string, back: (() => void) | null) => {
+    host.innerHTML = "";
+    if (!back) return;
+    const bar = document.createElement("div");
+    bar.className = "wz-crumb";
+    bar.innerHTML = `<button type="button" class="wz-back">${icon("back", 14)}<span>${t("common.back")}</span></button><span class="wz-crumb-t">${esc(crumb)}</span>`;
+    bar.querySelector("button")!.addEventListener("click", back);
+    host.appendChild(bar);
+  };
+  const tile = (label: string, group: boolean) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "wz-qbtn" + (group ? " group" : "");
+    b.innerHTML = `<span>${esc(label)}</span>${group ? icon("chevron", 14) : ""}`;
+    return b;
+  };
+  const grid = () => {
+    const g = document.createElement("div");
+    g.className = "wz-qgrid";
+    host.appendChild(g);
+    return g;
+  };
 
-  const renderButtons = (
-    rows: import("./catalog").QuickMenuRow[],
-    identity: string | null,
-    back: () => void,
-  ) => {
+  const renderButtons = (rows: QuickMenuRow[], identity: string | null, crumb: string, back: () => void) => {
     // Ebene mit nur einer Gruppe → direkt hineinspringen (Punkt „Main"/leere Zwischenstufen)
     const flat = rows.flatMap((r) => r.buttons);
     if (flat.length === 1 && flat[0].isGroup && flat[0].nestedRows.length) {
-      renderButtons(flat[0].nestedRows, identity, back);
+      renderButtons(flat[0].nestedRows, identity, crumb, back);
       return;
     }
-    nav.innerHTML = `<button class="wiz-back">${t("wiz.back")}</button>`;
-    nav.querySelector(".wiz-back")!.addEventListener("click", back);
+    head(crumb, back);
     for (const row of rows) {
-      const rEl = document.createElement("div");
-      rEl.className = "wiz-row";
+      const g = grid();
       for (const btn of row.buttons) {
         const label = translate(btn.buttonLanguageKey) || btn.markerDescription;
-        if (isMain(label) && !(btn.isGroup && btn.nestedRows.length)) continue;
-        const b = document.createElement("button");
-        b.className = "wiz-qbtn";
-        b.textContent = btn.isGroup && btn.nestedRows.length ? "↳ " + label : label; // ↳ = Kategorie, ohne = Marker
+        const group = btn.isGroup && btn.nestedRows.length > 0;
+        if (isMain(label) && !group) continue;
+        const b = tile(label, group);
         b.addEventListener("click", () => {
-          if (btn.isGroup && btn.nestedRows.length) {
-            renderButtons(btn.nestedRows, identity, () => renderButtons(rows, identity, back));
+          if (group) {
+            renderButtons(btn.nestedRows, identity, label, () => renderButtons(rows, identity, crumb, back));
           } else {
             const e = findEntry(cats, btn.markerDescription);
-            if (e) configure(e, identity, btn);
+            if (e) pick(e, identity, btn, b);
             else toast(`${t("wiz.notInCatalog")}: ${btn.markerDescription}`, { kind: "warn" });
           }
         });
-        rEl.appendChild(b);
+        g.appendChild(b);
       }
-      if (rEl.childElementCount) nav.appendChild(rEl);
+      if (!g.childElementCount) g.remove();
     }
   };
 
-  const openSubs = (cat: import("./catalog").QuickMenuCategory, back: () => void) => {
+  const openSubs = (cat: QuickMenuCategory, back: () => void) => {
     const ident = cat.setsIdentity ? cat.identity : null;
     if (ident) onIdentity(ident);
-    const subs = cat.subCategories.filter(
-      (s) => !isMain(translate(s.buttonLanguageKey || s.subCategoryName)),
-    );
+    const catLabel = translate(cat.buttonLanguageKey || cat.categoryName);
+    const subs = cat.subCategories.filter((s) => !isMain(translate(s.buttonLanguageKey || s.subCategoryName)));
     const eff = subs.length ? subs : cat.subCategories;
     if (eff.length === 1) {
-      renderButtons(eff[0].rows, ident, back);
+      renderButtons(eff[0].rows, ident, catLabel, back);
       return;
     }
-    nav.innerHTML = `<button class="wiz-back">${t("wiz.back")}</button>`;
-    nav.querySelector(".wiz-back")!.addEventListener("click", back);
+    head(catLabel, back);
+    const g = grid();
     for (const sub of eff) {
-      const sb = document.createElement("button");
-      sb.className = "wiz-qbtn";
-      sb.textContent = "↳ " + translate(sub.buttonLanguageKey || sub.subCategoryName);
-      sb.addEventListener("click", () => renderButtons(sub.rows, ident, () => openSubs(cat, back)));
-      nav.appendChild(sb);
+      const label = translate(sub.buttonLanguageKey || sub.subCategoryName);
+      const sb = tile(label, true);
+      sb.addEventListener("click", () => renderButtons(sub.rows, ident, label, () => openSubs(cat, back)));
+      g.appendChild(sb);
     }
   };
 
@@ -436,13 +573,13 @@ function renderQuick(
       openSubs(categories[0], top);
       return;
     }
-    nav.innerHTML = "";
+    head("", null);
+    const g = grid();
     for (const cat of categories) {
-      const b = document.createElement("button");
-      b.className = "wiz-qbtn wiz-qcat";
-      b.textContent = "↳ " + translate(cat.buttonLanguageKey || cat.categoryName);
+      const b = tile(translate(cat.buttonLanguageKey || cat.categoryName), true);
+      b.classList.add("cat");
       b.addEventListener("click", () => openSubs(cat, top));
-      nav.appendChild(b);
+      g.appendChild(b);
     }
   };
   top();

@@ -119,6 +119,7 @@ export function wireAreaFields(host: HTMLElement, f: AreaFields, wizardHost: HTM
           if (ai && !ai.value.trim() && tpl.ai_text) ai.value = tpl.ai_text;
         },
         { onClose: restore },
+        t("common.apply"),
       );
       // Kein Katalog o. Ä.: der Wizard hat sich gar nicht geöffnet → Dialog wieder zeigen
       const opened = [...wizardHost.querySelectorAll(".wiz-backdrop")].some((w) => !before.has(w));

@@ -3874,3 +3874,79 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .annot-text .annot-delyes { display: inline-flex; align-items: center; gap: .35rem; height: 1.75rem; padding: 0 .6rem; border: 0; border-radius: calc(var(--r-sm) - 2px);
   background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font-size: .78rem; font-weight: 600; white-space: nowrap; }
 .annot-text .annot-delyes:hover { background: color-mix(in srgb, var(--danger) 26%, transparent); }
+
+/* ── Marker setzen (sidc/wizard.ts): Vorschau oben, Reiter Symbol | Allgemein | Zuordnung ── */
+.wiz.wz { width: min(38rem, 96vw); max-height: calc(100dvh - 2rem); padding: 0; font-size: .9rem; background: var(--surface-2); color: var(--fg);
+  border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 12px 32px rgb(0 0 0 / .45); display: flex; flex-direction: column; overflow: hidden;
+  scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+:root[data-theme="light"] .wiz.wz { box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.wz .mke-panes { flex: 1; min-height: 0 !important; overflow-y: auto; }
+/* feste Höhe: kein Springen beim Reiterwechsel oder beim Blättern im QuickMenü */
+.wiz.wz { height: min(46rem, calc(100dvh - 2rem)); }
+.wz .mke-color { max-width: calc(50% - .375rem); }
+@media (max-width: 30rem) { .wz .mke-color { max-width: none; } }
+.wz .mke-foot { margin-top: 0; }
+.wz .mke-seg { align-self: flex-start; }
+.wz .mke-seg .seg-btn { flex: none; min-width: 7.5rem; padding: 0 .9rem; }
+.wz [data-srcpane][hidden], .wz [data-mods][hidden], .wz [data-dirf][hidden], .wz [data-areaf][hidden], .wz [data-adjust-body][hidden], .wz .mke-hint[hidden] { display: none; }
+/* Vorschau-Leiste */
+.wz-sym { display: flex; align-items: center; gap: .85rem; min-height: 4.25rem; padding: .7rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+.wz-sym-img { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-sm); background: var(--surface-2); }
+.wz-sym-img img { width: 44px; height: 44px; object-fit: contain; }
+.wz-sym-img img[hidden] { display: none; }
+.wz-sym-t { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.wz-sym-t strong { font-size: 1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-sym-t strong.muted { color: var(--muted); font-weight: 500; }
+.wz-sym-t code { font-size: .74rem; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; overflow-wrap: anywhere; }
+.wz-sym-t code:empty { display: none; }
+/* QuickMenü als Kachelraster */
+.wz-quick { display: flex; flex-direction: column; gap: .5rem; }
+.wz-crumb { display: flex; align-items: center; gap: .6rem; min-height: 2rem; }
+.wz-back { display: inline-flex; align-items: center; gap: .35rem; height: 2rem; padding: 0 .6rem 0 .45rem; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--muted); font-size: .82rem; font-weight: 600; }
+.wz-back:hover { color: var(--fg); background: var(--elevated); }
+.wz-crumb-t { font-size: .85rem; font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: .4rem; }
+.wz-qbtn { display: flex; align-items: center; justify-content: space-between; gap: .4rem; min-height: 2.5rem; padding: .4rem .65rem; text-align: start;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: .84rem; font-weight: 500; line-height: 1.25; }
+.wz-qbtn span { min-width: 0; overflow-wrap: anywhere; }
+.wz-qbtn .ic { flex: none; color: var(--muted); }
+.wz-qbtn:hover { background: var(--elevated); border-color: color-mix(in srgb, var(--fg) 22%, var(--border)); }
+.wz-qbtn.cat { font-weight: 600; }
+.wz-qbtn.active { background: var(--accent-weak); border-color: var(--accent); font-weight: 600; }
+.wz-qbtn:focus-visible, .wz-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Katalog */
+.wz .wz-cat { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.wz .cbx-trigger { height: 2.2rem; min-height: 2.2rem; padding: 0 .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); font-size: .88rem; }
+.wz .cbx-trigger span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz .cbx-trigger:hover { border-color: color-mix(in srgb, var(--fg) 22%, var(--border)); }
+.wz .cbx-pop { background: var(--elevated); border-color: var(--border); box-shadow: 0 8px 24px rgb(0 0 0 / .4); }
+.wz .cbx-list li.sel { background: var(--accent-weak); }
+.wz-sidc { border-radius: var(--r-sm); }
+.wz-sidc > summary { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; font-size: .82rem; font-weight: 600; color: var(--muted); list-style: none; }
+.wz-sidc > summary::-webkit-details-marker { display: none; }
+.wz-sidc > summary::before { content: ""; width: .4rem; height: .4rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s cubic-bezier(.16, 1, .3, 1); }
+.wz-sidc[open] > summary::before { transform: rotate(45deg); }
+.wz-sidc > summary:hover { color: var(--fg); }
+.wz-sidc[open] > summary { margin-bottom: .5rem; }
+.wz-sidc-row { display: flex; gap: .4rem; }
+.wz-sidc-row input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.wz-sidc-row button { flex: none; height: 2.2rem; padding: 0 .8rem; font-size: .84rem; white-space: nowrap; }
+.wz input.invalid { border-color: var(--danger); }
+/* Zugehörigkeit: Symbol in allen vier Rahmen zur Auswahl */
+.wz-aff { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.wz-aff button { display: flex; flex-direction: column; align-items: center; gap: .2rem; min-height: 4.6rem; padding: .45rem .3rem; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); font-size: .8rem; font-weight: 600; line-height: 1.2; text-align: center; }
+.wz-aff button img { width: 30px; height: 30px; object-fit: contain; }
+.wz-aff button small { font-size: .7rem; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; }
+.wz-aff button:hover { background: var(--elevated); }
+.wz-aff button[aria-checked="true"] { background: var(--accent-weak); border-color: var(--accent); }
+.wz-aff button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* enhanceSelect blendet das echte <select> mit hidden aus – .mk-edit select setzt sonst display:flex */
+.mk-edit select[hidden] { display: none; }
+.mk-edit .cbx-trigger { height: 2.2rem; min-height: 2.2rem; padding: 0 .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); font-size: .88rem; }
+@media (max-width: 30rem) {
+  .wz .wz-cat, .wz .mke-grid { grid-template-columns: minmax(0, 1fr); }
+  .wz-aff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) { .wz-sidc > summary::before { transition: none; } }
