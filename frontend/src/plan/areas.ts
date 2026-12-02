@@ -4,6 +4,7 @@
 // öffentlichen Ansicht). Die Größe (Fläche bzw. Länge) steht klein unter dem Stern (updateAreaSizes).
 import type * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
+import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
 import { toast } from "../notify";
@@ -104,12 +105,11 @@ export function initAreas(ctx: PlanCtx): void {
     }
   }
   // Farbe: eigene Bereichsfarbe, sonst Sternfarbe, sonst gelb (pink bei Missionsbau-Notizen)
-  const areaColorOf = (o: Annot | Marker | undefined): string => {
-    if (!o) return AREA_COL.all;
-    if (o.area?.color) return o.area.color;
-    if ("text" in o) return o.color || (isNotesAnnot(o) ? AREA_COL.mb : AREA_COL.all);
+  const areaDefaultColor = (o: Annot | Marker | undefined): string => {
+    if (o && "text" in o) return o.color || (isNotesAnnot(o) ? AREA_COL.mb : AREA_COL.all);
     return AREA_COL.all;
   };
+  const areaColorOf = (o: Annot | Marker | undefined): string => o?.area?.color || areaDefaultColor(o);
   const ownerOpacity = (o: Annot | Marker): number => ("text" in o ? annotOpacity(o) : phaseOpacity(o));
 
   function areaFC(): GeoJSON.FeatureCollection {
@@ -284,7 +284,11 @@ export function initAreas(ctx: PlanCtx): void {
       <div class="mke-panes">
       <section class="mke-sec">
         <h3>${t("mke.sec.look")}</h3>
-        <div class="mke-f"><label>${t("area.color")}</label><div class="line-colors mke-colors" data-as-colorbox></div></div>
+        <div class="mke-f"><label>${t("area.color")}</label>
+          <div class="mke-colors as-colors">
+            <button type="button" class="as-def" data-as-default style="background:${esc(areaDefaultColor(o))}" title="${t("area.colorDefault")}" aria-label="${t("area.colorDefault")}"></button>
+            <div class="line-colors" data-as-colorbox></div>
+          </div></div>
         <div class="mke-f"><label>${t("line.width")}</label>
           <div class="mke-range"><input type="range" data-as-width min="0" max="${widths.length - 1}" step="1" value="${wIdx0}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx0]}" />
             <span data-as-widthv>${widths[wIdx0]}</span></div></div>
@@ -306,7 +310,28 @@ export function initAreas(ctx: PlanCtx): void {
     document.body.appendChild(back);
     const q = <T extends HTMLElement>(sel: string): T | null => back.querySelector<T>(sel);
     let pickedColor = hexToPacked(areaColorOf(o));
-    wireColorBox(q("[data-as-colorbox]")!, ctx.lineColors, () => pickedColor, (c) => (pickedColor = c));
+    // Standardfarbe = keine eigene Farbe am Bereich (folgt Stern-/Notizfarbe)
+    let useDefault = !before.color;
+    const colorBox = q("[data-as-colorbox]")!;
+    const defBtn = q<HTMLButtonElement>("[data-as-default]")!;
+    const paintDefault = (): void => {
+      defBtn.classList.toggle("active", useDefault);
+      defBtn.setAttribute("aria-pressed", String(useDefault));
+      if (useDefault) colorBox.querySelectorAll(".active").forEach((x) => x.classList.remove("active"));
+    };
+    wireColorBox(colorBox, ctx.lineColors, () => pickedColor, (c) => {
+      pickedColor = c;
+      useDefault = false;
+      paintDefault();
+    });
+    defBtn.addEventListener("click", () => {
+      useDefault = true;
+      pickedColor = hexToPacked(areaDefaultColor(o));
+      const free = colorBox.querySelector<HTMLInputElement>("[data-dfree]");
+      if (free) free.value = areaDefaultColor(o);
+      paintDefault();
+    });
+    paintDefault();
     const readPattern = wirePatternPicker(back, "data-as-pattern");
     const closedIn = q<HTMLInputElement>("[data-as-closed]")!;
     const fillIn = q<HTMLInputElement>("[data-as-fill]")!;
@@ -346,7 +371,7 @@ export function initAreas(ctx: PlanCtx): void {
       const after: AnnotArea = {
         pts: cur.area.pts,
         closed: closedIn.checked && canClose,
-        color: packedToHex(pickedColor),
+        ...(useDefault ? {} : { color: packedToHex(pickedColor) }),
         width: widths[Number(wr.value)] ?? 2.5,
         pattern: readPattern(),
         strength: normStrength(q<HTMLInputElement>("[data-as-strength]")!.value),

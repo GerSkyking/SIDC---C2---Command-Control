@@ -4050,3 +4050,10 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .area-bar.ws-palette .area-ok:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
 .area-bar.ws-palette .area-del { color: var(--danger); }
 .area-bar.ws-palette .area-del:hover { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+/* Bereich: Standardfarbe als eigenes Feld vor der Farbreihe, abgesetzt durch einen Trenner */
+.mk-edit .as-colors { align-items: center; }
+.mk-edit .as-colors > .line-colors { display: contents; }
+.mk-edit .as-def { position: relative; width: 1.75rem; height: 1.75rem; padding: 0; border-radius: var(--r-sm); border: 1px solid var(--border); margin-right: .55rem; }
+.mk-edit .as-def::after { content: ""; position: absolute; right: -.33rem; top: .2rem; bottom: .2rem; width: 1px; background: var(--border); }
+.mk-edit .as-def.active { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mk-edit .as-def:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
