@@ -19,6 +19,8 @@ export interface TplCtx {
   /** alle zuordenbaren Phasen (Hauptphase) und die passenden Zusatzphasen zur gewählten Hauptphase */
   allPhases?: PhaseOpt[];
   planePhases?: (pid: string | null) => PhaseOpt[];
+  /** Bestehenden Marker im Baukasten anpassen: Werte vorbelegen, nur Symbol-Reiter, nichts merken */
+  edit?: { sidc: string; unit_text: string; ai_text: string; rotation_degrees: number };
   onClose?: () => void; // Dialog wurde geschlossen (egal ob mit oder ohne Auswahl)
 }
 

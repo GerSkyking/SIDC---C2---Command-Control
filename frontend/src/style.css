@@ -4014,3 +4014,12 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
   scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
 .wz .wz-quick > .wz-qgrid + .wz-qgrid { flex: 0 0 auto; overflow: visible; }
 .wz .wz-quick > .wz-qgrid, .wz .wz-results { grid-auto-rows: max-content; }
+/* Bearbeiten-Dialog: Absprung in den Baukasten (liegt über dem Bearbeiten-Fenster) */
+.wiz-backdrop.over { z-index: 40; }
+.mk-edit .mke-builder { display: flex; align-items: center; gap: .55rem; width: 100%; margin-top: .25rem; padding: .6rem .75rem; text-align: left;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--fg); font-weight: 600; }
+.mk-edit .mke-builder span { flex: 1; }
+.mk-edit .mke-builder svg:first-child { color: var(--accent); }
+.mk-edit .mke-builder svg:last-child { color: var(--muted); }
+.mk-edit .mke-builder:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.mk-edit .mke-builder:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

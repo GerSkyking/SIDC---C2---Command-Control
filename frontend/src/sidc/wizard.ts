@@ -140,7 +140,7 @@ export async function openWizard(
   let lockTouched = false;
   let tsTouched = false;
   const phaseSel = (ctx.allPhases?.length ?? 0) > 1;
-  const hasAssign = !!ctx.layers || phaseSel || (!!ctx.phases && ctx.phases.length > 1);
+  const hasAssign = !ctx.edit && (!!ctx.layers || phaseSel || (!!ctx.phases && ctx.phases.length > 1));
   const xphHtml = (pid: string | null, sel: string[] = []) =>
     phaseMultiHtml("data-xphases", ctx.planePhases ? ctx.planePhases(pid) : (ctx.phases ?? []), sel, pid, true);
 
@@ -154,9 +154,9 @@ export async function openWizard(
     return m ? [m[1], m[2]] : [label, ""];
   };
 
-  const title = t("wz.title");
+  const title = ctx.edit ? t("wz.editTitle") : t("wz.title");
   const wrap = document.createElement("div");
-  wrap.className = "wiz-backdrop";
+  wrap.className = "wiz-backdrop" + (ctx.edit ? " over" : "");
   wrap.innerHTML = `
     <div class="wiz wz mk-edit ws-palette" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <div class="mke-head">
@@ -164,7 +164,7 @@ export async function openWizard(
         <strong>${esc(title)}</strong>
         <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      ${editTabsHtml("wze", esc(title), [
+      ${ctx.edit ? "" : editTabsHtml("wze", esc(title), [
         ["sym", t("wz.tab.symbol")],
         ["gen", t("mke.tab.general")],
         ...(hasAssign ? ([["asg", t("mke.sec.assign")]] as [string, string][]) : []),
@@ -543,7 +543,7 @@ export async function openWizard(
     const lock = q<HTMLInputElement>("[data-lock]").checked;
     const ts = q<HTMLInputElement>("[data-ts]").checked;
     const dirOn = quickBtn?.needsDirection !== false;
-    saveLast({ tab: src, aff });
+    if (!ctx.edit) saveLast({ tab: src, aff });
     onPick({
       sidc: buildSidc(),
       unit_text: q<HTMLInputElement>("[data-unit]").value,
@@ -569,6 +569,27 @@ export async function openWizard(
     const keep = readPhaseMulti(dlg, "data-xphases").filter((x) => x !== pid);
     dlg.querySelector<HTMLElement>("[data-xphwrap]")!.innerHTML = xphHtml(pid, keep);
   });
+
+  // Bestehender Marker: Symbol, Fraktion, Größenordnung, Modifikatoren, Texte und Richtung übernehmen
+  if (ctx.edit) {
+    const ed = ctx.edit;
+    const s = ed.sidc.padEnd(20, "0");
+    const all = cats.flatMap((c) => c.entries);
+    const e =
+      all.find((x) => x.sidc.slice(4, 6) === s.slice(4, 6) && x.sidc.slice(10, 16) === s.slice(10, 16)) ??
+      matchSidcInput(cats, s)?.entry;
+    if (e) {
+      aff = s[3];
+      if ([...echSel.options].some((o) => o.value === s.slice(8, 10))) echelon = echSel.value = s.slice(8, 10);
+      setEntry(e);
+      modSel = { m4: Number(s[6]) || 0, m3: Number(s[7]) || 0, m1: Number(s.slice(16, 18)) || 0, m2: Number(s.slice(18, 20)) || 0 };
+      syncCatalog();
+    }
+    q<HTMLInputElement>("[data-unit]").value = ed.unit_text;
+    q<HTMLInputElement>("[data-ai]").value = ed.ai_text;
+    dir = ed.rotation_degrees;
+    if ([...dirSel.options].some((o) => o.value === String(dir))) dirSel.value = String(dir);
+  }
 
   paintMods();
   paint();

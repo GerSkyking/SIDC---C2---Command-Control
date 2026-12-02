@@ -7,7 +7,7 @@ import { t } from "../i18n";
 import { icon } from "../icons";
 import { confirmDialog, promptDialog, toastError } from "../notify";
 import { layerSelectHtml, phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
-import { isForceSymbol, isTextMarker, markerLabelCategory, withModifiers, type SidcModifiers } from "../sidc/sidc";
+import { isForceSymbol, isTextMarker, markerLabelCategory } from "../sidc/sidc";
 import { iconSrc, tintedPngSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
@@ -17,7 +17,7 @@ import { wireEditTabs } from "./editTabs";
 import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
-  const { map, socket, root, markers, caps, isMB, sig, modCat, subCatBySidc } = ctx;
+  const { map, socket, root, markers, caps, isMB, sig } = ctx;
   const { zeusBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
     if (zeusBlocked()) return;
@@ -466,34 +466,10 @@ export function initMarkers(ctx: PlanCtx): void {
     const p = document.createElement("div");
     p.className = "edit-panel";
 
-    // Advanced: Modifikatoren des Markers aus dem SIDC lesen + bearbeiten
-    const subCat = subCatBySidc.get(m.sidc.slice(4, 6) + m.sidc.slice(10, 16));
-    const modDefs = subCat && modCat ? modCat[subCat] : null;
-    const MOD_KEY: Record<string, keyof SidcModifiers> = { modifier1: "m1", modifier2: "m2", modifier3: "m3", modifier4: "m4" };
-    const MOD_LBL: Record<string, string> = {
-      modifier1: t("wiz.modifier1"), modifier2: t("wiz.modifier2"), modifier3: t("wiz.modifier3"), modifier4: t("wiz.modifier4"),
-    };
-    const curMods: SidcModifiers = {
-      m4: Number(m.sidc[6]) || 0,
-      m3: Number(m.sidc[7]) || 0,
-      m1: Number(m.sidc.slice(16, 18)) || 0,
-      m2: Number(m.sidc.slice(18, 20)) || 0,
-    };
-    const advHtml =
-      modDefs && ["modifier1", "modifier2", "modifier3", "modifier4"].some((g) => (modDefs[g] ?? []).length)
-        ? `<details class="edit-adv"><summary title="${t("tip.mk.mods")}">${t("wiz.advanced")}</summary>` +
-          ["modifier1", "modifier2", "modifier3", "modifier4"]
-            .filter((g) => (modDefs[g] ?? []).length)
-            .map((g) => {
-              const key = MOD_KEY[g];
-              const cur = curMods[key] ?? 0;
-              return `<label>${MOD_LBL[g]}</label><select data-mod="${key}" aria-label="${MOD_LBL[g]}"><option value="0">—</option>${modDefs[g]
-                .map((o) => `<option value="${o.code}" ${o.code === cur ? "selected" : ""}>${esc(o.description)}</option>`)
-                .join("")}</select>`;
-            })
-            .join("") +
-          `</details>`
-        : "";
+    // Symbol, Modifikatoren, Größenordnung, Richtung: im Baukasten (Marker-Ansicht von „Marker setzen“)
+    const advHtml = isTextMarker(m.sidc)
+      ? ""
+      : `<section class="mke-sec"><h3>${t("wz.tab.symbol")}</h3><button type="button" class="mke-builder" data-tobuilder title="${t("tip.mk.toBuilder")}">${icon("edit", 14)}<span>${t("mke.toBuilder")}</span>${icon("chevron", 14)}</button></section>`;
 
     const chain = chainOf(m);
     // Linienhafte Führungszeichen (Phase Line …): Farbe = Linienfarbe (Strich am Symbol + Verbindungslinie)
@@ -594,21 +570,17 @@ export function initMarkers(ctx: PlanCtx): void {
       </div>`;
     back.appendChild(p);
 
-    const readModSel = (): SidcModifiers => {
-      const s: SidcModifiers = {};
-      p.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) => {
-        // 0 = "kein Modifikator" muss die SIDC-Stelle aktiv zurücksetzen, nicht ignorieren
-        s[sel.dataset.mod as keyof SidcModifiers] = Number(sel.value) || 0;
-      });
-      return s;
-    };
-    const nextSidc = () => withModifiers(m.sidc, readModSel());
+    // Ergebnis aus dem Baukasten: wird erst mit „Übernehmen“ gespeichert
+    let pendingSidc: string | null = null;
+    let pendingDir: number | null = null;
+    const nextSidc = () => pendingSidc ?? m.sidc;
     let tint = m.tint || "";
     const tintIn = p.querySelector<HTMLInputElement>("[data-tint]")!;
     const refreshIco = () => {
       const ico = p.querySelector<HTMLImageElement>(".edit-ico")!;
       const sidc = nextSidc();
       const want = tint;
+      delete ico.dataset.msFallback; // neues Symbol: milsymbol-Ersatz darf wieder greifen
       ico.src = iconSrc(sidc, 28, want || undefined);
       // milsymbol kennt nicht jedes Zeichen (z. B. Phase Line) → dann das PNG selbst einfärben
       if (want && !ico.src.startsWith("data:"))
@@ -626,10 +598,23 @@ export function initMarkers(ctx: PlanCtx): void {
       tintIn.value = isLineCm ? "#000000" : tintDefault;
       refreshIco();
     });
-    p.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) =>
-      sel.addEventListener("change", refreshIco),
-    );
-    if (tint) refreshIco();
+    p.querySelector("[data-tobuilder]")?.addEventListener("click", () => {
+      const unitIn = p.querySelector<HTMLInputElement>("[data-unit]")!;
+      const aiIn = p.querySelector<HTMLInputElement>("[data-ai]")!;
+      void openWizard(
+        root,
+        (tpl) => {
+          pendingSidc = tpl.sidc;
+          pendingDir = tpl.rotation_degrees;
+          unitIn.value = tpl.unit_text;
+          aiIn.value = tpl.ai_text;
+          refreshIco();
+        },
+        { edit: { sidc: nextSidc(), unit_text: unitIn.value, ai_text: aiIn.value, rotation_degrees: pendingDir ?? m.rotation_degrees ?? -1 } },
+        t("common.apply"),
+      );
+    });
+    refreshIco();
     root.appendChild(back);
     {
       wireEditTabs(p); // Allgemein | Zuordnung, Höhe bleibt beim Wechsel gleich
@@ -688,7 +673,8 @@ export function initMarkers(ctx: PlanCtx): void {
         tint,
         // Linienfarbe gilt auch für die Verbindungslinie; ohne eigene Farbe bleibt die beim Zeichnen gewählte
         ...(isLineCm ? { line_color: tint ? hexToPacked(tint) : chainLineColor } : {}),
-        ...(modDefs ? { sidc: nextSidc() } : {}),
+        ...(pendingSidc ? { sidc: pendingSidc } : {}),
+        ...(pendingDir !== null ? { rotation_degrees: pendingDir } : {}),
         ...(showOrbat
           ? {
               orbat_node_id: p.querySelector<HTMLSelectElement>("[data-onode]")!.value || null,
