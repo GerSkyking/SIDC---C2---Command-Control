@@ -131,12 +131,13 @@ export async function openWizard(
   let quickBtn: QuickMenuButton | null = null;
   let picking = true; // Symbol-Auswahl sichtbar (sonst Marker-Ansicht mit Feldern)
   let aff = last.aff ?? "3";
-  let echelon = last.echelon ?? "00";
-  let dir = typeof last.dir === "number" ? last.dir : -1;
-  let tint = last.tint ?? "";
+  // Neuer Marker → Standardwerte; gemerkt werden nur Weg (QuickMenü/Katalog) und Fraktion
+  let echelon = "00";
+  let dir = -1;
+  let tint = "";
   let modSel: SidcModifiers = {};
-  let lockTouched = typeof last.locked === "boolean";
-  let tsTouched = typeof last.timestamp === "boolean";
+  let lockTouched = false;
+  let tsTouched = false;
   const hasAssign = !!ctx.layers || (!!ctx.phases && ctx.phases.length > 1);
 
   const buildSidc = (): string => {
@@ -228,8 +229,8 @@ export async function openWizard(
             <div class="mke-f"><label>${t("marker.color")}</label>
               <div class="mke-color"><input type="color" data-tint value="${esc(tint || "#000000")}" aria-label="${t("marker.color")}" />
                 <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div></div>
-            <label class="chk mke-lock" title="${t("tip.wiz.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${last.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("wiz.locked")}</span></label>
-            <label class="chk mke-lock" title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts ${last.timestamp !== false ? "checked" : ""}/> <span>${icon("clock", 14)} ${t("wiz.timestamp")}</span></label>
+            <label class="chk mke-lock" title="${t("tip.wiz.lock")}"><input type="checkbox" class="sw" role="switch" data-lock/> <span>${icon("lock", 14)} ${t("wiz.locked")}</span></label>
+            <label class="chk mke-lock" title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts checked/> <span>${icon("clock", 14)} ${t("wiz.timestamp")}</span></label>
           </section>
         </div>
         ${
@@ -533,7 +534,7 @@ export async function openWizard(
     const lock = q<HTMLInputElement>("[data-lock]").checked;
     const ts = q<HTMLInputElement>("[data-ts]").checked;
     const dirOn = quickBtn?.needsDirection !== false;
-    saveLast({ tab: src, aff, echelon, dir, tint, locked: lock, timestamp: ts });
+    saveLast({ tab: src, aff });
     onPick({
       sidc: buildSidc(),
       unit_text: q<HTMLInputElement>("[data-unit]").value,
