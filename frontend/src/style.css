@@ -895,7 +895,7 @@ label.chk input { width: auto; }
 }
 .cbx-trigger img { width: 20px; height: 20px; }
 .cbx-pop {
-  position: absolute; z-index: 40; top: calc(100% + 2px); left: 0; right: 0;
+  position: absolute; z-index: 60; top: calc(100% + 2px); left: 0; right: 0;
   background: var(--elevated); border: 1px solid var(--border);
   border-radius: var(--r-sm); box-shadow: var(--shadow); padding: 0.35rem;
 }
