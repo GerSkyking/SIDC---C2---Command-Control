@@ -357,7 +357,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         (canEdit && (plane === "player" || isMB) && !fixedRole
           ? (p.locked
               ? ""
-              : `<button type="button" class="tl-del" data-del="${id}" title="${t("common.delete")}">${icon("x", 12)}</button>`) +
+              : `<button type="button" class="tl-del" data-del="${id}" title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 13)}</button>`) +
             `<span class="tl-edge tl-edge-r" data-edge="r" data-id="${id}" title="${t("tip.tl.edgeR")}"></span>`
           : "") +
         `</div>`

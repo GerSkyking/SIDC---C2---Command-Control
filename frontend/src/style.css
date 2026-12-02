@@ -4025,6 +4025,13 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
   display: grid; place-items: center; border-radius: 50%; cursor: pointer; opacity: .7; }
 .tl-bar .tl-editbtn:hover { opacity: 1; background: none; }
 .tl-bar .tl-editbtn .ic path { stroke-width: 2.1; }
+/* × wie der Stift: kein Kästchen; an der aktiven Phase immer sichtbar, sonst beim Überfahren */
+.tl-bar .tl-del { width: 18px; height: 18px; border-radius: 50%; background: none; color: inherit; }
+.tl-bar .tl-del:hover { background: none; color: inherit; opacity: 1; }
+.tl-bar .tl-del .ic path { stroke-width: 2.1; }
+.tl-bar.active .tl-del { opacity: .7; pointer-events: auto; }
+.tl-bar.active .tl-del:hover, .tl-bar:hover .tl-del:hover { opacity: 1; }
+.tl-bar:not(.active):hover .tl-del { opacity: .7; }
 .tl-editbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .mk-edit .mke-head .mke-ic { display: grid; place-items: center; color: var(--accent); }
 .ph-edit input[type="datetime-local"]:disabled { color: var(--muted); opacity: .75; }
