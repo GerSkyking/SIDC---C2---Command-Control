@@ -7,8 +7,8 @@ import { icon } from "../icons";
 import { renderMarkdown } from "../md";
 import { attachMdToolbar } from "../mdtoolbar";
 import { toastError } from "../notify";
-import { ZEUS_DEFAULT_H, type PlanCtx } from "./ctx";
-import { esc0, fmtInput, parseNaive, parseUtc } from "./geo";
+import type { PlanCtx } from "./ctx";
+import { parseNaive } from "./geo";
 
 export function initPhaseNotes(ctx: PlanCtx): void {
   const { root, planId, phases, phaseListeners, canEdit, isMB, projectId, sig } = ctx;
@@ -25,9 +25,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
       <section class="notes-main">
         <header class="np-head">
           <div class="np-titles"><h2 class="np-name"></h2><p class="np-meta"></p></div>
-          <button type="button" class="np-edit icon-btn" aria-expanded="false" aria-controls="notes-times" title="${t("notes.details")}" aria-label="${t("notes.details")}">${icon("edit", 15)}</button>
         </header>
-        <div class="notes-times" id="notes-times" hidden></div>
         ${
           canEdit
             ? `<div class="notes-tools">
@@ -120,7 +118,6 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     e.preventDefault();
     list.scrollLeft += e.deltaY;
   }, { passive: false, signal: sig });
-  const nTimes = notesWin.querySelector<HTMLDivElement>(".notes-times")!;
   const nEdit = notesWin.querySelector<HTMLTextAreaElement>(".notes-edit")!;
   if (canEdit) {
     attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
@@ -138,7 +135,6 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   const nView = notesWin.querySelector<HTMLDivElement>(".notes-view")!;
   const nName = notesWin.querySelector<HTMLElement>(".np-name")!;
   const nMeta = notesWin.querySelector<HTMLElement>(".np-meta")!;
-  const nEditBtn = notesWin.querySelector<HTMLButtonElement>(".np-edit")!;
   const nStatus = notesWin.querySelector<HTMLElement>(".notes-status");
   const nPrev = notesWin.querySelector<HTMLButtonElement>(".np-preview");
   const editBox = (nEdit.closest(".mdtb") as HTMLElement | null) ?? nEdit;
@@ -157,12 +153,6 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     applyMode();
     if (mode === "edit") nEdit.focus();
   });
-  // Phasendaten (Name, Zeiten, Freigaben) auf- und zuklappen
-  nEditBtn.addEventListener("click", () => {
-    nTimes.hidden = !nTimes.hidden;
-    nEditBtn.setAttribute("aria-expanded", String(!nTimes.hidden));
-    if (!nTimes.hidden) nTimes.querySelector<HTMLInputElement>("input:not([disabled])")?.focus();
-  });
   const setStatus = (key: string) => {
     if (!nStatus) return;
     nStatus.textContent = t(key);
@@ -172,130 +162,26 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   let notesTabId = ctx.currentPhaseId;
   const saveTimers = new Map<string, number>();
 
+  // Kopf der Notiz: Name und Kurzangaben der Phase (Bearbeiten über den Stift im Zeitstrahl)
   const renderNotesTimes = () => {
     const ph = phases.find((p) => p.id === notesTabId);
-    if (!ph) {
-      nTimes.innerHTML = "";
-      return;
-    }
+    if (!ph) return;
     const sp = ctx.ui.computeSpans().get(ph.id);
-    const val = (raw: string | null | undefined, fb?: number) =>
-      raw ? fmtInput(parseNaive(raw)) : fb != null ? fmtInput(new Date(fb)) : "";
-    const edT = canEdit && !isNotesPhase(ph);
-    {
-      const s0 = ph.start_at ? parseNaive(ph.start_at).getTime() : sp?.s;
-      const e0 = ph.end_at ? parseNaive(ph.end_at).getTime() : sp?.e;
-      const dt = (x: number) => new Date(x).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
-      const tm = (x: number) => new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" });
-      const same = s0 != null && e0 != null && new Date(s0).toDateString() === new Date(e0).toDateString();
-      const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
-      const fixed = !!(ph.start_at || ph.end_at);
-      nName.textContent = `${isNotesPhase(ph) ? "⚑ " : ""}${ph.name}`;
-      const plane = (ph.plane ?? "player") === "builder" ? t("mb.builder") : t("mb.player");
-      nMeta.innerHTML =
-        `<span>${esc(plane)}</span>` +
-        (range ? `<span class="np-time">${icon("clock", 13)} ${range}</span>` : "") +
-        (isNotesPhase(ph) ? "" : `<span title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
-        (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "") +
-        (ph.plane === "builder" && ph.zeus_released ? `<span class="np-tag">${icon("check", 12)} Zeus</span>` : "");
-      nEditBtn.hidden = !(edT || (isMB && canEdit));
-      if (nEditBtn.hidden) {
-        nTimes.hidden = true;
-        nEditBtn.setAttribute("aria-expanded", "false");
-      }
-    }
-    nTimes.innerHTML =
-      `<label class="nt-f nt-name"><span>${t("common.name")}</span><input data-nname ${edT ? "" : "disabled"} value="${esc0(ph.name)}"/></label>` +
-      `<div class="nt-pair">` +
-      `<label class="nt-f" title="${t("tip.ph.times")}"><span>${t("phase.start")}</span><input type="datetime-local" data-nstart ${edT ? "" : "disabled"} value="${val(ph.start_at, sp?.s)}"/></label>` +
-      `<label class="nt-f" title="${t("tip.ph.times")}"><span>${t("phase.end")}</span><input type="datetime-local" data-nend ${edT ? "" : "disabled"} value="${val(ph.end_at, sp?.e)}"/></label>` +
-      `</div>` +
-      (isNotesPhase(ph)
-        ? ""
-        : ph.start_at || ph.end_at
-          ? `<div class="nt-auto">${canEdit ? `<button type="button" class="nt-clear" data-ntclear title="${t("tip.ph.clear")}">${icon("x", 12)} ${t("notes.timesClear")}</button>` : ""}</div>`
-          : `<div class="nt-auto muted" title="${t("tip.ph.auto")}">${icon("clock", 12)} ${t("notes.timesAuto")}</div>`) +
-      (isNotesPhase(ph)
-        ? `<p class="nt-notes-info">⚑ ${t("notes.layerHint")}</p>` + (isMB ? `<span class="nt-zbadge" role="status">${t("notes.perPin")}</span>` : "")
-        : "") +
-      (isMB && canEdit && ph.plane === "builder" && !isNotesPhase(ph)
-        ? `<div class="nt-zeus"><h4>${t("notes.release")}</h4>` +
-          `<label class="nt-sw" title="${t("tip.ph.playerRel")}"><input type="checkbox" class="sw" role="switch" data-prel ${ph.player_released ? "checked" : ""}/> <span>${t("phase.playerRelease")}</span></label>` +
-          `<label class="nt-sw" title="${t("tip.ph.zeusRel")}"><input type="checkbox" class="sw" role="switch" data-zrel ${ph.zeus_released ? "checked" : ""}/> <span>${t("zeus.release")}</span></label>` +
-          `<label class="nt-f"><span>${t("zeus.hours")}</span><span class="nt-zrow"><input type="number" min="0" step="1" data-zhours value="${
-            ph.zeus_released && ph.zeus_until
-              ? Math.max(1, Math.round((parseUtc(ph.zeus_until) - Date.now()) / 3600e3))
-              : ph.zeus_released
-                ? ""
-                : String(ZEUS_DEFAULT_H)
-          }" placeholder="${t("zeus.unlimited")}" title="${t("zeus.hoursHint")}"/>` +
-          `<button type="button" class="zq" data-zq="${ZEUS_DEFAULT_H}" title="${t("tip.ph.zq").replace("{h}", String(ZEUS_DEFAULT_H))}">${ZEUS_DEFAULT_H} h</button>` +
-          `<button type="button" class="zq" data-zq="" title="${t("tip.ph.zqInf")}">${t("zeus.unlimited")}</button></span></label>` +
-          (ph.zeus_released && ph.zeus_until
-            ? `<span class="muted nt-until">${t("zeus.until")} ${new Date(parseUtc(ph.zeus_until)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>`
-            : "") +
-          `</div>`
-        : "");
-    if (!canEdit) return;
-    const sendZeus = async () => {
-      const rel = nTimes.querySelector<HTMLInputElement>("[data-zrel]")!.checked;
-      const hv = nTimes.querySelector<HTMLInputElement>("[data-zhours]")!.value.trim();
-      try {
-        const upd = await api.patchPhase(planId, ph.id, { zeus_released: rel, zeus_hours: hv === "" ? null : Number(hv) });
-        ph.zeus_released = upd.zeus_released;
-        ph.zeus_until = upd.zeus_until;
-      } catch (e) {
-        toastError(e);
-      }
-      ctx.ui.renderTimeline();
-      renderNotesTimes();
-    };
-    nTimes.querySelector("[data-prel]")?.addEventListener("change", async (e) => {
-      try {
-        const upd = await api.patchPhase(planId, ph.id, { player_released: (e.target as HTMLInputElement).checked });
-        ph.player_released = upd.player_released;
-      } catch (err) {
-        toastError(err);
-      }
-      renderNotesTimes();
-      ctx.ui.applyPhase();
-    });
-    nTimes.querySelector("[data-zrel]")?.addEventListener("change", () => void sendZeus());
-    // Schnellknöpfe: Freigabe sofort setzen (leer = unbegrenzt)
-    nTimes.querySelectorAll<HTMLButtonElement>("[data-zq]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const h = b.dataset.zq ? Number(b.dataset.zq) : null;
-        try {
-          const upd = await api.patchPhase(planId, ph.id, { zeus_released: true, zeus_hours: h });
-          ph.zeus_released = upd.zeus_released;
-          ph.zeus_until = upd.zeus_until;
-        } catch (e) {
-          toastError(e);
-        }
-        ctx.ui.renderTimeline();
-        renderNotesTimes();
-      }),
-    );
-    nTimes.querySelector("[data-zhours]")?.addEventListener("change", () => {
-      if (nTimes.querySelector<HTMLInputElement>("[data-zrel]")!.checked) void sendZeus();
-    });
-    const get = (s: string) => {
-      const v = nTimes.querySelector<HTMLInputElement>(s)!.value;
-      return v ? parseNaive(v).getTime() : null;
-    };
-    const commit = () => ctx.ui.patchPhaseTimes(ph.id, get("[data-nstart]"), get("[data-nend]"));
-    nTimes.querySelector("[data-nstart]")?.addEventListener("change", commit);
-    nTimes.querySelector("[data-nend]")?.addEventListener("change", commit);
-    nTimes.querySelector("[data-ntclear]")?.addEventListener("click", () => ctx.ui.patchPhaseTimes(ph.id, null, null));
-    nTimes.querySelector<HTMLInputElement>("[data-nname]")?.addEventListener("change", (e) => {
-      const nm = (e.target as HTMLInputElement).value.trim();
-      if (!nm || nm === ph.name) return;
-      ph.name = nm;
-      // gepaarte Builder-/Spieler-Phase gleich mit umbenennen (Altverhalten)
-      void api.renamePhase(planId, ph.id, nm).catch((err) => toastError(err));
-      ctx.ui.renderTimeline();
-      paintNotes();
-    });
+    const s0 = ph.start_at ? parseNaive(ph.start_at).getTime() : sp?.s;
+    const e0 = ph.end_at ? parseNaive(ph.end_at).getTime() : sp?.e;
+    const dt = (x: number) => new Date(x).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+    const tm = (x: number) => new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" });
+    const same = s0 != null && e0 != null && new Date(s0).toDateString() === new Date(e0).toDateString();
+    const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
+    const fixed = !!(ph.start_at || ph.end_at);
+    nName.textContent = `${isNotesPhase(ph) ? "⚑ " : ""}${ph.name}`;
+    const plane = (ph.plane ?? "player") === "builder" ? t("mb.builder") : t("mb.player");
+    nMeta.innerHTML =
+      `<span>${esc(plane)}</span>` +
+      (range ? `<span class="np-time">${icon("clock", 13)} ${range}</span>` : "") +
+      (isNotesPhase(ph) ? "" : `<span title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
+      (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "") +
+      (ph.plane === "builder" && ph.zeus_released ? `<span class="np-tag">${icon("check", 12)} Zeus</span>` : "");
   };
   ctx.ui.repaintNotesTimes = () => {
     if (!notesWin.hidden) renderNotesTimes();

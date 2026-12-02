@@ -6,6 +6,7 @@ import { icon } from "../icons";
 import { confirmDialog, promptDialog, toast, toastError } from "../notify";
 import type { ActAs, PhaseT, PlanCtx, Span } from "./ctx";
 import { esc0, fmtInput, parseNaive } from "./geo";
+import { openPhaseEdit } from "./phaseEdit";
 
 export function initTimeline(ctx: PlanCtx): void {
   const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, canEdit, isMB, canZeus, sig } = ctx;
@@ -29,7 +30,7 @@ export function initTimeline(ctx: PlanCtx): void {
   let lastPhaseClick: { id: string; time: number; x: number; y: number } | undefined;
   timelineEl.addEventListener("mousedown", (event) => {
     if (!(event.target as Element).closest(".tl-bar") ||
-        (event.target as Element).closest(".tl-edge, .tl-del")) lastPhaseClick = undefined;
+        (event.target as Element).closest(".tl-edge, .tl-del, .tl-editbtn")) lastPhaseClick = undefined;
   }, { capture: true });
 
   const DUR = 60; // Standard-Dauer je Phase (min)
@@ -350,6 +351,9 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         (p.locked ? `<span class="tl-lock" title="${t("phase.lockedHint")}">${icon("lock", 10)}</span>` : "") +
         `<span class="tl-bar-name">${fixedRole ? "⚑ " : ""}${esc0(p.name)}</span>` +
         (plane === "builder" && isMB && zeusOpen(id) ? `<span class="tl-zeus" title="${t("zeus.badge")}">Z</span>` : fixedRole && isMB ? `<span class="tl-zeus tl-zeus-off" title="${t("zeus.statusOff")}">Z</span>` : "") +
+        (canEdit && (plane === "player" || isMB) && !fixedRole && id === ctx.currentPhaseId
+          ? `<button type="button" class="tl-editbtn" data-edit="${id}" title="${t("phase.editTitle")}" aria-label="${t("phase.editTitle")}">${icon("edit", 12)}</button>`
+          : "") +
         (canEdit && (plane === "player" || isMB) && !fixedRole
           ? (p.locked
               ? ""
@@ -567,8 +571,12 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       el.querySelector('[data-edge="l"]')?.addEventListener("mousedown", (e) => startDrag(e as MouseEvent, "l"));
       el.querySelector('[data-edge="r"]')?.addEventListener("mousedown", (e) => startDrag(e as MouseEvent, "r"));
       el.addEventListener("mousedown", (e) => {
-        if ((e.target as HTMLElement).closest(".tl-edge, .tl-del")) return;
+        if ((e.target as HTMLElement).closest(".tl-edge, .tl-del, .tl-editbtn")) return;
         startDrag(e, "");
+      });
+      el.querySelector<HTMLButtonElement>(".tl-editbtn")?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openPhaseEdit(ctx, id);
       });
       el.querySelector<HTMLButtonElement>(".tl-del")?.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -609,6 +617,23 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     };
     bindOpacity("ph-op", "outOpacity", "sidc_phaseopacity");
     bindOpacity("cross-op", "crossOpacity", "sidc_crossopacity");
+  }
+  // Ende der letzten Spielerphase eines Plans (dieser Plan: wie im Zeitstrahl berechnet; anderer Plan:
+  // ab der ersten festen Zeit fortgeschrieben, ohne feste Zeiten unbekannt → null)
+  async function lastPlayerEnd(pid: string): Promise<number | null> {
+    if (pid === planId) {
+      const sp = computeSpans();
+      let end: number | null = null;
+      for (const p of phases) if ((p.plane ?? "player") === "player") end = Math.max(end ?? -Infinity, sp.get(p.id)?.e ?? -Infinity);
+      return end != null && Number.isFinite(end) ? end : null;
+    }
+    const list = (await api.phases(pid)) as { plane: string; ordering: number; start_at?: string | null; end_at?: string | null }[];
+    let cursor: number | null = null;
+    for (const p of list.filter((x) => x.plane === "player").sort((a, b) => a.ordering - b.ordering)) {
+      const s: number | null = p.start_at ? parseNaive(p.start_at).getTime() : cursor;
+      cursor = p.end_at ? parseNaive(p.end_at).getTime() : s != null ? s + DUR * 60000 : null;
+    }
+    return cursor;
   }
   // ── Inhalt der aktuellen Phase in eine Phase (dieses oder eines anderen Plans) kopieren ──
   async function openCopyPhase(): Promise<void> {
@@ -710,11 +735,32 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     goBtn.addEventListener("click", async () => {
       goBtn.disabled = true;
       try {
+        const isNew = !phSel.value;
+        const tgtPlan = planSel.value;
+        // Startpunkt (Ende der letzten Spielerphase im Ziel) vor dem Kopieren bestimmen
+        const startAt = isNew ? await lastPlayerEnd(tgtPlan) : null;
         const r = await api.copyPhase(planId, src.id, {
-          target_plan_id: planSel.value,
+          target_plan_id: tgtPlan,
           target_phase_id: phSel.value || null,
           new_phase_name: nameIn.value.trim() || src.name,
         });
+        // Neue Phase: Dauer der Quelle übernehmen und direkt anschließen
+        const srcSpan = computeSpans().get(src.id);
+        if (isNew && startAt != null && srcSpan) {
+          try {
+            const list = await api.phases(r.plan_id);
+            const dst = list.find((p) => p.id === r.phase_id);
+            const pid = dst?.plane === "builder" ? dst.parent_id : dst?.id;
+            if (pid) {
+              await api.patchPhase(r.plan_id, pid, {
+                start_at: new Date(startAt).toISOString(),
+                end_at: new Date(startAt + (srcSpan.e - srcSpan.s)).toISOString(),
+              });
+            }
+          } catch (err) {
+            toastError(err);
+          }
+        }
         close();
         const n = r.markers + r.strokes + r.annotations + r.images;
         toast(t("phase.copyDone").replace("{n}", String(n)));
