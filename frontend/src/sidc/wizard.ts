@@ -186,7 +186,7 @@ export async function openWizard(
             <div class="mke-stack" data-srcpane="builder">
               <div class="mke-grid wz-cat">
                 <div class="mke-f"><label>${t("wiz.catalog")}</label><div data-slot="cat"></div></div>
-                <div class="mke-f"><label>${t("marker.heading")}</label><div data-slot="marker"></div></div>
+                <div class="mke-f"><label for="wz-q">${t("wz.search")}</label><input id="wz-q" type="search" data-q autocomplete="off" placeholder="${t("wz.searchPh")}" /></div>
               </div>
               <details class="wz-sidc">
                 <summary>${t("wz.sidcToggle")}</summary>
@@ -194,6 +194,8 @@ export async function openWizard(
                   <div class="wz-sidc-row"><input id="wz-sidcin" data-sidcin inputmode="numeric" maxlength="30" placeholder="10032500001101000000" title="${t("tip.area.sidcRaw")}" />
                   <button type="button" data-sidcgo>${t("wiz.sidcGo")}</button></div></div>
               </details>
+              <div class="wz-qgrid wz-results" data-results role="list"></div>
+              <p class="mke-hint" data-results-info hidden></p>
             </div>
           </section>
           <section class="mke-sec wz-stagesec" data-stageview hidden aria-live="polite">
@@ -391,23 +393,52 @@ export async function openWizard(
 
   // ── Katalog: Kategorie + Marker durchsuchbar ──────────────────────────
   let catKey = "";
-  const markerBox = combobox([], { placeholder: t("marker.heading") }, (v) => {
-    setEntry(pickCats.flatMap((c) => c.entries).find((e) => e.sidc + "|" + e.name === v) ?? null);
+  // Marker der Kategorie als Kacheln; das Suchfeld filtert (jedes Wort muss in Name oder Kategorie vorkommen)
+  const RESULT_MAX = 120;
+  const resHost = q<HTMLElement>("[data-results]");
+  const resInfo = q<HTMLElement>("[data-results-info]");
+  const qIn = q<HTMLInputElement>("[data-q]");
+  const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "");
+  let shown: CatalogEntry[] = [];
+  function setMarkerItems(): void {
+    const words = norm(qIn.value).split(/\s+/).filter(Boolean);
+    const src = catKey ? pickCats.filter((c) => c.key === catKey) : pickCats;
+    const hits: { e: CatalogEntry; cat: string }[] = [];
+    for (const c of src)
+      for (const e of c.entries) {
+        const hay = norm(`${translate(e.name)} ${e.name} ${c.label}`);
+        if (words.every((w) => hay.includes(w))) hits.push({ e, cat: c.label });
+      }
+    shown = hits.slice(0, RESULT_MAX).map((h) => h.e);
+    resHost.innerHTML = hits
+      .slice(0, RESULT_MAX)
+      .map(
+        ({ e, cat }, i) =>
+          `<button type="button" role="listitem" class="wz-qbtn has-ic${e === entry ? " active" : ""}" data-ri="${i}" title="${esc(cat)}">` +
+          `<img alt="" width="24" height="24" src="${iconSrc(withAffiliation(e.sidc, aff), 24)}"/><span>${esc(translate(e.name))}</span></button>`,
+      )
+      .join("");
+    resInfo.hidden = hits.length > 0 && hits.length <= RESULT_MAX;
+    resInfo.textContent = !hits.length
+      ? t("wz.noHits")
+      : t("wz.moreHits").replace("{n}", String(RESULT_MAX)).replace("{total}", String(hits.length));
+  }
+  resHost.addEventListener("click", (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>("[data-ri]");
+    const e = b ? shown[Number(b.dataset.ri)] : undefined;
+    if (!e) return;
+    resHost.querySelectorAll(".active").forEach((x) => x.classList.remove("active"));
+    b!.classList.add("active");
+    setEntry(e);
     markQuick(null);
   });
-  function setMarkerItems(): void {
-    const items = catKey
-      ? (pickCats.find((c) => c.key === catKey)?.entries ?? []).map((e) => ({
-          value: e.sidc + "|" + e.name,
-          label: translate(e.name),
-          icon: iconSrc(withAffiliation(e.sidc, aff), 22),
-        }))
-      : pickCats.flatMap((c) =>
-          c.entries.map((e) => ({ value: e.sidc + "|" + e.name, label: translate(e.name), sub: c.label, icon: iconSrc(withAffiliation(e.sidc, aff), 22) })),
-        );
-    markerBox.setItems(items);
-    if (entry) markerBox.set(entry.sidc + "|" + entry.name);
-  }
+  qIn.addEventListener("input", () => setMarkerItems());
+  qIn.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && shown.length) {
+      ev.preventDefault();
+      resHost.querySelector<HTMLElement>("[data-ri]")?.click(); // erster Treffer
+    }
+  });
   const catBox = combobox(
     [{ value: "", label: t("wiz.builder.allCats") }, ...pickCats.map((c) => ({ value: c.key, label: c.label, sub: `${c.entries.length}` }))],
     { placeholder: t("wiz.catalog") },
@@ -417,7 +448,6 @@ export async function openWizard(
     },
   );
   q('[data-slot="cat"]').replaceWith(catBox.el);
-  q('[data-slot="marker"]').replaceWith(markerBox.el);
   catBox.set("");
   setMarkerItems();
   const syncCatalog = () => {

@@ -4000,3 +4000,7 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
   .wz-stage [data-cell] label { text-align: start !important; }
   .wz-stagesec .wz-aff { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+/* Katalog: Marker der Kategorie als Kacheln, Suchfeld filtert */
+.wz .wz-results { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); align-content: start; }
+.wz .wz-results:empty { display: none; }
+.wz input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.4); cursor: pointer; }
