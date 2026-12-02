@@ -611,7 +611,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
   async function openCopyPhase(): Promise<void> {
     const src = phases.find((p) => p.id === ctx.currentPhaseId);
     if (!src) return;
-    let plans: { id: string; name: string; level: string; project_name?: string }[] = [];
+    let plans: { id: string; name: string; map_id: string; level: string; project_name?: string }[] = [];
     try {
       const [own, inProj] = await Promise.all([api.plans(), api.plansInProjects()]);
       plans = [...own, ...inProj];
@@ -619,61 +619,105 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       toastError(e);
       return;
     }
-    plans = plans.filter((p) => p.level === "editor" || p.level === "owner");
+    // Nur bearbeitbare Pläne auf derselben Karte (Positionen sind Weltkoordinaten); doppelte Einträge
+    // (eigener Plan, der zugleich in einem Projekt liegt) nur einmal
+    const seen = new Set<string>();
+    const otherMaps = plans.filter((p) => p.map_id !== ctx.mapId && (p.level === "editor" || p.level === "owner")).length;
+    plans = plans.filter((p) => {
+      if (seen.has(p.id) || p.map_id !== ctx.mapId || (p.level !== "editor" && p.level !== "owner")) return false;
+      seen.add(p.id);
+      return true;
+    });
+    plans.sort((a, b) => Number(b.id === planId) - Number(a.id === planId));
     document.querySelector(".copy-phase-dlg")?.remove();
     const back = document.createElement("div");
     back.className = "edit-modal copy-phase-dlg";
-    back.innerHTML = `<div class="card" style="width:min(26rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("phase.copy")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <p class="muted" style="margin:.3rem 0 .6rem">${t("phase.copyIntro").replace("{name}", esc0(src.name))}</p>
-      <label class="chk-lbl">${t("phase.copyPlan")}<select data-cp-plan>${plans
-        .map((p) => `<option value="${p.id}" ${p.id === planId ? "selected" : ""}>${esc0(p.project_name ? p.project_name + " / " : "")}${esc0(p.name)}${p.id === planId ? " (" + t("phase.copyThisPlan") + ")" : ""}</option>`)
-        .join("")}</select></label>
-      <label class="chk-lbl">${t("phase.copyTarget")}<select data-cp-phase></select></label>
-      <label class="chk-lbl" data-cp-namewrap>${t("phase.copyNewName")}<input data-cp-name value="${esc0(src.name)}" /></label>
-      <div class="row" style="margin-top:.6rem"><button class="primary" data-cp-go style="flex:1">${t("phase.copy")}</button></div>
+    const copyName = (pid: string) => (pid === planId ? `${src.name} ${t("phase.copySuffix")}` : src.name);
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette cp-dlg" role="dialog" aria-modal="true" aria-labelledby="cp-title">
+      <div class="mke-head">
+        <span class="mke-ic">${icon("clone", 20)}</span>
+        <strong id="cp-title">${t("phase.copy")}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      <div class="mke-panes">
+      <p class="mke-note">${icon("clone", 14)} ${esc0(t("phase.copyIntro").replace("{name}", src.name))}</p>
+      <section class="mke-sec">
+        <h3>${t("phase.copyTargetSec")}</h3>
+        <div class="mke-f"><label for="cp-plan">${t("phase.copyPlan")}</label><select id="cp-plan" data-cp-plan>${plans
+          .map((p) => `<option value="${p.id}" ${p.id === planId ? "selected" : ""}>${esc0(p.project_name ? p.project_name + " / " : "")}${esc0(p.name)}${p.id === planId ? " (" + t("phase.copyThisPlan") + ")" : ""}</option>`)
+          .join("")}</select></div>
+        <div class="mke-f"><label for="cp-phase">${t("phase.copyTarget")}</label><select id="cp-phase" data-cp-phase></select></div>
+        <div class="mke-f" data-cp-namewrap><label for="cp-name">${t("phase.copyNewName")}</label><input id="cp-name" data-cp-name value="${esc0(copyName(planId))}" autocomplete="off" /></div>
+        <p class="mke-hint" data-cp-hint></p>
+        ${otherMaps ? `<p class="mke-hint">${t("phase.copyOtherMaps").replace("{n}", String(otherMaps))}</p>` : ""}
+      </section>
+      </div>
+      <div class="mke-foot"><span class="grow"></span><button type="button" data-cp-cancel>${t("common.cancel")}</button><button type="button" class="primary" data-cp-go>${t("phase.copyGo")}</button></div>
     </div>`;
     document.body.appendChild(back);
     const q = <T extends HTMLElement>(s: string): T => back.querySelector<T>(s)!;
     const planSel = q<HTMLSelectElement>("[data-cp-plan]");
     const phSel = q<HTMLSelectElement>("[data-cp-phase]");
     const nameWrap = q<HTMLElement>("[data-cp-namewrap]");
+    const nameIn = q<HTMLInputElement>("[data-cp-name]");
+    const hint = q<HTMLElement>("[data-cp-hint]");
+    const goBtn = q<HTMLButtonElement>("[data-cp-go]");
+    const syncTarget = () => {
+      const isNew = !phSel.value;
+      nameWrap.hidden = !isNew;
+      hint.textContent = isNew ? t("phase.copyHintNew") : t("phase.copyHintAdd");
+      goBtn.disabled = isNew && !nameIn.value.trim();
+    };
+    let nameTouched = false;
+    nameIn.addEventListener("input", () => {
+      nameTouched = true;
+      syncTarget();
+    });
     const loadPhases = async () => {
       phSel.innerHTML = `<option value="">${t("phase.copyNew")}</option>`;
+      if (!nameTouched) nameIn.value = copyName(planSel.value);
       try {
         const list = await api.phases(planSel.value);
         const nameOf = (id: string | null) => list.find((p) => p.id === id)?.name ?? "";
         phSel.innerHTML +=
           list
-            .filter((p) => !(planSel.value === planId && p.id === src.id))
-            .map((p) => `<option value="${p.id}">${p.plane === "builder" ? "⚑ " : ""}${esc0(p.name)}${p.plane === "builder" ? " (" + esc0(nameOf(p.parent_id)) + ")" : ""}</option>`)
+            // Quelle selbst und die feste Ebene „Missionsbau-Notizen“ sind keine sinnvollen Ziele
+            .filter((p) => !(planSel.value === planId && p.id === src.id) && (p as { role?: string | null }).role !== "notes")
+            .map((p) => `<option value="${p.id}">${p.plane === "builder" ? "⚑ " : ""}${esc0(p.name)}${p.plane === "builder" && nameOf(p.parent_id) ? " (" + esc0(nameOf(p.parent_id)) + ")" : ""}</option>`)
             .join("");
       } catch {
         /* nur "neue Phase" */
       }
-      nameWrap.hidden = !!phSel.value;
+      syncTarget();
     };
     planSel.addEventListener("change", () => void loadPhases());
-    phSel.addEventListener("change", () => (nameWrap.hidden = !!phSel.value));
+    phSel.addEventListener("change", syncTarget);
     void loadPhases();
-    const close = () => back.remove();
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onEsc);
+    const close = () => {
+      document.removeEventListener("keydown", onEsc);
+      back.remove();
+    };
     back.addEventListener("mousedown", (e) => e.target === back && close());
     q("[data-x]").addEventListener("click", close);
-    q<HTMLButtonElement>("[data-cp-go]").addEventListener("click", async (e) => {
-      const btn = e.currentTarget as HTMLButtonElement;
-      btn.disabled = true;
+    q("[data-cp-cancel]").addEventListener("click", close);
+    goBtn.addEventListener("click", async () => {
+      goBtn.disabled = true;
       try {
         const r = await api.copyPhase(planId, src.id, {
           target_plan_id: planSel.value,
           target_phase_id: phSel.value || null,
-          new_phase_name: q<HTMLInputElement>("[data-cp-name]").value.trim() || src.name,
+          new_phase_name: nameIn.value.trim() || src.name,
         });
         close();
         const n = r.markers + r.strokes + r.annotations + r.images;
         toast(t("phase.copyDone").replace("{n}", String(n)));
         if (r.plan_id === planId) setTimeout(() => location.reload(), 600); // anderer Teilnehmer-/Live-Stand: neu laden
       } catch (err) {
-        btn.disabled = false;
+        goBtn.disabled = false;
         toastError(err);
       }
     });
