@@ -81,11 +81,6 @@ export function areaFillHtml(f: AreaFields): string {
   );
 }
 
-/** HTML der Flächen-Felder (Name, Symbol, Füllung). */
-export function areaFieldsHtml(f: AreaFields): string {
-  return areaLabelHtml(f) + areaFillHtml(f);
-}
-
 /**
  * Flächen-Felder verdrahten. ``host`` = Dialog-Element, ``hideWhilePicking`` wird ausgeblendet, solange der
  * Marker-Wizard offen ist (der liegt sonst unter dem Dialog). Liefert eine Lese-Funktion.
@@ -167,59 +162,4 @@ export function wireAreaFields(host: HTMLElement, f: AreaFields, wizardHost: HTM
     fill_pattern: readPattern(),
     fill_strength: normStrength(host.querySelector<HTMLInputElement>("[data-area-strength]")?.value),
   });
-}
-
-/**
- * Dialog direkt nach dem Schließen einer Linie: Name (optional), Symbol (optional), Füllung.
- * „Übernehmen“ → Felder; „Ohne Namen“, Esc oder Klick daneben → Fläche ohne Name/Symbol (Füllung an).
- */
-export function openAreaNameDialog(wizardHost: HTMLElement, sig: AbortSignal, done: (f: AreaFields) => void): void {
-  const back = document.createElement("div");
-  back.className = "edit-modal area-name-dlg";
-  back.innerHTML = `<div class="card mk-edit area-new" style="width:min(24rem,96vw)">
-    <div class="row"><h1 style="flex:1;margin:0">${t("areaName.title")}</h1></div>
-    <p class="muted" style="margin:.2rem 0 .3rem;font-size:.8rem">${t("areaName.intro")}</p>
-    ${areaFieldsHtml({ name: "", ai_text: "", sidc: "", ...defaultAreaFill() })}
-    <div class="row" style="margin-top:.6rem">
-      <button class="primary" data-area-ok style="flex:1">${t("areaName.apply")}</button>
-      <button data-area-skip>${t("areaName.skip")}</button>
-    </div>
-  </div>`;
-  document.body.appendChild(back);
-  const read = wireAreaFields(back, { name: "", ai_text: "", sidc: "", ...defaultAreaFill() }, wizardHost, back);
-  const opened = Date.now();
-  let finished = false;
-  const ac = new AbortController();
-  sig.addEventListener("abort", () => ac.abort(), { once: true });
-  const finish = (f: AreaFields) => {
-    if (finished) return;
-    finished = true;
-    ac.abort();
-    back.remove();
-    done(f);
-  };
-  const skip = () => finish({ name: "", ai_text: "", sidc: "", ...defaultAreaFill() });
-  back.querySelector("[data-area-ok]")!.addEventListener("click", () => finish(read()));
-  back.querySelector("[data-area-skip]")!.addEventListener("click", skip);
-  // Klick daneben = ohne Namen (nicht sofort: der zweite Klick eines Doppelklicks landet sonst hier)
-  back.addEventListener("mousedown", (e) => {
-    if (e.target === back && Date.now() - opened > 500) skip();
-  });
-  back.querySelector<HTMLInputElement>("[data-area-name]")!.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      finish(read());
-    }
-  });
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key !== "Escape" || back.dataset.picking) return; // Esc im Wizard schließt nur den Wizard
-      e.preventDefault();
-      e.stopPropagation();
-      skip();
-    },
-    { capture: true, signal: ac.signal },
-  );
-  setTimeout(() => back.querySelector<HTMLInputElement>("[data-area-name]")?.focus(), 0);
 }

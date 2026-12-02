@@ -3653,8 +3653,6 @@ label:has(> input.sw) { cursor: pointer; }
 .mk-edit .pat-opt img { width: 100%; max-width: 44px; height: 28px; }
 .mk-edit .pat-opt span { overflow-wrap: anywhere; color: var(--muted); }
 .mk-edit .pat-opt.active span { color: var(--fg); }
-.area-name-dlg .card.area-new { display: flex; flex-direction: column; gap: .6rem; }
-.area-name-dlg .card.area-new > .row:first-child, .area-name-dlg .card.area-new > p { margin: 0; }
 
 /* Phasen-Notizen: kleiner Arbeitsbereich — Phasenleiste links, Notiz rechts (schmal: Leiste oben) */
 .notes-win.ws-palette { width: 40rem; max-width: calc(100vw - 1rem); min-width: 20rem; min-height: 18rem; display: flex; flex-direction: column; overflow: hidden; resize: both;

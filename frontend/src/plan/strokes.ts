@@ -10,7 +10,7 @@ import { lngLatToWorld } from "../sidc/sidc";
 import { cid } from "../ws";
 import { AREA_CLOSE_PX, type LngLat2, type PlanCtx, type Stroke } from "./ctx";
 import { wireColorBox } from "./dots";
-import { areaFillHtml, areaLabelHtml, openAreaNameDialog, wireAreaFields } from "./strokeArea";
+import { areaFillHtml, areaLabelHtml, defaultAreaFill, wireAreaFields } from "./strokeArea";
 import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 import { MEASURE_KIND, normPattern, normStrength } from "../mapAreas";
 import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
@@ -169,12 +169,9 @@ export function initStrokes(ctx: PlanCtx): void {
     const b = map.project(p);
     return Math.hypot(a.x - b.x, a.y - b.y) <= AREA_CLOSE_PX;
   };
-  // Geschlossener Entwurf, solange der Benennen-Dialog offen ist
-  let closingPts: LngLat2[] | null = null;
   const refreshLineDraft = () => {
     const src = map.getSource("linedraft") as GeoJSONSource | undefined;
-    if (closingPts) src?.setData(lineDraftFC(closingPts, null, false, true));
-    else src?.setData(lineDraftFC(ctx.linePts, ctx.lineCursor, nearStart(ctx.lineCursor)));
+    src?.setData(lineDraftFC(ctx.linePts, ctx.lineCursor, nearStart(ctx.lineCursor)));
     positionLineDone();
   };
 
@@ -200,11 +197,13 @@ export function initStrokes(ctx: PlanCtx): void {
     f(id);
   };
   /** Linie anlegen (mit Undo = löschen, Redo = neu anlegen). */
-  const commitStroke = (data: Record<string, unknown>): void => {
+  const commitStroke = (data: Record<string, unknown>, onCreated?: (id: string) => void): void => {
     let origId: string | null = null;
     const onId = (id: string) => {
-      if (!origId) origId = id;
-      else if (id !== origId) alias.set(resolve(origId), id);
+      if (!origId) {
+        origId = id;
+        onCreated?.(id);
+      } else if (id !== origId) alias.set(resolve(origId), id);
     };
     sendCommit(data, onId);
     ctx.ui.pushCmd({
@@ -394,19 +393,15 @@ export function initStrokes(ctx: PlanCtx): void {
       layer_id: ctx.activeLayerId,
     };
   }
-  // Linie zur Fläche geschlossen → Benennen-Dialog (Name, Symbol, Füllung), dann mit closed:true speichern
+  // Linie zur Fläche geschlossen → gleich als Fläche speichern (Standardfüllung) und den normalen
+  // Linien-Dialog öffnen; Name, Symbol und Füllung werden dort gesetzt (kein eigener Benennen-Dialog mehr)
   const closeLine = () => {
     if (ctx.linePts.length < 3 || zeusBlocked()) return;
     const base = lineData([...ctx.linePts]);
-    closingPts = base.points as LngLat2[];
     ctx.linePts = [];
     ctx.lineCursor = null;
     refreshLineDraft();
-    openAreaNameDialog(root, sig, (f) => {
-      closingPts = null;
-      refreshLineDraft();
-      commitStroke({ ...base, closed: true, name: f.name, ai_text: f.ai_text, sidc: f.sidc, fill: f.fill, fill_pattern: f.fill_pattern, fill_strength: f.fill_strength });
-    });
+    commitStroke({ ...base, closed: true, name: "", ai_text: "", sidc: "", ...defaultAreaFill() }, (id) => openStrokeSettings(id));
   };
   // Laufende Linie verwerfen (Rechtsklick / Escape) — ohne sie zu setzen.
   const cancelLine = () => {
