@@ -61,7 +61,8 @@ export function initAreas(ctx: PlanCtx): void {
           paint: {
             "line-color": ["get", "color"],
             "line-width": ["+", ["coalesce", ["get", "w"], 2.5], ["case", ["get", "sel"], 1, 0]],
-            "line-opacity": ["*", 0.5, ["get", "op"]],
+            // Marker-Bereich deckend wie eine normale Linie (lo = 1), Stern/Notiz halb durchsichtig
+            "line-opacity": ["*", ["coalesce", ["get", "lo"], 0.5], ["get", "op"]],
           },
         },
         before,
@@ -113,6 +114,9 @@ export function initAreas(ctx: PlanCtx): void {
     return o ? lineDefaultHex : AREA_COL.all;
   };
   const areaColorOf = (o: Annot | Marker | undefined): string => o?.area?.color || areaDefaultColor(o);
+  // Stärke: Marker wie Linie (Standardstärke des Farbkatalogs), Stern/Notiz 2.5
+  const lineDefaultWidth = (ctx.lineWidths.find((w) => w.isDefault) ?? ctx.lineWidths[0])?.width ?? 5;
+  const areaWidthOf = (o: Annot | Marker | undefined): number => o?.area?.width ?? (o && "text" in o ? 2.5 : lineDefaultWidth);
   const ownerOpacity = (o: Annot | Marker): number => ("text" in o ? annotOpacity(o) : phaseOpacity(o));
 
   function areaFC(): GeoJSON.FeatureCollection {
@@ -132,7 +136,8 @@ export function initAreas(ctx: PlanCtx): void {
         color: col,
         pat: ensureHatch(map, col, pk),
         fo: normStrength(ar.strength ?? DEFAULT_FILL_STRENGTH) / 100,
-        w: ar.width ?? 2.5,
+        w: areaWidthOf(a),
+        lo: "text" in a ? 0.5 : 1,
       };
       if (ar.closed && ar.pts.length >= 3) {
         if (ar.fill !== false) feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ringOf(ar.pts)] }, properties: props });
@@ -273,21 +278,25 @@ export function initAreas(ctx: PlanCtx): void {
     const closed0 = before.closed && canClose;
     const strength0 = normStrength(before.strength ?? DEFAULT_FILL_STRENGTH);
     const widths = ctx.lineWidths.map((w) => w.width);
-    if (!widths.includes(before.width ?? 2.5)) widths.push(before.width ?? 2.5);
+    const width0 = areaWidthOf(o);
+    if (!widths.includes(width0)) widths.push(width0);
     widths.sort((x, y) => x - y);
     const back = document.createElement("div");
     back.className = "edit-modal area-settings-dlg";
-    const wIdx0 = Math.max(0, widths.indexOf(before.width ?? 2.5));
+    const wIdx0 = Math.max(0, widths.indexOf(width0));
+    // Marker: gleicher Dialog wie eine normale Linie (Titel „Linie“, Hinweis aufs Anheften)
+    const onMarker = !("text" in o);
     back.innerHTML = `<div class="edit-panel mk-edit ws-palette" role="dialog" aria-modal="true" aria-labelledby="as-title">
       <div class="mke-head">
         <span class="mke-ic">${icon("line", 20)}</span>
-        <strong id="as-title">${t("area.settings")}</strong>
+        <strong id="as-title">${t(onMarker ? "line.title" : "area.settings")}</strong>
         <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
       <div class="mke-panes">
+      ${onMarker ? `<p class="mke-note">${icon("marker", 14)} ${t("area.onMarkerNote")}</p>` : ""}
       <section class="mke-sec">
         <h3>${t("mke.sec.look")}</h3>
-        <div class="mke-f"><label>${t("area.color")}</label>
+        <div class="mke-f"><label>${t(onMarker ? "line.color" : "area.color")}</label>
           <div class="mke-colors as-colors">
             ${"text" in o ? `<button type="button" class="as-def" data-as-default style="background:${esc(areaDefaultColor(o))}" title="${t("area.colorDefault")}" aria-label="${t("area.colorDefault")}"></button>` : ""}
             <div class="line-colors" data-as-colorbox></div>
@@ -296,15 +305,14 @@ export function initAreas(ctx: PlanCtx): void {
           <div class="mke-range"><input type="range" data-as-width min="0" max="${widths.length - 1}" step="1" value="${wIdx0}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx0]}" />
             <span data-as-widthv>${widths[wIdx0]}</span></div></div>
         <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
-      </section>
-      <section class="mke-sec" data-as-fillblock ${closed0 ? "" : "hidden"}>
-        <h3>${t("mke.sec.fill")}</h3>
+        <div class="mke-stack" data-as-fillblock ${closed0 ? "" : "hidden"}>
         <label class="chk mke-lock" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
         <div class="mke-stack" data-as-fillopts ${before.fill === false ? "hidden" : ""}>
           <div class="mke-f"><label>${t("areaName.pattern")}</label>${patternPickerHtml(before.pattern, "data-as-pattern")}</div>
           <div class="mke-f" title="${t("tip.area.strength")}"><label>${t("areaName.strength")}</label>
             <div class="mke-range"><input type="range" min="5" max="100" step="5" data-as-strength value="${strength0}" aria-label="${t("areaName.strength")}" />
               <span data-as-strengthv>${strength0}%</span></div></div>
+        </div>
         </div>
       </section>
       </div>
@@ -350,7 +358,7 @@ export function initAreas(ctx: PlanCtx): void {
     const wr = q<HTMLInputElement>("[data-as-width]")!;
     const sr = q<HTMLInputElement>("[data-as-strength]")!;
     const paintRanges = (): void => {
-      const w = widths[Number(wr.value)] ?? 2.5;
+      const w = widths[Number(wr.value)] ?? width0;
       q("[data-as-widthv]")!.textContent = String(w);
       wr.setAttribute("aria-valuetext", String(w));
       wr.style.setProperty("--rb-fill", `${widths.length > 1 ? (Number(wr.value) / (widths.length - 1)) * 100 : 100}%`);
@@ -377,7 +385,7 @@ export function initAreas(ctx: PlanCtx): void {
         pts: cur.area.pts,
         closed: closedIn.checked && canClose,
         ...(useDefault ? {} : { color: packedToHex(pickedColor) }),
-        width: widths[Number(wr.value)] ?? 2.5,
+        width: widths[Number(wr.value)] ?? width0,
         pattern: readPattern(),
         strength: normStrength(q<HTMLInputElement>("[data-as-strength]")!.value),
         ...(fillIn.checked ? {} : { fill: false }),

@@ -168,7 +168,8 @@ export function ensureAreaLayers(map: MlMap, id: string, opts: AreaLayerOpts = {
       paint: {
         "line-color": ["get", "color"],
         "line-width": (opts.lineWidth ?? ["coalesce", ["get", "width"], 2.5]) as never,
-        "line-opacity": ["*", AREA_LINE_OPACITY, ["coalesce", ["get", "op"], 1]],
+        // lo = eigene Deckkraft der Linie (Marker-Bereich 1 wie eine normale Linie), sonst AREA_LINE_OPACITY
+        "line-opacity": ["*", ["coalesce", ["get", "lo"], AREA_LINE_OPACITY], ["coalesce", ["get", "op"], 1]],
       },
     },
     before,

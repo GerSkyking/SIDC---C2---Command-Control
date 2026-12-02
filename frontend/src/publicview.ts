@@ -370,7 +370,8 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
           fo: normStrength(ar.strength ?? 25) / 100,
           op,
           fill: ar.fill !== false,
-          ...(ar.width ? { width: ar.width } : {}),
+          lo: 1, // wie eine normale Linie: deckend, Standardstärke 5 (Farbkatalog)
+          width: ar.width || 5,
         }),
       );
     }
