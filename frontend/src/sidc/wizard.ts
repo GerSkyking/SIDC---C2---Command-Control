@@ -598,26 +598,25 @@ function renderQuick(
       return;
     }
     head(crumb, back);
-    for (const row of rows) {
-      const g = grid();
-      for (const btn of row.buttons) {
-        const label = translate(btn.buttonLanguageKey) || btn.markerDescription;
-        const group = btn.isGroup && btn.nestedRows.length > 0;
-        if (isMain(label) && !group) continue;
-        const hit = group ? undefined : findEntry(cats, btn.markerDescription);
-        const b = tile(label, group, hit?.sidc);
-        b.addEventListener("click", () => {
-          if (group) {
-            renderButtons(btn.nestedRows, identity, label, () => renderButtons(rows, identity, crumb, back));
-          } else {
-            const e = findEntry(cats, btn.markerDescription);
-            if (e) pick(e, identity, btn, b);
-            else toast(`${t("wiz.notInCatalog")}: ${btn.markerDescription}`, { kind: "warn" });
-          }
-        });
-        g.appendChild(b);
-      }
-      if (!g.childElementCount) g.remove();
+    // Ein Raster: zuerst Gruppen mit Untermenü, dann Marker – jeweils alphabetisch
+    const items = flat
+      .map((btn) => ({ btn, label: translate(btn.buttonLanguageKey) || btn.markerDescription, group: btn.isGroup && btn.nestedRows.length > 0 }))
+      .filter((x) => x.group || !isMain(x.label))
+      .sort((a, b) => Number(b.group) - Number(a.group) || a.label.localeCompare(b.label, undefined, { sensitivity: "base", numeric: true }));
+    const g = grid();
+    for (const { btn, label, group } of items) {
+      const hit = group ? undefined : findEntry(cats, btn.markerDescription);
+      const b = tile(label, group, hit?.sidc);
+      b.addEventListener("click", () => {
+        if (group) {
+          renderButtons(btn.nestedRows, identity, label, () => renderButtons(rows, identity, crumb, back));
+        } else if (hit) {
+          pick(hit, identity, btn, b);
+        } else {
+          toast(`${t("wiz.notInCatalog")}: ${btn.markerDescription}`, { kind: "warn" });
+        }
+      });
+      g.appendChild(b);
     }
   };
 
@@ -633,7 +632,8 @@ function renderQuick(
     }
     head(catLabel, back);
     const g = grid();
-    for (const sub of eff) {
+    const subLabel = (x: (typeof eff)[number]) => translate(x.buttonLanguageKey || x.subCategoryName);
+    for (const sub of [...eff].sort((a, b) => subLabel(a).localeCompare(subLabel(b), undefined, { sensitivity: "base", numeric: true }))) {
       const label = translate(sub.buttonLanguageKey || sub.subCategoryName);
       const sb = tile(label, true);
       sb.addEventListener("click", () => renderButtons(sub.rows, ident, label, () => openSubs(cat, back)));
