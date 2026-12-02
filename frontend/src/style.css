@@ -4004,3 +4004,13 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .wz .wz-results { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); align-content: start; }
 .wz .wz-results:empty { display: none; }
 .wz input[type="search"]::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.4); cursor: pointer; }
+/* Auswahl: nur die Kachelliste scrollt, Fraktion/Umschalter/Kategorie/Suche bleiben stehen */
+.wz .mke-panes { display: flex; flex-direction: column; }
+.wz .mke-pane[data-mpane="sym"]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 0; }
+.wz [data-pickview]:not([hidden]) { flex: 1; min-height: 0; border-bottom: 0; padding-bottom: 0; }
+.wz [data-pickview]:not([hidden]) + [data-stageview][hidden] + * { display: none; }
+.wz [data-srcpane]:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wz .wz-quick > .wz-qgrid, .wz .wz-results { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 4px .85rem 2px; margin: -2px -4px 0 -2px;
+  scrollbar-color: var(--border) transparent; scrollbar-width: thin; }
+.wz .wz-quick > .wz-qgrid + .wz-qgrid { flex: 0 0 auto; overflow: visible; }
+.wz .wz-quick > .wz-qgrid, .wz .wz-results { grid-auto-rows: max-content; }
