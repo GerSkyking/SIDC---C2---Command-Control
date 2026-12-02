@@ -26,6 +26,7 @@ export interface Marker {
   channel?: string;
   author?: string;
   locked: boolean;
+  timestamp_visible?: boolean;
   rotation_degrees: number;
   icon_rotation: number;
   scale?: number;

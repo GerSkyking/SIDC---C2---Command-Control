@@ -447,7 +447,7 @@ export function initMarkers(ctx: PlanCtx): void {
   const chainOf = (m: Marker): Marker[] => markerChain(markers, m);
   /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
    * Position und Icon-Drehung bleiben je Punkt. */
-  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc"] as const;
+  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
 
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
@@ -518,6 +518,7 @@ export function initMarkers(ctx: PlanCtx): void {
           <div class="mke-range"><input type="range" min="25" max="300" step="5" data-mscale value="${scalePct}" aria-label="${t("marker.scale")}" />
             <span data-mscalev>${scalePct}%</span></div></div>
         <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
+        ${isTextMarker(m.sidc) ? "" : `<label class="chk mke-lock" title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts ${m.timestamp_visible !== false ? "checked" : ""}/> <span>${icon("clock", 14)} ${t("wiz.timestamp")}</span></label>`}
       </section>
       ${advHtml}
       </div>
@@ -671,6 +672,7 @@ export function initMarkers(ctx: PlanCtx): void {
         extra_phase_ids: readPhaseMulti(p, "data-xphases"),
         scale: Math.max(0.25, Math.min(3, Number(p.querySelector<HTMLInputElement>("[data-mscale]")!.value) / 100 || 1)),
         tint,
+        ...(p.querySelector("[data-ts]") ? { timestamp_visible: p.querySelector<HTMLInputElement>("[data-ts]")!.checked } : {}),
         // Linienfarbe gilt auch für die Verbindungslinie; ohne eigene Farbe bleibt die beim Zeichnen gewählte
         ...(isLineCm ? { line_color: tint ? hexToPacked(tint) : chainLineColor } : {}),
         ...(pendingSidc ? { sidc: pendingSidc } : {}),
