@@ -4040,14 +4040,15 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .mki-rows dd { margin: 0; overflow-wrap: anywhere; }
 .mki-rows dd.muted { color: var(--muted); }
 /* Bereichs-Leiste am Marker/Stern: runde Knöpfe wie im Auswahlmenü, Bestätigen in Akzentfarbe */
-.area-bar.ws-palette { gap: .4rem; padding: 0; background: none; border: 0; box-shadow: none; }
+.area-bar.ws-palette { gap: .375rem; padding: 0; background: none; border: 0; box-shadow: none; }
 .area-bar.ws-palette button { width: 2rem; height: 2rem; padding: 0; display: grid; place-items: center; border-radius: 50%;
   background: var(--surface-2); border: 1px solid var(--border); color: var(--fg); box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
 :root[data-theme="light"] .area-bar.ws-palette button { box-shadow: 0 3px 10px rgb(0 0 0 / .12); }
 .area-bar.ws-palette button:hover { background: var(--elevated); }
 .area-bar.ws-palette button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.area-bar.ws-palette .area-ok { background: var(--accent); border-color: var(--accent); color: var(--accent-fg, #1a1a1a); }
-.area-bar.ws-palette .area-ok:hover { background: color-mix(in srgb, var(--accent) 85%, #fff); }
+/* ✓ beim ersten Zeichnen wie bei Linien (.line-done): grün */
+.area-bar.ws-palette .area-ok { background: var(--ok); border-color: var(--ok); color: #06210c; }
+.area-bar.ws-palette .area-ok:hover { background: var(--ok); filter: brightness(1.1); }
 .area-bar.ws-palette .area-del { color: var(--danger); }
 .area-bar.ws-palette .area-del:hover { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
 /* Bereich: Standardfarbe als erstes Farbfeld, sonst wie die Farbreihe der Linien */

@@ -231,8 +231,9 @@ export function initAreas(ctx: PlanCtx): void {
     const mr = map.getContainer().getBoundingClientRect();
     const rr = root.getBoundingClientRect();
     areaBar.hidden = false;
-    areaBar.style.left = `${mr.left - rr.left + p.x + 14}px`;
-    areaBar.style.top = `${mr.top - rr.top + p.y - 14}px`;
+    // wie bei Linien: Knopfgruppe mittig 50 px über dem Ankerpunkt
+    areaBar.style.left = `${Math.round(mr.left - rr.left + p.x - areaBar.offsetWidth / 2)}px`;
+    areaBar.style.top = `${Math.round(mr.top - rr.top + p.y - 50)}px`;
   }
   map.on("move", () => {
     if (ctx.areaDraft || ctx.editAreaId) positionAreaBar();
@@ -240,11 +241,12 @@ export function initAreas(ctx: PlanCtx): void {
   function renderAreaBar(): void {
     if (ctx.areaDraft) {
       areaBar.innerHTML =
-        `<button class="area-ok" data-area-ok title="${t("area.finishOpen")}">${icon("check", 16)}</button>` +
-        `<button data-area-cancel title="${t("common.cancel")}">${icon("x", 16)}</button>`;
+        // Erstes Zeichnen wie eine Linie: ✓ übernehmen, Papierkorb verwirft
+        `<button class="area-ok" data-area-ok title="${t("area.finishOpen")}">${icon("check", 18)}</button>` +
+        `<button class="area-del" data-area-cancel title="${t("area.discard")}">${icon("trash", 16)}</button>`;
     } else if (ctx.editAreaId) {
       areaBar.innerHTML =
-        `<button class="area-ok" data-area-done title="${t("area.done")}">${icon("check", 16)}</button>` +
+        // Bearbeiten: kein ✓ – Klick daneben beendet (wie bei Linien)
         `<button data-area-style title="${t("area.style")}">${icon("settings", 16)}</button>` +
         `<button data-area-redraw title="${t("area.redraw")}">${icon("line", 16)}</button>` +
         `<button class="area-del" data-area-del title="${t("area.remove")}">${icon("trash", 16)}</button>`;
