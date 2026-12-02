@@ -79,6 +79,47 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   window.addEventListener("resize", fitNotesWin, { signal: sig });
   placeNotesWin();
   const nRail = notesWin.querySelector<HTMLElement>(".notes-rail")!;
+  // Schmale Leiste: Phasenzeilen auch per Ziehen (Maus/Stift) und normalem Mausrad
+  // seitlich verschieben; Touch scrollt nativ. Nach einem Ziehen kein Klick auf die Phase.
+  const listAt = (el: EventTarget | null) => (el as HTMLElement | null)?.closest?.<HTMLElement>(".nr-list") ?? null;
+  const overflows = (l: HTMLElement) => l.scrollWidth - l.clientWidth > 1;
+  let railDrag: { list: HTMLElement; id: number; x: number; left: number; moved: boolean } | undefined;
+  nRail.addEventListener("pointerdown", (e) => {
+    const list = listAt(e.target);
+    if (!list || e.pointerType === "touch" || e.button !== 0 || !overflows(list)) return;
+    railDrag = { list, id: e.pointerId, x: e.clientX, left: list.scrollLeft, moved: false };
+  }, { signal: sig });
+  nRail.addEventListener("pointermove", (e) => {
+    if (!railDrag || e.pointerId !== railDrag.id) return;
+    const dx = e.clientX - railDrag.x;
+    if (!railDrag.moved && Math.abs(dx) < 4) return;
+    if (!railDrag.moved) {
+      railDrag.moved = true;
+      railDrag.list.setPointerCapture(e.pointerId);
+      railDrag.list.classList.add("dragging");
+    }
+    railDrag.list.scrollLeft = railDrag.left - dx;
+  }, { signal: sig });
+  const endRailDrag = (e: PointerEvent) => {
+    if (!railDrag || e.pointerId !== railDrag.id) return;
+    const { list, moved } = railDrag;
+    railDrag = undefined;
+    list.classList.remove("dragging");
+    if (moved) {
+      // den folgenden Klick (Phase wechseln) verschlucken
+      const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+      nRail.addEventListener("click", swallow, { capture: true, once: true, signal: sig });
+      setTimeout(() => nRail.removeEventListener("click", swallow, { capture: true }), 0);
+    }
+  };
+  nRail.addEventListener("pointerup", endRailDrag, { signal: sig });
+  nRail.addEventListener("pointercancel", endRailDrag, { signal: sig });
+  nRail.addEventListener("wheel", (e) => {
+    const list = listAt(e.target);
+    if (!list || !overflows(list) || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    list.scrollLeft += e.deltaY;
+  }, { passive: false, signal: sig });
   const nTimes = notesWin.querySelector<HTMLDivElement>(".notes-times")!;
   const nEdit = notesWin.querySelector<HTMLTextAreaElement>(".notes-edit")!;
   if (canEdit) {

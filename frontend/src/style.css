@@ -3763,6 +3763,8 @@ label:has(> input.sw) { cursor: pointer; }
   .notes-win .nr-h { padding: 0 .3rem 0 .2rem; }
   .notes-win .nr-list { flex-direction: row; align-items: center; gap: .15rem; overflow-x: auto; scrollbar-width: none; }
   .notes-win .nr-list::-webkit-scrollbar { display: none; }
+  .notes-win .nr-list.dragging { cursor: grabbing; user-select: none; }
+  .notes-win .nr-list.dragging .nr-row { cursor: grabbing; }
   .notes-win .nr-row { flex: none; width: auto; grid-template-columns: .5rem auto; white-space: nowrap; }
   .notes-win .nr-time { display: none; }
   .notes-win .np-head { padding: .9rem .75rem .7rem 1rem; }
