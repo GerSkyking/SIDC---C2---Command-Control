@@ -250,7 +250,7 @@ export interface PlanUi {
   renderAnnots: () => void;
   positionAnnots: () => void;
   openAnnotEditor: (id: string, isNew?: boolean) => void;
-  annotVisHtml: (a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }) => string;
+  annotVisHtml: (a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }, mke?: boolean) => string;
   wireAnnotVis: (host: HTMLElement) => void;
   readAnnotVis: (host: HTMLElement, a: Annot | null) => Record<string, unknown>;
   starColorHtml: (cur: string) => string;
