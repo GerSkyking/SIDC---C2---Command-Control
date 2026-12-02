@@ -85,7 +85,8 @@ export function initRender(ctx: PlanCtx): void {
           // (linienhaftes Control-Measure-Symbol, z. B. Phase Line) — bestimmt, wo
           // Einheitstext/Zusatztext relativ zum Symbol stehen.
           labelcat: markerLabelCategory(m.sidc),
-          label: markerLabel(m),
+          // Karte: nur der eingegebene Einheitstext (Symbolname/Modifikatoren stehen in Info, Liste, Tooltip)
+          label: isTextMarker(m.sidc) ? markerLabel(m) : m.unit_text || "",
           ai: m.ai_text || "",
           unitOff: labelOff.unit,
           aiOff: labelOff.ai,
