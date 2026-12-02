@@ -529,7 +529,7 @@ export function initAnnots(ctx: PlanCtx): void {
           ? `<button class="icon-btn" data-aarea title="${t(a.area ? "area.edit" : "area.draw")}">${icon("line", 14)}</button>`
           : "") +
         (canEdit
-          ? `<button class="icon-btn" data-aedit title="${t("common.rename")}">${icon("edit", 14)}</button>` +
+          ? `<button class="icon-btn" data-aedit title="${t("common.edit")}" aria-label="${t("common.edit")}">${icon("edit", 14)}</button>` +
             `<button class="icon-btn annot-del" data-adel title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon(star ? "x" : "trash", 14)}</button>`
           : "") +
         `</div>`;
