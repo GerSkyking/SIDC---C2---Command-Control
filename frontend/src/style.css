@@ -3986,9 +3986,12 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .wz-stage [data-cell="tc"] label, .wz-stage [data-cell="bc"] label { text-align: center; }
 .wz-stage [data-cell="ml"] label { text-align: end; }
 .wz-stage label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wz-big { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-md); background: var(--surface);
+/* etwas heller als die Fläche: schwarze Teile des Symbols (Größenordnung, Rahmenlinien) bleiben sichtbar */
+.wz-big { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-md); background: color-mix(in srgb, var(--fg) 30%, var(--surface-2));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
-.wz-big img { width: 96px; height: 96px; object-fit: contain; }
+:root[data-theme="light"] .wz-big { background: var(--surface); }
+/* PNG-Auflösung reicht nur für etwa 64 px */
+.wz-big img { width: 64px; height: 64px; object-fit: contain; }
 .wz-big img[hidden] { display: none; }
 .wz-big .wz-noimg { color: var(--muted); }
 @media (max-width: 34rem) {
