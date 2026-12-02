@@ -282,6 +282,7 @@ export function createModel(ctx: PlanCtx) {
     wireNoteImageRefs,
     wireRefs,
     markerInfoText,
+    markerModifierLabels,
     markerLabel,
     upsertPeer,
     isNotesPhase,

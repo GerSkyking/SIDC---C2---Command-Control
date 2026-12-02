@@ -2911,10 +2911,6 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .notes-win { max-height: calc(100dvh - 1rem); overflow-y: auto; }
 
 /* Marker-Info-Fenster (Hotkey I) */
-.mk-info-meaning { font-size: 0.95rem; line-height: 1.45; overflow-wrap: anywhere; }
-.mk-info-rows { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0; font-size: 0.88rem; }
-.mk-info-rows dt { color: var(--muted); }
-.mk-info-rows dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ── Anmeldeseite ─────────────────────────────────────────────────────── */
 .login-page { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
@@ -4023,3 +4019,23 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .mk-edit .mke-builder svg:last-child { color: var(--muted); }
 .mk-edit .mke-builder:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .mk-edit .mke-builder:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Marker-Info (Taste I): nur lesen, Aufbau wie die Bearbeiten-Dialoge */
+.mk-edit.mk-info { width: min(28rem, 96vw); }
+.mk-info .mke-head strong { overflow-wrap: anywhere; }
+.mk-info .mke-sec:last-child { border-bottom: 0; }
+.mki-sym { display: flex; align-items: center; gap: .85rem; }
+.mki-prev { flex: none; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--fg) 30%, var(--surface-2)); }
+:root[data-theme="light"] .mki-prev { background: var(--surface); }
+.mki-prev img { width: 56px; height: 56px; object-fit: contain; }
+.mki-id { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+.mki-id b { font-size: .98rem; overflow-wrap: anywhere; }
+.mki-id span { color: var(--muted); }
+.mki-id code { font-size: .74rem; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mki-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+.mki-chips li { padding: .2rem .55rem; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); font-size: .8rem; }
+.mki-text { margin: 0; line-height: 1.5; max-width: 65ch; overflow-wrap: anywhere; }
+.mki-rows { display: grid; grid-template-columns: minmax(6.5rem, auto) 1fr; gap: .4rem .9rem; margin: 0; }
+.mki-rows dt { color: var(--muted); }
+.mki-rows dd { margin: 0; overflow-wrap: anywhere; }
+.mki-rows dd.muted { color: var(--muted); }
