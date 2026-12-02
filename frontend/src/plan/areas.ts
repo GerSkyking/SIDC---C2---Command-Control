@@ -28,7 +28,7 @@ export function initAreas(ctx: PlanCtx): void {
   // Zeichnen: Linksklicks setzen Ecken, Klick auf den Startpunkt schließt die Fläche, ✓ / Enter / Rechtsklick
   // übernimmt eine offene Linie, Esc bricht ab. Bestehende Ecken: Bereich anklicken → Ecken ziehen.
   const areaBar = document.createElement("div");
-  areaBar.className = "area-bar";
+  areaBar.className = "area-bar ws-palette";
   areaBar.hidden = true;
   root.appendChild(areaBar);
   // Schraffur-Muster aus mapAreas.ts (dieselbe Implementierung wie für benannte Flächen und die öffentliche Ansicht)
@@ -274,22 +274,34 @@ export function initAreas(ctx: PlanCtx): void {
     widths.sort((x, y) => x - y);
     const back = document.createElement("div");
     back.className = "edit-modal area-settings-dlg";
-    back.innerHTML = `<div class="card" style="width:min(24rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("area.settings")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <div class="chk-lbl">${t("area.color")}<div class="line-colors" data-as-colorbox></div></div>
-      <label class="chk-lbl">${t("line.width")}<select data-as-width>${widths
-        .map((w) => `<option value="${w}" ${w === (before.width ?? 2.5) ? "selected" : ""}>${w}</option>`)
-        .join("")}</select></label>
-      <label class="chk" style="margin-top:.5rem" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
-      <div data-as-fillblock ${closed0 ? "" : "hidden"}>
-        <label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
-        <div data-as-fillopts ${before.fill === false ? "hidden" : ""}>
-          <div class="chk-lbl">${t("areaName.pattern")}${patternPickerHtml(before.pattern, "data-as-pattern")}</div>
-          <label class="chk-lbl ph-op" title="${t("tip.area.strength")}">${t("areaName.strength")}
-            <input type="range" min="5" max="100" step="5" data-as-strength value="${strength0}" /> <span data-as-strengthv>${strength0}%</span></label>
-        </div>
+    const wIdx0 = Math.max(0, widths.indexOf(before.width ?? 2.5));
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette" role="dialog" aria-modal="true" aria-labelledby="as-title">
+      <div class="mke-head">
+        <span class="mke-ic">${icon("line", 20)}</span>
+        <strong id="as-title">${t("area.settings")}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <div class="row" style="margin-top:.6rem"><button class="primary" data-as-save style="flex:1">${t("common.save")}</button></div>
+      <div class="mke-panes">
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-f"><label>${t("area.color")}</label><div class="line-colors mke-colors" data-as-colorbox></div></div>
+        <div class="mke-f"><label>${t("line.width")}</label>
+          <div class="mke-range"><input type="range" data-as-width min="0" max="${widths.length - 1}" step="1" value="${wIdx0}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx0]}" />
+            <span data-as-widthv>${widths[wIdx0]}</span></div></div>
+        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
+      </section>
+      <section class="mke-sec" data-as-fillblock ${closed0 ? "" : "hidden"}>
+        <h3>${t("mke.sec.fill")}</h3>
+        <label class="chk mke-lock" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
+        <div class="mke-stack" data-as-fillopts ${before.fill === false ? "hidden" : ""}>
+          <div class="mke-f"><label>${t("areaName.pattern")}</label>${patternPickerHtml(before.pattern, "data-as-pattern")}</div>
+          <div class="mke-f" title="${t("tip.area.strength")}"><label>${t("areaName.strength")}</label>
+            <div class="mke-range"><input type="range" min="5" max="100" step="5" data-as-strength value="${strength0}" aria-label="${t("areaName.strength")}" />
+              <span data-as-strengthv>${strength0}%</span></div></div>
+        </div>
+      </section>
+      </div>
+      <div class="mke-foot"><span class="grow"></span><button type="button" class="primary" data-as-save>${t("common.save")}</button></div>
     </div>`;
     document.body.appendChild(back);
     const q = <T extends HTMLElement>(sel: string): T | null => back.querySelector<T>(sel);
@@ -304,10 +316,28 @@ export function initAreas(ctx: PlanCtx): void {
     };
     closedIn.addEventListener("change", sync);
     fillIn.addEventListener("change", sync);
-    q<HTMLInputElement>("[data-as-strength]")!.addEventListener("input", (e) => {
-      q("[data-as-strengthv]")!.textContent = `${(e.target as HTMLInputElement).value}%`;
-    });
-    const close = (): void => back.remove();
+    // Regler: Füllstand wie überall (--rb-fill), Wert rechts daneben
+    const wr = q<HTMLInputElement>("[data-as-width]")!;
+    const sr = q<HTMLInputElement>("[data-as-strength]")!;
+    const paintRanges = (): void => {
+      const w = widths[Number(wr.value)] ?? 2.5;
+      q("[data-as-widthv]")!.textContent = String(w);
+      wr.setAttribute("aria-valuetext", String(w));
+      wr.style.setProperty("--rb-fill", `${widths.length > 1 ? (Number(wr.value) / (widths.length - 1)) * 100 : 100}%`);
+      q("[data-as-strengthv]")!.textContent = `${sr.value}%`;
+      sr.style.setProperty("--rb-fill", `${((Number(sr.value) - 5) / 95) * 100}%`);
+    };
+    wr.addEventListener("input", paintRanges);
+    sr.addEventListener("input", paintRanges);
+    paintRanges();
+    const onEsc = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onEsc);
+    const close = (): void => {
+      document.removeEventListener("keydown", onEsc);
+      back.remove();
+    };
     back.addEventListener("mousedown", (e) => e.target === back && close());
     q("[data-x]")!.addEventListener("click", close);
     q("[data-as-save]")!.addEventListener("click", () => {
@@ -317,7 +347,7 @@ export function initAreas(ctx: PlanCtx): void {
         pts: cur.area.pts,
         closed: closedIn.checked && canClose,
         color: packedToHex(pickedColor),
-        width: Number(q<HTMLSelectElement>("[data-as-width]")!.value) || 2.5,
+        width: widths[Number(wr.value)] ?? 2.5,
         pattern: readPattern(),
         strength: normStrength(q<HTMLInputElement>("[data-as-strength]")!.value),
         ...(fillIn.checked ? {} : { fill: false }),
