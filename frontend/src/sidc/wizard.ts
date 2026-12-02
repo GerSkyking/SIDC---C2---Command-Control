@@ -111,6 +111,19 @@ export async function openWizard(
     return;
   }
 
+  // Katalog ohne „Fraktion“: die vier Einträge sind nur leere Einheitenrahmen je Zugehörigkeit.
+  // Die Fraktion wird vorher gewählt; der leere Rahmen bleibt als ein Eintrag bei den Landeinheiten.
+  const factionCat = cats.find((c) => c.key === "Faction");
+  const frameBase = factionCat?.entries.find((e) => e.sidc[3] === "3") ?? factionCat?.entries[0];
+  const pickCats: CatalogCategory[] = cats
+    .filter((c) => c !== factionCat)
+    .map((c) =>
+      c.key === "LandUnits" && frameBase
+        ? { ...c, entries: [{ ...frameBase, name: t("wz.emptyFrame") }, ...c.entries] }
+        : c,
+    );
+  const frameSidc = (digit: string) => `100${digit}10000000000000000000000000`;
+
   const last = loadLast();
   // ── Zustand ───────────────────────────────────────────────────────────
   let src: "quick" | "builder" = last.tab === "builder" || !quick ? "builder" : "quick";
@@ -166,6 +179,11 @@ export async function openWizard(
             }
             <div class="wz-quick" data-srcpane="quick"></div>
             <div class="mke-stack" data-srcpane="builder">
+              <div class="mke-f"><label id="wz-fac-l">${t("wz.faction")}</label>
+                <div class="wz-aff wz-aff-pick" role="radiogroup" aria-labelledby="wz-fac-l">${AFFILIATIONS.map((a) => {
+                  const [main, sub] = affParts(a.label);
+                  return `<button type="button" role="radio" data-aff="${a.digit}" aria-checked="false" title="${esc(a.label)}"><img alt="" width="26" height="26" src="${iconSrc(frameSidc(a.digit), 26)}"/><span>${esc(main)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+                }).join("")}</div></div>
               <div class="mke-grid wz-cat">
                 <div class="mke-f"><label>${t("wiz.catalog")}</label><div data-slot="cat"></div></div>
                 <div class="mke-f"><label>${t("marker.heading")}</label><div data-slot="marker"></div></div>
@@ -298,7 +316,7 @@ export async function openWizard(
       b.setAttribute("aria-checked", String(on));
       b.tabIndex = on ? 0 : -1;
       const img = b.querySelector("img")!;
-      if (entry) setImg(img, iconSrc(withAffiliation(entry.sidc, b.dataset.aff!), 26));
+      if (entry && !b.closest(".wz-aff-pick")) setImg(img, iconSrc(withAffiliation(entry.sidc, b.dataset.aff!), 26));
     });
     q("[data-dirf]").hidden = quickBtn?.needsDirection === false;
     const areaF = dlg.querySelector<HTMLElement>("[data-areaf]");
@@ -341,7 +359,9 @@ export async function openWizard(
     paint();
   };
 
-  dlg.querySelectorAll<HTMLButtonElement>("[data-aff]").forEach((b, i, all) => {
+  dlg.querySelectorAll<HTMLButtonElement>("[data-aff]").forEach((b) => {
+    const all = [...b.parentElement!.querySelectorAll<HTMLButtonElement>("[data-aff]")];
+    const i = all.indexOf(b);
     b.addEventListener("click", () => {
       aff = b.dataset.aff!;
       setMarkerItems();
@@ -371,24 +391,24 @@ export async function openWizard(
   // ── Katalog: Kategorie + Marker durchsuchbar ──────────────────────────
   let catKey = "";
   const markerBox = combobox([], { placeholder: t("marker.heading") }, (v) => {
-    setEntry(cats.flatMap((c) => c.entries).find((e) => e.sidc + "|" + e.name === v) ?? null);
+    setEntry(pickCats.flatMap((c) => c.entries).find((e) => e.sidc + "|" + e.name === v) ?? null);
     markQuick(null);
   });
   function setMarkerItems(): void {
     const items = catKey
-      ? (cats!.find((c) => c.key === catKey)?.entries ?? []).map((e) => ({
+      ? (pickCats.find((c) => c.key === catKey)?.entries ?? []).map((e) => ({
           value: e.sidc + "|" + e.name,
           label: translate(e.name),
           icon: iconSrc(withAffiliation(e.sidc, aff), 22),
         }))
-      : cats!.flatMap((c) =>
+      : pickCats.flatMap((c) =>
           c.entries.map((e) => ({ value: e.sidc + "|" + e.name, label: translate(e.name), sub: c.label, icon: iconSrc(withAffiliation(e.sidc, aff), 22) })),
         );
     markerBox.setItems(items);
     if (entry) markerBox.set(entry.sidc + "|" + entry.name);
   }
   const catBox = combobox(
-    [{ value: "", label: t("wiz.builder.allCats") }, ...cats.map((c) => ({ value: c.key, label: c.label, sub: `${c.entries.length}` }))],
+    [{ value: "", label: t("wiz.builder.allCats") }, ...pickCats.map((c) => ({ value: c.key, label: c.label, sub: `${c.entries.length}` }))],
     { placeholder: t("wiz.catalog") },
     (v) => {
       catKey = v;
@@ -401,7 +421,7 @@ export async function openWizard(
   setMarkerItems();
   const syncCatalog = () => {
     if (!entry) return;
-    const cat = cats.find((c) => c.entries.includes(entry!));
+    const cat = pickCats.find((c) => c.entries.includes(entry!));
     catKey = cat?.key ?? "";
     catBox.set(catKey);
     setMarkerItems();
