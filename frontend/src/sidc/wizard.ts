@@ -146,7 +146,7 @@ export async function openWizard(
         <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
       <div class="wz-sym" aria-live="polite">
-        <span class="wz-sym-img"><img data-prev width="44" height="44" alt="" hidden/></span>
+        <span class="wz-sym-img"><img data-prev width="44" height="44" alt="" hidden/><span class="wz-noimg" title="${t("wz.noImage")}" hidden>${icon("marker", 22)}</span></span>
         <div class="wz-sym-t"><strong data-name>${t("wz.none")}</strong><code data-sidc></code></div>
       </div>
       ${editTabsHtml("wze", esc(title), [
@@ -257,6 +257,16 @@ export async function openWizard(
   wrap.addEventListener("mousedown", (e) => e.target === wrap && close());
 
   const prev = q<HTMLImageElement>("[data-prev]");
+  // Kein PNG und milsymbol kann das Symbol auch nicht zeichnen (z. B. Wetter-Symbole): Platzhalter statt kaputtem Bild
+  const watchMissing = (img: HTMLImageElement) =>
+    img.addEventListener("error", () =>
+      setTimeout(() => {
+        if (img.dataset.msFallback && /\/assets\/app6d-icons\//.test(img.src)) img.classList.add("missing");
+        if (img === prev) q<HTMLElement>(".wz-noimg").hidden = !img.classList.contains("missing");
+      }, 0),
+    );
+  watchMissing(prev);
+  dlg.querySelectorAll<HTMLImageElement>(".wz-aff img").forEach(watchMissing);
   const nameOut = q<HTMLElement>("[data-name]");
   const sidcOut = q<HTMLElement>("[data-sidc]");
   const echSel = q<HTMLSelectElement>("[data-ech]");
@@ -269,10 +279,12 @@ export async function openWizard(
   const paint = () => {
     const sidc = buildSidc();
     prev.hidden = !sidc;
+    q<HTMLElement>(".wz-noimg").hidden = true;
     // Bild wird wiederverwendet: Rückfall-Markierung (installIconFallback) zurücksetzen, sonst bleibt es beim nächsten Symbol leer
     const setImg = (img: HTMLImageElement, src: string) => {
       if (img.getAttribute("src") === src) return;
       delete img.dataset.msFallback;
+      img.classList.remove("missing");
       img.src = src;
     };
     if (sidc) setImg(prev, iconSrc(sidc, 44));

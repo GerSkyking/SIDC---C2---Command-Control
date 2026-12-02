@@ -3894,6 +3894,9 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .wz-sym-img { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-sm); background: var(--surface-2); }
 .wz-sym-img img { width: 44px; height: 44px; object-fit: contain; }
 .wz-sym-img img[hidden] { display: none; }
+.wz img.missing { display: none; }
+.wz-noimg { display: grid; place-items: center; color: var(--muted); }
+.wz-noimg[hidden] { display: none; }
 .wz-sym-t { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
 .wz-sym-t strong { font-size: 1rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wz-sym-t strong.muted { color: var(--muted); font-weight: 500; }
