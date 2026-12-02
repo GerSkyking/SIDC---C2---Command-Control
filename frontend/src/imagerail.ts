@@ -265,7 +265,10 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
   return { refresh: render };
 }
 
-function readDims(f: File): Promise<{ w: number; h: number } | null> {
+/** Größte erlaubte Bilddatei in MB (Bildleiste und Notiz-Bildwähler). */
+export const IMAGE_MAX_MB = 10;
+
+export function readDims(f: File): Promise<{ w: number; h: number } | null> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(f);
     const im = new Image();

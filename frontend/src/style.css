@@ -4043,3 +4043,17 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .ph-edit .phe-zrow button { height: 2.2rem; padding: 0 .7rem; font-size: .8rem; white-space: nowrap; }
 .ph-edit .mke-f[hidden] { display: none; }
 @media (hover: none) { .tl-bar :is(.tl-del, .tl-editbtn) { opacity: .7; pointer-events: auto; } }
+
+/* ── Bild in Notiz einfügen ── */
+.edit-modal .edit-panel.mk-edit.img-pick { width: min(36rem, 96vw); max-height: calc(100dvh - 4rem); }
+.img-pick .ipk-body { overflow-y: auto; min-height: 0; flex: 1; }
+.img-pick .mke-sec:last-child { border-bottom: none; }
+.img-pick .ir-pick { max-height: none; overflow: visible; }
+.img-pick .ir-pick-item { padding: .35rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--fg); }
+.img-pick .ir-pick-item:hover { border-color: var(--accent); background: var(--elevated); }
+.img-pick .ir-pick-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.img-pick .ir-pick-item img { background: var(--surface-2); }
+.img-pick .ipk-empty { display: flex; flex-direction: column; align-items: center; gap: .6rem; padding: 2rem 1.5rem; text-align: center; color: var(--muted); }
+.img-pick .ipk-empty p { margin: 0; max-width: 26ch; font-size: .88rem; line-height: 1.45; }
+.img-pick .mke-foot { margin-top: 0; }
+.img-pick .mke-foot [data-up] { display: inline-flex; align-items: center; gap: .4rem; }

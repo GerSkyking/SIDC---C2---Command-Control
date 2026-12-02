@@ -252,7 +252,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     wireRefs(nView);
   });
   notesWin.querySelector(".notes-img")?.addEventListener("click", async () => {
-    const pick = await pickPlanImage();
+    const pick = await pickPlanImage(notesTabId);
     if (!pick) return;
     const s = nEdit.selectionStart ?? nEdit.value.length;
     mode = "edit";

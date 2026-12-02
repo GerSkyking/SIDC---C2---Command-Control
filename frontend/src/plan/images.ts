@@ -5,7 +5,7 @@ import { api, type ImagePlacement, type PlanImage } from "../api";
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
-import { mountImageRail, IMAGE_DND_TYPE } from "../imagerail";
+import { mountImageRail, IMAGE_DND_TYPE, IMAGE_MAX_MB } from "../imagerail";
 import { renderPlacementSettings } from "../imagePanel";
 import { openLightbox } from "../lightbox";
 import { appendTipRows } from "./tipRows";
@@ -342,7 +342,7 @@ export function initImages(ctx: PlanCtx): void {
     phases,
     isMB,
     canEdit,
-    imageMaxMb: 10,
+    imageMaxMb: IMAGE_MAX_MB,
     getCurrentPhaseId: () => ctx.currentPhaseId,
     send: (m) => socket.send(m),
     map,
