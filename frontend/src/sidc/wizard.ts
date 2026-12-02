@@ -116,6 +116,7 @@ export async function openWizard(
   let src: "quick" | "builder" = last.tab === "builder" || !quick ? "builder" : "quick";
   let entry: CatalogEntry | null = null;
   let quickBtn: QuickMenuButton | null = null;
+  let picking = true; // Symbol-Auswahl sichtbar (sonst Marker-Ansicht mit Feldern)
   let aff = last.aff ?? "3";
   let echelon = last.echelon ?? "00";
   let dir = typeof last.dir === "number" ? last.dir : -1;
@@ -145,10 +146,6 @@ export async function openWizard(
         <strong>${esc(title)}</strong>
         <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <div class="wz-sym" aria-live="polite">
-        <span class="wz-sym-img"><img data-prev width="44" height="44" alt="" hidden/><span class="wz-noimg" title="${t("wz.noImage")}" hidden>${icon("marker", 22)}</span></span>
-        <div class="wz-sym-t"><strong data-name>${t("wz.none")}</strong><code data-sidc></code></div>
-      </div>
       ${editTabsHtml("wze", esc(title), [
         ["sym", t("wz.tab.symbol")],
         ["gen", t("mke.tab.general")],
@@ -156,8 +153,9 @@ export async function openWizard(
       ])}
       <div class="mke-panes">
         ${editPaneOpen("wze", "sym", true)}
-          <section class="mke-sec">
-            <h3>${t("wz.sec.pick")}</h3>
+          <section class="mke-sec" data-pickview>
+            <div class="wz-pick-h"><h3>${t("wz.sec.pick")}</h3>
+              <button type="button" class="wz-back" data-tostage hidden>${icon("back", 14)}<span data-tostage-t></span></button></div>
             ${
               quick
                 ? `<div class="segmented mke-seg" role="group" aria-label="${t("wz.sec.pick")}">
@@ -180,33 +178,31 @@ export async function openWizard(
               </details>
             </div>
           </section>
-          <section class="mke-sec" data-adjust>
-            <h3>${t("wz.sec.adjust")}</h3>
-            <p class="mke-hint" data-adjust-empty>${t("wz.pickFirst")}</p>
-            <div class="mke-stack" data-adjust-body hidden>
-              <div class="mke-f"><label id="wz-aff-l">${t("wiz.affiliation")}</label>
-                <div class="wz-aff" role="radiogroup" aria-labelledby="wz-aff-l">${AFFILIATIONS.map((a) => {
-                  const [main, sub] = affParts(a.label);
-                  return `<button type="button" role="radio" data-aff="${a.digit}" aria-checked="false"><img alt="" width="30" height="30"/><span>${esc(main)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
-                }).join("")}</div></div>
-              <div class="mke-grid">
-                <div class="mke-f" title="${t("tip.wiz.echelon")}"><label>${t("wiz.echelon")}</label>
-                  <select data-ech aria-label="${t("wiz.echelon")}">${AMPLIFIERS.map((m) => `<option value="${m.digits}">${m.label}</option>`).join("")}</select></div>
-                <div class="mke-f" data-dirf title="${t("tip.wiz.dir")}"><label>${t("wiz.direction")}</label>
-                  <select data-dir aria-label="${t("wiz.direction")}">${DIRECTIONS.map((d) => `<option value="${d.degrees}">${d.label}</option>`).join("")}</select></div>
-              </div>
-              <div class="mke-grid" data-mods></div>
+          <section class="mke-sec wz-stagesec" data-stageview hidden aria-live="polite">
+            <div class="wz-stage-bar">
+              <button type="button" class="wz-back" data-change>${icon("back", 14)}<span>${t("wz.change")}</span></button>
+              <div class="wz-stage-t"><strong data-name></strong><code data-sidc></code></div>
+            </div>
+            <div class="wz-aff" role="radiogroup" aria-label="${t("wiz.affiliation")}">${AFFILIATIONS.map((a) => {
+              const [main, sub] = affParts(a.label);
+              return `<button type="button" role="radio" data-aff="${a.digit}" aria-checked="false" title="${esc(a.label)}"><img alt="" width="26" height="26"/><span>${esc(main)}</span>${sub ? `<small>${esc(sub)}</small>` : ""}</button>`;
+            }).join("")}</div>
+            <div class="wz-stage">
+              <div class="wz-cell" data-cell="tl" data-modslot="m1"></div>
+              <div class="wz-cell" data-cell="tc"><div class="mke-f" title="${t("wiz.echelon")} – ${t("tip.wiz.echelon")}"><label>${t("wz.lbl.echelon")}</label>
+                <select data-ech aria-label="${t("wiz.echelon")}">${AMPLIFIERS.map((m) => `<option value="${m.digits}">${m.label}</option>`).join("")}</select></div></div>
+              <div class="wz-cell" data-cell="tr" data-modslot="m3"></div>
+              <div class="wz-cell" data-cell="ml"><div class="mke-f"><label>${t("wiz.unitText")}</label><input data-unit maxlength="60" aria-label="${t("wiz.unitText")}" title="${t("tip.mk.unit")}" /></div></div>
+              <div class="wz-big" data-cell="c"><img data-prev alt="" hidden/><span class="wz-noimg" title="${t("wz.noImage")}" hidden>${icon("marker", 32)}</span></div>
+              <div class="wz-cell" data-cell="mr"><div class="mke-f"><label>${t("wiz.aiText")}</label><input data-ai maxlength="120" aria-label="${t("wiz.aiText")}" title="${t("tip.mk.ai")}" /></div></div>
+              <div class="wz-cell" data-cell="bl" data-modslot="m2"></div>
+              <div class="wz-cell" data-cell="bc" data-modslot="m4"></div>
+              <div class="wz-cell" data-cell="br" data-dirf><div class="mke-f" title="${t("tip.wiz.dir")}"><label>${t("wiz.direction")}</label>
+                <select data-dir aria-label="${t("wiz.direction")}">${DIRECTIONS.map((d) => `<option value="${d.degrees}">${d.label}</option>`).join("")}</select></div></div>
             </div>
           </section>
         </div>
         ${editPaneOpen("wze", "gen", false)}
-          <section class="mke-sec">
-            <h3>${t("mke.sec.label")}</h3>
-            <div class="mke-grid">
-              <div class="mke-f"><label>${t("wiz.unitText")}</label><input data-unit maxlength="60" aria-label="${t("wiz.unitText")}" title="${t("tip.mk.unit")}" /></div>
-              <div class="mke-f"><label>${t("wiz.aiText")}</label><input data-ai maxlength="120" aria-label="${t("wiz.aiText")}" title="${t("tip.mk.ai")}" /></div>
-            </div>
-          </section>
           <section class="mke-sec">
             <h3>${t("mke.sec.look")}</h3>
             <div class="mke-f"><label>${t("marker.color")}</label>
@@ -287,19 +283,22 @@ export async function openWizard(
       img.classList.remove("missing");
       img.src = src;
     };
-    if (sidc) setImg(prev, iconSrc(sidc, 44));
-    nameOut.textContent = entry ? translate(entry.name) : t("wz.none");
-    nameOut.classList.toggle("muted", !entry);
+    if (sidc) setImg(prev, iconSrc(sidc, 96));
+    nameOut.textContent = entry ? translate(entry.name) : "";
     sidcOut.textContent = sidc;
-    q("[data-adjust-empty]").hidden = !!entry;
-    q("[data-adjust-body]").hidden = !entry;
+    // Ohne Symbol oder beim Wechseln: Auswahl; sonst steht der Marker in der Mitte, die Felder an ihrer Stelle am Symbol
+    const stage = !!entry && !picking;
+    q("[data-pickview]").hidden = stage;
+    q("[data-stageview]").hidden = !stage;
+    q("[data-tostage]").hidden = !entry;
+    if (entry) q("[data-tostage-t]").textContent = translate(entry.name);
     placeBtn.disabled = !entry;
     dlg.querySelectorAll<HTMLButtonElement>("[data-aff]").forEach((b) => {
       const on = b.dataset.aff === aff;
       b.setAttribute("aria-checked", String(on));
       b.tabIndex = on ? 0 : -1;
       const img = b.querySelector("img")!;
-      if (entry) setImg(img, iconSrc(withAffiliation(entry.sidc, b.dataset.aff!), 30));
+      if (entry) setImg(img, iconSrc(withAffiliation(entry.sidc, b.dataset.aff!), 26));
     });
     q("[data-dirf]").hidden = quickBtn?.needsDirection === false;
     const areaF = dlg.querySelector<HTMLElement>("[data-areaf]");
@@ -307,36 +306,34 @@ export async function openWizard(
   };
   const MOD_KEY: Record<string, keyof SidcModifiers> = { modifier1: "m1", modifier2: "m2", modifier3: "m3", modifier4: "m4" };
   const paintMods = () => {
-    const host = q<HTMLElement>("[data-mods]");
     const md: Record<string, ModifierOption[]> | null =
       (entry && mods && entry.subCategory && (mods as ModifierCatalog)[entry.subCategory]) || null;
-    host.innerHTML = md
-      ? ["modifier1", "modifier2", "modifier3", "modifier4"]
-          .filter((g) => (md[g] ?? []).length)
-          .map((g) => {
-            const key = MOD_KEY[g];
-            const cur = modSel[key] ?? 0;
-            return `<div class="mke-f"><label>${t("wiz." + g)}</label><select data-mod="${key}" aria-label="${t("wiz." + g)}">
-              <option value="0">—</option>
-              ${md[g].map((o) => `<option value="${o.code}" ${o.code === cur ? "selected" : ""}>${esc(o.description)}</option>`).join("")}
-            </select></div>`;
-          })
-          .join("")
-      : "";
-    host.hidden = !md;
-    host.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) => {
+    for (const g of ["modifier1", "modifier2", "modifier3", "modifier4"]) {
+      const key = MOD_KEY[g];
+      const slot = q<HTMLElement>(`[data-modslot="${key}"]`);
+      const opts = md?.[g] ?? [];
+      const cur = modSel[key] ?? 0;
+      slot.innerHTML = opts.length
+        ? `<div class="mke-f" title="${t("wiz." + g)} – ${t("tip.wz." + key)}"><label>${key === "m4" ? t("wz.lbl.m4") : t("wiz." + g)}</label><select data-mod="${key}" aria-label="${t("wiz." + g)}">
+            <option value="0">—</option>
+            ${opts.map((o) => `<option value="${o.code}" ${o.code === cur ? "selected" : ""}>${esc(o.description)}</option>`).join("")}
+          </select></div>`
+        : "";
+      const sel = slot.querySelector<HTMLSelectElement>("select");
+      if (!sel) continue;
       sel.addEventListener("change", () => {
-        modSel[sel.dataset.mod as keyof SidcModifiers] = Number(sel.value) || 0; // 0 setzt die Stelle aktiv zurück
+        modSel[key] = Number(sel.value) || 0; // 0 setzt die Stelle aktiv zurück
         paint();
       });
       enhanceSelect(sel);
-    });
+    }
   };
   /** Neues Symbol gewählt (QuickMenü, Katalog oder SIDC-Nummer). */
   const setEntry = (e: CatalogEntry | null, btn: QuickMenuButton | null = null) => {
     const changed = e !== entry;
     entry = e;
     quickBtn = btn;
+    if (e) picking = false;
     if (changed) modSel = {};
     if (e && !lockTouched) q<HTMLInputElement>("[data-lock]").checked = !!e.defaultLocked;
     if (e && !tsTouched) q<HTMLInputElement>("[data-ts]").checked = e.defaultTimestampVisible !== false;
@@ -457,6 +454,16 @@ export async function openWizard(
       paint();
     });
 
+  q("[data-change]").addEventListener("click", () => {
+    picking = true;
+    paint();
+    (dlg.querySelector<HTMLElement>("[data-srcpane]:not([hidden]) button, [data-srcpane]:not([hidden]) .cbx-trigger") ?? null)?.focus();
+  });
+  q("[data-tostage]").addEventListener("click", () => {
+    picking = false;
+    paint();
+    q<HTMLElement>("[data-change]").focus();
+  });
   const showSrc = (v: "quick" | "builder") => {
     src = v;
     dlg.querySelectorAll<HTMLButtonElement>("[data-src]").forEach((b) => {
