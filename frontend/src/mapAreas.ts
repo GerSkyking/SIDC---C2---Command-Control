@@ -10,7 +10,8 @@ import { milsymbolImage } from "./sidc/symbol";
 export type LngLat = [number, number];
 
 /** Farben der Annotations-Bereiche (wie im Plan-Editor): pink = Missionsbau-Layer-Notiz, gelb sonst. */
-export const AREA_COLORS = { mb: "#ff2d95", all: "#ffc21a" } as const;
+// marker = Standardfarbe der Linien (Farbkatalog: Schwarz), wie Linie und Punkt
+export const AREA_COLORS = { mb: "#ff2d95", all: "#ffc21a", marker: "#000000" } as const;
 /** Deckkraft der schraffierten Füllung bzw. der Außenlinie. */
 export const AREA_FILL_OPACITY = 0.25;
 export const AREA_LINE_OPACITY = 0.5;

@@ -105,9 +105,12 @@ export function initAreas(ctx: PlanCtx): void {
     }
   }
   // Farbe: eigene Bereichsfarbe, sonst Sternfarbe, sonst gelb (pink bei Missionsbau-Notizen)
+  // Marker: Standard wie Linie und Punkt (Standardfarbe des Farbkatalogs, Schwarz);
+  // Stern/Notiz: Farbe des Sterns, sonst Gelb bzw. Pink für Missionsbau-Notizen
+  const lineDefaultHex = packedToHex((ctx.lineColors.find((c) => c.isDefault) ?? ctx.lineColors[0]).packedColor);
   const areaDefaultColor = (o: Annot | Marker | undefined): string => {
     if (o && "text" in o) return o.color || (isNotesAnnot(o) ? AREA_COL.mb : AREA_COL.all);
-    return AREA_COL.all;
+    return o ? lineDefaultHex : AREA_COL.all;
   };
   const areaColorOf = (o: Annot | Marker | undefined): string => o?.area?.color || areaDefaultColor(o);
   const ownerOpacity = (o: Annot | Marker): number => ("text" in o ? annotOpacity(o) : phaseOpacity(o));
@@ -286,7 +289,7 @@ export function initAreas(ctx: PlanCtx): void {
         <h3>${t("mke.sec.look")}</h3>
         <div class="mke-f"><label>${t("area.color")}</label>
           <div class="mke-colors as-colors">
-            <button type="button" class="as-def" data-as-default style="background:${esc(areaDefaultColor(o))}" title="${t("area.colorDefault")}" aria-label="${t("area.colorDefault")}"></button>
+            ${"text" in o ? `<button type="button" class="as-def" data-as-default style="background:${esc(areaDefaultColor(o))}" title="${t("area.colorDefault")}" aria-label="${t("area.colorDefault")}"></button>` : ""}
             <div class="line-colors" data-as-colorbox></div>
           </div></div>
         <div class="mke-f"><label>${t("line.width")}</label>
@@ -311,10 +314,12 @@ export function initAreas(ctx: PlanCtx): void {
     const q = <T extends HTMLElement>(sel: string): T | null => back.querySelector<T>(sel);
     let pickedColor = hexToPacked(areaColorOf(o));
     // Standardfarbe = keine eigene Farbe am Bereich (folgt Stern-/Notizfarbe)
-    let useDefault = !before.color;
+    // Nur Stern/Notiz haben ein eigenes Standardfeld (Farbe folgt dem Stern); beim Marker liegt Schwarz in der Farbreihe
+    const defBtn = q<HTMLButtonElement>("[data-as-default]");
+    let useDefault = !!defBtn && !before.color;
     const colorBox = q("[data-as-colorbox]")!;
-    const defBtn = q<HTMLButtonElement>("[data-as-default]")!;
     const paintDefault = (): void => {
+      if (!defBtn) return;
       defBtn.classList.toggle("active", useDefault);
       defBtn.setAttribute("aria-pressed", String(useDefault));
       if (useDefault) colorBox.querySelectorAll(".active").forEach((x) => x.classList.remove("active"));
@@ -324,7 +329,7 @@ export function initAreas(ctx: PlanCtx): void {
       useDefault = false;
       paintDefault();
     });
-    defBtn.addEventListener("click", () => {
+    defBtn?.addEventListener("click", () => {
       useDefault = true;
       pickedColor = hexToPacked(areaDefaultColor(o));
       const free = colorBox.querySelector<HTMLInputElement>("[data-dfree]");
