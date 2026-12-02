@@ -209,6 +209,8 @@ export function createModel(ctx: PlanCtx) {
     layerId: ctx.activeLayerId, // Vorauswahl aus dem Panel „Taktischer Layer“
     phases: samePlanePhases(ctx.currentPhaseId),
     phaseId: ctx.currentPhaseId,
+    allPhases: selectablePhases().map((p) => ({ id: p.id, name: p.name, builder: p.plane === "builder" })),
+    planePhases: samePlanePhases,
   });
 
   const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | "crossOpacity" => {

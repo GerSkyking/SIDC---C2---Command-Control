@@ -43,6 +43,7 @@ export interface MarkerTemplate {
   ai_text: string;
   channel?: string;
   layer_id?: string | null;
+  phase_id?: string | null;
   extra_phase_ids?: string[];
   locked: boolean;
   timestamp_visible: boolean;
@@ -138,7 +139,10 @@ export async function openWizard(
   let modSel: SidcModifiers = {};
   let lockTouched = false;
   let tsTouched = false;
-  const hasAssign = !!ctx.layers || (!!ctx.phases && ctx.phases.length > 1);
+  const phaseSel = (ctx.allPhases?.length ?? 0) > 1;
+  const hasAssign = !!ctx.layers || phaseSel || (!!ctx.phases && ctx.phases.length > 1);
+  const xphHtml = (pid: string | null, sel: string[] = []) =>
+    phaseMultiHtml("data-xphases", ctx.planePhases ? ctx.planePhases(pid) : (ctx.phases ?? []), sel, pid, true);
 
   const buildSidc = (): string => {
     if (!entry) return "";
@@ -237,12 +241,17 @@ export async function openWizard(
           hasAssign
             ? `${editPaneOpen("wze", "asg", false)}
           <section class="mke-sec">
-            ${ctx.layers ? `<div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.layers, ctx.layerId)}</div>` : ""}
-            ${
-              ctx.phases && ctx.phases.length > 1
-                ? `<div class="mke-f"><label>${t("phase.extra")}</label>${phaseMultiHtml("data-xphases", ctx.phases, [], ctx.phaseId, true)}</div>`
-                : ""
-            }
+            <div class="mke-grid">
+              ${
+                phaseSel
+                  ? `<div class="mke-f"><label for="wz-phase">${t("phase.assign")}</label><select id="wz-phase" data-phase title="${t("tip.draw.phase")}">${ctx
+                      .allPhases!.map((ph) => `<option value="${esc(ph.id)}"${ph.id === ctx.phaseId ? " selected" : ""}>${ph.builder ? "⚑ " : ""}${esc(ph.name)}</option>`)
+                      .join("")}</select></div>`
+                  : ""
+              }
+              ${ctx.layers ? `<div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.layers, ctx.layerId)}</div>` : ""}
+            </div>
+            <div class="mke-f"><label>${t("phase.extra")}</label><div data-xphwrap>${xphHtml(ctx.phaseId ?? null)}</div></div>
             <label class="chk mke-lock" data-areaf title="${t("area.markerHint")}"><input type="checkbox" class="sw" role="switch" data-draw-area/> <span>${t("area.afterCreateMarker")}</span></label>
           </section>
         </div>`
@@ -540,6 +549,7 @@ export async function openWizard(
       unit_text: q<HTMLInputElement>("[data-unit]").value,
       ai_text: q<HTMLInputElement>("[data-ai]").value,
       layer_id: dlg.querySelector<HTMLSelectElement>("[data-layer]")?.value || null,
+      phase_id: dlg.querySelector<HTMLSelectElement>("[data-phase]")?.value || ctx.phaseId || null,
       extra_phase_ids: readPhaseMulti(dlg, "data-xphases"),
       locked: lock,
       timestamp_visible: ts,
@@ -552,6 +562,13 @@ export async function openWizard(
     close();
   }
   placeBtn.addEventListener("click", place);
+
+  // Hauptphase gewechselt → Zusatzphasen passend zur Ebene (Spieler/Missionsbau) neu aufbauen
+  dlg.querySelector<HTMLSelectElement>("[data-phase]")?.addEventListener("change", (ev) => {
+    const pid = (ev.target as HTMLSelectElement).value || null;
+    const keep = readPhaseMulti(dlg, "data-xphases").filter((x) => x !== pid);
+    dlg.querySelector<HTMLElement>("[data-xphwrap]")!.innerHTML = xphHtml(pid, keep);
+  });
 
   paintMods();
   paint();

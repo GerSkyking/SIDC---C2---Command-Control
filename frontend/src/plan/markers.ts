@@ -30,7 +30,7 @@ export function initMarkers(ctx: PlanCtx): void {
       locked: tpl.locked,
       timestamp_visible: tpl.timestamp_visible,
       rotation_degrees: tpl.rotation_degrees,
-      phase_id: ctx.currentPhaseId || null,
+      phase_id: tpl.phase_id || ctx.currentPhaseId || null,
     };
     if (tpl.layer_id) data.layer_id = tpl.layer_id;
     if (tpl.extra_phase_ids?.length) data.extra_phase_ids = tpl.extra_phase_ids;
@@ -71,7 +71,7 @@ export function initMarkers(ctx: PlanCtx): void {
         rotation_degrees: tpl.rotation_degrees,
         icon_rotation: pt.icon_rotation,
         scale: cc.scale,
-        phase_id: ctx.currentPhaseId || null,
+        phase_id: tpl.phase_id || ctx.currentPhaseId || null,
         linked_group_id: group,
         point_index: i,
         line_color: cc.line_color,

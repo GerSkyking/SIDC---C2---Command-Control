@@ -16,6 +16,9 @@ export interface TplCtx {
   layerId?: string | null;
   phases?: PhaseOpt[];
   phaseId?: string | null;
+  /** alle zuordenbaren Phasen (Hauptphase) und die passenden Zusatzphasen zur gewählten Hauptphase */
+  allPhases?: PhaseOpt[];
+  planePhases?: (pid: string | null) => PhaseOpt[];
   onClose?: () => void; // Dialog wurde geschlossen (egal ob mit oder ohne Auswahl)
 }
 
