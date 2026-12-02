@@ -480,6 +480,9 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       timelineEl.querySelector<HTMLButtonElement>(`#${id}`)!.addEventListener("click", (e) => {
         const keyboard = e.detail === 0;
         setZoom(tlPxPerMin * factor);
+        // Lupen: aktive Phase bleibt mittig (Strg+Mausrad zoomt dagegen um die Mausposition)
+        const sc = timelineEl.querySelector<HTMLElement>(".tl-scroll");
+        if (sc) centerActivePhase(sc);
         if (keyboard) timelineEl.querySelector<HTMLButtonElement>(`#${id}`)?.focus();
       });
     }
