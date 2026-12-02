@@ -4029,9 +4029,11 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .tl-bar .tl-del { width: 18px; height: 18px; border-radius: 50%; background: none; color: inherit; }
 .tl-bar .tl-del:hover { background: none; color: inherit; opacity: 1; }
 .tl-bar .tl-del .ic path { stroke-width: 2.1; }
-.tl-bar.active .tl-del { opacity: .7; pointer-events: auto; }
-.tl-bar.active .tl-del:hover, .tl-bar:hover .tl-del:hover { opacity: 1; }
-.tl-bar:not(.active):hover .tl-del { opacity: .7; }
+/* Stift und × verhalten sich gleich: aktive Phase immer sichtbar, andere beim Überfahren */
+.tl-bar:not(.active) .tl-editbtn { opacity: 0; pointer-events: none; }
+.tl-bar.active :is(.tl-del, .tl-editbtn), .tl-bar:not(.active):hover :is(.tl-del, .tl-editbtn),
+.tl-bar :is(.tl-del, .tl-editbtn):focus-visible { opacity: .7; pointer-events: auto; }
+.tl-bar :is(.tl-del, .tl-editbtn):hover { opacity: 1; }
 .tl-editbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 .mk-edit .mke-head .mke-ic { display: grid; place-items: center; color: var(--accent); }
 .ph-edit input[type="datetime-local"]:disabled { color: var(--muted); opacity: .75; }
@@ -4040,3 +4042,4 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .ph-edit .phe-zrow input { flex: 1; min-width: 0; }
 .ph-edit .phe-zrow button { height: 2.2rem; padding: 0 .7rem; font-size: .8rem; white-space: nowrap; }
 .ph-edit .mke-f[hidden] { display: none; }
+@media (hover: none) { .tl-bar :is(.tl-del, .tl-editbtn) { opacity: .7; pointer-events: auto; } }

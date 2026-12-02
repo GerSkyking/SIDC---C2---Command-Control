@@ -351,7 +351,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         (p.locked ? `<span class="tl-lock" title="${t("phase.lockedHint")}">${icon("lock", 10)}</span>` : "") +
         `<span class="tl-bar-name">${fixedRole ? "⚑ " : ""}${esc0(p.name)}</span>` +
         (plane === "builder" && isMB && zeusOpen(id) ? `<span class="tl-zeus" title="${t("zeus.badge")}">Z</span>` : fixedRole && isMB ? `<span class="tl-zeus tl-zeus-off" title="${t("zeus.statusOff")}">Z</span>` : "") +
-        (canEdit && (plane === "player" || isMB) && !fixedRole && id === ctx.currentPhaseId
+        (canEdit && (plane === "player" || isMB) && !fixedRole
           ? `<button type="button" class="tl-editbtn" data-edit="${id}" title="${t("phase.editTitle")}" aria-label="${t("phase.editTitle")}">${icon("edit", 13)}</button>`
           : "") +
         (canEdit && (plane === "player" || isMB) && !fixedRole
