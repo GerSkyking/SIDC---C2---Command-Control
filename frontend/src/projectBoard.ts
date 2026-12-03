@@ -6,7 +6,7 @@ import { icon } from "./icons";
 import { t } from "./i18n";
 import { renderMarkdown } from "./md";
 import { attachMdToolbar } from "./mdtoolbar";
-import { a11yModal, confirmDialog, toast, toastError } from "./notify";
+import { confirmDialog, toast, toastError } from "./notify";
 import { codeOf, copyBtn, copyCode, mountBacklinks, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
 import { type ProjCtx, dragWith, fmtDate, modalOpen, startPolling, todayStr } from "./projectUtil";
 import { hoverHint } from "./ui";
@@ -295,94 +295,207 @@ async function openTaskDialog(
   ].filter((d) => d.kind === "doc");
   const ro = !ctx.canEdit;
   const dis = ro ? "disabled" : "";
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack kb-dlg" style="width:min(34rem,94vw);max-height:92vh;overflow:auto">
-    <div class="row" style="justify-content:space-between;align-items:center">
-      <h1 style="margin:0;font-size:1.05rem">${t("proj.task.edit")}</h1>${copyBtn("task", task.id, "icon-btn", 15)}
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  // Fenster im Stil der Phasen-Notizen: Kopf, links die Bereiche, rechts Titel + Inhalt des Bereichs, Fußleiste
+  const SECS = [
+    { id: "details", ic: "settings", key: "proj.task.tabDetails" },
+    { id: "desc", ic: "notes", key: "proj.task.tabDesc" },
+    { id: "thread", ic: "textbox", key: "thread.title" },
+    { id: "hist", ic: "versions", key: "act.history" },
+  ] as const;
+  type Sec = (typeof SECS)[number]["id"];
+  let sec: Sec = "details";
+  const back = document.createElement("dialog");
+  back.className = "task-win ws-palette";
+  back.setAttribute("aria-labelledby", "tk-h");
+  back.innerHTML = `<div class="tw-form">
+    <header class="tw-head"><span class="tw-ic">${icon("check", 16)}</span><strong id="tk-h">${t("proj.task.edit")}</strong>
+      <span class="grow"></span>${copyBtn("task", task.id, "icon-btn", 16)}
+      <button type="button" class="icon-btn" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button></header>
+    <div class="tw-body">
+      <nav class="tw-rail" role="tablist" aria-orientation="vertical" aria-label="${t("proj.task.sections")}">${SECS.map(
+        (x) => `<button type="button" role="tab" class="tw-tab" id="tk-tab-${x.id}" data-sec="${x.id}" aria-controls="tk-p-${x.id}">${icon(x.ic, 16)}<span>${t(x.key)}</span><span class="tw-n" data-n="${x.id}"></span></button>`,
+      ).join("")}</nav>
+      <section class="tw-main">
+        <div class="tw-title">
+          <label class="visually-hidden" for="tk-t">${t("proj.task.title")}</label>
+          <input id="tk-t" maxlength="200" value="${esc(task.title)}" placeholder="${t("proj.task.titlePh")}" autocomplete="off" ${dis} />
+          <p class="tw-meta" id="tk-meta"></p>
+        </div>
+        <div class="tw-pane" role="tabpanel" id="tk-p-details" aria-labelledby="tk-tab-details">
+          <div class="kb-dlg-grid">
+            <div class="field"><label for="tk-s">${t("proj.task.status")}</label>
+              <select id="tk-s" ${dis}>${COLS.map((s) => `<option value="${s}" ${s === task.status ? "selected" : ""}>${t("proj.col." + s)}</option>`).join("")}</select></div>
+            <div class="field"><label for="tk-p">${t("proj.task.priority")}</label>
+              <select id="tk-p" ${dis}>${PRIOS.map((s) => `<option value="${s}" ${s === task.priority ? "selected" : ""}>${t("proj.prio." + s)}</option>`).join("")}</select></div>
+            <div class="field"><label for="tk-a">${t("proj.task.assignee")}</label>
+              <select id="tk-a" ${dis}><option value="">${t("proj.unassigned")}</option>${users
+                .map((m) => `<option value="${esc(m.subject_id)}" ${m.subject_id === task.assignee_id ? "selected" : ""}>${esc(m.name || m.subject_id.slice(0, 8))}</option>`)
+                .join("")}${
+                task.assignee_id && !users.some((m) => m.subject_id === task.assignee_id)
+                  ? `<option value="${esc(task.assignee_id)}" selected>${esc(task.assignee_label || task.assignee_id.slice(0, 8))}</option>`
+                  : ""
+              }</select></div>
+            <div class="field"><label for="tk-due">${t("proj.task.due")}</label>
+              <input id="tk-due" type="date" value="${esc(task.due_date ?? "")}" ${dis} /></div>
+            <div class="field"><label for="tk-pl">${t("proj.task.plan")}</label>
+              <select id="tk-pl" ${dis}><option value="">${t("proj.task.none")}</option>${plans
+                .map((p) => `<option value="${esc(p.id)}" ${p.id === task.plan_id ? "selected" : ""}>${esc(p.name)}</option>`)
+                .join("")}</select></div>
+            <div class="field"><label for="tk-dc">${t("proj.task.doc")}</label>
+              <select id="tk-dc" ${dis}><option value="">${t("proj.task.none")}</option>${docs
+                .map((d) => `<option value="${esc(d.id)}" ${d.id === task.doc_id ? "selected" : ""}>${esc(d.name)}</option>`)
+                .join("")}</select></div>
+          </div>
+        </div>
+        <div class="tw-pane tw-desc" role="tabpanel" id="tk-p-desc" aria-labelledby="tk-tab-desc" hidden>
+          ${ro ? "" : `<div class="tw-tools"><span class="grow"></span>
+            <button type="button" class="tw-tool" id="tk-pv" aria-pressed="false">${icon("eye", 16)} <span>${t("notes.preview")}</span></button></div>`}
+          <textarea id="tk-d" maxlength="20000" placeholder="${t("proj.task.descPh")}" aria-label="${t("proj.task.desc")}" ${dis}>${esc(task.description)}</textarea>
+          <div class="md-preview tw-view" id="tk-prev" hidden></div>
+        </div>
+        <div class="tw-pane" role="tabpanel" id="tk-p-thread" aria-labelledby="tk-tab-thread" hidden><div id="tk-thread" class="th"></div></div>
+        <div class="tw-pane" role="tabpanel" id="tk-p-hist" aria-labelledby="tk-tab-hist" hidden>
+          <div id="tk-bl"></div>
+          <h4 class="ref-bl-title">${icon("versions", 14)} ${t("act.history")}</h4>
+          <div id="tk-hist"></div>
+        </div>
+      </section>
     </div>
-    <label class="muted" for="tk-t">${t("proj.task.title")}</label>
-    <input id="tk-t" maxlength="200" value="${esc(task.title)}" placeholder="${t("proj.task.titlePh")}" ${dis} />
-    <label class="muted" for="tk-d">${t("proj.task.desc")}</label>
-    <textarea id="tk-d" rows="5" maxlength="20000" placeholder="${t("proj.task.descPh")}" ${dis}>${esc(task.description)}</textarea>
-    <div class="md-preview kb-prev" id="tk-prev" hidden></div>
-    <div class="kb-dlg-grid">
-      <div class="field"><label class="muted" for="tk-s">${t("proj.task.status")}</label>
-        <select id="tk-s" ${dis}>${COLS.map((s) => `<option value="${s}" ${s === task.status ? "selected" : ""}>${t("proj.col." + s)}</option>`).join("")}</select></div>
-      <div class="field"><label class="muted" for="tk-p">${t("proj.task.priority")}</label>
-        <select id="tk-p" ${dis}>${PRIOS.map((s) => `<option value="${s}" ${s === task.priority ? "selected" : ""}>${t("proj.prio." + s)}</option>`).join("")}</select></div>
-      <div class="field"><label class="muted" for="tk-a">${t("proj.task.assignee")}</label>
-        <select id="tk-a" ${dis}><option value="">${t("proj.unassigned")}</option>${users
-          .map((m) => `<option value="${esc(m.subject_id)}" ${m.subject_id === task.assignee_id ? "selected" : ""}>${esc(m.name || m.subject_id.slice(0, 8))}</option>`)
-          .join("")}${
-          task.assignee_id && !users.some((m) => m.subject_id === task.assignee_id)
-            ? `<option value="${esc(task.assignee_id)}" selected>${esc(task.assignee_label || task.assignee_id.slice(0, 8))}</option>`
-            : ""
-        }</select></div>
-      <div class="field"><label class="muted" for="tk-due">${t("proj.task.due")}</label>
-        <input id="tk-due" type="date" value="${esc(task.due_date ?? "")}" ${dis} /></div>
-      <div class="field"><label class="muted" for="tk-pl">${t("proj.task.plan")}</label>
-        <select id="tk-pl" ${dis}><option value="">${t("proj.task.none")}</option>${plans
-          .map((p) => `<option value="${esc(p.id)}" ${p.id === task.plan_id ? "selected" : ""}>${esc(p.name)}</option>`)
-          .join("")}</select></div>
-      <div class="field"><label class="muted" for="tk-dc">${t("proj.task.doc")}</label>
-        <select id="tk-dc" ${dis}><option value="">${t("proj.task.none")}</option>${docs
-          .map((d) => `<option value="${esc(d.id)}" ${d.id === task.doc_id ? "selected" : ""}>${esc(d.name)}</option>`)
-          .join("")}</select></div>
-    </div>
-    <h4 class="th-title">${t("thread.title")}</h4>
-    <div id="tk-thread" class="th"></div>
-    <div id="tk-bl"></div>
-    <details class="kb-hist"><summary>${t("act.history")}</summary><div id="tk-hist"></div></details>
-    <div class="row" style="justify-content:space-between">
-      ${ctx.canEdit ? `<button class="danger" data-del title="${t("common.delete")}">${icon("trash", 14)} ${t("common.delete")}</button>` : "<span></span>"}
-      <span class="row"><button data-c>${ro ? t("common.close") : t("common.cancel")}</button>
-      ${ro ? "" : `<button class="primary" data-ok>${t("common.save")}</button>`}</span>
-    </div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, t("proj.task.edit"));
-  const close = () => back.remove();
+    <footer class="tw-foot">
+      ${ctx.canEdit ? `<button type="button" class="danger" data-del>${icon("trash", 14)} ${t("common.delete")}</button>` : ""}
+      <span class="grow"></span>
+      <button type="button" data-c>${ro ? t("common.close") : t("common.cancel")}</button>
+      ${ro ? "" : `<button type="button" class="primary" data-ok>${t("common.save")}</button>`}
+    </footer></div>`;
+  (document.querySelector(".workspace-shell") ?? document.body).append(back);
+  const close = () => back.close();
+  back.addEventListener("close", () => {
+    back.remove();
+    if (opener?.isConnected) opener.focus();
+  });
   wireCopyButtons(back);
-  void mountBacklinks(back.querySelector<HTMLElement>("#tk-bl")!, ctx.id, "task", task.id);
-  // Beschreibung: Markdown-Leiste mit „Einfügen" + Vorschau mit Verweis-Chips (nur wenn Codes vorkommen)
-  const desc = back.querySelector<HTMLTextAreaElement>("#tk-d")!;
-  const prev = back.querySelector<HTMLElement>("#tk-prev")!;
+  const $ = <T extends HTMLElement>(s: string) => back.querySelector<T>(s)!;
+
+  // Kurzangaben unter dem Titel (folgen den Feldern)
+  const meta = () => {
+    const st = $<HTMLSelectElement>("#tk-s").value;
+    const pr = $<HTMLSelectElement>("#tk-p").value;
+    const as = $<HTMLSelectElement>("#tk-a");
+    const due = $<HTMLInputElement>("#tk-due").value;
+    const late = !!due && due < todayStr() && st !== "done";
+    $("#tk-meta").innerHTML = [
+      `<span class="tw-st col-${st}">${esc(t("proj.col." + st))}</span>`,
+      pr !== "normal" ? `<span class="kb-prio p-${pr}">${esc(t("proj.prio." + pr))}</span>` : "",
+      as.value ? `<span>${icon("users", 13)} ${esc(as.selectedOptions[0]?.text ?? "")}</span>` : "",
+      due ? `<span class="${late ? "due-late" : ""}">${icon("calendar", 13)} ${esc(fmtDate(due))}</span>` : "",
+    ].join("");
+  };
+  back.querySelectorAll("#tk-s, #tk-p, #tk-a, #tk-due").forEach((el) => el.addEventListener("change", meta));
+  meta();
+
+  // Bereiche umschalten (Pfeiltasten in der Leiste wie bei Reitern)
+  const tabs = [...back.querySelectorAll<HTMLButtonElement>(".tw-tab")];
+  let threadMounted = false;
+  let histMounted = false;
+  const show = (next: Sec, focus = false) => {
+    sec = next;
+    for (const b of tabs) {
+      const on = b.dataset.sec === sec;
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+    }
+    back.querySelectorAll<HTMLElement>(".tw-pane").forEach((p) => (p.hidden = p.id !== `tk-p-${sec}`));
+    if (sec === "thread" && !threadMounted) {
+      threadMounted = true;
+      void import("./projectThread").then((m) => m.mountThread($("#tk-thread"), ctx, task.id));
+    }
+    if (sec === "hist" && !histMounted) {
+      histMounted = true;
+      void mountBacklinks($("#tk-bl"), ctx.id, "task", task.id);
+      void import("./projectActivity").then((m) => m.mountTaskHistory($("#tk-hist"), ctx.id, task.id));
+    }
+    if (sec === "desc" && !ro && mode === "edit") desc.focus();
+  };
+  tabs.forEach((b, i) => {
+    b.addEventListener("click", () => show(b.dataset.sec as Sec));
+    b.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      show(tabs[(i + d + tabs.length) % tabs.length].dataset.sec as Sec, true);
+    });
+  });
+
+  // Beschreibung: Formatierleiste (Umschalter in der Werkzeugzeile wie bei den Notizen) und Vorschau
+  const desc = $<HTMLTextAreaElement>("#tk-d");
+  const prev = $<HTMLElement>("#tk-prev");
+  let mode: "edit" | "view" = ro ? "view" : "edit";
   const paintPrev = () => {
-    prev.hidden = !desc.value.includes("{{");
-    if (prev.hidden) return;
-    prev.innerHTML = renderMarkdown(desc.value);
+    prev.innerHTML = desc.value.trim() ? renderMarkdown(desc.value) : `<p class="muted">${t("notes.emptyView")}</p>`;
     void wireRefChips(prev, ctx.id);
   };
-  if (!ro) attachMdToolbar(desc, { projectId: ctx.id, isBuilder: ctx.isBuilder });
-  let prevTimer = 0;
-  desc.addEventListener("input", () => {
-    window.clearTimeout(prevTimer);
-    prevTimer = window.setTimeout(paintPrev, 200);
+  if (!ro) {
+    attachMdToolbar(desc, { projectId: ctx.id, isBuilder: ctx.isBuilder });
+    const tg = back.querySelector<HTMLElement>(".mdtb-toggle");
+    if (tg) {
+      tg.classList.remove("icon-btn");
+      tg.classList.add("tw-tool");
+      tg.innerHTML = `${icon("keyboard", 16)} <span>${t("notes.format")}</span>`;
+      tg.setAttribute("aria-label", t("notes.format"));
+      tg.title = t("notes.format");
+      $(".tw-tools").prepend(tg);
+    }
+  }
+  const editBox = (desc.closest(".mdtb") as HTMLElement | null) ?? desc;
+  const applyMode = () => {
+    editBox.hidden = mode !== "edit";
+    prev.hidden = mode !== "view";
+    back.querySelector("#tk-pv")?.setAttribute("aria-pressed", String(mode === "view"));
+    const tg = back.querySelector<HTMLElement>(".tw-tools .mdtb-toggle");
+    if (tg) tg.hidden = mode !== "edit";
+    if (mode === "view") paintPrev();
+  };
+  back.querySelector("#tk-pv")?.addEventListener("click", () => {
+    mode = mode === "view" ? "edit" : "view";
+    applyMode();
+    if (mode === "edit") desc.focus();
   });
-  paintPrev();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.addEventListener("keydown", (e) => e.key === "Escape" && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
-  void import("./projectThread").then((m) => m.mountThread(back.querySelector<HTMLElement>("#tk-thread")!, ctx, task.id));
-  back.querySelector(".kb-hist")!.addEventListener(
-    "toggle",
-    async (ev) => {
-      if (!(ev.target as HTMLDetailsElement).open) return;
-      (await import("./projectActivity")).mountTaskHistory(back.querySelector<HTMLElement>("#tk-hist")!, ctx.id, task.id);
-    },
-    { once: true },
-  );
+  applyMode();
+  const nDesc = back.querySelector<HTMLElement>('[data-n="desc"]')!;
+  const markDesc = () => (nDesc.textContent = desc.value.trim() ? "•" : "");
+  desc.addEventListener("input", markDesc);
+  markDesc();
+
+  $("[data-x]").addEventListener("click", close);
+  $("[data-c]").addEventListener("click", close);
+  back.addEventListener("cancel", (e) => {
+    // Esc in einem Klappmenü/Popup der Formatierleiste schließt nur dieses
+    if (document.activeElement?.closest(".mdtb-pop, .th-suggest")) e.preventDefault();
+  });
+  show("details");
+  back.showModal();
+  if (!ro) $<HTMLInputElement>("#tk-t").focus();
+  else tabs[0].focus();
   const v = (id: string) => back.querySelector<HTMLInputElement>(id)!.value;
+  $<HTMLInputElement>("#tk-t").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      back.querySelector<HTMLButtonElement>("[data-ok]")?.click();
+    }
+  });
   back.querySelector("[data-ok]")?.addEventListener("click", async () => {
     const title = v("#tk-t").trim();
     if (!title) {
       back.querySelector("#tk-t")!.classList.add("invalid");
+      back.querySelector<HTMLElement>("#tk-t")!.focus();
       return;
     }
     try {
       await api.patchProjectTask(ctx.id, task.id, {
         title,
-        description: v("#tk-d"),
+        description: desc.value,
         status: v("#tk-s") as TaskStatus,
         priority: v("#tk-p") as TaskPriority,
         assignee_id: v("#tk-a") || null,
