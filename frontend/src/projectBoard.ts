@@ -99,7 +99,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
         }</div>
         ${
           ctx.canEdit
-            ? `<form class="kb-add"><input required maxlength="200" placeholder="${t("proj.task.titlePh")}" aria-label="${t("proj.task.titlePh")}" />
+            ? `<form class="kb-add"><input required maxlength="200" placeholder="${t("proj.task.addPh")}" aria-label="${t("proj.task.titlePh")}" />
                 <button type="submit" class="icon-btn" title="${t("proj.task.add")}" aria-label="${t("proj.task.add")}">${icon("plus", 16)}</button></form>`
             : ""
         }

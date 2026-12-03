@@ -6,6 +6,7 @@ import { t } from "./i18n";
 import { toast, toastError } from "./notify";
 import type { ProjCtx } from "./projectUtil";
 import { hoverHint } from "./ui";
+import { action, rowActions } from "./explorerActions";
 
 const ROLES: ProjectRole[] = ["viewer", "editor", "owner"];
 
@@ -56,7 +57,6 @@ export function mountMembers(host: HTMLElement, ctx: ProjCtx): void {
                         : `<span class="badge">${esc(t("proj.role." + m.role))}</span>`
                     }</div>
                     <label class="mem-builder" title="${t("proj.members.builderHint")}"><input type="checkbox" class="sw" role="switch" data-builder ${m.is_builder ? "checked" : ""} ${ctx.isOwner && ctx.me.is_mission_builder_effective ? "" : "disabled"} aria-label="${t("admin.missionBuilder")} · ${esc(nameOf(m))}" /> ${t("admin.missionBuilder")}</label>
-                    ${ctx.isOwner ? `<button type="button" class="icon-btn mem-remove" data-rm title="${t("proj.members.remove")}" aria-label="${t("proj.members.remove")} · ${esc(nameOf(m))}">${icon("x", 16)}</button>` : ""}
                   </li>`,
                 )
                 .join("")}</ul>`
@@ -83,6 +83,8 @@ export function mountMembers(host: HTMLElement, ctx: ProjCtx): void {
         m.is_builder = (e.target as HTMLInputElement).checked;
         markDirty();
       });
+      // Entfernen über Drei-Punkte-Menü und Rechtsklick (wie in allen Listen)
+      rowActions(tr, nameOf(m), action(t("proj.members.remove"), "x", "data-rm", true));
       tr.querySelector("[data-rm]")?.addEventListener("click", () => {
         members = members.filter((x) => x !== m);
         dirty = true;

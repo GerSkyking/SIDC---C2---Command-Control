@@ -4,7 +4,7 @@ import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { renderMarkdown } from "./md";
-import { a11yModal, confirmDialog, promptDialog, toast, toastError } from "./notify";
+import { confirmDialog, promptDialog, toast, toastError } from "./notify";
 import {
   FEEDBACK_KINDS,
   FEEDBACK_STATUSES,
@@ -17,6 +17,8 @@ import {
   setFeedbackBadge,
 } from "./projectFeedbackApi";
 import { openHref, wireRefChips } from "./projectRefs";
+import { action, rowActions } from "./explorerActions";
+import { hoverHint } from "./ui";
 import { type ProjCtx, fmtDate, modalOpen, relTime, startPolling } from "./projectUtil";
 
 const KIND_ICON: Record<FeedbackKind, string> = { bug: "eraser", idea: "star", praise: "check", other: "help" };
@@ -46,7 +48,6 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
 
   host.innerHTML = `
     <div class="fb-wrap">
-      <p class="muted fb-intro">${t("fb.intro")}</p>
       <div class="fb-bar">
         <input type="search" id="fbQ" class="fb-q" placeholder="${esc(t("fb.search"))}" aria-label="${esc(t("fb.search"))}" autocomplete="off" />
         <select id="fbS" aria-label="${esc(t("fb.filterStatus"))}" title="${esc(t("fb.filterStatus"))}">
@@ -58,12 +59,15 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
           ${FEEDBACK_KINDS.map((k) => `<option value="${k}">${t("fb.kind." + k)}</option>`).join("")}
         </select>
         <span class="grow"></span>
-        <button class="primary" id="fbNew" title="${esc(t("fb.newHint"))}">${icon("plus", 14)} ${t("fb.new")}</button>
+        <span class="fb-acts">
+          ${ctx.isOwner ? `<button type="button" id="fbExtOpen" aria-haspopup="dialog">${icon("channel", 16)} ${t("fb.ext.title")}</button>` : ""}
+          <button type="button" class="primary" id="fbNew" title="${esc(t("fb.newHint"))}" aria-haspopup="dialog">${icon("plus", 16)} ${t("fb.new")}</button>
+        </span>
       </div>
       <div class="fb-list" id="fbList" aria-live="polite"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
-      ${ctx.isOwner ? `<details class="fb-ext" id="fbExt"><summary>${icon("channel", 15)} ${t("fb.ext.title")}</summary><div class="fb-ext-body" id="fbExtBody"></div></details>` : ""}
     </div>`;
   const list = host.querySelector<HTMLElement>("#fbList")!;
+  host.querySelector(".fb-bar")!.insertBefore(hoverHint(t("fb.intro")), host.querySelector(".fb-bar .grow"));
 
   const visible = (): FeedbackItem[] => {
     const ql = q.trim().toLowerCase();
@@ -109,8 +113,6 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
             : ""
         }
         ${f.task_id ? `<button data-opentask>${icon("check", 14)} ${t("fb.openTask")}</button>` : ""}
-        <span class="grow"></span>
-        ${ctx.isOwner ? `<button class="icon-btn" data-del title="${esc(t("common.delete"))}" aria-label="${esc(t("common.delete"))}">${icon("trash", 14)}</button>` : ""}
       </footer>
     </article>`;
   };
@@ -120,6 +122,11 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
     list.innerHTML = vis.length
       ? vis.map(cardHtml).join("")
       : `<div class="fb-empty muted">${icon("star", 32)}<p>${items.length ? t("fb.emptyFilter") : t("fb.empty")}</p></div>`;
+    // Löschen (nur Owner) über Drei-Punkte-Menü und Rechtsklick auf die Karte
+    if (ctx.isOwner)
+      list.querySelectorAll<HTMLElement>(".fb-card").forEach((card) =>
+        rowActions(card.querySelector(".fb-head")!, card.getAttribute("aria-label") ?? "", action(t("common.delete"), "trash", "data-del", true)),
+      );
     list.querySelectorAll<HTMLElement>(".fb-refs").forEach((el) => {
       el.innerHTML = renderMarkdown(el.dataset.refs ?? "");
       void wireRefChips(el, ctx.id);
@@ -189,7 +196,12 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
 
   host.querySelector("#fbNew")!.addEventListener("click", () => newFeedbackDialog(ctx, () => void reload().catch(toastError)));
 
-  if (ctx.isOwner) mountExternal(host.querySelector<HTMLElement>("#fbExtBody")!, ctx);
+  host.querySelector("#fbExtOpen")?.addEventListener("click", () => {
+    const { dialog, body } = sheet(t("fb.ext.title"), "fb-ext-dlg");
+    mountExternal(body, ctx);
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>("[data-close]")!.focus();
+  });
 
   reload().catch((e) => {
     list.innerHTML = `<p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>`;
@@ -202,29 +214,25 @@ export function mountFeedback(host: HTMLElement, ctx: ProjCtx): void {
 function newFeedbackDialog(ctx: ProjCtx, done: () => void): void {
   let planId = "";
   let docId = "";
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack" style="width:min(30rem,94vw)">
-    <h1 style="margin:0;font-size:1.05rem">${t("fb.new")}</h1>
-    <label class="muted" for="fn-k">${t("fb.dlg.kind")}</label>
-    <select id="fn-k">${FEEDBACK_KINDS.map((k) => `<option value="${k}">${t("fb.kind." + k)}</option>`).join("")}</select>
-    <label class="muted" for="fn-t">${t("fb.dlg.title")}</label>
-    <input id="fn-t" maxlength="200" autocomplete="off" />
-    <label class="muted" for="fn-x">${t("fb.dlg.text")}</label>
-    <textarea id="fn-x" rows="5" maxlength="5000"></textarea>
-    <div class="muted">${t("fb.dlg.ref")}</div>
-    <div class="row fb-refrow">
-      <button type="button" id="fn-pick">${icon("link", 14)} ${t("fb.dlg.pick")}</button>
-      <span id="fn-ref" class="fb-pickedref"></span>
-    </div>
-    <p class="error" id="fn-err" role="alert"></p>
-    <div class="row" style="justify-content:flex-end">
-      <button data-c>${t("common.cancel")}</button>
-      <button class="primary" data-ok>${t("fb.dlg.send")}</button>
-    </div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, t("fb.new"));
-  const close = () => back.remove();
+  const { dialog: back, body, foot } = sheet(t("fb.new"));
+  body.innerHTML = `
+    <div class="field"><label for="fn-k">${t("fb.dlg.kind")}</label>
+      <select id="fn-k">${FEEDBACK_KINDS.map((k) => `<option value="${k}">${t("fb.kind." + k)}</option>`).join("")}</select></div>
+    <div class="field"><label for="fn-t">${t("fb.dlg.title")}</label>
+      <input id="fn-t" maxlength="200" autocomplete="off" aria-required="true" /></div>
+    <div class="field"><label for="fn-x">${t("fb.dlg.text")}</label>
+      <textarea id="fn-x" rows="5" maxlength="5000"></textarea></div>
+    <div class="field"><span class="field-lbl">${t("fb.dlg.ref")}</span>
+      <div class="row fb-refrow">
+        <button type="button" id="fn-pick">${icon("link", 14)} ${t("fb.dlg.pick")}</button>
+        <span id="fn-ref" class="fb-pickedref"></span>
+      </div></div>
+    <p class="create-msg" id="fn-err" role="alert"></p>`;
+  foot.innerHTML = `<button type="button" data-c>${t("common.cancel")}</button>
+    <button type="submit" class="primary" data-ok>${t("fb.dlg.send")}</button>`;
+  back.showModal();
+  back.querySelector<HTMLElement>("#fn-t")!.focus();
+  const close = () => back.close();
   const $ = <T extends HTMLElement>(s: string) => back.querySelector<T>(s)!;
   const err = $("#fn-err");
   const paintRef = () => {
@@ -253,9 +261,9 @@ function newFeedbackDialog(ctx: ProjCtx, done: () => void): void {
     else if (m) docId = m[2];
     paintRef();
   });
-  back.addEventListener("mousedown", (e) => e.target === back && close());
   $("[data-c]").addEventListener("click", close);
-  $("[data-ok]").addEventListener("click", async () => {
+  back.querySelector("form")!.addEventListener("submit", async (e) => {
+    e.preventDefault();
     const title = $<HTMLInputElement>("#fn-t").value.trim();
     if (!title) {
       err.textContent = t("fb.dlg.needTitle");
@@ -278,6 +286,29 @@ function newFeedbackDialog(ctx: ProjCtx, done: () => void): void {
       toastError(e);
     }
   });
+}
+
+/** Leerer Dialog im gemeinsamen Stil (Kopf mit Schließen, Inhalt, Fußleiste); entfernt sich beim Schließen selbst. */
+function sheet(title: string, cls = ""): { dialog: HTMLDialogElement; body: HTMLElement; foot: HTMLElement } {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialog = document.createElement("dialog");
+  dialog.className = `plan-create ${cls}`.trim();
+  const id = `fbd-${Math.random().toString(36).slice(2, 8)}`;
+  dialog.setAttribute("aria-labelledby", id);
+  dialog.innerHTML = `<form class="plan-create-form" novalidate>
+      <header class="plan-create-head"><h2 id="${id}">${esc(title)}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body project-create-fields"></div>
+      <footer class="plan-create-foot"></footer>
+    </form>`;
+  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  dialog.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (opener?.isConnected) opener.focus();
+  });
+  return { dialog, body: dialog.querySelector<HTMLElement>(".plan-create-body")!, foot: dialog.querySelector<HTMLElement>(".plan-create-foot")! };
 }
 
 // ─── Externe Schnittstelle (Owner) ────────────────────────────────────────

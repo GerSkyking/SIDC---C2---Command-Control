@@ -713,8 +713,8 @@ export const api = {
 
   plans: () => req<PlanItem[]>("GET", "/plans"),
   plansInProjects: () => req<ProjectPlanItem[]>("GET", "/plans/in-projects"),
-  createPlan: (name: string, map_id: string, folder_id: string | null = null, acl?: Omit<AclEntry, "id">[]) =>
-    req<PlanItem>("POST", "/plans", { name, map_id, folder_id, acl }),
+  createPlan: (name: string, map_id: string, folder_id: string | null = null, acl?: Omit<AclEntry, "id">[], project_id?: string) =>
+    req<PlanItem>("POST", "/plans", { name, map_id, folder_id, acl, project_id }),
   createPlanAclCandidates: () => req<AclCandidate[]>("GET", "/plans/acl-candidates"),
   snapshot: (planId: string) => req<any>("GET", `/plans/${planId}/snapshot`),
   renamePlan: (planId: string, name: string) => req<PlanItem>("PATCH", `/plans/${planId}`, { name }),

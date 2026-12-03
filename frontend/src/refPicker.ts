@@ -97,7 +97,20 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       <p class="rp-status muted" role="status" aria-live="polite"></p>
       <p class="rp-foot muted">${t("rp.keys")}</p>
     </div>`;
-    document.body.appendChild(back);
+    // Aus einem offenen modalen Dialog heraus (z. B. „Neues Feedback") ist der Rest der Seite gesperrt:
+    // dann in einem eigenen modalen <dialog> darüber öffnen, sonst wie gewohnt direkt im body
+    let layer: HTMLDialogElement | null = null;
+    if (document.querySelector("dialog:modal")) {
+      layer = document.createElement("dialog");
+      layer.className = "rp-layer";
+      layer.append(back);
+      layer.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        done(null);
+      });
+      document.body.appendChild(layer);
+      layer.showModal();
+    } else document.body.appendChild(back);
     a11yModal(back, insert ? t("rp.title") : t("rp.titleSearch"));
     const $ = <T extends HTMLElement>(s: string) => back.querySelector<T>(s)!;
     const input = $<HTMLInputElement>(".rp-q");
@@ -111,6 +124,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       window.clearTimeout(timer);
       seq++;
       back.remove();
+      layer?.remove();
       resolve(v);
     };
     const choose = (it: Item | undefined) => {

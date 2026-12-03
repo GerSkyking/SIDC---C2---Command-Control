@@ -78,9 +78,9 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
   host.innerHTML = `
     <div class="pd">
       <div class="pd-section-bar">
-      <div class="segmented pd-sub" role="group">
-        <button type="button" class="seg-btn" data-sub="docs" title="${t("proj.docs.tabDocsHint")}">${icon("notes", 15)} ${t("proj.docs.tabDocs")}</button>
-        <button type="button" class="seg-btn" data-sub="images" title="${t("proj.docs.tabImagesHint")}">${icon("image", 15)} ${t("proj.docs.tabImages")}</button>
+      <div class="pd-sub" role="group">
+        <button type="button" class="proj-tab" data-sub="docs" title="${t("proj.docs.tabDocsHint")}">${icon("notes", 16)}<span>${t("proj.docs.tabDocs")}</span></button>
+        <button type="button" class="proj-tab" data-sub="images" title="${t("proj.docs.tabImagesHint")}">${icon("image", 16)}<span>${t("proj.docs.tabImages")}</span></button>
       </div>
       </div>
       <div class="pd-main" id="pdMain"></div>
@@ -130,8 +130,8 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
           <div class="pd-tree-bar">
             ${
               ctx.canEdit
-                ? `<button class="primary" id="pdNewDoc" title="${t("proj.docs.newDocHint")}">${icon("plus", 14)} ${t("proj.docs.newDoc")}</button>
-                   <button id="pdNewFolder" title="${t("proj.docs.newFolderHint")}">${icon("folder", 14)} ${t("proj.docs.newFolder")}</button>`
+                ? `<button type="button" id="pdNewDoc" title="${t("proj.docs.newDocHint")}">${icon("plus", 14)} ${t("proj.docs.newDoc")}</button>
+                   <button type="button" id="pdNewFolder" title="${t("proj.docs.newFolderHint")}">${icon("folder", 14)} ${t("proj.docs.newFolder")}</button>`
                 : `<span class="muted">${t("proj.docs.readonly")}</span>`
             }
           </div>
@@ -248,12 +248,14 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
         if (!ctx.canEdit) return;
         row.addEventListener("dragstart", (e) => {
           dragId = id;
+          treeEl.classList.add("is-dragging");
           e.dataTransfer?.setData("text/plain", id);
           if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
           row.classList.add("dragging");
         });
         row.addEventListener("dragend", () => {
           dragId = "";
+          treeEl.classList.remove("is-dragging");
           row.classList.remove("dragging");
           clearHi();
         });
@@ -705,8 +707,8 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
     const md = (i: ProjectImage) => `![${(i.caption || i.filename).replace(/[\[\]\n]/g, " ")}](${url(i)})`;
     const paint = () => {
       box.innerHTML = `
-        <div class="pd-imgs-bar"><span class="muted">${t("proj.img.hint")}</span><span class="grow"></span>
-          <button id="imgReload" title="${t("proj.img.reload")}">${t("proj.img.reload")}</button></div>
+        <div class="pd-imgs-bar"><span class="grow"></span>
+          <button type="button" id="imgReload" title="${t("proj.img.reload")}">${icon("undo", 14)} ${t("proj.img.reload")}</button></div>
         ${
           imgs.length
             ? `<div class="pd-grid">${imgs
@@ -716,24 +718,23 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
                     <figcaption>
                       <strong title="${esc(i.caption || i.filename)}">${esc(i.caption || i.filename)}</strong>
                       <span class="muted"><a href="#/plans/${esc(i.plan_id)}">${icon("map", 11)} ${esc(i.plan_name)}</a> · ${fmtBytes(i.byte_size)}${i.natural_w ? ` · ${i.natural_w}×${i.natural_h}` : ""}${i.author ? " · " + esc(i.author) : ""}</span>
-                      <span class="pd-imgacts">
-                        <button data-a="copy" title="${t("proj.img.copyHint")}">${icon("clone", 13)} ${t("proj.img.copy")}</button>
-                        ${copyBtn("img", i.id, "icon-btn", 14)}
-                        ${
-                          ctx.canEdit
-                            ? `<button class="icon-btn" data-a="ren" title="${t("common.rename")}" aria-label="${t("common.rename")}">${icon("edit", 14)}</button>
-                               <button class="icon-btn" data-a="del" title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("trash", 14)}</button>`
-                            : ""
-                        }
-                      </span>
                     </figcaption></figure>`,
                 )
                 .join("")}</div>`
             : `<div class="pd-empty muted">${icon("image", 36)}<h3>${t("proj.img.empty")}</h3><p>${t("proj.img.emptyHint")}</p><a href="#/projects/${ctx.id}/plans">${t("proj.img.toPlans")}</a></div>`
         }`;
       box.querySelector("#imgReload")!.addEventListener("click", () => void load());
+      box.querySelector(".pd-imgs-bar")!.prepend(hoverHint(t("proj.img.hint")));
       box.querySelectorAll<HTMLElement>(".pd-imgcard").forEach((c) => {
         const i = imgs.find((x) => x.id === c.dataset.id)!;
+        rowActions(
+          c.querySelector("figcaption")!,
+          i.caption || i.filename,
+          action(t("proj.img.copy"), "clone", `data-a="copy" title="${t("proj.img.copyHint")}"`) +
+            action(t("ref.copyCode"), "link", 'data-a="code"') +
+            (ctx.canEdit ? action(t("common.rename"), "edit", 'data-a="ren"') + action(t("common.delete"), "trash", 'data-a="del"', true) : ""),
+        );
+        c.querySelector('[data-a="code"]')!.addEventListener("click", () => void copyCode(codeOf("img", i.id)));
         c.querySelector('[data-a="copy"]')!.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(md(i));

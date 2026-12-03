@@ -3,12 +3,13 @@ import { api, type Me, type PlanFolder, type PlanItem, type ProjectDetail, type 
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
-import { a11yModal, confirmDialog, toast, toastError } from "./notify";
+import { confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
 import { action, rowActions } from "./explorerActions";
-import { creationChoice, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
+import { openPlanCreate } from "./planCreate";
+import { creationChoice, hoverHint, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
 // Reiter nach Arbeitsbereich gruppiert (g): Überblick · Inhalte · Zusammenarbeit · Projekt.
@@ -483,58 +484,27 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
   ]);
   const ready = maps.filter((m) => m.status === "ready");
   const canCreate = ctx.canEdit && ready.length > 0;
-  const folderPath = (f: PlanFolder): string => {
-    const byId = new Map(folders.map((x) => [x.id, x]));
-    const parts = [f.name];
-    for (let c = f.parent_id ? byId.get(f.parent_id) : undefined, n = 0; c && n < 20; n++) {
-      parts.unshift(c.name);
-      c = c.parent_id ? byId.get(c.parent_id) : undefined;
-    }
-    return parts.join(" / ");
-  };
   host.innerHTML = `
-    <div class="proj-plans stack">
-      <p class="proj-hint" role="note">${icon("lock", 14)} ${t("proj.plans.intro")}</p>
-      ${
-        canCreate
-          ? `<section class="create-card">
-              <h2>${t("proj.plans.newTitle")}</h2>
-              <div class="create-grid">
-                <div class="field"><label for="pp-n">${t("plans.nameLabel")}</label>
-                  <input id="pp-n" placeholder="${t("plans.planName")}" autocomplete="off" /></div>
-                <div class="field"><label for="pp-m">${t("plans.mapLabel")}</label>
-                  <select id="pp-m"><option value="">${t("plans.mapPh")}</option>${ready.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("")}</select></div>
-                <div class="field"><label for="pp-f">${t("plans.folderLabel")}</label>
-                  <select id="pp-f"><option value="">${t("folder.root")}</option>${[...folders]
-                    .map((f) => ({ f, p: folderPath(f) }))
-                    .sort((a, b) => a.p.localeCompare(b.p))
-                    .map(({ f, p }) => `<option value="${esc(f.id)}">${esc(p)}</option>`)
-                    .join("")}</select></div>
-              </div>
-              <div class="create-actions">
-                <button class="primary" id="pp-go" title="${t("plans.createHint2")}">${icon("plus", 14)} ${t("plans.create")}</button>
-                <button id="pp-move" title="${t("proj.plans.moveHint")}">${icon("move", 14)} ${t("proj.plans.move")}</button>
-                <span class="create-msg" id="pp-msg" role="status"></span>
-              </div>
-            </section>`
-          : ctx.canEdit
-            ? `<div class="create-actions"><button id="pp-move" title="${t("proj.plans.moveHint")}">${icon("move", 14)} ${t("proj.plans.move")}</button><span class="muted">${t("plans.noMap")}</span></div>`
-            : ""
-      }
+    <div class="proj-plans">
+      <header class="proj-sec-head">
+        <span class="proj-sec-hint"></span>
+        <span class="grow"></span>
+        ${ctx.canEdit ? `<button type="button" id="pp-move" title="${t("proj.plans.moveHint")}" aria-haspopup="dialog">${icon("move", 16)} ${t("proj.plans.move")}</button>` : ""}
+        ${canCreate ? `<button type="button" class="primary" id="pp-new" aria-haspopup="dialog">${icon("plus", 16)} ${t("plans.new")}</button>` : ""}
+      </header>
+      ${ctx.canEdit && !canCreate ? `<p class="plan-workspace-notice muted">${t("plans.noMap")}</p>` : ""}
       <div class="plan-tree" id="ppTree"></div>
     </div>`;
+  host.querySelector(".proj-sec-hint")!.replaceWith(hoverHint(t("proj.plans.intro")));
   const reload = () => {
     if (host.isConnected) void mountPlans(host, ctx).catch(toastError);
   };
   renderPlanTree(host.querySelector<HTMLElement>("#ppTree")!, plans, folders, ctx.canEdit, {
     projectId: ctx.id,
+    emptyRootText: t("proj.plans.empty"),
     user: { id: ctx.me.id, isAdmin: ctx.me.role === "admin" },
     mapName: (mid) => maps.find((m) => m.id === mid)?.name ?? mid,
     onChanged: reload,
-    onSelectFolder: (fid) => {
-      const pf = host.querySelector<HTMLSelectElement>("#pp-f");
-      if (pf) pf.value = fid ?? "";
-    },
     onDeletePlan: async (p) => {
       if (await confirmDialog(t("plans.confirmDelete"), { danger: true, trash: true })) {
         try {
@@ -558,26 +528,9 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
         }
       : undefined,
   });
-  if (!plans.length) {
-    const tree = host.querySelector<HTMLElement>("#ppTree")!;
-    tree.insertAdjacentHTML("afterend", `<p class="muted proj-hint">${t("proj.plans.empty")}</p>`);
-  }
-
-  const msg = host.querySelector<HTMLElement>("#pp-msg");
-  host.querySelector("#pp-go")?.addEventListener("click", async () => {
-    const name = host.querySelector<HTMLInputElement>("#pp-n")!.value.trim();
-    const mapId = host.querySelector<HTMLSelectElement>("#pp-m")!.value;
-    if (!name || !mapId) {
-      if (msg) msg.textContent = !name ? t("plans.needName") : t("plans.needMap");
-      return;
-    }
-    try {
-      const p = await api.createPlanIn(name, mapId, host.querySelector<HTMLSelectElement>("#pp-f")!.value || null, ctx.id);
-      location.hash = `#/plans/${p.id}`;
-    } catch (e) {
-      toastError(e);
-    }
-  });
+  host.querySelector("#pp-new")?.addEventListener("click", () =>
+    openPlanCreate(host.closest<HTMLElement>(".workspace-shell") ?? document.body, maps, folders, ctx.me.id, ctx.id),
+  );
   host.querySelector("#pp-move")?.addEventListener("click", () => movePlanDialog(ctx, reload));
 }
 
@@ -590,35 +543,54 @@ async function movePlanDialog(ctx: ProjCtx, done: () => void): Promise<void> {
     toastError(e);
     return;
   }
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack" style="width:min(28rem,94vw)">
-    <h1 style="margin:0;font-size:1.05rem">${t("proj.plans.move")}</h1>
-    <p class="muted" style="margin:0">${t("proj.plans.moveText")}</p>
-    ${
-      own.length
-        ? `<select id="mv-p" size="8">${own.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("")}</select>`
-        : `<p class="muted">${t("proj.plans.moveNone")}</p>`
-    }
-    <div class="row" style="justify-content:flex-end">
-      <button data-c>${t("common.cancel")}</button>
-      <button class="primary" data-ok ${own.length ? "" : "disabled"}>${t("proj.plans.moveGo")}</button>
-    </div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, t("proj.plans.move"));
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
-  back.querySelector("[data-ok]")!.addEventListener("click", async () => {
-    const pid = back.querySelector<HTMLSelectElement>("#mv-p")?.value;
-    if (!pid) return;
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create";
+  dialog.setAttribute("aria-labelledby", "mv-title");
+  dialog.innerHTML = `<form class="plan-create-form" novalidate>
+      <header class="plan-create-head"><h2 id="mv-title">${t("proj.plans.move")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body">
+        ${
+          own.length
+            ? `<fieldset class="plan-create-options">
+                 <legend>${t("proj.plans.moveText")}</legend>
+                 <div class="plan-create-list">${own.map((p, i) => creationChoice("plan", p.id, p.name, i === 0)).join("")}</div>
+               </fieldset>`
+            : `<p class="muted">${t("proj.plans.moveNone")}</p>`
+        }
+        <p class="create-msg" data-msg role="status"></p>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.cancel")}</button>
+        <button class="primary" type="submit" data-save ${own.length ? "" : "disabled"}>${t("proj.plans.moveGo")}</button>
+      </footer>
+    </form>`;
+  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+  let moved = false;
+  dialog.querySelectorAll<HTMLButtonElement>("[data-close]").forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (moved) done();
+    else if (opener?.isConnected) opener.focus();
+  });
+  dialog.querySelector("form")!.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const pid = dialog.querySelector<HTMLInputElement>('input[name="plan"]:checked')?.value;
+    if (!pid || save.disabled) return;
+    save.disabled = true;
     try {
       await api.setPlanProject(pid, ctx.id);
+      moved = true;
       toast(t("proj.plans.moved"), { kind: "success" });
-      close();
-      done();
-    } catch (e) {
-      toastError(e);
+      dialog.close();
+    } catch (err) {
+      dialog.querySelector<HTMLElement>("[data-msg]")!.textContent = err instanceof Error ? err.message : String(err);
+      save.disabled = false;
     }
   });
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>('input[name="plan"]:checked, [data-close]')?.focus();
 }

@@ -10,6 +10,7 @@ import { findRefCodes, refChipHtml } from "./md";
 import { confirmDialog, toast, toastError } from "./notify";
 import { copyBtn, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
 import { type ProjCtx, dragWith, modalOpen, startPolling } from "./projectUtil";
+import { hoverHint } from "./ui";
 
 const COLORS: NoteColor[] = ["yellow", "green", "blue", "pink", "orange", "gray"];
 const MIN_W = 140;
@@ -50,22 +51,23 @@ export function mountWhiteboard(host: HTMLElement, ctx: ProjCtx): void {
       <div class="wb-bar">
         ${
           ctx.canEdit
-            ? `<button class="primary" id="wbAdd" title="${t("proj.wb.addHint")}">${icon("plus", 14)} ${t("proj.wb.add")}</button>
+            ? `<button type="button" class="primary" id="wbAdd" title="${t("proj.wb.addHint")}">${icon("plus", 16)} ${t("proj.wb.add")}</button>
                <span class="wb-colors" role="radiogroup" aria-label="${t("proj.wb.color")}">${COLORS.map(
                  (c) => `<button type="button" class="wb-sw sticky-${c}" data-c="${c}" role="radio" aria-checked="${c === color}" title="${t("proj.wb.color")}: ${t("proj.color." + c)}" aria-label="${t("proj.color." + c)}"></button>`,
                ).join("")}</span>`
             : ""
         }
+        <span class="grow"></span>
         <span class="wb-zoom" role="group" aria-label="${t("proj.wb.zoom")}">
           <button type="button" class="icon-btn" data-zoom="out" title="${t("proj.wb.zoomOut")}" aria-label="${t("proj.wb.zoomOut")}">${icon("minus", 16)}</button>
           <button type="button" class="wb-zoomval" data-zoom="reset" title="${t("proj.wb.zoomReset")}">100%</button>
           <button type="button" class="icon-btn" data-zoom="in" title="${t("proj.wb.zoomIn")}" aria-label="${t("proj.wb.zoomIn")}">${icon("plus", 16)}</button>
           <button type="button" data-zoom="fit" title="${t("proj.wb.fitHint")}">${t("proj.wb.fit")}</button>
         </span>
-        <span class="wb-pan" role="group" aria-label="${t("proj.wb.pan")}">${(["up", "left", "right", "down"] as const)
+        <span class="wb-pan" role="group" aria-label="${t("proj.wb.pan")}">${(["left", "up", "down", "right"] as const)
           .map((d) => `<button type="button" class="icon-btn wb-pan-${d}" data-pan="${d}" title="${t("proj.wb.pan." + d)}" aria-label="${t("proj.wb.pan." + d)}">${icon("chevron", 16)}</button>`)
           .join("")}</span>
-        <span class="muted wb-hint">${ctx.canEdit ? t("proj.wb.hint") : t("proj.wb.hintRo")}</span>
+        <span class="wb-hint"></span>
       </div>
       <div class="wb-view" id="wbView" tabindex="0" aria-label="${t("proj.tab.whiteboard")}">
         <div class="wb-world" id="wbWorld">
@@ -76,6 +78,7 @@ export function mountWhiteboard(host: HTMLElement, ctx: ProjCtx): void {
         </div>
       </div>
     </div>`;
+  host.querySelector(".wb-hint")!.replaceWith(hoverHint(ctx.canEdit ? t("proj.wb.hint") : t("proj.wb.hintRo")));
   const viewEl = host.querySelector<HTMLElement>("#wbView")!;
   const world = host.querySelector<HTMLElement>("#wbWorld")!;
   const linkG = host.querySelector<SVGGElement>("#wbLinkG")!;

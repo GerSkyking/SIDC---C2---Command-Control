@@ -16,6 +16,7 @@ export function openPlanCreate(
   maps: MapItem[],
   folders: PlanFolder[],
   ownerId: string,
+  projectId?: string, // Plan direkt im Projekt anlegen (Reiter „Pläne" eines Projekts)
 ): void {
   const byId = new Map(folders.map((f) => [f.id, f]));
   const pathOf = (folder: PlanFolder) => {
@@ -226,7 +227,7 @@ export function openPlanCreate(
       .forEach((control) => { control.disabled = true; });
     next.textContent = t("plans.wizardSaving");
     try {
-      const plan = await api.createPlan(name.value.trim(), selectedValue("map"), selectedValue("folder") || null, grants);
+      const plan = await api.createPlan(name.value.trim(), selectedValue("map"), selectedValue("folder") || null, grants, projectId);
       dialog.close();
       location.hash = `#/plans/${plan.id}`;
     } catch (err) {
