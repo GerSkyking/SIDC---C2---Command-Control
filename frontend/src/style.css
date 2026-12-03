@@ -2219,6 +2219,12 @@ i.b-open { background: #6aa6ff; } i.b-doing { background: var(--accent); } i.b-r
 .kb-col { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); display: flex; flex-direction: column; min-width: 0; max-height: max(17rem, calc(100dvh - 15rem)); }
 .kb-col > header { display: flex; align-items: center; gap: .5rem; padding: .55rem .7rem; border-bottom: 1px solid var(--border); }
 .kb-col > header h2 { margin: 0; font-size: .9rem; }
+/* Statusfarbe je Spalte (wie die Legende „Aufgaben je Person“ in der Übersicht): farbige Oberkante, Punkt und Zähler */
+.kb-col { --st-c: var(--border); border-top: 3px solid var(--st-c); }
+.kb-col.col-open { --st-c: #6aa6ff; } .kb-col.col-doing { --st-c: var(--accent); }
+.kb-col.col-review { --st-c: #b57bff; } .kb-col.col-done { --st-c: var(--ok); }
+.kb-col > header h2::before { content: ""; display: inline-block; inline-size: .55rem; block-size: .55rem; margin-inline-end: .45rem; border-radius: 50%; background: var(--st-c); vertical-align: .05em; }
+.kb-col .kb-count { color: var(--st-c); background: color-mix(in srgb, var(--st-c) 14%, transparent); border-radius: 999px; padding: 0 .45rem; font-weight: 600; }
 .kb-count { margin-left: auto; font-size: .75rem; color: var(--muted); background: var(--surface); border-radius: 10px; padding: 0 .45rem; }
 .kb-list { padding: .5rem; display: flex; flex-direction: column; gap: .45rem; overflow-y: auto; min-height: 4rem; flex: 1; }
 .kb-card { position: relative; flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
