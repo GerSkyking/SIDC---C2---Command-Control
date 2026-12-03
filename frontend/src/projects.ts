@@ -7,21 +7,24 @@ import { a11yModal, confirmDialog, toast, toastError } from "./notify";
 import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
+import { action, rowActions } from "./explorerActions";
 import { creationChoice, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
-const TABS: { id: Tab; ic: string; key: string }[] = [
-  { id: "overview", ic: "compass", key: "proj.tab.overview" },
-  { id: "activity", ic: "audit", key: "proj.tab.activity" },
-  { id: "public", ic: "notes", key: "proj.tab.public" },
-  { id: "builder", ic: "lock", key: "proj.tab.builder" },
-  { id: "directory", ic: "tactical", key: "proj.tab.directory" },
-  { id: "timeline", ic: "clock", key: "proj.tab.timeline" },
-  { id: "plans", ic: "map", key: "proj.tab.plans" },
-  { id: "tasks", ic: "check", key: "proj.tab.tasks" },
-  { id: "feedback", ic: "star", key: "proj.tab.feedback" },
-  { id: "whiteboard", ic: "textbox", key: "proj.tab.whiteboard" },
-  { id: "members", ic: "users", key: "proj.tab.members" },
+// Reiter nach Arbeitsbereich gruppiert (g): Überblick · Inhalte · Zusammenarbeit · Projekt.
+// Zwischen den Gruppen steht in der Leiste ein feiner Trenner.
+const TABS: { id: Tab; ic: string; key: string; g: number }[] = [
+  { id: "overview", ic: "compass", key: "proj.tab.overview", g: 0 },
+  { id: "public", ic: "notes", key: "proj.tab.public", g: 1 },
+  { id: "builder", ic: "lock", key: "proj.tab.builder", g: 1 },
+  { id: "directory", ic: "tactical", key: "proj.tab.directory", g: 1 },
+  { id: "plans", ic: "map", key: "proj.tab.plans", g: 1 },
+  { id: "timeline", ic: "clock", key: "proj.tab.timeline", g: 1 },
+  { id: "tasks", ic: "check", key: "proj.tab.tasks", g: 2 },
+  { id: "whiteboard", ic: "textbox", key: "proj.tab.whiteboard", g: 2 },
+  { id: "feedback", ic: "star", key: "proj.tab.feedback", g: 2 },
+  { id: "activity", ic: "audit", key: "proj.tab.activity", g: 3 },
+  { id: "members", ic: "users", key: "proj.tab.members", g: 3 },
 ];
 
 function shell(me: Me, title: string, body: string, crumbs = "", workspace = false): string {
@@ -249,6 +252,8 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
       t("proj.heading"),
       `<div class="list stack"><div class="card stack" style="width:auto"><h1>${t("proj.loadFailed")}</h1>
         <p class="error">${esc(e instanceof Error ? e.message : String(e))}</p><a href="#/projects">${t("proj.backToList")}</a></div></div>`,
+      "",
+      true,
     );
     wireShell(app);
     return;
@@ -266,6 +271,8 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   let tab: Tab = (tabs.find((x) => x.id === tabIn)?.id ?? "overview") as Tab;
   if (tabIn && !tabs.some((x) => x.id === tabIn)) tab = "overview";
 
+  // „Öffentlich" ist kein eigener Reiter mehr (Dateiarbeit = Missionsbau); alte Links/Verweise öffnen ihn weiterhin
+  const shownTabs = tabs.filter((x) => x.id !== "public" || tab === "public");
   const crumbs = `<a class="proj-back" href="#/projects">${icon("back", 16)} <span>${t("proj.backToList")}</span></a>`;
 
   app.innerHTML = shell(
@@ -282,33 +289,39 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
            ${project.description ? `<p class="proj-desc">${esc(project.description)}</p>` : ""}
          </div>
          <span class="proj-head-actions">
-           <button id="pjFind" class="pj-find" title="${t("rp.searchHint")}" aria-label="${t("rp.searchHint")}" aria-keyshortcuts="/" aria-haspopup="dialog">${icon("search", 15)} <span class="pj-find-lbl">${t("rp.searchBtn")}</span> <kbd>/</kbd></button>
-           ${
-             ctx.isOwner
-               ? `<button class="icon-btn" id="pjEdit" title="${t("proj.edit")}" aria-label="${t("proj.edit")}">${icon("edit", 16)}</button>
-                 <button id="pjArch" title="${project.archived ? t("proj.unarchiveHint") : t("proj.archiveHint")}">${project.archived ? t("proj.unarchive") : t("proj.archive")}</button>
-                 <button class="icon-btn" id="pjDel" title="${t("proj.delete")}" aria-label="${t("proj.delete")}">${icon("trash", 16)}</button>`
-               : ""
-           }
+           <button type="button" id="pjFind" class="pj-find" title="${t("rp.searchHint")}" aria-label="${t("rp.searchHint")}" aria-keyshortcuts="/" aria-haspopup="dialog">${icon("search", 16)} <span class="pj-find-lbl">${t("rp.searchBtn")}</span> <kbd>/</kbd></button>
          </span>
        </header>
-       <nav class="proj-tabs" aria-label="${esc(project.name)}">${tabs
-         // „Öffentlich" ist kein eigener Reiter mehr (Dateiarbeit = Missionsbau); alte Links/Verweise öffnen ihn weiterhin
-         .filter((x) => x.id !== "public" || tab === "public")
+       <nav class="proj-tabs" aria-label="${esc(project.name)}">${shownTabs
          .map(
-           (x) =>
-             `<a class="proj-tab ${x.id === tab ? "active" : ""}" ${x.id === tab ? 'aria-current="page"' : ""} href="#/projects/${id}/${x.id}" title="${t(x.key + "Hint")}">${icon(x.ic, 15)}<span>${t(x.key)}</span>${x.id === "feedback" ? '<span class="proj-tab-badge" hidden></span>' : ""}</a>`,
+           (x, i) =>
+             (i && shownTabs[i - 1].g !== x.g ? '<span class="proj-tab-sep" aria-hidden="true"></span>' : "") +
+             `<a class="proj-tab ${x.id === tab ? "active" : ""}" ${x.id === tab ? 'aria-current="page"' : ""} href="#/projects/${id}/${x.id}" title="${t(x.key + "Hint")}">${icon(x.ic, 16)}<span>${t(x.key)}</span>${x.id === "feedback" ? '<span class="proj-tab-badge" hidden></span>' : ""}</a>`,
          )
          .join("")}</nav>
        <div class="proj-body" id="projBody"></div>
      </div>`,
     crumbs,
+    true,
   );
   wireShell(app);
   const body = app.querySelector<HTMLElement>("#projBody")!;
   body.dataset.tab = tab;
   // aktiven Reiter in der Leiste sichtbar halten (schmale Bildschirme scrollen seitlich)
   app.querySelector(".proj-tab.active")?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  // Reiterleiste ohne sichtbare Scrollleiste: Mausrad scrollt seitlich, weiche Kante zeigt weitere Reiter an
+  const tabBar = app.querySelector<HTMLElement>(".proj-tabs")!;
+  const syncMore = () => {
+    const more = [tabBar.scrollLeft > 2 ? "start" : "", tabBar.scrollLeft + tabBar.clientWidth < tabBar.scrollWidth - 2 ? "end" : ""];
+    tabBar.dataset.more = more.filter(Boolean).join(" ");
+  };
+  tabBar.addEventListener("scroll", syncMore, { passive: true });
+  tabBar.addEventListener("wheel", (e) => {
+    if (tabBar.scrollWidth <= tabBar.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    tabBar.scrollLeft += e.deltaY;
+  }, { passive: false });
+  new ResizeObserver(syncMore).observe(tabBar);
 
   // Zähler „neu" am Tab Feedback (im Feedback-Tab pflegt ihn der Tab selbst)
   if (tab !== "feedback") {
@@ -336,7 +349,18 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   };
   document.addEventListener("keydown", searchKey);
 
+  // Seltene Projektaktionen (nur Owner) im Drei-Punkte-Menü neben der Suche, auch per Rechtsklick auf den Kopf
   if (ctx.isOwner) {
+    const head = app.querySelector<HTMLElement>(".proj-head")!;
+    rowActions(
+      head,
+      project.name,
+      action(t("proj.edit"), "edit", 'id="pjEdit"') +
+        action(project.archived ? t("proj.unarchive") : t("proj.archive"), project.archived ? "unlock" : "lock", `id="pjArch" title="${project.archived ? t("proj.unarchiveHint") : t("proj.archiveHint")}"`) +
+        action(t("proj.delete"), "trash", 'id="pjDel"', true),
+    );
+    // Menüknopf gehört in die Aktionsgruppe neben die Suche
+    app.querySelector(".proj-head-actions")!.append(head.querySelector(".tree-row-actions")!);
     app.querySelector("#pjEdit")?.addEventListener("click", () => editProjectDialog(project, () => void renderProject(app, me, id, tab)));
     app.querySelector("#pjArch")?.addEventListener("click", async () => {
       try {

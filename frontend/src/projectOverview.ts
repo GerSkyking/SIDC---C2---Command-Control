@@ -3,51 +3,84 @@ import { api, type ProjectOverview, type ProjectTask } from "./api";
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
-import { a11yModal, confirmDialog, toastError } from "./notify";
+import { confirmDialog, toastError } from "./notify";
 import { type Milestone, STAGES, type ProjectStage, feedbackApi, isStage, milestoneApi, setFeedbackBadge, stageApi } from "./projectFeedbackApi";
+import { action, rowActions } from "./explorerActions";
 import { type ProjCtx, fmtDate, modalOpen, relTime, startPolling, todayStr } from "./projectUtil";
 
-/** Meilenstein anlegen/bearbeiten (Titel + Termin). */
+/** Meilenstein anlegen/bearbeiten (Titel + Termin) – Dialog wie „Projekt bearbeiten". */
 function milestoneDialog(ctx: ProjCtx, ms: Milestone | null, done: () => void): void {
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack" style="width:min(26rem,94vw)">
-    <h1 style="margin:0;font-size:1.05rem">${ms ? t("ms.edit") : t("ms.add")}</h1>
-    <label class="muted" for="ms-t">${t("ms.titleLbl")}</label>
-    <input id="ms-t" maxlength="120" autocomplete="off" value="${esc(ms?.title ?? "")}" />
-    <label class="muted" for="ms-d">${t("ms.due")}</label>
-    <input id="ms-d" type="date" value="${esc((ms?.due_date ?? "").slice(0, 10))}" />
-    <p class="error" id="ms-err" role="alert"></p>
-    <div class="row" style="justify-content:flex-end">
-      <button data-c>${t("common.cancel")}</button>
-      <button class="primary" data-ok>${t("common.save")}</button>
-    </div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, ms ? t("ms.edit") : t("ms.add"));
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
-  const go = async () => {
-    const title = back.querySelector<HTMLInputElement>("#ms-t")!.value.trim();
-    if (!title) {
-      back.querySelector("#ms-err")!.textContent = t("ms.needTitle");
-      back.querySelector("#ms-t")!.classList.add("invalid");
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create";
+  dialog.setAttribute("aria-labelledby", "ms-title");
+  dialog.innerHTML = `<form class="plan-create-form" novalidate>
+      <header class="plan-create-head"><h2 id="ms-title">${ms ? t("ms.edit") : t("ms.add")}</h2>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body project-create-fields">
+        <div class="field"><label for="ms-t">${t("ms.titleLbl")}</label>
+          <input id="ms-t" maxlength="120" autocomplete="off" aria-required="true" aria-describedby="ms-msg" /></div>
+        <div class="field"><label for="ms-d">${t("ms.due")}</label>
+          <input id="ms-d" type="date" /></div>
+        <p class="create-msg" id="ms-msg" role="status"></p>
+      </div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.cancel")}</button>
+        <button class="primary" type="submit" data-save>${ms ? t("common.save") : t("ms.add")}</button>
+      </footer>
+    </form>`;
+  (document.querySelector(".workspace-shell") ?? document.body).append(dialog);
+  const form = dialog.querySelector("form")!;
+  const title = dialog.querySelector<HTMLInputElement>("#ms-t")!;
+  const due = dialog.querySelector<HTMLInputElement>("#ms-d")!;
+  const msg = dialog.querySelector<HTMLElement>("#ms-msg")!;
+  const save = dialog.querySelector<HTMLButtonElement>("[data-save]")!;
+  const closers = dialog.querySelectorAll<HTMLButtonElement>("[data-close]");
+  title.value = ms?.title ?? "";
+  due.value = (ms?.due_date ?? "").slice(0, 10);
+  let saved = false;
+  closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("cancel", (e) => { if (save.disabled) e.preventDefault(); });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    if (saved) done();
+    else if (opener?.isConnected) opener.focus();
+  });
+  title.addEventListener("input", () => {
+    if (!title.hasAttribute("aria-invalid")) return;
+    title.removeAttribute("aria-invalid");
+    title.classList.remove("invalid");
+    msg.textContent = "";
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (save.disabled) return;
+    const value = title.value.trim();
+    if (!value) {
+      msg.textContent = t("ms.needTitle");
+      title.classList.add("invalid");
+      title.setAttribute("aria-invalid", "true");
+      title.focus();
       return;
     }
-    const due = back.querySelector<HTMLInputElement>("#ms-d")!.value || null;
+    save.disabled = true;
+    closers.forEach((b) => (b.disabled = true));
+    msg.textContent = "";
     try {
-      if (ms) await milestoneApi.patch(ctx.id, ms.id, { title, due_date: due });
-      else await milestoneApi.create(ctx.id, { title, due_date: due });
-      close();
-      done();
-    } catch (e) {
-      toastError(e);
+      if (ms) await milestoneApi.patch(ctx.id, ms.id, { title: value, due_date: due.value || null });
+      else await milestoneApi.create(ctx.id, { title: value, due_date: due.value || null });
+      saved = true;
+      dialog.close();
+    } catch (err) {
+      msg.textContent = err instanceof Error ? err.message : String(err);
+    } finally {
+      save.disabled = false;
+      closers.forEach((b) => (b.disabled = false));
     }
-  };
-  back.querySelector("[data-ok]")!.addEventListener("click", () => void go());
-  back.querySelector("#ms-t")!.addEventListener("keydown", (e) => {
-    if ((e as KeyboardEvent).key === "Enter") void go();
   });
+  dialog.showModal();
+  title.focus();
 }
 
 export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
@@ -64,7 +97,7 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
     const cur: ProjectStage = isStage(ctx.project.stage) ? ctx.project.stage : "draft";
     const idx = STAGES.indexOf(cur);
     return `<section class="ov-card ov-wide" aria-labelledby="ovStageH">
-      <h3 id="ovStageH">${t("stage.title")}</h3>
+      <div class="ov-head"><h3 id="ovStageH">${t("stage.title")}</h3></div>
       <ol class="stg" aria-label="${esc(t("stage.title"))}">${STAGES.map((s, i) => {
         const cls = i < idx ? "past" : i === idx ? "cur" : "next";
         const inner = `<span class="stg-n">${i < idx ? icon("check", 12) : i + 1}</span><span class="stg-l">${t("stage." + s)}</span>`;
@@ -89,9 +122,9 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
     );
     const nDone = list.filter((m) => m.done).length;
     const pct = list.length ? Math.round((nDone / list.length) * 100) : 0;
-    return `<section class="ov-card ov-wide" aria-labelledby="ovMsH">
-      <div class="ms-head"><h3 id="ovMsH">${t("ms.title")}</h3><span class="grow"></span>
-        ${ctx.canEdit ? `<button data-ms-add>${icon("plus", 14)} ${t("ms.add")}</button>` : ""}</div>
+    return `<section class="ov-card" aria-labelledby="ovMsH">
+      <div class="ov-head"><h3 id="ovMsH">${t("ms.title")}</h3>
+        ${ctx.canEdit ? `<button type="button" class="ov-act" data-ms-add>${icon("plus", 14)} ${t("ms.add")}</button>` : ""}</div>
       ${
         list.length
           ? `<div class="ms-prog"><div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"
@@ -106,15 +139,10 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
                    <span class="ms-d ${late ? "due-late" : "muted"}">${
                      m.due_date ? `${icon("calendar", 12)} ${esc(fmtDate(m.due_date))}${late ? " · " + t("ms.overdue") : ""}` : esc(t("ms.noDue"))
                    }</span>
-                   ${
-                     ctx.canEdit
-                       ? `<button class="icon-btn" data-ms-edit title="${esc(t("ms.edit"))}" aria-label="${esc(t("ms.edit"))}">${icon("edit", 14)}</button>
-                          <button class="icon-btn" data-ms-del title="${esc(t("common.delete"))}" aria-label="${esc(t("common.delete"))}">${icon("trash", 14)}</button>`
-                       : ""
-                   }</li>`;
+</li>`;
                })
                .join("")}</ul>`
-          : `<p class="muted">${t("ms.empty")}</p>`
+          : `<p class="muted ov-empty">${t("ms.empty")}</p>`
       }
     </section>`;
   };
@@ -146,6 +174,7 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
           void load().catch(() => {});
         }
       });
+      if (ctx.canEdit) rowActions(row, m.title, action(t("ms.edit"), "edit", "data-ms-edit") + action(t("common.delete"), "trash", "data-ms-del", true));
       row.querySelector("[data-ms-edit]")?.addEventListener("click", () => milestoneDialog(ctx, m, () => void load().catch(toastError)));
       row.querySelector("[data-ms-del]")?.addEventListener("click", async () => {
         if (!(await confirmDialog(t("ms.delConfirm"), { danger: true, trash: true }))) return;
@@ -177,7 +206,16 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
         ${stageHtml()}
         ${milestonesHtml()}
         <section class="ov-card">
-          <h3>${t("proj.overview.byPerson")}</h3>
+          <div class="ov-head"><h3>${t("proj.overview.due")}</h3></div>
+          ${
+            o.overdue.length || o.due_soon.length
+              ? `<ul class="ov-list">${o.overdue.map((x) => taskLi(x, true)).join("")}${o.due_soon.map((x) => taskLi(x, false)).join("")}</ul>`
+              : `<p class="muted ov-empty">${t("proj.overview.noDue")}</p>`
+          }
+        </section>
+        <section class="ov-card">
+          <div class="ov-head"><h3>${t("proj.overview.byPerson")}</h3>
+            <a class="ov-act" href="#/projects/${ctx.id}/tasks">${t("proj.tab.tasks")} ${icon("chevron", 14)}</a></div>
           ${
             o.open_by_assignee.length
               ? `<ul class="ov-people">${o.open_by_assignee
@@ -190,20 +228,11 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
                   })
                   .join("")}</ul>
                  <div class="ov-legend"><span class="b-open">${t("proj.col.open")}</span><span class="b-doing">${t("proj.col.doing")}</span><span class="b-review">${t("proj.col.review")}</span></div>`
-              : `<p class="muted">${t("proj.overview.noTasks")}</p>
-                 <a href="#/projects/${ctx.id}/tasks">${t("proj.overview.createTask")}</a>`
+              : `<p class="muted ov-empty">${t("proj.overview.noTasks")}</p>`
           }
         </section>
         <section class="ov-card">
-          <h3>${t("proj.overview.due")}</h3>
-          ${
-            o.overdue.length || o.due_soon.length
-              ? `<ul class="ov-list">${o.overdue.map((x) => taskLi(x, true)).join("")}${o.due_soon.map((x) => taskLi(x, false)).join("")}</ul>`
-              : `<p class="muted">${t("proj.overview.noDue")}</p>`
-          }
-        </section>
-        <section class="ov-card">
-          <h3>${t("proj.overview.recent")}</h3>
+          <div class="ov-head"><h3>${t("proj.overview.recent")}</h3></div>
           ${
             o.recent_docs.length || o.recent_plans.length
               ? `<ul class="ov-list">${o.recent_docs
@@ -218,7 +247,7 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
                       `<li><a href="#/plans/${esc(p.id)}"><span class="ov-t">${icon("map", 13)} ${esc(p.name)}</span><span class="ov-m">${esc(relTime(p.updated_at))}</span></a></li>`,
                   )
                   .join("")}</ul>`
-              : `<p class="muted">${t("proj.overview.noRecent")}</p>`
+              : `<p class="muted ov-empty">${t("proj.overview.noRecent")}</p>`
           }
         </section>
       </div>`;
