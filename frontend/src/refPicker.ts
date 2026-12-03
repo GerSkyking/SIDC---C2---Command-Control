@@ -80,22 +80,28 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
 
     const back = document.createElement("div");
     back.className = "edit-modal rp-back";
-    back.innerHTML = `<div class="card rp-card">
+    // Befehlspalette: Suchzeile oben, darunter Typ-Filter bzw. Zurück + Ebene, Trefferliste ohne Rahmen, Tastenleiste unten
+    back.innerHTML = `<div class="rp-card ws-palette">
       <div class="rp-head">
-        <h1 class="rp-title" id="rp-title"></h1>
+        <span class="rp-lens" aria-hidden="true">${icon("search", 18)}</span>
+        <input class="rp-q" type="search" role="combobox" aria-expanded="true" aria-controls="rp-list" aria-autocomplete="list"
+          autocomplete="off" spellcheck="false" aria-label="${t("rp.search")}" />
         <button type="button" class="icon-btn" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <div class="rp-crumb" hidden><button type="button" data-back>${icon("back", 14)} ${t("rp.back")}</button></div>
-      <input class="rp-q" type="search" role="combobox" aria-expanded="true" aria-controls="rp-list" aria-autocomplete="list"
-        autocomplete="off" spellcheck="false" aria-label="${t("rp.search")}" />
+      <div class="rp-bar">
+      <div class="rp-crumb" hidden><button type="button" class="icon-btn" data-back title="${t("rp.back")}" aria-label="${t("rp.back")}">${icon("back", 15)}</button></div>
+      <h1 class="rp-title" id="rp-title"></h1>
       <div class="rp-filters" role="group" aria-label="${t("rp.filters")}">${TYPES.map(
         (ty) => `<button type="button" class="rp-f" data-type="${ty}" aria-pressed="false">${icon(REF_ICON[ty], 13)} ${t("rp.f." + ty)}</button>`,
       ).join("")}${
         insert ? `<button type="button" class="rp-f rp-f-place" data-places aria-haspopup="true">${icon("marker", 13)} ${t("rp.f.place")} ${icon("chevron", 12)}</button>` : ""
       }</div>
-      <ul class="rp-list" id="rp-list" role="listbox" aria-labelledby="rp-title"></ul>
-      <p class="rp-status muted" role="status" aria-live="polite"></p>
-      <p class="rp-foot muted">${t("rp.keys")}</p>
+      </div>
+      <div class="rp-res">
+        <ul class="rp-list" id="rp-list" role="listbox" aria-labelledby="rp-title"></ul>
+        <p class="rp-status" role="status" aria-live="polite"></p>
+      </div>
+      <p class="rp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> ${t("rp.k.move")}</span><span><kbd>Enter</kbd> ${t("rp.k.ok")}</span><span><kbd>Esc</kbd> ${t("rp.k.esc")}</span></p>
     </div>`;
     // Aus einem offenen modalen Dialog heraus (z. B. „Neues Feedback") ist der Rest der Seite gesperrt:
     // dann in einem eigenen modalen <dialog> darüber öffnen, sonst wie gewohnt direkt im body
