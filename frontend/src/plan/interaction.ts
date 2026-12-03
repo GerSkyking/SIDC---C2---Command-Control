@@ -7,6 +7,7 @@ import type * as maplibregl from "maplibre-gl";
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
+import { getKeybinds, keyLabel, type HotAction } from "../settings";
 import type { PlanCtx } from "./ctx";
 
 export function initContextMenu(ctx: PlanCtx): void {
@@ -49,21 +50,13 @@ export function initContextMenu(ctx: PlanCtx): void {
   };
   function openCtxMenu(cx: number, cy: number, pos: [number, number]): void {
     closeCtxMenu();
-    const items: { ic: string; label: string; ok: boolean; run: () => void }[] = [
-      {
-        ic: "marker",
-        label: t("tool.marker").split(" – ")[0],
-        ok: caps.place,
-        run: () => {
-          ctx.pending = null;
-          ctx.ui.setMode("place");
-          ctx.awaitingPos = false;
-          ctx.ui.startPlaceAt(pos);
-        },
-      },
+    // Reihenfolge wie in der Werkzeugleiste; rechts die (änderbare) Taste des Werkzeugs
+    const items: { ic: string; label: string; key: HotAction; ok: boolean; run: () => void }[] = [
+      { ic: "point", label: t("tool.point").split(" – ")[0], key: "point", ok: true, run: () => ctx.ui.setMode("point") },
       {
         ic: "line",
         label: t("tool.line").split(" (")[0],
+        key: "line",
         ok: caps.draw,
         run: () => {
           ctx.ui.setMode("line");
@@ -74,15 +67,18 @@ export function initContextMenu(ctx: PlanCtx): void {
       {
         ic: "dot",
         label: t("tool.dot").split(" – ")[0],
+        key: "dot",
         ok: caps.draw,
         run: () => {
           ctx.ui.setMode("dot");
           ctx.ui.placeDot(pos); // Punkt direkt an der geklickten Stelle
         },
       },
+      { ic: "eraser", label: t("tool.erase").split(" – ")[0], key: "erase", ok: caps.delete || caps.draw, run: () => ctx.ui.setMode("erase") },
       {
         ic: "ruler",
         label: t("tool.measure").split(" – ")[0],
+        key: "measure",
         ok: true,
         run: () => {
           ctx.ui.setMode("measure");
@@ -93,17 +89,33 @@ export function initContextMenu(ctx: PlanCtx): void {
       {
         ic: "textbox",
         label: t("tool.text").split(" (")[0],
+        key: "text",
         ok: caps.place,
         run: () => ctx.ui.createAnnotAt(pos),
       },
-      { ic: "point", label: t("tool.point").split(" – ")[0], ok: true, run: () => ctx.ui.setMode("point") },
-      { ic: "eraser", label: t("tool.erase").split(" – ")[0], ok: caps.delete || caps.draw, run: () => ctx.ui.setMode("erase") },
+      {
+        ic: "marker",
+        label: t("tool.marker").split(" – ")[0],
+        key: "place",
+        ok: caps.place,
+        run: () => {
+          ctx.pending = null;
+          ctx.ui.setMode("place");
+          ctx.awaitingPos = false;
+          ctx.ui.startPlaceAt(pos);
+        },
+      },
     ];
+    const binds = getKeybinds();
     const el = document.createElement("div");
-    el.className = "ctx-menu";
+    el.className = "ctx-menu ws-palette";
+    el.setAttribute("role", "menu");
     for (const it of items) {
       const b = document.createElement("button");
-      b.innerHTML = `${icon(it.ic, 16)}<span>${esc(it.label)}</span>`;
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      const k = binds[it.key];
+      b.innerHTML = `<span class="cm-ic">${icon(it.ic, 16)}</span><span class="cm-lbl">${esc(it.label)}</span>${k ? `<kbd>${esc(keyLabel(k))}</kbd>` : ""}`;
       b.disabled = !it.ok;
       b.addEventListener("click", () => {
         closeCtxMenu();
@@ -116,6 +128,17 @@ export function initContextMenu(ctx: PlanCtx): void {
     el.style.left = `${Math.max(4, Math.min(cx, window.innerWidth - r.width - 4))}px`;
     el.style.top = `${Math.max(4, Math.min(cy, window.innerHeight - r.height - 4))}px`;
     ctxMenuEl = el;
+    // Tastatur: Pfeile wandern durch die verfügbaren Einträge, Esc schließt (siehe off)
+    const btns = [...el.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    btns[0]?.focus({ preventScroll: true });
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp" && ev.key !== "Home" && ev.key !== "End") return;
+      ev.preventDefault();
+      const i = btns.indexOf(document.activeElement as HTMLButtonElement);
+      const n = btns.length;
+      const j = ev.key === "Home" ? 0 : ev.key === "End" ? n - 1 : (i + (ev.key === "ArrowDown" ? 1 : -1) + n) % n;
+      btns[j]?.focus();
+    });
     const off = (ev: Event) => {
       if (ev instanceof MouseEvent && el.contains(ev.target as Node)) return;
       if (ev instanceof KeyboardEvent && ev.key !== "Escape") return;

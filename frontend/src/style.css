@@ -1166,11 +1166,19 @@ button.danger .ic { color: var(--danger); }
 .eraser-panel input[type=range] { width: 100%; }
 
 /* ── Rechtsklick-Menü (Standard-Werkzeug) ────────────────────────────── */
-.ctx-menu { position: fixed; z-index: 60; min-width: 11rem; background: var(--panel); border: 1px solid var(--border);
-  border-radius: 8px; padding: 0.25rem; box-shadow: var(--shadow); display: flex; flex-direction: column; }
-.ctx-menu button { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; border: none; background: transparent; text-align: left; width: 100%;
-  padding: 0.4rem 0.6rem; border-radius: var(--r-sm); }
-.ctx-menu button:hover:not(:disabled) { background: var(--elevated); }
+.ctx-menu { position: fixed; z-index: 60; min-width: 13.5rem; padding: .3rem; display: flex; flex-direction: column; gap: 1px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md, 10px); box-shadow: var(--shadow); }
+.ctx-menu button { display: flex; align-items: center; gap: .65rem; width: 100%; min-height: 2.1rem; padding: .35rem .5rem .35rem .4rem;
+  border: none; border-radius: var(--r-sm); background: transparent; color: var(--text); text-align: left; font: inherit; font-size: .9rem; cursor: pointer; }
+.ctx-menu .cm-ic { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; flex: none; border-radius: var(--r-sm); color: var(--muted); }
+.ctx-menu .cm-ic svg { stroke-width: 2; }
+.ctx-menu .cm-lbl { flex: 1; white-space: nowrap; }
+.ctx-menu kbd { min-width: 1.4rem; padding: 0 .35rem; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2, var(--surface));
+  font: inherit; font-size: .72rem; line-height: 1.35rem; text-align: center; color: var(--muted); }
+.ctx-menu button:hover:not(:disabled), .ctx-menu button:focus-visible { background: var(--elevated); outline: none; }
+.ctx-menu button:hover:not(:disabled) .cm-ic, .ctx-menu button:focus-visible .cm-ic { color: var(--accent); }
+.ctx-menu button:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.ctx-menu button:disabled { opacity: .4; cursor: not-allowed; }
 
 
 
