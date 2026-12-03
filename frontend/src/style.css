@@ -2610,10 +2610,12 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .rp-bar:has(.rp-crumb[hidden]) .rp-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .rp-filters { display: flex; flex-wrap: wrap; gap: .3rem; }
 .rp-filters[hidden], .rp-crumb[hidden] { display: none; }
-.rp-f { display: inline-flex; align-items: center; gap: .35rem; height: 1.8rem; padding: 0 .65rem; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font-size: .8rem; font-weight: 600; }
+/* Typ-Filter wie die Werkzeugknöpfe der Notizen/Formatierleiste: flach, eckig wie Knöpfe, aktiv in Akzentfarbe */
+.rp-filters { gap: .15rem; }
+.rp-f { display: inline-flex; align-items: center; gap: .4rem; height: 2rem; padding: 0 .6rem; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: .82rem; font-weight: 600; }
 .rp-f .ic { color: currentColor; }
 .rp-f:hover { color: var(--fg); background: var(--elevated); }
-.rp-f.on, .rp-f[aria-pressed="true"] { background: var(--accent-weak); border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
+.rp-f.on, .rp-f[aria-pressed="true"] { background: var(--accent-weak); color: var(--accent); }
 .rp-res { flex: 1; min-height: 9rem; display: flex; flex-direction: column; overflow: hidden; }
 .rp-list { list-style: none; margin: 0; padding: .35rem; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 .rp-list:empty { display: none; }
