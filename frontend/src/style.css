@@ -2220,7 +2220,8 @@ i.b-open { background: #6aa6ff; } i.b-doing { background: var(--accent); } i.b-r
 .kb-col > header { display: flex; align-items: center; gap: .5rem; padding: .55rem .7rem; border-bottom: 1px solid var(--border); }
 .kb-col > header h2 { margin: 0; font-size: .9rem; }
 /* Statusfarbe je Spalte (wie die Legende „Aufgaben je Person“ in der Übersicht): farbige Oberkante, Punkt und Zähler */
-.kb-col { --st-c: var(--border); border-top: 3px solid var(--st-c); }
+.kb-col { --st-c: var(--border); overflow: hidden; }
+.kb-col > header { box-shadow: inset 0 3px 0 var(--st-c); padding-top: calc(.55rem + 2px); }
 .kb-col.col-open { --st-c: #6aa6ff; } .kb-col.col-doing { --st-c: var(--accent); }
 .kb-col.col-review { --st-c: #b57bff; } .kb-col.col-done { --st-c: var(--ok); }
 .kb-col > header h2::before { content: ""; display: inline-block; inline-size: .55rem; block-size: .55rem; margin-inline-end: .45rem; border-radius: 50%; background: var(--st-c); vertical-align: .05em; }
