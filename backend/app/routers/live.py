@@ -169,7 +169,8 @@ def _marker_out(m: Marker, author: str | None = None) -> dict:
 
 def _author_of(db, obj: Marker | PlanImage | Stroke) -> str | None:
     if not obj.created_by:
-        return getattr(obj, "guest_name", None)
+        g = getattr(obj, "guest_name", None)
+        return f"{g} (Gast)" if g else None
     u = db.get(User, obj.created_by)
     return u.label if u else None
 

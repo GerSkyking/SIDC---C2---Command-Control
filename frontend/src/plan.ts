@@ -12,7 +12,7 @@ import type { Calibration } from "./sidc/sidc";
 import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { toastError } from "./notify";
+import { promptDialog, toastError } from "./notify";
 import { hoverHint, iconBtn, themeSwitch, userMenu, wireThemeSwitch, wireUserMenu } from "./ui";
 import { mapAssetUrl, pubMode } from "./pubmode";
 import { mountScaleBar } from "./scalebar";
@@ -291,7 +291,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
             <span class="presence" id="presence" ${pub ? "hidden" : ""}></span>
             ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
             ${iconBtn("help", { id: "help", title: t("help.open") })}
-            ${pub ? themeSwitch() : userMenu(me)}
+            ${pub ? `<button type="button" class="user-menu-btn" id="pubName" title="${esc(t("pub.nameChange"))}" aria-label="${esc(t("pub.nameChange"))}: ${esc(me.display_name || "")}">${icon("users", 16)}<span class="user-menu-name">${esc(me.display_name || "")}</span>${icon("edit", 14)}</button>` + themeSwitch() : userMenu(me)}
           </div>
         </div>
       </div>
@@ -444,7 +444,16 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   };
   syncTopbarH();
   const stopRibbon = wireRibbon(topbarEl);
-  if (pub) wireThemeSwitch(root);
+  if (pub) {
+    wireThemeSwitch(root);
+    root.querySelector("#pubName")?.addEventListener("click", async () => {
+      const v = await promptDialog(t("pub.nameAsk"), { title: t("pub.nameTitle"), value: me.display_name ?? "", okLabel: t("common.save"), required: true });
+      const name = (v ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+      if (!name || name === me.display_name) return;
+      try { sessionStorage.setItem("pubname:" + pub.token, name); } catch { /* ignore */ }
+      location.reload(); // Name gilt für Zeiger und neue Objekte: Verbindung mit neuem Namen aufbauen
+    });
+  }
   else wireUserMenu(topbarEl);
   const wireAccessButton = (id: string, mode: "permissions" | "sharing") => {
     const button = topbarEl.querySelector<HTMLButtonElement>(`#${id}`);
