@@ -11,8 +11,6 @@ import type { PlanImage } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { esc } from "./esc";
-import { renderMarkdown } from "./md";
-import { attachMdToolbar } from "./mdtoolbar";
 
 export interface ImgPanelPhase {
   id: string;
@@ -85,7 +83,6 @@ export function renderImageSettings(host: HTMLElement, img: PlanImage, ctx: ImgP
     <label class="is-lbl" title="${t("tip.img.phase")}">${t("phase.assign")}<select data-is-phase>${phaseOptions(ctx.phases, ctx.isMB, img.phase_id)}</select></label>
     <label class="is-lbl">${t("img.note")}</label>
     <textarea class="is-note" data-is-note placeholder="${t("img.noteHint")}">${esc(img.note || "")}</textarea>
-    <div class="is-note-prev" data-is-noteprev>${renderMarkdown(img.note || "")}</div>
     <label class="is-lbl">${t("img.placements")}</label>
     <div class="is-places" data-is-places>${placementRows || `<span class="muted is-meta">${t("img.noPlacements")}</span>`}</div>
     <button type="button" class="is-place-add" data-is-place-add>${icon("plus", 12)} ${t("img.placeHere")}</button>
@@ -105,19 +102,16 @@ export function renderImageSettings(host: HTMLElement, img: PlanImage, ctx: ImgP
 
   let noteTimer = 0;
   const noteEl = host.querySelector<HTMLTextAreaElement>("[data-is-note]")!;
-  const prevEl = host.querySelector<HTMLElement>("[data-is-noteprev]")!;
   const sendNote = () => {
     window.clearTimeout(noteTimer);
     img.note = noteEl.value;
     ctx.send({ type: "image.modify", id: img.id, data: { note: img.note, phase_id: img.phase_id } });
   };
   noteEl.addEventListener("input", () => {
-    prevEl.innerHTML = renderMarkdown(noteEl.value);
     window.clearTimeout(noteTimer);
     noteTimer = window.setTimeout(sendNote, 600);
   });
   noteEl.addEventListener("blur", sendNote);
-  attachMdToolbar(noteEl);
 
   host.querySelectorAll<HTMLButtonElement>("[data-is-place-rm]").forEach((b) => {
     b.addEventListener("click", () => {

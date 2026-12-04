@@ -2,14 +2,12 @@
 // und der öffentlichen Ansicht genutzt. Keine Abhängigkeiten.
 import { icon } from "./icons";
 import { t } from "./i18n";
-import { renderMarkdown } from "./md";
-import { attachMdToolbar } from "./mdtoolbar";
 import { esc } from "./esc";
 
 export interface LightboxItem {
   url: string;
   caption?: string;
-  /** Längere Notiz (Markdown), erscheint in einer eigenen Scrollbox unter dem Bild. */
+  /** Kurze Beschreibung (einfacher Text), erscheint in einer eigenen Scrollbox unter dem Bild. */
   note?: string;
   /** Wenn gesetzt, ist die Notiz direkt im Lightbox editierbar (600ms-Debounce + Blur-Flush). */
   onNoteSave?: (note: string) => void;
@@ -57,20 +55,15 @@ export function openLightbox(items: LightboxItem[], start = 0): void {
     if (it.onNoteSave) {
       noteEl.hidden = false;
       noteEl.innerHTML =
-        `<textarea class="lb-note-edit" placeholder="${t("img.noteHint")}">${esc(it.note || "")}</textarea>` +
-        `<div class="lb-note-prev"></div>`;
+        `<textarea class="lb-note-edit" placeholder="${t("img.noteHint")}">${esc(it.note || "")}</textarea>`;
       const ta = noteEl.querySelector<HTMLTextAreaElement>(".lb-note-edit")!;
-      const prev = noteEl.querySelector<HTMLElement>(".lb-note-prev")!;
-      prev.innerHTML = renderMarkdown(ta.value);
       ta.addEventListener("input", () => {
-        prev.innerHTML = renderMarkdown(ta.value);
         window.clearTimeout(noteTimer);
         noteTimer = window.setTimeout(flushNote, 600);
       });
       ta.addEventListener("blur", flushNote);
-      attachMdToolbar(ta);
     } else {
-      noteEl.innerHTML = it.note ? renderMarkdown(it.note) : "";
+      noteEl.textContent = it.note || "";
       noteEl.hidden = !it.note;
     }
   };
