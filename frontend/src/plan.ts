@@ -287,7 +287,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
             <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(pr.builder ? "plan.publicBuilder" : pr.edit ? "plan.publicEdit" : "plan.public") : esc(myPlan?.level ?? "?")}</span>
           </div>
           <div class="pt-controls">
-            <span class="presence" id="presence"></span>
+            <span class="presence" id="presence" ${pub ? "hidden" : ""}></span>
             ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
             ${iconBtn("help", { id: "help", title: t("help.open") })}
             ${pub ? themeSwitch() : userMenu(me)}

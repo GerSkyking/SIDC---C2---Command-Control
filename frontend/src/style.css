@@ -2820,6 +2820,7 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 /* ── Anwesende (Topbar): max. 5 Namen, Rest als Auge + Zahl ─────────── */
 .presence { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .presence .badge { white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.presence[hidden] { display: none; }
 .presence .presence-more { display: inline-flex; align-items: center; gap: 0.25rem; }
 
 /* Plan-Zeitstrahl: volle Breite (die allgemeine .tl-Regel weiter oben begrenzt auf 56rem) */
