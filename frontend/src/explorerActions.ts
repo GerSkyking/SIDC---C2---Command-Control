@@ -83,6 +83,9 @@ export function rowActions(row: HTMLElement, label: string, actions: string): vo
     anchorRight = contextPoint?.x ?? anchor.right;
     anchorTop = contextPoint?.y ?? anchor.top - 4;
     menu.style.top = `${contextPoint?.y ?? anchor.bottom + 4}px`;
+    // left ist erst nach dem ersten Layout (Breite) bekannt; bis dahin unsichtbar, sonst blitzt das Menü links im Fenster
+    menu.style.left = `${Math.max(8, anchorRight - 224)}px`;
+    menu.style.visibility = "hidden";
   });
   menu.addEventListener("toggle", (event) => {
     if ((event as ToggleEvent).newState !== "open") return;
@@ -92,6 +95,7 @@ export function rowActions(row: HTMLElement, label: string, actions: string): vo
     const top = bounds.bottom <= bottomLimit ? bounds.top : above >= 8 ? above : bottomLimit - bounds.height;
     menu.style.left = `${Math.max(8, Math.min(anchorRight, window.innerWidth - 8) - bounds.width)}px`;
     menu.style.top = `${Math.max(8, top)}px`;
+    menu.style.visibility = "";
     menu.querySelector("button")?.focus({ preventScroll: true });
   });
   menu.addEventListener("click", (event) => {
