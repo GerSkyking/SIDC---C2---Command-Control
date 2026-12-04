@@ -264,7 +264,15 @@ export function initImages(ctx: PlanCtx): void {
     document.addEventListener("mousemove", onMove, { signal: sig });
     document.addEventListener("mouseup", onUp, { signal: sig });
   }
+  // „move“ allein reicht nicht: Größen-/Kameraänderungen beim Aufbau (Topbar, Initialansicht) melden
+  // teils kein move → Bilder blieben bis zum ersten Zoomen an alter Stelle. „idle“ ist das Sicherheitsnetz.
   map.on("move", () => {
+    if (!imgDragId && !ctx.imgResizingId) positionImages();
+  });
+  map.on("resize", () => {
+    if (!imgDragId && !ctx.imgResizingId) positionImages();
+  });
+  map.on("idle", () => {
     if (!imgDragId && !ctx.imgResizingId) positionImages();
   });
   phaseListeners.push(() => {

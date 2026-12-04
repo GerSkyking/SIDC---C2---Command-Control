@@ -591,6 +591,12 @@ export function initAnnots(ctx: PlanCtx): void {
     if (!annotDragId && !ctx.annotResizingId) positionAnnots();
     ctx.ui.positionLineDone();
   });
+  map.on("resize", () => {
+    if (!annotDragId && !ctx.annotResizingId) positionAnnots();
+  });
+  map.on("idle", () => {
+    if (!annotDragId && !ctx.annotResizingId) positionAnnots();
+  });
   map.on("zoomend", () => ctx.ui.refreshChains());
   phaseListeners.push(() => renderAnnots());
   phaseListeners.push(() => ctx.ui.redrawMeasure()); // Messlinien: Ebene (Missionsbau/Spieler)
