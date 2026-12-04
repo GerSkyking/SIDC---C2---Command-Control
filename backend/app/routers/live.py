@@ -167,10 +167,20 @@ def _marker_out(m: Marker, author: str | None = None) -> dict:
     }
 
 
-def _author_of(db, obj: Marker | PlanImage | Stroke) -> str | None:
+def _guest_label(obj) -> str | None:
+    g = getattr(obj, "guest_name", None)
+    return f"{g} (Gast)" if g else None
+
+
+def _guest_of(uid: str | None, data: dict) -> str | None:
+    """Name eines Gasts (öffentlicher Link) für neue Objekte; angemeldete Nutzer haben keinen."""
+    g = data.get("_guest") if uid is None else None
+    return str(g)[:32] if g else None
+
+
+def _author_of(db, obj: Marker | PlanImage | Stroke | ImagePlacement) -> str | None:
     if not obj.created_by:
-        g = getattr(obj, "guest_name", None)
-        return f"{g} (Gast)" if g else None
+        return _guest_label(obj)
     u = db.get(User, obj.created_by)
     return u.label if u else None
 
@@ -405,7 +415,7 @@ async def _handle(
             return
 
     if t == "marker.create":
-        data = {k: msg["data"].get(k) for k in MARKER_FIELDS if k in msg.get("data", {})}
+        data = {k: msg["data"].get(k) for k in (*MARKER_FIELDS, "_guest") if k in msg.get("data", {})}
         m = await run_in_threadpool(_create_marker, plan_id, dbuid, data)
         await hub.broadcast(
             plan_id, {"type": "marker.upsert", "cid": msg.get("cid"), "marker": m},
@@ -516,7 +526,7 @@ async def _handle(
         )
 
     elif t == "placement.create":
-        data = {k: msg["data"].get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id") if k in msg.get("data", {})}
+        data = {k: msg["data"].get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id", "_guest") if k in msg.get("data", {})}
         p = await run_in_threadpool(_create_placement, plan_id, dbuid, data)
         if p is not None:
             await hub.broadcast(
@@ -664,7 +674,7 @@ def _plan_node(db, plan_id: str, node_id: str | None) -> str | None:
 
 def _create_marker(plan_id: str, uid: str, data: dict) -> dict:
     with SessionLocal() as db:
-        guest = data.get("_guest") if uid is None else None
+        guest = _guest_of(uid, data)
         data = {k: v for k, v in data.items() if k != "_guest"}
         data = {**data, "phase_id": _need_phase(db, plan_id, data.get("phase_id"))}
         if data.get("orbat_node_id"):
@@ -790,7 +800,7 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
         if kind == STROKE_DOT and len(pts) != 1:
             raise ValueError("points")
         s = Stroke(
-            plan_id=plan_id, created_by=uid, guest_name=(str(data.get("_guest"))[:32] if uid is None and data.get("_guest") else None),
+            plan_id=plan_id, created_by=uid, guest_name=_guest_of(uid, data),
             phase_id=_need_phase(db, plan_id, data.get("phase_id")), layer_id=data.get("layer_id"),
             extra_phase_ids=_clean_ids(data.get("extra_phase_ids")),
             kind=kind, points=pts,
@@ -1043,7 +1053,7 @@ def _create_image(plan_id: str, uid: str | None, meta: dict, raw: bytes, sniff: 
             filename=str(meta.get("filename", ""))[:255],
             caption=str(meta.get("caption", ""))[:2000],
             content_type=ct, byte_size=len(raw), natural_w=w, natural_h=h,
-            data=raw,
+            data=raw, guest_name=_guest_of(uid, meta),
         )
         db.add(i)
         db.commit()
@@ -1099,8 +1109,9 @@ def _image_owner_phase(plan_id: str, image_id: str) -> tuple[bool, str | None]:
         return True, i.phase_id
 
 
-def _placement_out(p: ImagePlacement) -> dict:
+def _placement_out(p: ImagePlacement, author: str | None = None) -> dict:
     return {
+        "author": author,
         "id": p.id, "image_id": p.image_id, "plan_id": p.plan_id, "phase_id": p.phase_id,
         "world_x": p.world_x, "world_y": p.world_y, "map_width": p.map_width,
         "scale_fixed": p.scale_fixed, "ref_zoom": p.ref_zoom,
@@ -1114,7 +1125,7 @@ def _create_placement(plan_id: str, uid: str | None, data: dict) -> dict | None:
         if img is None or img.plan_id != plan_id:
             return None
         p = ImagePlacement(
-            plan_id=plan_id, image_id=img.id, created_by=uid, updated_by=uid,
+            plan_id=plan_id, image_id=img.id, created_by=uid, updated_by=uid, guest_name=_guest_of(uid, data),
             phase_id=_check_phase(db, plan_id, data.get("phase_id")),
             world_x=float(data.get("world_x", 0)), world_y=float(data.get("world_y", 0)),
             map_width=float(data.get("map_width", 240)),
@@ -1124,7 +1135,7 @@ def _create_placement(plan_id: str, uid: str | None, data: dict) -> dict | None:
         )
         db.add(p)
         db.commit()
-        return _placement_out(p)
+        return _placement_out(p, _author_of(db, p))
 
 
 def _update_placement(plan_id: str, placement_id: str, uid: str | None, fields: dict) -> dict | None:
@@ -1141,7 +1152,7 @@ def _update_placement(plan_id: str, placement_id: str, uid: str | None, fields: 
         p.updated_by = uid
         p.updated_at = now()
         db.commit()
-        return _placement_out(p)
+        return _placement_out(p, _author_of(db, p))
 
 
 def _delete_placement(plan_id: str, placement_id: str) -> str | None:

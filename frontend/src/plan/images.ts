@@ -69,7 +69,7 @@ export function initImages(ctx: PlanCtx): void {
     card.append(b);
     tip.append(card);
     appendTipRows(card, [
-      { ic: "user", label: t("marker.author"), value: i.author || "—" },
+      { ic: "user", label: t("marker.author"), value: p.author || i.author || "—" },
       { ic: "clock", label: t("phase.assign"), value: phaseNameOf(p.phase_id) },
     ]);
     if (i.note) {

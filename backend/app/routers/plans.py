@@ -650,6 +650,8 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     # Ersteller-Namen für die Marker-Anzeige (Hover) anreichern – nur hier,
     # nicht in _snapshot (dessen Output wird für Versionen/Klonen als Marker-kwargs
     # wiederverwendet).
+    from .live import _guest_label
+
     mk_rows = list(db.scalars(select(Marker).where(Marker.plan_id == plan.id)))
     uids = {m.created_by for m in mk_rows if m.created_by}
     names = (
@@ -659,7 +661,7 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     by_id = {m.id: m for m in mk_rows}
     for md in snap["markers"]:
         src = by_id.get(md["id"])
-        md["author"] = names.get(src.created_by or "") if src else None
+        md["author"] = (names.get(src.created_by or "") or _guest_label(src)) if src else None
     # Ersteller-Namen auch für Bilder (Hover-Info im Popover/Lightbox).
     img_rows = list(db.scalars(select(PlanImage).where(PlanImage.plan_id == plan.id)))
     img_uids = {i.created_by for i in img_rows if i.created_by}
@@ -670,7 +672,7 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     img_by_id = {i.id: i for i in img_rows}
     for idct in snap["images"]:
         src = img_by_id.get(idct["id"])
-        idct["author"] = img_names.get(src.created_by or "") if src else None
+        idct["author"] = (img_names.get(src.created_by or "") or _guest_label(src)) if src else None
     # Ersteller-Namen für Punkte/Linien (Info am ausgewählten Punkt)
     st_rows = {s.id: s for s in db.scalars(select(Stroke).where(Stroke.plan_id == plan.id))}
     st_uids = {s.created_by for s in st_rows.values() if s.created_by}
@@ -678,9 +680,19 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
         {u.id: u.label for u in db.scalars(select(User).where(User.id.in_(st_uids)))}
         if st_uids else {}
     )
+    # Ersteller der Platzierung (wer das Bild auf die Karte gesetzt hat; nicht zwingend der Hochladende)
+    pl_rows = {p.id: p for p in db.scalars(select(ImagePlacement).where(ImagePlacement.plan_id == plan.id))}
+    pl_uids = {p.created_by for p in pl_rows.values() if p.created_by}
+    pl_names = (
+        {u.id: u.label for u in db.scalars(select(User).where(User.id.in_(pl_uids)))}
+        if pl_uids else {}
+    )
+    for pd in snap["image_placements"]:
+        src = pl_rows.get(pd["id"])
+        pd["author"] = (pl_names.get(src.created_by or "") or _guest_label(src)) if src else None
     for sd in snap["strokes"]:
         src = st_rows.get(sd["id"])
-        sd["author"] = st_names.get(src.created_by or "") if src else None
+        sd["author"] = (st_names.get(src.created_by or "") or _guest_label(src)) if src else None
     if not builder:
         snap["markers"].extend(released_markers(db, plan.id))
     return {

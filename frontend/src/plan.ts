@@ -78,6 +78,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   const me: Me = meArg ?? (pub?.name ? { ...GUEST, display_name: pub.name } : GUEST);
   if (pub) {
     pubMode.token = pub.token;
+    pubMode.name = pub.name ?? "";
     pubMode.rights = { edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder };
     window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
   }

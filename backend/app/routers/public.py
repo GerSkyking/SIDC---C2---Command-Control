@@ -151,11 +151,11 @@ def public_snapshot(token: str, db: DbDep) -> dict:
             if ok(a.phase_id)
         ],
         "images": [
-            _image_dict(i)
+            {**_image_dict(i), "author": _author_of(db, i)}
             for i in visible_images
         ],
         "image_placements": [
-            {**_placement_dict(p), "extra_phase_ids": [x for x in (p.extra_phase_ids or []) if ok(x)]}
+            {**_placement_dict(p), "author": _author_of(db, p), "extra_phase_ids": [x for x in (p.extra_phase_ids or []) if ok(x)]}
             for p in db.scalars(select(ImagePlacement).where(ImagePlacement.plan_id == plan.id))
             if ok(p.phase_id) and p.image_id in visible_image_ids
         ],
@@ -214,11 +214,11 @@ async def public_upload_image(
     if (sw == 0 or sh_ == 0) and w > 0 and h > 0:
         sniff = (ct, max(1, min(w, 20000)), max(1, min(h, 20000)))
     fname = unquote(request.headers.get("x-filename", ""))[:255]
+    gname = " ".join(unquote(request.headers.get("x-guest-name", "")).split())[:24] or "Gast"
     try:
-        out = await run_in_threadpool(_create_image, plan.id, None, {"phase_id": pid, "caption": caption, "filename": fname}, raw, sniff)
+        out = await run_in_threadpool(_create_image, plan.id, None, {"phase_id": pid, "caption": caption, "filename": fname, "_guest": gname}, raw, sniff)
     except ValueError:
         raise HTTPException(400, "Ungültige Phase")
-    out.pop("author", None)
     await hub.broadcast(plan.id, {"type": "image.upsert", "image": out})
     return out
 

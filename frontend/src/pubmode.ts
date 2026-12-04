@@ -5,7 +5,7 @@ export interface PubRights {
   edit: boolean;
   builder: boolean;
 }
-export const pubMode: { token: string; rights: PubRights } = { token: "", rights: { edit: false, builder: false } };
+export const pubMode: { token: string; name: string; rights: PubRights } = { token: "", name: "", rights: { edit: false, builder: false } };
 
 export const isPublic = (): boolean => !!pubMode.token;
 /** Karten-Datei (style.json, locations.json, contours.geojson, <layer>.geojson …) */

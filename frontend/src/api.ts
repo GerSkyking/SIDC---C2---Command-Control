@@ -185,6 +185,8 @@ export interface ImagePlacement {
   ref_zoom: number;
   /** weitere Phasen (gleiche Ebene), in denen die Platzierung ebenfalls sichtbar ist */
   extra_phase_ids?: string[];
+  /** wer das Bild auf die Karte gesetzt hat (Anzeigename; Gäste mit „(Gast)“) */
+  author?: string | null;
 }
 // ─── Missionsbau-Projekte (docs/PROJEKTE.md) ──────────────────────────────
 export type ProjectRole = "viewer" | "editor" | "owner";
@@ -745,7 +747,7 @@ export const api = {
     const r = await fetch(pubMode.token ? `/public/plans/${pubMode.token}/images?${q}` : `/plans/${planId}/images?${q}`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": file.type, "x-filename": encodeURIComponent(file.name) },
+      headers: { "content-type": file.type, "x-filename": encodeURIComponent(file.name), ...(pubMode.token ? { "x-guest-name": encodeURIComponent(pubMode.name) } : {}) },
       body: file,
     });
     if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({}))).detail || r.statusText);

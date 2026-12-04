@@ -221,3 +221,36 @@ def test_public_edit_link_persists_placement_move(admin, client):
         next_of(pub, "placement.upsert")
     after = admin.get(f"/public/plans/{tok}").json()["image_placements"]
     assert [(p["world_x"], p["world_y"]) for p in after] == [(0.25, 0.75)]
+
+
+def test_guest_authorship_everywhere(admin, client):
+    """Gast legt Bild-Platzierung und Linie über den Link an: Name „… (Gast)“ in Plan- und Link-Ansicht."""
+    pid = _plan(admin)
+    p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
+    img = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()  # vom Admin hochgeladen
+    tok = admin.post(f"/plans/{pid}/shares", json={"can_edit": True}).json()["token"]
+    with client.websocket_connect(f"/public/plans/{tok}/live?name=Dirk") as pub:
+        pub.send_json({"type": "placement.create", "cid": "a", "data": {
+            "image_id": img["id"], "phase_id": p_player["id"], "world_x": 0.1, "world_y": 0.2}})
+        pub.send_json({"type": "stroke.commit", "cid": "b", "data": {
+            "phase_id": p_player["id"], "kind": "freehand", "points": [[0.1, 0.1], [0.2, 0.2]]}})
+        pub.send_json({"type": "marker.create", "cid": "c", "data": {
+            "phase_id": p_player["id"], "world_x": 0.3, "world_y": 0.3, "sidc": "10031000001211000000"}})
+        got = {}
+        while len(got) < 3:
+            m = pub.receive_json()
+            assert m["type"] != "reject", m
+            if m["type"] == "placement.upsert":
+                got["pl"] = m["placement"]["author"]
+            if m["type"] == "stroke.upsert":
+                got["st"] = m["stroke"]["author"]
+            if m["type"] == "marker.upsert":
+                got["mk"] = m["marker"]["author"]
+    assert got == {"pl": "Dirk (Gast)", "st": "Dirk (Gast)", "mk": "Dirk (Gast)"}
+    snap = admin.get(f"/plans/{pid}/snapshot").json()
+    assert [p["author"] for p in snap["image_placements"]] == ["Dirk (Gast)"]
+    assert [s_["author"] for s_ in snap["strokes"]] == ["Dirk (Gast)"]
+    assert [m_["author"] for m_ in snap["markers"] if m_["author"]] == ["Dirk (Gast)"]
+    pubsnap = client.get(f"/public/plans/{tok}").json()
+    assert [p["author"] for p in pubsnap["image_placements"]] == ["Dirk (Gast)"]
+    assert [i["author"] for i in pubsnap["images"]] == ["admin"] or pubsnap["images"][0]["author"]
