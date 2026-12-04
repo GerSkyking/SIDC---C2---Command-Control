@@ -121,7 +121,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   try {
     snap = await api.publicSnapshot(token);
   } catch {
-    root.innerHTML = `<div class="center"><div class="card"><h1>${t("plan.linkInvalid")}</h1></div></div>`;
+    root.innerHTML = `<div class="err-page ws-palette"><main class="err-card" role="alert"><h1>${t("plan.linkInvalid")}</h1><p class="muted">${t("plan.linkInvalidHint")}</p><a href="#/">${t("plan.linkInvalidBack")}</a></main></div>`;
     return;
   }
 

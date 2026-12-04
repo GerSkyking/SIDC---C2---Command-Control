@@ -3080,6 +3080,12 @@ a.login-oidc:hover { background: var(--elevated); }
 .legal-page .login-main { align-content: start; padding-top: 3rem; }
 /* Öffentliches Feedback: Palette der Arbeitsfläche */
 .fbp-page.ws-palette { color: var(--fg); }
+/* Fehlerkarte (ungültiger Link, Ladefehler): gleiche Karte wie Login und Feedback-Formular */
+.err-page { min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 1.5rem 1rem; background: var(--bg); color: var(--fg); }
+.err-card { width: min(28rem, 100%); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; gap: .6rem; }
+.err-card h1 { margin: 0; font-size: 1.15rem; }
+.err-card p { margin: 0; overflow-wrap: anywhere; }
+.err-card a { align-self: flex-start; }
 .fbp-card { background: var(--surface-2); border-radius: var(--r-lg); }
 .fbp-card .row:last-child { justify-content: flex-end; }
 #fbp-err:empty { display: none; }

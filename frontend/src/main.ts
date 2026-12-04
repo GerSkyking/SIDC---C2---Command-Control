@@ -92,10 +92,10 @@ async function route(): Promise<void> {
     try {
       return await openPlanView(app, planMatch[1], me);
     } catch (e) {
-      app.innerHTML = `<div class="center"><div class="card stack">
+      app.innerHTML = `<div class="err-page ws-palette"><main class="err-card" role="alert">
         <h1>${t("plan.loadFailed")}</h1>
-        <p class="error">${e instanceof Error ? e.message : String(e)}</p>
-        <a href="#/">${t("nav.back")}</a></div></div>`;
+        <p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>
+        <a href="#/">${t("nav.back")}</a></main></div>`;
       console.error(e);
       return;
     }

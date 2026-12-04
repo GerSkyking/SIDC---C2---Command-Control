@@ -251,7 +251,7 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
     app.innerHTML = shell(
       me,
       t("proj.heading"),
-      `<div class="list stack"><div class="card stack" style="width:auto"><h1>${t("proj.loadFailed")}</h1>
+      `<div class="list"><div class="err-card ws-palette" role="alert"><h1>${t("proj.loadFailed")}</h1>
         <p class="error">${esc(e instanceof Error ? e.message : String(e))}</p><a href="#/projects">${t("proj.backToList")}</a></div></div>`,
       "",
       true,
