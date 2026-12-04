@@ -770,8 +770,18 @@ function editNode(
   };
   setSym(symSidc);
   $("[data-sym-btn]").addEventListener("click", () => {
-    void import("./sidc/builder").then(({ openMarkerBuilderModal }) =>
-      openMarkerBuilderModal(symSidc, (s) => setSym(s), dialog),
+    void import("./sidc/wizard").then(({ openWizard }) =>
+      openWizard(
+        dialog,
+        (tpl) => setSym(tpl.sidc),
+        {
+          symbolOnly: true,
+          title: t("wz.tab.symbol"),
+          edit: symSidc ? { sidc: symSidc, unit_text: "", ai_text: "", rotation_degrees: -1 } : undefined,
+          onClose: () => $<HTMLButtonElement>("[data-sym-btn]").focus(),
+        },
+        t("common.apply"),
+      ),
     );
   });
   symInput.addEventListener("change", () => setSym(symInput.value.trim()));
@@ -781,17 +791,14 @@ function editNode(
   closers.forEach((b) => b.addEventListener("click", () => dialog.close()));
   // Escape schließt zuerst einen offenen Symbol-Baukasten, erst der nächste den Dialog.
   dialog.addEventListener("keydown", (e) => {
-    const builder = dialog.querySelector(".edit-modal");
+    // Der Baukasten fängt Escape selbst ab (capture am document); hier nur Rückfall
+    const builder = dialog.querySelector(".wiz-backdrop");
     if (e.key !== "Escape" || !builder) return;
     e.preventDefault();
     e.stopPropagation();
-    builder.remove();
-    $<HTMLButtonElement>("[data-sym-btn]").focus();
   }, true);
   dialog.addEventListener("cancel", (e) => {
-    const builder = dialog.querySelector(".edit-modal");
-    if (builder || save.disabled) e.preventDefault();
-    builder?.remove();
+    if (dialog.querySelector(".wiz-backdrop") || save.disabled) e.preventDefault();
   });
   dialog.addEventListener("close", () => {
     dialog.remove();

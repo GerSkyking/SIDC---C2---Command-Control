@@ -140,7 +140,7 @@ export async function openWizard(
   let lockTouched = false;
   let tsTouched = false;
   const phaseSel = (ctx.allPhases?.length ?? 0) > 1;
-  const hasAssign = !ctx.edit && (!!ctx.layers || phaseSel || (!!ctx.phases && ctx.phases.length > 1));
+  const hasAssign = !ctx.edit && !ctx.symbolOnly && (!!ctx.layers || phaseSel || (!!ctx.phases && ctx.phases.length > 1));
   const xphHtml = (pid: string | null, sel: string[] = []) =>
     phaseMultiHtml("data-xphases", ctx.planePhases ? ctx.planePhases(pid) : (ctx.phases ?? []), sel, pid, true);
 
@@ -154,17 +154,17 @@ export async function openWizard(
     return m ? [m[1], m[2]] : [label, ""];
   };
 
-  const title = ctx.edit ? t("wz.editTitle") : t("wz.title");
+  const title = ctx.title ?? (ctx.edit ? t("wz.editTitle") : t("wz.title"));
   const wrap = document.createElement("div");
-  wrap.className = "wiz-backdrop" + (ctx.edit ? " over" : "");
+  wrap.className = "wiz-backdrop" + (ctx.edit || ctx.symbolOnly ? " over" : "");
   wrap.innerHTML = `
-    <div class="wiz wz mk-edit ws-palette" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="wiz wz mk-edit ws-palette${ctx.symbolOnly ? " wz-symonly" : ""}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
       <div class="mke-head">
         <span class="mke-ic">${icon("marker", 20)}</span>
         <strong>${esc(title)}</strong>
         <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      ${ctx.edit ? "" : editTabsHtml("wze", esc(title), [
+      ${ctx.edit || ctx.symbolOnly ? "" : editTabsHtml("wze", esc(title), [
         ["sym", t("wz.tab.symbol")],
         ["gen", t("mke.tab.general")],
         ...(hasAssign ? ([["asg", t("mke.sec.assign")]] as [string, string][]) : []),

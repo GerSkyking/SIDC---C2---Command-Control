@@ -272,8 +272,7 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   let tab: Tab = (tabs.find((x) => x.id === tabIn)?.id ?? "overview") as Tab;
   if (tabIn && !tabs.some((x) => x.id === tabIn)) tab = "overview";
 
-  // „Öffentlich" ist kein eigener Reiter mehr (Dateiarbeit = Missionsbau); alte Links/Verweise öffnen ihn weiterhin
-  const shownTabs = tabs.filter((x) => x.id !== "public" || tab === "public");
+  const shownTabs = tabs;
   const crumbs = `<a class="proj-back" href="#/projects">${icon("back", 16)} <span>${t("proj.backToList")}</span></a>`;
 
   app.innerHTML = shell(

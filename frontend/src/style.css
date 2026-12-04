@@ -4026,6 +4026,7 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .wz-stage [data-cell="ml"] label { text-align: end; }
 .wz-stage label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* etwas heller als die Fläche: schwarze Teile des Symbols (Größenordnung, Rahmenlinien) bleiben sichtbar */
+.wz-symonly [data-cell="ml"], .wz-symonly [data-cell="mr"], .wz-symonly [data-cell="br"] { display: none; }
 .wz-big { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-md); background: color-mix(in srgb, var(--fg) 30%, var(--surface-2));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent); }
 :root[data-theme="light"] .wz-big { background: var(--surface); }

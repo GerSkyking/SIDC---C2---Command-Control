@@ -21,6 +21,9 @@ export interface TplCtx {
   planePhases?: (pid: string | null) => PhaseOpt[];
   /** Bestehenden Marker im Baukasten anpassen: Werte vorbelegen, nur Symbol-Reiter, nichts merken */
   edit?: { sidc: string; unit_text: string; ai_text: string; rotation_degrees: number };
+  /** Nur das Symbol wählen (z. B. ORBAT): keine Texte, Richtung, Darstellung und Zuordnung */
+  symbolOnly?: boolean;
+  title?: string;
   onClose?: () => void; // Dialog wurde geschlossen (egal ob mit oder ohne Auswahl)
 }
 
