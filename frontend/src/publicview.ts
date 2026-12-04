@@ -12,6 +12,12 @@ import { addEnfusionLayers, ENFUSION_MAPLIBRE_IDS, type EnfusionKey } from "./en
 import { icon } from "./icons";
 import { iconBtn, themeSwitch, wireThemeSwitch } from "./ui";
 import { makeMovable } from "./movable";
+import { registerViewPanel, wirePanelView } from "./plan/panelView";
+import { wireColorBox } from "./plan/dots";
+import { anchorToolPanel } from "./plan/toolPanels";
+import { appendTipRows } from "./plan/tipRows";
+import { loadPhaseLineStyle } from "./sidc/catalog";
+import { lngLatToWorld } from "./sidc/sidc";
 import { renderMarkdown } from "./md";
 import { esc } from "./esc";
 import { initNavCube } from "./navcube";
@@ -176,6 +182,11 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
             `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>
               <span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${outOpacity}"><span id="ph-op-v"></span></span>
             </label>`) : ""}
+          ${rbGroup("rb.g.panels",
+            rbBig("pan", t("rb.vp.toolbar"), { id: "vp-toolbar", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+            rbBig("point", t("rb.vp.hud"), { id: "vp-hud", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+            rbBig("zoomIn", t("rb.vp.scale"), { id: "vp-scale", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+            rbBig("undo", t("rb.vp.reset"), { id: "vp-reset", title: t("rb.vp.resetHint") }))}
           ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
         </div>
         <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
@@ -205,7 +216,15 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       <span class="tb-sep"></span>
       ${iconBtn("layers", { id: "layersBtn", title: t("tool.layers") })}
     </div>
-    <button class="line-done" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
+    ${rights.edit ? `<div class="line-style ws-palette" id="lineStyle" hidden>
+      <div class="fav-head ls-head">${t("line.heading")}</div>
+      <label>${t("line.color")}</label>
+      <div id="lc" class="line-colors"></div>
+      <label>${t("line.width")}</label>
+      <div class="ls-range"><input type="range" id="lw" min="0" max="0" step="1" aria-label="${t("line.width")}" /><span id="lw-v"></span></div>
+    </div>` : ""}
+    <div class="hud ws-palette" id="hud"><div class="hud-vals"><span class="hud-k">X</span><span class="hud-v" data-hud="x">–</span><span class="hud-k">Y</span><span class="hud-v" data-hud="y">–</span></div></div>
+    <button class="line-done ws-palette" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
     <div class="mk-scale ws-palette" id="mkScale" role="group" aria-label="${t("scale.title")}">
       <div class="mk-scale-row" title="${t("marker.scaleLocal")}">
         ${icon("marker", 13)}
@@ -832,7 +851,39 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       void refreshM();
       refreshAreas();
     });
-    makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, { plan: token, key: "mkscale" });
+    const mkScaleEl = root.querySelector<HTMLDivElement>("#mkScale")!;
+    registerViewPanel(
+      "scale",
+      mkScaleEl,
+      makeMovable(mkScaleEl, {
+        plan: token,
+        key: "mkscale",
+        docks: { bottomLeft: { left: 48, bottom: 36 }, topLeft: { left: 48, top: 28 } },
+        defaultDock: "bottomLeft",
+        dockStack: 1,
+      }),
+    );
+    // Koordinaten wie im Plan (ohne Höhe)
+    const hudEl = root.querySelector<HTMLDivElement>("#hud")!;
+    registerViewPanel(
+      "hud",
+      hudEl,
+      makeMovable(hudEl, {
+        plan: token,
+        key: "hud",
+        docks: { bottom: 36, top: 28, bottomLeft: { left: 48, bottom: 36 }, topLeft: { left: 48, top: 28 } },
+        defaultDock: "bottom",
+        dockStack: 0,
+        topExclusive: true,
+      }),
+    );
+    const hx = hudEl.querySelector<HTMLElement>('[data-hud="x"]')!;
+    const hy = hudEl.querySelector<HTMLElement>('[data-hud="y"]')!;
+    map.on("mousemove", (e) => {
+      const [wx, wy] = lngLatToWorld(snap.map_meta?.calibration ?? null, e.lngLat.lng, e.lngLat.lat);
+      hx.textContent = wx.toFixed(0);
+      hy.textContent = wy.toFixed(0);
+    });
   }
 
   // ── Zeitstrahl (nur Ansicht) ─────────────────────────────────────────
@@ -947,6 +998,9 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       linePts = [];
       refreshLineDraft();
     }
+    if (lineStylePanel) {
+      lineStylePanel.hidden = m !== "line";
+    }
     if (m !== "point" && ws.isOpen) {
       peers.delete(myUid);
       wsSend({ type: "presence.leave" });
@@ -956,9 +1010,54 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   root.querySelector("#tool-pan")!.addEventListener("click", () => setMode("pan"));
   root.querySelector("#tool-point")?.addEventListener("click", () => setMode("point"));
   root.querySelector("#tool-mmove")?.addEventListener("click", () => setMode("mmove"));
-  root.querySelector("#tool-line")?.addEventListener("click", () => setMode("line"));
+  root.querySelector("#tool-line")?.addEventListener("click", () => {
+    if (mode === "line") {
+      const panel = root.querySelector<HTMLElement>("#lineStyle");
+      if (panel) panel.hidden = !panel.hidden; // erneuter Klick: nur Panel aus-/einblenden
+    } else setMode("line");
+  });
   root.querySelector("#tool-erase")?.addEventListener("click", () => setMode("erase"));
-  makeMovable(toolbar, { plan: token, key: "toolbar" });
+  registerViewPanel(
+    "toolbar",
+    toolbar,
+    makeMovable(toolbar, { plan: token, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
+  );
+  wirePanelView(root);
+
+  // Linien-Stil (wie im Plan): Farbe + Stärke, Panel am Werkzeugknopf; nur mit Bearbeiten-Recht
+  let lineColor = -256;
+  let lineWidth = 2;
+  const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle");
+  if (lineStylePanel) {
+    makeMovable(lineStylePanel, { plan: token, key: "linestyle", noDrag: true });
+    const lineBtn = toolbar.querySelector<HTMLElement>("#tool-line");
+    if (lineBtn) anchorToolPanel(lineStylePanel, lineBtn, toolbar);
+    void loadPhaseLineStyle()
+      .catch(() => null)
+      .then((ls) => {
+        const colors = ls?.colors ?? [
+          { name: "Gelb", red: 255, green: 255, blue: 0, packedColor: -256, isDefault: true },
+          { name: "Rot", red: 255, green: 0, blue: 0, packedColor: -65536, isDefault: false },
+        ];
+        const widths = [...new Set((ls?.widths ?? [{ width: 2, isDefault: true }, { width: 4, isDefault: false }]).map((w) => w.width))].sort((a, b) => a - b);
+        lineColor = (colors.find((c) => c.isDefault) ?? colors[0]).packedColor;
+        wireColorBox(lineStylePanel.querySelector<HTMLDivElement>("#lc")!, colors, () => lineColor, (c) => (lineColor = c));
+        const lw = lineStylePanel.querySelector<HTMLInputElement>("#lw")!;
+        const lwV = lineStylePanel.querySelector<HTMLSpanElement>("#lw-v")!;
+        const sync = () => {
+          const i = Number(lw.value);
+          lineWidth = widths[i];
+          lwV.textContent = String(widths[i]);
+          lw.style.setProperty("--rb-fill", `${widths.length > 1 ? (i / (widths.length - 1)) * 100 : 100}%`);
+        };
+        lw.max = String(Math.max(0, widths.length - 1));
+        const start = widths.indexOf(2);
+        lw.value = String(start >= 0 ? start : 0);
+        lw.disabled = widths.length < 2;
+        sync();
+        lw.addEventListener("input", sync);
+      });
+  }
 
   let lastSent = 0;
   const sendCursor = (lng: number, lat: number) => {
@@ -997,7 +1096,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       wsSend({
         type: "stroke.commit",
         cid: cid(),
-        data: { kind: "phaseline", points: linePts, color: -256, width: 2, phase_id: currentPhaseId || null },
+        data: { kind: "phaseline", points: linePts, color: lineColor, width: lineWidth, phase_id: currentPhaseId || null },
       });
     linePts = [];
     refreshLineDraft();
@@ -1053,10 +1152,41 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     const id = e.features?.[0]?.properties?.id as string | undefined;
     if (id && rights.edit) wsSend({ type: "marker.delete", id });
   };
+  // Marker anklicken: Infokarte wie im Plan (nur Anzeige; ohne Bearbeiten-Recht keine Aktionen)
+  const infoPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 21, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
+  const showMarkerCard = (m: M) => {
+    const tip = document.createElement("div");
+    tip.className = "mk-tip";
+    const card = document.createElement("div");
+    card.className = "mk-tip-card";
+    const b = document.createElement("b");
+    b.className = "mk-tip-title";
+    b.textContent = [m.unit_text, m.ai_text].filter(Boolean).join(" · ") || "—";
+    card.append(b);
+    tip.append(card);
+    const ph = phases.find((x) => x.id === m.phase_id)?.name;
+    appendTipRows(card, [{ ic: "clock", label: t("phase.assign"), value: ph ?? t("phase.global") }]);
+    infoPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(tip).addTo(map);
+  };
   for (const ly of ["m", "m-dot"]) {
     map.on("mousedown", ly, onMarkerDown);
     map.on("click", ly, onMarkerClick);
+    map.on("click", ly, (e) => {
+      if (mode !== "pan" && mode !== "mmove") return;
+      const id = e.features?.[0]?.properties?.id as string | undefined;
+      const m = id ? markers.get(id) : undefined;
+      if (m) showMarkerCard(m);
+    });
+    map.on("mouseenter", ly, () => {
+      if (mode === "pan" || mode === "mmove") map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", ly, () => {
+      if (mode === "pan") map.getCanvas().style.cursor = "";
+    });
   }
+  map.on("click", (e) => {
+    if (!map.queryRenderedFeatures(e.point, { layers: ["m", "m-dot"].filter((l) => map.getLayer(l)) }).length) infoPopup.remove();
+  });
   for (const ly of ["s", "s-dots"])
     map.on("click", ly, (e) => {
       if (mode === "erase" && rights.edit) {
