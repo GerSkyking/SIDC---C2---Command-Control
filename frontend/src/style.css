@@ -9,16 +9,16 @@
    Standard = Dunkel. Hell über :root[data-theme="light"]. Alt-Namen
    (--panel …) bleiben als Alias erhalten, damit vorhandenes CSS weiterläuft. */
 :root {
-  --bg: #141414;
-  --surface: #242424;
-  --surface-2: #1f1f1f;
-  --elevated: #2e2e2e;
-  --border: #424242;
-  --muted: #9a9a9a;
-  --fg: #f2f2f2;
-  --accent: #c99900;
-  --accent-fg: #141414;
-  --accent-weak: rgba(201, 153, 0, 0.18);
+  --bg: #17191e;
+  --surface: #121419;
+  --surface-2: #1b1e25;
+  --elevated: #262a33;
+  --border: #373c47;
+  --muted: #aeb7c8;
+  --fg: #f1f3f8;
+  --accent: #ffd34f;
+  --accent-fg: #121419;
+  --accent-weak: #292d37;
   --status-error: #e88e9a;
   --danger: var(--status-error);
   --ok: #46c26a;
@@ -26,30 +26,33 @@
   --badge-success-text: var(--badge-success);
   --status-warning: #ffce3a;
   --warn: var(--status-warning);
-  --focus: #e3ac00;
+  --focus: #ffd34f;
   --shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
-  --panel: var(--surface);
+  --panel: var(--surface-2);
+  --primary-bg: var(--accent);
+  --primary-border: #d3a92f;
 
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
 }
 :root[data-theme="light"] {
-  --bg: #f4f4f5;
-  --surface: #ffffff;
-  --surface-2: #ececed;
-  --elevated: #e4e4e6;
-  --border: #d7d7da;
-  --muted: #6b6b6f;
-  --fg: #1c1c1e;
-  --accent: #a67c00;
-  --accent-fg: #ffffff;
-  --accent-weak: rgba(166, 124, 0, 0.14);
+  --bg: #f7faf7;
+  --surface: #f9fcf9;
+  --surface-2: #f2f6f2;
+  --elevated: #e7ede8;
+  --border: #c0c9c2;
+  --muted: #48564e;
+  --fg: #18201c;
+  --accent: #2f6f5f;
+  --accent-fg: #fff;
+  --accent-weak: var(--elevated);
+  --primary-border: var(--accent);
   --danger: #95374a;
   --ok: #2f9e51;
   --badge-success-text: #265940;
   --warn: #765600;
-  --focus: #a67c00;
+  --focus: var(--accent);
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
@@ -642,26 +645,10 @@ select:disabled { cursor: default; opacity: .55; }
 .shell-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .shell-main .list { margin-top: 1.2rem; }
 .sidebar {
-  --surface: #121419;
-  --elevated: #262a33;
-  --border: #373c47;
-  --fg: #f1f3f8;
-  --muted: #aeb7c8;
-  --accent-weak: #292d37;
-  --focus: #ffd34f;
   flex: none; width: 15rem;
   color: var(--fg);
   background: var(--surface); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 0.6rem; gap: 0.6rem;
-}
-:root[data-theme="light"] .sidebar {
-  --surface: #f9fcf9;
-  --elevated: #e7ede8;
-  --border: #c0c9c2;
-  --fg: #18201c;
-  --muted: #48564e;
-  --accent-weak: #e7ede8;
-  --focus: #2f6f5f;
 }
 .sidebar.collapsed { width: 3.4rem; }
 .sb-top { display: flex; align-items: center; gap: 0.5rem; }
@@ -1323,37 +1310,8 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 
 /* ── Pläne-Seite: Erstellen-Karte + Baum ── */
 /* .ws-palette: gleiche Farben für Fenster, die am <body> hängen (z. B. Einstellungen, auch im Plan) */
-.workspace-shell, .ws-palette {
-  --bg: #17191e;
-  --surface: #121419;
-  --surface-2: #1b1e25;
-  --elevated: #262a33;
-  --border: #373c47;
-  --fg: #f1f3f8;
-  --muted: #aeb7c8;
-  --accent: #ffd34f;
-  --primary-bg: var(--accent);
-  --primary-border: #d3a92f;
-  --focus: #ffd34f;
-  --accent-weak: #292d37;
-  --panel: var(--surface-2);
-}
 .workspace-shell { background: var(--bg); color: var(--fg); }
 .ws-palette { color: var(--fg); }
-:root[data-theme="light"] :is(.workspace-shell, .ws-palette) {
-  --bg: #f7faf7;
-  --surface: #f9fcf9;
-  --surface-2: #f2f6f2;
-  --elevated: #e7ede8;
-  --border: #c0c9c2;
-  --fg: #18201c;
-  --muted: #48564e;
-  --accent: #2f6f5f;
-  --accent-fg: #fff;
-  --primary-border: var(--accent);
-  --focus: var(--accent);
-  --accent-weak: var(--elevated);
-}
 :is(.workspace-shell, .ws-palette) button.primary,
 :is(.workspace-shell, .ws-palette) button.primary:hover:not(:disabled) {
   background: var(--primary-bg);
