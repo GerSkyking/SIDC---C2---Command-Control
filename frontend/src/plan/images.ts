@@ -36,7 +36,7 @@ export function initImages(ctx: PlanCtx): void {
       el.style.transform = `translate(${pp.x}px, ${pp.y}px) scale(${imageScale(p)})`;
     }
     const sel = selImgId ? placements.get(selImgId) : undefined;
-    if (sel) imgHoverPopup.setOffset([(sel.map_width * imageScale(sel)) / 2, 0]);
+    if (sel) imgHoverPopup.setOffset([(sel.map_width * imageScale(sel)) / 2, -10]);
   }
 
   // Zahnrad am Kartenbild: Dialog „Bild bearbeiten“ für diese PLATZIERUNG (dasselbe Bild kann mehrfach/in
@@ -56,9 +56,9 @@ export function initImages(ctx: PlanCtx): void {
       },
     });
   }
-  // Hover: Name / Notiz / Ersteller / Phase des Kartenbilds (analog Marker-Hover).
+  // Menü des ausgewählten Kartenbilds (analog Marker): Info (Karte beim Hover auf „i“) · Ansehen · Bearbeiten · Entfernen.
   const imgHoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, anchor: "bottom", className: "mk-popup ws-palette" });
-  const showImgHover = (p: ImagePlacement, i: PlanImage, withActs = false) => {
+  const showImgHover = (p: ImagePlacement, i: PlanImage, withActs = true) => {
     const tip = document.createElement("div");
     tip.className = "mk-tip";
     const b = document.createElement("b");
@@ -111,7 +111,18 @@ export function initImages(ctx: PlanCtx): void {
         renderMapImages();
         imageRail?.refresh();
       });
-      acts.append(view, edit, del);
+      // Info: Karte nur beim Hover auf „i“ (wie am Marker)
+      const inf = mkBtn("info", t("common.info"), "mk-act-info");
+      inf.setAttribute("aria-expanded", "false");
+      const setInfo = (on: boolean) => {
+        tip.classList.toggle("info-on", on);
+        inf.setAttribute("aria-expanded", String(on));
+      };
+      inf.addEventListener("mouseenter", () => setInfo(true));
+      inf.addEventListener("mouseleave", () => setInfo(false));
+      inf.addEventListener("focus", () => setInfo(true));
+      inf.addEventListener("blur", () => setInfo(false));
+      acts.append(inf, view, edit, del);
       tip.append(acts);
     }
     // world_x/world_y ist die linke obere Ecke des Bilds (siehe positionImages) —
@@ -121,7 +132,7 @@ export function initImages(ctx: PlanCtx): void {
     const w = p.map_width * imageScale(p);
     imgHoverPopup
       .setLngLat([p.world_x, p.world_y])
-      .setOffset([w / 2, 0])
+      .setOffset([w / 2, -10])
       .setDOMContent(tip)
       .addTo(map);
   };
@@ -156,15 +167,6 @@ export function initImages(ctx: PlanCtx): void {
         `<img src="${esc(api.planImageUrl(planId, i.id))}" alt="${esc(tip)}" draggable="false" />` +
         (canEdit ? `<div class="pimg-rz"></div>` : "");
       el.addEventListener("mousedown", (ev) => onImageDown(ev, p.id));
-      el.addEventListener("mouseenter", () => {
-        if (selImgId) return;
-        const curP = placements.get(p.id);
-        const curI = curP ? images.get(curP.image_id) : undefined;
-        if (curP && curI) showImgHover(curP, curI);
-      });
-      el.addEventListener("mouseleave", () => {
-        if (!selImgId) hideImgHover();
-      });
       // Klick ohne vorherigen Drag/Resize -> groß anzeigen (Beschriftung als Notiz darunter).
       // Wird bei einer echten Verschiebung/Größenänderung von onImageDown unterdrückt.
       el.addEventListener("click", () => {
