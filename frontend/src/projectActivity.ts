@@ -173,3 +173,24 @@ export function mountActivity(host: HTMLElement, ctx: ProjCtx): void {
   void reload();
   startPolling(host, reload);
 }
+
+/** Aktivität des Projekts als Dialog (aus dem Projektmenü): Gesamtfeed + Personen-Übersicht. */
+export function openActivityDialog(ctx: ProjCtx): void {
+  const dialog = document.createElement("dialog");
+  dialog.className = "plan-create act-dlg ws-palette";
+  dialog.setAttribute("aria-labelledby", "act-dlg-title");
+  dialog.innerHTML = `<form class="plan-create-form">
+    <header class="plan-create-head">
+      <div class="acl-title"><div class="acl-title-line"><h2 id="act-dlg-title">${t("proj.tab.activity")}</h2></div><p class="muted">${esc(ctx.project.name)}</p></div>
+      <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
+    </header>
+    <div class="plan-create-body act-dlg-body"></div>
+    <footer class="plan-create-foot"><button type="button" data-close>${t("common.close")}</button></footer>
+  </form>`;
+  mountActivity(dialog.querySelector<HTMLElement>(".act-dlg-body")!, ctx);
+  dialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dialog.close()));
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}

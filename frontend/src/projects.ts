@@ -12,7 +12,7 @@ import { openMembersDialog } from "./projectMembers";
 import { openPlanCreate } from "./planCreate";
 import { creationChoice, hoverHint, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
-type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard";
+type Tab = "overview" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard";
 // Reiter nach Arbeitsbereich gruppiert (g): Überblick · Inhalte · Zusammenarbeit · Projekt.
 // Zwischen den Gruppen steht in der Leiste ein feiner Trenner.
 const TABS: { id: Tab; ic: string; key: string; g: number }[] = [
@@ -25,7 +25,6 @@ const TABS: { id: Tab; ic: string; key: string; g: number }[] = [
   { id: "tasks", ic: "check", key: "proj.tab.tasks", g: 2 },
   { id: "whiteboard", ic: "textbox", key: "proj.tab.whiteboard", g: 2 },
   { id: "feedback", ic: "star", key: "proj.tab.feedback", g: 2 },
-  { id: "activity", ic: "audit", key: "proj.tab.activity", g: 3 },
 ];
 
 function shell(me: Me, title: string, body: string, crumbs = "", workspace = false): string {
@@ -355,10 +354,11 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
     rowActions(
       head,
       project.name,
-      action(t("proj.tab.members"), "users", 'id="pjMembers"') +
+      (ctx.isOwner ? action(t("proj.edit"), "edit", 'id="pjEdit"') : "") +
+        action(t("proj.tab.members"), "users", 'id="pjMembers"') +
+        action(t("proj.tab.activity"), "audit", 'id="pjActivity"') +
         (ctx.isOwner
-          ? action(t("proj.edit"), "edit", 'id="pjEdit"') +
-            action(project.archived ? t("proj.unarchive") : t("proj.archive"), project.archived ? "unlock" : "lock", `id="pjArch" title="${project.archived ? t("proj.unarchiveHint") : t("proj.archiveHint")}"`) +
+          ? action(project.archived ? t("proj.unarchive") : t("proj.archive"), project.archived ? "unlock" : "lock", `id="pjArch" title="${project.archived ? t("proj.unarchiveHint") : t("proj.archiveHint")}"`) +
             action(t("proj.delete"), "trash", 'id="pjDel"', true)
           : ""),
     );
@@ -366,6 +366,9 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
     app.querySelector(".proj-head-actions")!.append(head.querySelector(".tree-row-actions")!);
     app.querySelector("#pjMembers")?.addEventListener("click", () => {
       void openMembersDialog(ctx, project.name).catch(toastError);
+    });
+    app.querySelector("#pjActivity")?.addEventListener("click", () => {
+      void import("./projectActivity").then((m) => m.openActivityDialog(ctx)).catch(toastError);
     });
     app.querySelector("#pjEdit")?.addEventListener("click", () => editProjectDialog(project, () => void renderProject(app, me, id, tab)));
     app.querySelector("#pjArch")?.addEventListener("click", async () => {
@@ -389,7 +392,6 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
 
   try {
     if (tab === "overview") (await import("./projectOverview")).mountOverview(body, ctx);
-    else if (tab === "activity") (await import("./projectActivity")).mountActivity(body, ctx);
     else if (tab === "public" || tab === "builder") (await import("./projectDocs")).mountDocs(body, ctx, tab);
     else if (tab === "directory") (await import("./projectDirectory")).mountDirectory(body, ctx);
     else if (tab === "timeline") (await import("./projectTimeline")).mountTimeline(body, ctx);

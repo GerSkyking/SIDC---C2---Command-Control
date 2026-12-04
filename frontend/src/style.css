@@ -2415,6 +2415,8 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .act-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem); gap: .8rem; align-items: start; }
 /* Verlauf wie Explorer-Listen: ohne Rahmen, Überschrift mit Linie, Einträge mit Trennlinien */
 .act-grid { column-gap: 2rem; }
+.plan-create.act-dlg { width: min(60rem, calc(100% - 2rem)); }
+.act-dlg-body { min-height: 0; overflow-y: auto; }
 .act-panel { min-width: 0; }
 .act-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; min-block-size: 2.4rem; padding: .2rem .45rem; border-bottom: 1px solid var(--border); }
 .act-panel-head h2 { flex: 1 1 auto; margin: 0; font-size: 1rem; }
