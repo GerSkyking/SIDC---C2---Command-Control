@@ -127,7 +127,8 @@ export async function openWizard(
 
   const last = loadLast();
   // ── Zustand ───────────────────────────────────────────────────────────
-  let src: "quick" | "builder" = last.tab === "builder" || !quick ? "builder" : "quick";
+  // Beim Hinzufügen immer das QuickMenü vorauswählen (sofern vorhanden); zuletzt gewählter Reiter gilt nur noch beim Bearbeiten
+  let src: "quick" | "builder" = !quick || (ctx.edit && last.tab === "builder") ? "builder" : "quick";
   let entry: CatalogEntry | null = null;
   let quickBtn: QuickMenuButton | null = null;
   let picking = true; // Symbol-Auswahl sichtbar (sonst Marker-Ansicht mit Feldern)
