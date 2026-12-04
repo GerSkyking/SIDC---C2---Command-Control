@@ -832,7 +832,9 @@ select:disabled { cursor: default; opacity: .55; }
 .star-why { display: flex; gap: 0.35rem; align-items: flex-start; margin: 0.4rem 0 0; font-size: 0.78rem;
   color: var(--muted); background: var(--surface-2); border-radius: var(--r-sm); padding: 0.35rem 0.5rem; }
 .star-edit .seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.seg-btn.vis-mb.active { background: var(--star-mb); border-color: var(--star-mb); color: #fff; }
+/* „Nur Missionsbau“: normaler Auswahlzustand wie bei allen Schaltern, die Missionsbau-Farbe nur als Punkt */
+.seg-btn.vis-mb { display: inline-flex; align-items: center; justify-content: center; }
+.seg-btn.vis-mb::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--star-mb); display: inline-block; margin-inline-end: .4rem; flex: none; }
 /* Stern-Dialog (plan/starDialog.ts): Art-Auswahl umbrechend, sonst wie die anderen Bearbeiten-Dialoge */
 .star-edit .star-kinds { flex-wrap: wrap; }
 .star-edit .star-kinds .seg-btn { flex: 1 1 8.5rem; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: 0 .75rem; }
