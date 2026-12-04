@@ -3006,8 +3006,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .rb-big:hover:not(:disabled) { background: var(--elevated); border-color: var(--border); }
 .rb-big:disabled { opacity: .45; cursor: default; }
 .rb-big.active { background: var(--accent-weak); color: var(--accent); border-color: var(--border); }
-:is(#rotLock, #t3d, .public-topbar #lblToggle)[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--accent); }
-:is(#rotLock, #t3d, .public-topbar #lblToggle)[aria-pressed="true"]:hover { background: var(--elevated); border-color: var(--border); }
+:is(#rotLock, #t3d)[aria-pressed="true"] { background: transparent; border-color: transparent; color: var(--accent); }
+:is(#rotLock, #t3d)[aria-pressed="true"]:hover { background: var(--elevated); border-color: var(--border); }
 .rb-small { display: inline-flex; align-items: center; gap: .4rem; height: 1.75rem; padding: 0 .5rem; border: 1px solid transparent; border-radius: var(--r-sm);
   background: transparent; color: var(--fg); font: inherit; font-size: .8rem; cursor: pointer; white-space: nowrap; }
 .rb-small:hover { background: var(--elevated); border-color: var(--border); }
@@ -3106,30 +3106,6 @@ a.login-oidc:hover { background: var(--elevated); }
 @container (max-width: 34rem) {
   .pt-controls .user-menu-name { display: none; }
   .pt-controls .presence { max-width: 2.1rem; }
-}
-
-.public-topbar .pt-back { flex: none; }
-.pub-plan-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; min-width: 0; }
-.pub-plan-identity .pt-name { max-width: 100%; }
-.public-topbar .theme-switch { flex: none; }
-.pub-phase-bar { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .35rem .75rem; border-bottom: 1px solid var(--border); }
-.pub-phase-bar[hidden] { display: none; }
-.pub-phase-label { font-size: .75rem; font-weight: 600; color: var(--muted); }
-.pub-phase-strip { position: relative; flex: 1; min-width: 0; --rb-edge-surface: var(--surface); }
-.pub-phase-list { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 2.5rem; padding: .15rem .1rem; }
-.pub-phase-strip .rb-scroll { inset-block: 0; width: 2.5rem; }
-.pub-phase { display: inline-flex; flex: none; align-items: center; gap: .45rem; min-height: 1.85rem; padding: .2rem .6rem; font-size: .78rem; white-space: nowrap; background: var(--surface-2); }
-.pub-phase-name { max-width: min(15rem, 42vw); overflow: hidden; text-overflow: ellipsis; }
-.pub-phase-time { color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; }
-.pub-phase-builder { border-style: dashed; }
-.pub-phase-list.has-selection .pub-phase[data-ph]:not([data-ph=""]):not([aria-pressed="true"]) {
-  background: color-mix(in srgb, var(--panel), var(--accent) calc(var(--tl-foreign-opacity, 0%) * .3));
-}
-.pub-phase[aria-pressed="true"], .pub-phase[aria-pressed="true"]:hover { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
-.pub-phase[aria-pressed="true"] .pub-phase-time { color: inherit; }
-@media (max-width: 520px) {
-  .pub-phase-bar { padding-inline: .5rem; }
-  .pub-phase-label { display: none; }
 }
 
 /* Werkzeugleiste der Karte in der Arbeitsflächen-Palette: Fläche wie das Band, aktives Werkzeug wie in Seitenleiste und Band */

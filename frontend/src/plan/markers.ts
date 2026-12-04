@@ -83,7 +83,7 @@ export function initMarkers(ctx: PlanCtx): void {
       socket.send({ type: "marker.create", cid: cid(), data });
     });
   }
-  root.querySelector("#tool-marker")!.addEventListener("click", () => {
+  root.querySelector("#tool-marker")?.addEventListener("click", () => {
     ctx.pending = null;
     ctx.pendingPos = null;
     ctx.ui.setMode("place"); // Karte fixiert, Fadenkreuz — jetzt Position klicken

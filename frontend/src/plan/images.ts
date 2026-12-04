@@ -314,7 +314,7 @@ export function initImages(ctx: PlanCtx): void {
     placements,
     phases,
     isMB,
-    canEdit,
+    canEdit: canEdit && (!ctx.pub || ctx.caps.place), // Links ohne Bearbeiten-Recht: Leiste nur zum Ansehen
     imageMaxMb: IMAGE_MAX_MB,
     getCurrentPhaseId: () => ctx.currentPhaseId,
     send: (m) => socket.send(m),
