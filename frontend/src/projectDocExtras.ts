@@ -3,7 +3,7 @@
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
-import { a11yModal, confirmDialog, toast, toastError } from "./notify";
+import { confirmDialog, formDialog, toast, toastError } from "./notify";
 import { type DocVersion, docCommentApi, docVersionApi, versionAuthor } from "./projectFeedbackApi";
 import { wireRefChips } from "./projectRefs";
 import { mountThread } from "./projectThread";
@@ -160,27 +160,20 @@ function mountHistory(box: HTMLElement, ctx: ProjCtx, doc: { id: string; name: s
       toastError(e);
       return;
     }
-    const back = document.createElement("div");
-    back.className = "edit-modal";
     const when = new Date(full.created_at).toLocaleString();
-    back.innerHTML = `<div class="card stack dx-view">
-      <div class="row"><h1 style="margin:0;font-size:1.05rem;flex:1">${esc(t("dx.hist.version"))} ${esc(when)}</h1>
-        <button class="icon-btn" data-x title="${esc(t("common.close"))}" aria-label="${esc(t("common.close"))}">${icon("x", 16)}</button></div>
-      <div class="dx-view-body md-preview"></div>
-      <div class="row" style="justify-content:flex-end">
-        ${ctx.canEdit ? `<button class="primary" data-restore>${icon("undo", 14)} ${t("dx.hist.restore")}</button>` : ""}
-        <button data-x>${t("common.close")}</button>
-      </div></div>`;
-    document.body.appendChild(back);
-    a11yModal(back, `${t("dx.hist.version")} ${when}`);
+    const { dialog: back, form, close } = formDialog({
+      title: `${t("dx.hist.version")} ${when}`,
+      okLabel: ctx.canEdit ? t("dx.hist.restore") : undefined,
+      okIcon: ctx.canEdit ? "undo" : undefined,
+      cancelLabel: t("common.close"),
+      cls: "dx-view-dlg",
+      body: `<div class="dx-view-body md-preview"></div>`,
+    });
     const bodyEl = back.querySelector<HTMLElement>(".dx-view-body")!;
     bodyEl.innerHTML = hooks.render(full.content ?? "");
     void wireRefChips(bodyEl, ctx.id);
-    const close = () => back.remove();
-    back.addEventListener("mousedown", (e) => e.target === back && close());
-    back.addEventListener("keydown", (e) => e.key === "Escape" && close());
-    back.querySelectorAll("[data-x]").forEach((b) => b.addEventListener("click", close));
-    back.querySelector("[data-restore]")?.addEventListener("click", async () => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
       if (await restore(full)) close();
     });
   };

@@ -1,6 +1,7 @@
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
+import { formDialog } from "./notify";
 import { creationChoice } from "./ui";
 
 export function explorerFolderLabel(label: string): string {
@@ -40,26 +41,22 @@ export function chooseExplorerDestination(
     });
   const destinations = [{ id: "", path: rootLabel }, ...options("")];
   const selectedId = destinations.some(({ id }) => id === current) ? current : "";
-  const dialog = document.createElement("dialog");
-  dialog.className = "tree-destination";
-  dialog.setAttribute("aria-labelledby", "tree-destination-title");
-  dialog.innerHTML = `<form method="dialog" class="stack">
-    <fieldset class="plan-create-options">
-      <legend id="tree-destination-title">${t("plans.moveTo")}</legend>
+  void host;
+  const { dialog, form, close } = formDialog({
+    title: t("plans.moveTo"),
+    okLabel: t("common.move"),
+    cls: "tree-dest-dlg",
+    body: `<fieldset class="plan-create-options"><legend class="visually-hidden">${t("plans.moveTo")}</legend>
       <div class="plan-create-list">${destinations.map(({ id, path }) =>
-        creationChoice("destination", id, path, id === selectedId, id === selectedId ? "autofocus" : "")).join("")}</div>
-    </fieldset>
-    <div class="row">
-      <button class="primary" value="move">${t("common.move")}</button>
-      <button value="cancel">${t("common.cancel")}</button>
-    </div></form>`;
-  dialog.addEventListener("close", () => {
-    const target = dialog.querySelector<HTMLInputElement>("input:checked")?.value || null;
-    dialog.remove();
-    if (dialog.returnValue === "move" && target !== current) onMove(target);
+        creationChoice("destination", id, path, id === selectedId)).join("")}</div></fieldset>`,
   });
-  host.append(dialog);
-  dialog.showModal();
+  dialog.querySelector<HTMLInputElement>("input:checked")?.focus();
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const target = dialog.querySelector<HTMLInputElement>("input:checked")?.value || null;
+    close();
+    if (target !== current) onMove(target);
+  });
 }
 
 export function action(label: string, symbol: string, attr: string, danger = false): string {

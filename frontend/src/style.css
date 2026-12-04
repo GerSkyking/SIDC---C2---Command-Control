@@ -1599,7 +1599,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   border-radius: var(--r-sm);
   background: var(--surface);
 }
-:is(.plan-create-body, .tree-destination) .plan-create-choice {
+:is(.plan-create-body) .plan-create-choice {
   display: flex;
   align-items: center;
   gap: .6rem;
@@ -1850,15 +1850,7 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   font-size: .875rem;
 }
 .tree-menu button.danger { border-top: 1px solid var(--border); }
-.tree-destination {
-  width: min(26rem, calc(100vw - 2rem));
-  padding: 1rem;
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-}
-.tree-destination::backdrop { background: rgb(0 0 0 / .5); }
+.tree-dest-dlg .plan-create-list { max-height: min(22rem, 50vh); overflow: auto; }
 @media (max-width: 760px) {
   .workspace-explorer { --tree-indent: .65rem; --tree-indent-limit: 3rem; }
   .workspace-explorer .tree-row { min-height: 3rem; }
@@ -2844,9 +2836,8 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 .dx-vh { display: flex; flex-direction: column; font-size: .85rem; }
 .dx-v .row { gap: .4rem; flex-wrap: wrap; }
 .dx-v button { display: inline-flex; align-items: center; gap: .25rem; font-size: .78rem; padding: .2rem .5rem; }
-.dx-view { width: min(46rem, 94vw); max-height: calc(100dvh - 2rem); }
-.dx-view .row button { display: inline-flex; align-items: center; gap: .3rem; }
-.dx-view-body { overflow: auto; max-height: calc(100dvh - 12rem); border: 1px solid var(--border); border-radius: var(--r-sm); padding: .6rem .9rem; font-size: .92rem; line-height: 1.5; }
+.dx-view-dlg { width: min(46rem, calc(100% - 2rem)); }
+.dx-view-body { overflow: auto; max-height: calc(100dvh - 14rem); font-size: .92rem; line-height: 1.5; }
 @media (max-width: 800px) {
   .fb-list { grid-template-columns: minmax(0, 1fr); }
   .pd-side { width: 100%; }
