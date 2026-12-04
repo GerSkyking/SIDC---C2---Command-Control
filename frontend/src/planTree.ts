@@ -327,7 +327,10 @@ export function renderPlanTree(
       }
       return row;
     };
-    box.append(folderGroup("", t("folder.projects"), pp.length, 1, () => {
+    const virt = document.createElement("div");
+    virt.className = "tree-virtual";
+    box.append(virt);
+    virt.append(folderGroup("", t("folder.projects"), pp.length, 1, () => {
       const kids = document.createElement("div");
       kids.className = "tree-kids";
       for (const [projId, g] of sorted) {

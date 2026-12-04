@@ -1752,6 +1752,9 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
   border-bottom: 1px solid var(--border);
 }
 .workspace-explorer .tree-root { min-height: 3rem; }
+/* Automatisch gebildete Gruppe der Projektpläne: abgesetzt von den eigenen Ordnern */
+.workspace-explorer .tree-virtual { margin-top: .9rem; padding-top: .35rem; border-top: 1px dashed var(--border); }
+.workspace-explorer .tree-virtual > div > .tree-folder .tree-name { color: var(--muted); }
 .workspace-explorer .tree-folder:not(.selected):not(:hover):not(.drop-hi),
 .workspace-explorer .tree-leaf:not(:hover):not(.drop-hi) { background: transparent; }
 .workspace-explorer .tree-row.selected { box-shadow: none; background: var(--elevated); }
