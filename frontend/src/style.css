@@ -1001,7 +1001,7 @@ label.chk input { width: auto; }
   .orbat-main .orb-row > .tree-row-actions { grid-column: 2; grid-row: 1 / span 2; }
 }
 .orb-tree-empty { margin: .5rem; }
-.st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--border); }
+.st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 3px; border: 1px solid var(--border); }
 .badge-success, .st-active, .fb-kind.k-praise {
   color: var(--badge-success-text);
   border-color: var(--badge-success);
