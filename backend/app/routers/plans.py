@@ -1045,6 +1045,11 @@ def _apply_share_body(s, body: dict, *, is_mb: bool) -> None:
     for k in ("can_point", "can_edit", "can_move"):
         if k in fs:
             setattr(s, k, bool(fs.get(k)))
+    # Rechte eines Links: Lesen (nichts) < Bearbeiten (zeigen, verschieben, anlegen, ändern, löschen) < Missionsbau
+    # (zusätzlich Missionsbau-Phasen). Zeigen/Verschieben sind keine eigenen Rechte mehr.
+    s.can_point = s.can_move = bool(s.can_edit)
+    if not s.can_edit:
+        s.include_builder = False
     if "phase_ids" in fs:
         v = fs.get("phase_ids")
         s.phase_ids = [str(x) for x in v] if isinstance(v, list) else []

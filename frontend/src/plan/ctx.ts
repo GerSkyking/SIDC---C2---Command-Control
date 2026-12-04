@@ -377,7 +377,7 @@ export interface PlanCtx {
   projectId: string | null;
   myPlan: PlanItem | undefined;
   /** Gesetzt, wenn die Ansicht über einen öffentlichen Link (mit Bearbeiten-Recht) läuft */
-  pub: { token: string; rights: { point: boolean; edit: boolean; move: boolean } } | null;
+  pub: { token: string; rights: { edit: boolean; builder: boolean } } | null;
   canEdit: boolean;
   isMB: boolean;
   canZeus: boolean;

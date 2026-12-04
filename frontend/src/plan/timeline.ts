@@ -400,7 +400,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     slot("rb-phases-ctl",
       `<div class="tl-mobsel">${phaseSel}</div>` +
       (canEdit ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
-      (isMB ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
+      (isMB && !ctx.pub ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
       rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")));
     slot("rb-opacity",
       `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +

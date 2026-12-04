@@ -77,7 +77,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   const me: Me = meArg ?? GUEST;
   if (pub) {
     pubMode.token = pub.token;
-    pubMode.rights = { point: !!pub.snap.rights?.point, edit: !!pub.snap.rights?.edit, move: !!pub.snap.rights?.move };
+    pubMode.rights = { edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder };
     window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
   }
   const snap = pub ? pub.snap : await api.snapshot(planIdArg);
@@ -113,7 +113,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   // Öffentliche Links: die Rechte des Links (Zeigen / Verschieben / Bearbeiten) bestimmen, welche Werkzeuge es gibt;
   // die Oberfläche ist dieselbe wie im Plan, der Server setzt die Rechte durch.
   const pr = pubMode.rights;
-  const canEdit = pub ? pr.edit || pr.move || pr.point : myPlan?.level === "editor" || myPlan?.level === "owner";
+  const canEdit = pub ? pr.edit : myPlan?.level === "editor" || myPlan?.level === "owner";
   const lineStyle = await loadPhaseLineStyle();
   const modCat = await loadModifiers();
   // SIDC (Symbolset + Entity) → subCategory, um die Modifikatoren eines
@@ -137,10 +137,10 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   const lineWidths = lineStyle?.widths ?? [{ width: 2, isDefault: true }, { width: 4, isDefault: false }];
   const peers = new Map<string, Peer>();
   const caps = pub
-    ? { place: pr.edit, move: pr.edit || pr.move, delete: pr.edit, draw: pr.edit }
+    ? { place: pr.edit, move: pr.edit, delete: pr.edit, draw: pr.edit }
     : { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
 
-  const isMB: boolean = !!me.is_mission_builder_effective;
+  const isMB: boolean = pub ? pr.builder : !!me.is_mission_builder_effective;
   const phases: PhaseT[] = [...(snap.phases ?? [])].sort(
     (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),
   );
@@ -284,7 +284,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
           <div class="pt-identity">
             ${logoSvg(22)}
             <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
-            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(pr.edit ? "plan.publicEdit" : pr.move ? "plan.publicMove" : "plan.public") : esc(myPlan?.level ?? "?")}</span>
+            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(pr.builder ? "plan.publicBuilder" : pr.edit ? "plan.publicEdit" : "plan.public") : esc(myPlan?.level ?? "?")}</span>
           </div>
           <div class="pt-controls">
             <span class="presence" id="presence"></span>
@@ -297,7 +297,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
       ${rbTabs(["start", "view", "output"])}
       <div class="rb-strip">
       <div class="pt-ribbon" id="rb-start" role="tabpanel" data-rb="start">
-        ${canEdit && (!pub || pr.edit) ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
+        ${canEdit ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
         ${rbGroup("rb.g.plane", `<div id="rb-plane"></div>`, "rb-plane-grp")}
         ${rbGroup("rb.g.phases", `<div class="rb-row" id="rb-phases-ctl"></div>`)}
         ${rbGroup("rb.g.display", `<div class="rb-row" id="rb-opacity"></div>`)}
@@ -341,7 +341,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
         canEdit
           ? iconBtn("pan", { data: { mode: "move" }, active: true, title: t("tool.move") + hk("mapMove") }) +
             (IS_MOBILE ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
-            (!pub || pr.point || pr.edit ? iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") }) : "") +
+            iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") }) +
             (caps.draw ? iconBtn("line", { data: { mode: "line" }, title: t("tool.line") + hk("line") }) : "") +
             (caps.draw ? iconBtn("dot", { data: { mode: "dot" }, title: t("tool.dot") + hk("dot") }) : "") +
             (caps.delete ? iconBtn("eraser", { data: { mode: "erase" }, title: t("tool.erase") + hk("erase") }) : "") +

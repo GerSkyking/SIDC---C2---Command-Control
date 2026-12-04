@@ -119,8 +119,9 @@ def public_snapshot(token: str, db: DbDep) -> dict:
             "h_hour": plan.h_hour.isoformat() if plan.h_hour else None,
         },
         "map_meta": (mp.meta if mp else {}),
-        "readonly": not (sh.can_edit or sh.can_move),
-        "rights": {"point": sh.can_point, "edit": sh.can_edit, "move": sh.can_move},
+        "readonly": not sh.can_edit,
+        # Rechte eines Links: Lesen < Bearbeiten (inkl. Zeigen/Verschieben) < Missionsbau
+        "rights": {"edit": bool(sh.can_edit), "builder": bool(sh.can_edit and sh.include_builder)},
         "include_builder": incl,
         "phases": [
             {"id": p.id, "name": p.name, "ordering": p.ordering,
@@ -326,7 +327,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 return None
             incl = bool(sh.include_builder)
             return (
-                plan.id, sh.can_point, sh.can_edit, sh.can_move, incl,
+                plan.id, bool(sh.can_edit), bool(sh.can_edit), bool(sh.can_edit), incl,
                 set() if incl else _builder_phase_ids(db, plan.id), _allowed_phases(db, plan, sh),
             )
 
@@ -361,7 +362,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
             with SessionLocal() as db2:
                 plan2, sh2 = _resolve_share(token, db2)
                 hide2 = set() if sh2.include_builder else _builder_phase_ids(db2, plan2.id)
-                return sh2.can_point, sh2.can_edit, sh2.can_move, hide2, _allowed_phases(db2, plan2, sh2)
+                return bool(sh2.can_edit), bool(sh2.can_edit), bool(sh2.can_edit), hide2, _allowed_phases(db2, plan2, sh2)
 
         while True:
             await asyncio.sleep(_SHARE_RECHECK_SECONDS)
@@ -380,12 +381,12 @@ async def public_live(websocket: WebSocket, token: str) -> None:
     watcher: asyncio.Task | None = None
     try:
         await websocket.accept()
-        await hub.join(plan_id, websocket, visible=visible)
+        await hub.join(plan_id, websocket, visible=visible, is_builder=bool(incl and can_edit))
         hub.set_who(websocket, uid, guest.label)
         await websocket.send_json({
             "type": "hello", "level": "viewer",
             "caps": {"place": can_edit, "move": can_edit or can_move, "delete": can_edit, "draw": can_edit},
-            "mission_builder": False, "zeus": False,
+            "mission_builder": bool(incl and can_edit), "zeus": False,
             "peers": [p for p in hub.who(plan_id) if p["uid"] != uid],
         })
         await hub.broadcast(plan_id, {"type": "presence.join", "user": guest.label, "uid": uid})
@@ -438,7 +439,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 if not all(phase_ok(x) for x in payload_phases if isinstance(x, str) or x is None):
                     continue
                 caps = {"place": can_edit, "move": can_edit or can_move, "delete": can_edit, "draw": can_edit}
-                await _handle(websocket, plan_id, guest, caps, False, False, False, msg)
+                await _handle(websocket, plan_id, guest, caps, False, bool(incl and can_edit), False, msg)
             except WebSocketDisconnect:
                 raise
             except Exception as exc:  # noqa: BLE001  fehlerhafte Nachricht beendet die Verbindung nicht

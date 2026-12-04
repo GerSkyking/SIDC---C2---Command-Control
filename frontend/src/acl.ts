@@ -381,7 +381,7 @@ export async function openAclEditor(
               <div class="acl-share-summary">
                 <strong>${esc(s.label || t("acl.linkUnnamed"))}</strong>
                 <div class="acl-share-badges">
-                  ${badge(s.can_point, t("acl.sharePoint"), t("tip.share.point"))}${badge(s.can_move, t("acl.shareMove"), t("tip.share.move"))}${badge(s.can_edit, t("acl.role.editor"), t("tip.share.edit"))}${badge(s.include_builder, t("mb.builder"), t("tip.share.builder"))}
+                  ${s.can_edit && s.include_builder ? badge(true, t("mb.builder"), t("tip.share.builder")) : s.can_edit ? badge(true, t("acl.role.editor"), t("tip.share.edit")) : badge(true, t("acl.shareRead"), t("tip.share.read"))}
                   <span class="badge" title="${t("tip.share.scope")}">${esc(scope)}</span>
                 </div>
                 <div class="acl-share-actions">
@@ -427,6 +427,8 @@ export async function openAclEditor(
               <span>${esc(p.name)}${p.plane === "builder" ? ` · ${t("mb.builder")}` : ""}</span></label>`,
         )
         .join("");
+    // Rechte: Lesen < Bearbeiten < Missionsbau (Missionsbau schließt Bearbeiten ein)
+    const level = s?.can_edit ? (s.include_builder ? "builder" : "edit") : "read";
     const scope = s?.phase_ids?.length ? "phases" : s?.date_from || s?.date_to ? "date" : "all";
     editor.innerHTML = `<h3>${t(s ? "tip.share.editLink" : "acl.createLink")}</h3>
       <div class="acl-share-fields">
@@ -436,10 +438,9 @@ export async function openAclEditor(
       <fieldset class="plan-create-options">
         <legend>${t("rb.permissions")}</legend>
         <div class="plan-create-list acl-share-permissions">
-          <label class="plan-create-choice" title="${t("tip.share.point")}"><input type="checkbox" data-f="can_point" ${!s || s.can_point ? "checked" : ""}><span>${t("acl.sharePoint")}</span></label>
-          <label class="plan-create-choice" title="${t("tip.share.move")}"><input type="checkbox" data-f="can_move" ${s?.can_move ? "checked" : ""}><span>${t("acl.shareMove")}</span></label>
-          <label class="plan-create-choice" title="${t("tip.share.edit")}"><input type="checkbox" data-f="can_edit" ${s?.can_edit ? "checked" : ""}><span>${t("acl.role.editor")}</span></label>
-          ${isMB ? `<label class="plan-create-choice" title="${t("tip.share.builder")}"><input type="checkbox" data-f="include_builder" ${s?.include_builder ? "checked" : ""}><span>${t("mb.builder")}</span></label>` : ""}
+          ${creationChoice("shrt", "read", t("acl.shareRead"), level === "read", `title="${esc(t("tip.share.read"))}"`)}
+          ${creationChoice("shrt", "edit", t("acl.role.editor"), level === "edit", `title="${esc(t("tip.share.edit"))}"`)}
+          ${isMB ? creationChoice("shrt", "builder", t("mb.builder"), level === "builder", `title="${esc(t("tip.share.builder"))}"`) : ""}
         </div>
       </fieldset>
       <fieldset class="plan-create-options">
@@ -489,13 +490,14 @@ export async function openAclEditor(
       if (scope === "date" && (!dateFrom && !dateTo || dateFrom && dateTo && dateFrom > dateTo)) {
         return setError(t("acl.dateRequired"));
       }
+      const rights = editor.querySelector<HTMLInputElement>('input[name="shrt"]:checked')?.value ?? "read";
       const expires = field("expires_days")!.value;
       const opts: ShareOpts = {
         label: field("label")!.value.trim(),
-        can_point: field("can_point")!.checked,
-        can_move: field("can_move")!.checked,
-        can_edit: field("can_edit")!.checked,
-        include_builder: field("include_builder")?.checked ?? s?.include_builder ?? false,
+        can_point: rights !== "read",
+        can_move: rights !== "read",
+        can_edit: rights !== "read",
+        include_builder: rights === "builder",
         expires_days: expires || !s ? Number(expires) : undefined,
         phase_ids: phaseIds,
         date_from: dateFrom,
