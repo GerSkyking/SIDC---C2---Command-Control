@@ -327,7 +327,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 return None
             incl = bool(sh.include_builder)
             return (
-                plan.id, bool(sh.can_edit), bool(sh.can_edit), bool(sh.can_edit), incl,
+                plan.id, True, bool(sh.can_edit), bool(sh.can_edit), incl,  # Zeigen (Mauszeiger) dürfen auch Leser
                 set() if incl else _builder_phase_ids(db, plan.id), _allowed_phases(db, plan, sh),
             )
 
@@ -362,7 +362,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
             with SessionLocal() as db2:
                 plan2, sh2 = _resolve_share(token, db2)
                 hide2 = set() if sh2.include_builder else _builder_phase_ids(db2, plan2.id)
-                return bool(sh2.can_edit), bool(sh2.can_edit), bool(sh2.can_edit), hide2, _allowed_phases(db2, plan2, sh2)
+                return True, bool(sh2.can_edit), bool(sh2.can_edit), hide2, _allowed_phases(db2, plan2, sh2)
 
         while True:
             await asyncio.sleep(_SHARE_RECHECK_SECONDS)

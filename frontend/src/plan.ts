@@ -338,9 +338,9 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     <div id="plan-images" class="plan-images"></div>
     <div class="toolbar ws-palette" id="toolbar">
       ${
-        canEdit
+        canEdit || pub
           ? iconBtn("pan", { data: { mode: "move" }, active: true, title: t("tool.move") + hk("mapMove") }) +
-            (IS_MOBILE ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
+            (IS_MOBILE && canEdit ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
             iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") }) +
             (caps.draw ? iconBtn("line", { data: { mode: "line" }, title: t("tool.line") + hk("line") }) : "") +
             (caps.draw ? iconBtn("dot", { data: { mode: "dot" }, title: t("tool.dot") + hk("dot") }) : "") +
@@ -362,7 +362,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
       ${canEdit && !pub ? iconBtn("star", { id: "tool-fav", title: t("tool.fav") + hk("fav") }) : ""}
     </div>
     ${
-      canEdit
+      canEdit || pub
         ? `<div class="fav-panel ws-palette" id="favPanel" hidden></div>
            <div class="line-style ws-palette" id="lineStyle" hidden>
              <div class="fav-head ls-head">${t("line.heading")}<span data-ls-hint="${esc(`${t("line.rmbHint")}\n${t("line.closeHint")}`)}"></span></div>
@@ -535,6 +535,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   initSearch(ctx); // auch für Nur-Lesen-Zugriff
 
   if (!canEdit) {
+    if (pub) initToolbar(ctx); // Link mit Lesen: Werkzeugleiste mit Karte bewegen und Zeigen, wie im Plan
     wirePanelView(root); // Ansicht → Bedienelemente (ohne Werkzeugleiste/Layer)
     return;
   }
