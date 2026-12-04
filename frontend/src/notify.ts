@@ -43,7 +43,8 @@ export function toast(message: string, opts: { kind?: ToastKind; timeout?: numbe
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
   el.setAttribute("role", kind === "error" ? "alert" : "status");
-  el.innerHTML = `<span class="toast-msg"></span><button class="toast-x icon-btn" aria-label="${t("common.close")}">${icon("x", 13)}</button>`;
+  const ic = { error: "alert-circle", warn: "alert", success: "check", info: "info-circle" }[kind] ?? "info-circle";
+  el.innerHTML = `<span class="toast-ic" aria-hidden="true">${icon(ic, 16)}</span><span class="toast-msg"></span><button class="toast-x icon-btn" aria-label="${t("common.close")}">${icon("x", 13)}</button>`;
   el.querySelector(".toast-msg")!.textContent = message;
   toastHost().appendChild(el);
   const remove = () => {
