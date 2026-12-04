@@ -128,6 +128,7 @@ export function initTactical(ctx: PlanCtx): void {
     if (msg.type === "layers.changed") onLayersChanged(msg.layers as TacLayer[], msg.removed as string | undefined);
     else if (msg.type === "phases.changed") void ctx.ui.resync().catch(() => {});
     // Reconnect (ws.ts: reconnect=true ab der 2. Verbindung): verpasste Änderungen per Snapshot nachladen
-    else if (msg.type === "_open" && msg.reconnect) void ctx.ui.resync().catch(() => {});
+    // Öffentlicher Link: auch beim ersten Verbinden, denn zwischen Snapshot und Socket kann etwas passiert sein
+    else if (msg.type === "_open" && (msg.reconnect || ctx.pub)) void ctx.ui.resync().catch(() => {});
   });
 }

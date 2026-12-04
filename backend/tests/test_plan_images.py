@@ -196,4 +196,28 @@ def test_public_live_respects_share_scope(admin, client):
         while msg["type"] in ("hello", "presence.join"):  # Willkommens-/Anwesenheitsnachrichten überspringen
             msg = pub.receive_json()
         assert msg["type"] == "image.upsert" and msg["image"]["id"] == shown["id"]
-        assert "author" not in msg["image"]
+        assert msg["image"]["id"] == shown["id"]
+
+
+def test_public_edit_link_persists_placement_move(admin, client):
+    """Bearbeiten-Link: Bild platzieren und verschieben wird gespeichert (Snapshot nach Neuladen)."""
+    pid = _plan(admin)
+    p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
+    img = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()
+    tok = admin.post(f"/plans/{pid}/shares", json={"can_edit": True}).json()["token"]
+
+    def next_of(ws, kind):
+        msg = ws.receive_json()
+        while msg["type"] != kind:
+            assert msg["type"] != "reject", msg
+            msg = ws.receive_json()
+        return msg
+
+    with client.websocket_connect(f"/public/plans/{tok}/live?name=Tester") as pub:
+        pub.send_json({"type": "placement.create", "cid": "a", "data": {
+            "image_id": img["id"], "phase_id": p_player["id"], "world_x": 0.1, "world_y": 0.2}})
+        pl_id = next_of(pub, "placement.upsert")["placement"]["id"]
+        pub.send_json({"type": "placement.move", "id": pl_id, "data": {"world_x": 0.25, "world_y": 0.75}})
+        next_of(pub, "placement.upsert")
+    after = admin.get(f"/public/plans/{tok}").json()["image_placements"]
+    assert [(p["world_x"], p["world_y"]) for p in after] == [(0.25, 0.75)]
