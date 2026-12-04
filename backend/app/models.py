@@ -327,6 +327,7 @@ class Marker(Base):
     # Bereich um den Marker: {"pts": [[lng, lat], ...], "closed": bool, optional color/pattern/strength}
     area: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    guest_name: Mapped[str | None] = mapped_column(String(32), nullable=True)  # Name eines Gasts (öffentlicher Link)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -440,6 +441,7 @@ class Stroke(Base):
     # Füllung: Muster (diag/vert/horiz/cross/solid) und Stärke in Prozent (Deckkraft der Füllung)
     fill_pattern: Mapped[str] = mapped_column(String(8), default="diag", server_default="diag")
     fill_strength: Mapped[int] = mapped_column(Integer, default=25, server_default="25")
+    guest_name: Mapped[str | None] = mapped_column(String(32), nullable=True)  # Name eines Gasts (öffentlicher Link)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 

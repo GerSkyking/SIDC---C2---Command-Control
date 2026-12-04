@@ -230,6 +230,8 @@ interface PromptOpts {
   value?: string;
   okLabel?: string;
   placeholder?: string;
+  /** Pflichtangabe: kein Abbrechen, Esc/Klick daneben schließen nicht, leere Eingabe wird nicht gesendet */
+  required?: boolean;
 }
 
 export function promptDialog(message: string, opts: PromptOpts = {}): Promise<string | null> {
@@ -241,7 +243,7 @@ export function promptDialog(message: string, opts: PromptOpts = {}): Promise<st
         <div class="field"><label for="${id}-in" id="${id}-m"></label><input id="${id}-in" autocomplete="off" /></div>
       </div>
       <footer class="plan-create-foot">
-        <button type="button" data-c>${esc(t("common.cancel"))}</button>
+        ${opts.required ? "" : `<button type="button" data-c>${esc(t("common.cancel"))}</button>`}
         <button type="submit" class="primary" data-ok>${esc(opts.okLabel ?? t("common.ok"))}</button>
       </footer></form>`);
     if (opts.title) dialog.querySelector(`#${id}-t`)!.textContent = opts.title;
@@ -260,14 +262,15 @@ export function promptDialog(message: string, opts: PromptOpts = {}): Promise<st
     dialog.querySelector("form")!.addEventListener("submit", (e) => {
       // Enter im Feld sendet; preventDefault, damit der Auslöser den Tastendruck nicht erneut erhält
       e.preventDefault();
+      if (opts.required && !inp.value.trim()) return;
       done(inp.value);
     });
     dialog.addEventListener("cancel", (e) => {
       e.preventDefault();
-      done(null);
+      if (!opts.required) done(null);
     });
-    dialog.addEventListener("mousedown", (e) => e.target === dialog && done(null));
-    dialog.querySelector("[data-c]")!.addEventListener("click", () => done(null));
+    dialog.addEventListener("mousedown", (e) => e.target === dialog && !opts.required && done(null));
+    dialog.querySelector("[data-c]")?.addEventListener("click", () => done(null));
     dialog.showModal();
     inp.focus();
     inp.select();

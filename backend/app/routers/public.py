@@ -377,7 +377,8 @@ async def public_live(websocket: WebSocket, token: str) -> None:
     uid = "pub-" + secrets.token_hex(6)
     from types import SimpleNamespace
 
-    guest = SimpleNamespace(id=uid, label="Gast", is_public=True)
+    gname = " ".join(str(websocket.query_params.get("name") or "").split())[:24] or "Gast"
+    guest = SimpleNamespace(id=uid, label=gname, is_public=True)
     watcher: asyncio.Task | None = None
     try:
         await websocket.accept()
@@ -419,7 +420,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 if typ == "presence.cursor" and can_point:
                     await hub.broadcast(plan_id, {
                         "type": "presence.cursor", "uid": uid,
-                        "user": str(msg.get("user") or "Gast")[:24],
+                        "user": guest.label,
                         "lng": _num(msg.get("lng")), "lat": _num(msg.get("lat")),
                         "hl": bool(msg.get("hl")), "arrow": _arrow(msg.get("arrow")),
                     })

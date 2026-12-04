@@ -64,6 +64,7 @@ import { initSearch } from "./plan/search";
 export interface PubOpen {
   token: string;
   snap: any;
+  name?: string;
 }
 const GUEST: Me = {
   id: "pub-guest",
@@ -74,7 +75,7 @@ const GUEST: Me = {
   is_mission_builder_effective: false,
 };
 export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen): Promise<void> {
-  const me: Me = meArg ?? GUEST;
+  const me: Me = meArg ?? (pub?.name ? { ...GUEST, display_name: pub.name } : GUEST);
   if (pub) {
     pubMode.token = pub.token;
     pubMode.rights = { edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder };
@@ -196,7 +197,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     langKeyBySidc,
     sig,
     map: null as unknown as maplibregl.Map, // wird direkt nach dem Seitenaufbau gesetzt
-    socket: pub ? new PlanSocket(planId, `/public/plans/${pub.token}/live`) : new PlanSocket(planId),
+    socket: pub ? new PlanSocket(planId, `/public/plans/${pub.token}/live?name=${encodeURIComponent(pub.name ?? "")}`) : new PlanSocket(planId),
     pub: pub ? { token: pub.token, rights: pubMode.rights } : null,
     peers,
     phaseListeners,

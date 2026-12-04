@@ -169,7 +169,7 @@ def _marker_out(m: Marker, author: str | None = None) -> dict:
 
 def _author_of(db, obj: Marker | PlanImage | Stroke) -> str | None:
     if not obj.created_by:
-        return None
+        return getattr(obj, "guest_name", None)
     u = db.get(User, obj.created_by)
     return u.label if u else None
 
@@ -285,6 +285,8 @@ async def _handle(
     t = msg.get("type")
     # Gäste öffentlicher Links haben keinen Benutzer-Datensatz: created_by/updated_by bleiben leer
     dbuid = None if getattr(user, "is_public", False) else user.id
+    if dbuid is None and isinstance(msg.get("data"), dict):  # Gast: Name am Objekt vermerken
+        msg = {**msg, "data": {**msg["data"], "_guest": user.label}}
 
     def bo(phase_id: str | None) -> bool:
         """Bearbeiten-Gate: JEDE Builder-Phase (auch die freigegebene) ist Missionsbauern
@@ -661,10 +663,13 @@ def _plan_node(db, plan_id: str, node_id: str | None) -> str | None:
 
 def _create_marker(plan_id: str, uid: str, data: dict) -> dict:
     with SessionLocal() as db:
+        guest = data.get("_guest") if uid is None else None
+        data = {k: v for k, v in data.items() if k != "_guest"}
         data = {**data, "phase_id": _need_phase(db, plan_id, data.get("phase_id"))}
         if data.get("orbat_node_id"):
             data["orbat_node_id"] = _plan_node(db, plan_id, data["orbat_node_id"])
-        m = Marker(plan_id=plan_id, created_by=uid, updated_by=uid, **_clean_marker_fields(data))
+        m = Marker(plan_id=plan_id, created_by=uid, updated_by=uid, guest_name=guest,
+                   **_clean_marker_fields(data))
         db.add(m)
         db.commit()
         _sync_node(db, m.orbat_node_id,
@@ -784,7 +789,7 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
         if kind == STROKE_DOT and len(pts) != 1:
             raise ValueError("points")
         s = Stroke(
-            plan_id=plan_id, created_by=uid,
+            plan_id=plan_id, created_by=uid, guest_name=(str(data.get("_guest"))[:32] if uid is None and data.get("_guest") else None),
             phase_id=_need_phase(db, plan_id, data.get("phase_id")), layer_id=data.get("layer_id"),
             extra_phase_ids=_clean_ids(data.get("extra_phase_ids")),
             kind=kind, points=pts,
