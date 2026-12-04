@@ -563,6 +563,8 @@ select:disabled { cursor: default; opacity: .55; }
 .set-head { padding: 1.1rem 1.25rem .8rem; border-bottom: 1px solid var(--border); flex: none; }
 .set-head h1 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: .5rem; }
 .set-layout { display: grid; grid-template-columns: auto minmax(0, 1fr); flex: 1; min-height: 0; }
+.set-single { grid-template-columns: minmax(0, 1fr); }
+.set-single .set-tabs { display: none; }
 .set-tabs { display: flex; flex-direction: column; gap: .15rem; padding: .75rem .6rem; border-right: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; min-width: 11rem; }
 .set-tab { display: flex; align-items: center; justify-content: flex-start; gap: .6rem; width: 100%; text-align: left; padding: .5rem .65rem; border: 0; border-radius: var(--r-sm);
   background: transparent; color: var(--muted); font: inherit; cursor: pointer; white-space: nowrap; }

@@ -1,3 +1,4 @@
+import { isPublic } from "./pubmode";
 // Einstellungs-Menü: Theme + Tastenkürzel. Keybinds werden PRO NUTZER auf dem
 // Server gespeichert (me.ui_settings.keybinds); localStorage dient nur als Cache.
 import { initUiStore } from "./uiStore";
@@ -286,8 +287,9 @@ document.addEventListener("click", (e) => {
 export function openSettings(tab: SettingsTab): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
-  const tabs = TABS.filter((x) => x.id !== "map" || sections.size > 0);
-  const active = tabs.find((x) => x.id === tab)?.id ?? "display";
+  // Öffentlicher Link (ohne Konto): nur die Karteneinstellungen
+  const tabs = TABS.filter((x) => (isPublic() ? x.id === "map" : x.id !== "map" || sections.size > 0));
+  const active = tabs.find((x) => x.id === tab)?.id ?? tabs[0]?.id ?? "display";
 
   const LABEL = hotLabels();
   // Tastenkürzel: eine Gruppe zur Zeit (Untertabs), Zeilen zweispaltig – so passt jede Gruppe ohne Scrollen.
@@ -307,7 +309,7 @@ export function openSettings(tab: SettingsTab): void {
   back.innerHTML = `<div class="card set-card ws-palette">
     <div class="row set-head"><h1 style="flex:1">${icon("settings")} ${t("settings.title")}</h1>
       <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-    <div class="set-layout">
+    <div class="set-layout${tabs.length < 2 ? " set-single" : ""}">
       <div class="set-tabs" role="tablist" aria-label="${t("settings.title")}">
         ${tabs.map((x) => `<button type="button" class="set-tab" role="tab" id="set-tab-${x.id}" data-tab="${x.id}" aria-controls="set-panel-${x.id}">${icon(x.icon, 16)}<span data-label="${t(x.label)}">${t(x.label)}</span></button>`).join("")}
       </div>
