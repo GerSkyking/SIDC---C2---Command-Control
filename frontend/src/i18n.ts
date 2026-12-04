@@ -1418,6 +1418,7 @@ const DE: Record<string, string> = {
   "proj.members.saved": "Mitglieder gespeichert.",
   "proj.members.needOwner": "Mindestens ein Owner ist nötig.",
   "proj.members.readonly": "Nur Owner können Mitglieder verwalten.",
+  "proj.members.confirmRemove": "„{name}“ aus dem Projekt entfernen?",
 
   // ── Missionsbau-Werkzeuge: Verknüpfungen, Einfügen-Fenster, Suche, Vorlagen, Verzeichnis, Zeitleiste ──
   "ref.type.doc": "Datei",
@@ -3263,6 +3264,7 @@ const EN: Record<string, string> = {
   "proj.members.saved": "Members saved.",
   "proj.members.needOwner": "At least one owner is required.",
   "proj.members.readonly": "Only owners can manage members.",
+  "proj.members.confirmRemove": "Remove “{name}” from the project?",
 
   // ── Mission-building tools: links, insert window, search, templates, directory, timeline ──
   "ref.type.doc": "File",

@@ -2202,36 +2202,9 @@ i.b-open { background: #6aa6ff; } i.b-doing { background: var(--accent); } i.b-r
 .ov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: .3rem; }
 .ov-m { color: var(--muted); font-size: .78rem; white-space: nowrap; }
 
-/* Mitglieder */
-/* Mitglieder wie Explorer-Listen: ohne Rahmen, Trennlinien, Abschlusslinie unten */
-.mem { min-width: 0; width: 100%; max-width: 65rem; margin: 0; padding: 0; border: 0; }
-.mem-head, .mem-add, .mem-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .55rem .45rem; }
-.mem-head { min-block-size: 2.4rem; }
-.mem-head { border-bottom: 1px solid var(--border); }
-.mem-head h2 { margin: 0; font-size: 1rem; }
-.mem-head .ui-hint-text { white-space: pre-line; }
-.mem-head #mem-toggle { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .35rem; }
-.mem-add { border-bottom: 1px solid var(--border); background: var(--elevated); border-radius: var(--r-sm); }
-.mem-add[hidden] { display: none; }
-.mem-add select { min-width: 0; max-width: 100%; }
-.mem-list { margin: 0; padding: 0; list-style: none; }
-.mem-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 12rem) minmax(7rem, 10rem) 2rem; align-items: center; gap: .5rem .9rem; padding: .45rem .45rem; border-bottom: 1px solid var(--border); border-radius: var(--r-sm); }
-.mem-row:hover { background: var(--elevated); }
-.mem-foot { padding-inline: 0; }
-.mem-name, .mem-builder { display: flex; align-items: center; gap: .45rem; overflow-wrap: anywhere; min-width: 0; }
-.mem-name > .ic { flex: none; color: var(--muted); }
-.mem-role { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; min-width: 0; }
-.mem-role select { max-width: 100%; }
-.mem-role > .muted, .mem-builder, .mem-foot { font-size: .85rem; }
-.mem-foot > button { margin-inline-start: auto; }
-.mem-state { margin: 0; padding: .55rem .45rem; overflow-wrap: anywhere; }
-@media (max-width: 850px) {
-  .mem-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-  .mem-name { grid-column: 1 / 3; }
-  .mem-row > .tree-row-actions { grid-area: 1 / 3; }
-  .mem-role { grid-column: 1; }
-  .mem-builder { grid-column: 2 / -1; }
-}
+/* Mitglieder: Dialog nutzt die Plan-Berechtigungen (.acl-permissions); nur der Missionsbau-Schalter ist zentriert */
+.proj-members .acl-tbl td:has(> .sw) { text-align: center; }
+.proj-members .acl-tbl th:nth-child(3) { text-align: center; }
 
 /* Kanban */
 .kb-wrap { display: flex; flex-direction: column; gap: .6rem; flex: 1; min-height: 0; }
@@ -2411,7 +2384,7 @@ a.wb-chip:hover { background: rgba(0,0,0,.28); }
   .pd-folder { max-width: 7rem; }
   .proj-tab { padding: .5rem .6rem; }
 }
-.wb-bar > button, .pd-noDoc button, .mem-add button, .pd-conflict button, .proj-head-actions > button, .pd-imgs-bar button { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }
+.wb-bar > button, .pd-noDoc button, .pd-conflict button, .proj-head-actions > button, .pd-imgs-bar button { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; }
 .wb-sw.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--fg); }
 .pd-imgcard figcaption a { display: inline-flex; align-items: center; gap: .2rem; }
 .pd-ed-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

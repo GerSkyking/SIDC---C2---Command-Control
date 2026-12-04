@@ -8,10 +8,11 @@ import { renderPlanTree } from "./planTree";
 import { projectFolderPath, renderProjectTree } from "./projectTree";
 import { type ProjCtx, modalOpen } from "./projectUtil";
 import { action, rowActions } from "./explorerActions";
+import { openMembersDialog } from "./projectMembers";
 import { openPlanCreate } from "./planCreate";
 import { creationChoice, hoverHint, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
-type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard" | "members";
+type Tab = "overview" | "activity" | "public" | "builder" | "directory" | "timeline" | "plans" | "tasks" | "feedback" | "whiteboard";
 // Reiter nach Arbeitsbereich gruppiert (g): Überblick · Inhalte · Zusammenarbeit · Projekt.
 // Zwischen den Gruppen steht in der Leiste ein feiner Trenner.
 const TABS: { id: Tab; ic: string; key: string; g: number }[] = [
@@ -25,7 +26,6 @@ const TABS: { id: Tab; ic: string; key: string; g: number }[] = [
   { id: "whiteboard", ic: "textbox", key: "proj.tab.whiteboard", g: 2 },
   { id: "feedback", ic: "star", key: "proj.tab.feedback", g: 2 },
   { id: "activity", ic: "audit", key: "proj.tab.activity", g: 3 },
-  { id: "members", ic: "users", key: "proj.tab.members", g: 3 },
 ];
 
 function shell(me: Me, title: string, body: string, crumbs = "", workspace = false): string {
@@ -349,18 +349,24 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
   };
   document.addEventListener("keydown", searchKey);
 
-  // Seltene Projektaktionen (nur Owner) im Drei-Punkte-Menü neben der Suche, auch per Rechtsklick auf den Kopf
-  if (ctx.isOwner) {
+  // Mitglieder und seltene Projektaktionen (nur Owner) im Drei-Punkte-Menü neben der Suche, auch per Rechtsklick auf den Kopf
+  {
     const head = app.querySelector<HTMLElement>(".proj-head")!;
     rowActions(
       head,
       project.name,
-      action(t("proj.edit"), "edit", 'id="pjEdit"') +
-        action(project.archived ? t("proj.unarchive") : t("proj.archive"), project.archived ? "unlock" : "lock", `id="pjArch" title="${project.archived ? t("proj.unarchiveHint") : t("proj.archiveHint")}"`) +
-        action(t("proj.delete"), "trash", 'id="pjDel"', true),
+      action(t("proj.tab.members"), "users", 'id="pjMembers"') +
+        (ctx.isOwner
+          ? action(t("proj.edit"), "edit", 'id="pjEdit"') +
+            action(project.archived ? t("proj.unarchive") : t("proj.archive"), project.archived ? "unlock" : "lock", `id="pjArch" title="${project.archived ? t("proj.unarchiveHint") : t("proj.archiveHint")}"`) +
+            action(t("proj.delete"), "trash", 'id="pjDel"', true)
+          : ""),
     );
     // Menüknopf gehört in die Aktionsgruppe neben die Suche
     app.querySelector(".proj-head-actions")!.append(head.querySelector(".tree-row-actions")!);
+    app.querySelector("#pjMembers")?.addEventListener("click", () => {
+      void openMembersDialog(ctx, project.name).catch(toastError);
+    });
     app.querySelector("#pjEdit")?.addEventListener("click", () => editProjectDialog(project, () => void renderProject(app, me, id, tab)));
     app.querySelector("#pjArch")?.addEventListener("click", async () => {
       try {
@@ -391,7 +397,6 @@ async function renderProject(app: HTMLElement, me: Me, id: string, tabIn?: strin
     else if (tab === "tasks") (await import("./projectBoard")).mountBoard(body, ctx);
     else if (tab === "feedback") (await import("./projectFeedback")).mountFeedback(body, ctx);
     else if (tab === "whiteboard") (await import("./projectWhiteboard")).mountWhiteboard(body, ctx);
-    else if (tab === "members") (await import("./projectMembers")).mountMembers(body, ctx);
   } catch (e) {
     body.innerHTML = `<p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>`;
     console.error(e);

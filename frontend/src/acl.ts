@@ -17,7 +17,17 @@ const permissions = [
 const roles = ["viewer", "editor", "owner"] as const;
 const subjectTypes = ["user", "group"] as const;
 
-function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_type"], candidates: AclCandidate[], onAdd: (row: Row) => void): void {
+export interface ChooseOpts {
+  /** Dritter Schritt „Einzelrechte“ bei Rolle Bearbeiten (Pläne); Projekte kennen nur die Rolle. */
+  withRights?: boolean;
+  roleLabel?: (role: string) => string;
+  defaultRole?: string;
+}
+
+export function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_type"], candidates: AclCandidate[], onAdd: (row: Row) => void, opts: ChooseOpts = {}): void {
+  const withRights = opts.withRights ?? true;
+  const roleLabel = opts.roleLabel ?? ((r: string) => t("acl.role." + r));
+  const defaultRole = opts.defaultRole ?? "viewer";
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create acl-add-wizard ws-palette";
   const title = t("acl.add." + type);
@@ -45,7 +55,7 @@ function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_t
         <fieldset class="plan-create-options">
           <legend class="visually-hidden">${steps[1]}</legend>
           <div class="plan-create-list">
-            ${roles.map((role) => creationChoice("role", role, t("acl.role." + role), role === "viewer")).join("")}
+            ${roles.map((role) => creationChoice("role", role, roleLabel(role), role === defaultRole)).join("")}
           </div>
         </fieldset>
       </section>
@@ -79,7 +89,7 @@ function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_t
   const selectedRole = () => form.querySelector<HTMLInputElement>('input[name="role"]:checked')!;
   let stepIndex = 0;
   let accepted: Row | undefined;
-  const isEditor = () => selectedRole().value === "editor";
+  const isEditor = () => withRights && selectedRole().value === "editor";
   const hasNext = () => stepIndex === 0 || (stepIndex === 1 && isEditor());
   const paint = () => {
     panels.forEach((panel, i) => { panel.hidden = i !== stepIndex; });
@@ -510,3 +520,5 @@ export async function openAclEditor(
   dialog.showModal();
   void renderShares().catch(showError);
 }
+
+export type AclRow = Row;
