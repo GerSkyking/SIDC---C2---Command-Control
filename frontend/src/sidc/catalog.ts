@@ -1,3 +1,4 @@
+import { pubMode } from "../pubmode";
 // Lädt die vom Admin hochgeladenen SIDC-Kataloge (Format 1:1 wie ingame LocalMapData).
 import { getLang } from "../i18n";
 
@@ -103,6 +104,9 @@ export function groupByCategory(entries: CatalogEntry[]): CatalogCategory[] {
     }));
 }
 
+/** Öffentliche Links laden die Kataloge über den Link statt über die Anmeldung. */
+const catBase = (): string => (pubMode.token ? `/api/public/plans/${pubMode.token}/catalog` : "/api/catalog");
+
 async function tryFetch<T>(url: string): Promise<T | null> {
   try {
     const r = await fetch(url, { credentials: "include" });
@@ -114,7 +118,7 @@ async function tryFetch<T>(url: string): Promise<T | null> {
 
 let _cat: Promise<CatalogCategory[] | null> | null = null;
 export function loadAllMarkers(): Promise<CatalogCategory[] | null> {
-  _cat ??= tryFetch<{ markers: CatalogEntry[] }>("/api/catalog/all-markers").then((d) =>
+  _cat ??= tryFetch<{ markers: CatalogEntry[] }>(`${catBase()}/all-markers`).then((d) =>
     d ? groupByCategory(d.markers ?? []) : null,
   );
   return _cat;
@@ -122,13 +126,13 @@ export function loadAllMarkers(): Promise<CatalogCategory[] | null> {
 
 let _quick: Promise<QuickMenuCatalog | null> | null = null;
 export function loadQuickMenu(): Promise<QuickMenuCatalog | null> {
-  _quick ??= tryFetch<QuickMenuCatalog>("/api/catalog/quick-menu");
+  _quick ??= tryFetch<QuickMenuCatalog>(`${catBase()}/quick-menu`);
   return _quick;
 }
 
 let _phase: Promise<PhaseLineStyle | null> | null = null;
 export function loadPhaseLineStyle(): Promise<PhaseLineStyle | null> {
-  _phase ??= tryFetch<PhaseLineStyle>("/api/catalog/phaseline-style");
+  _phase ??= tryFetch<PhaseLineStyle>(`${catBase()}/phaseline-style`);
   return _phase;
 }
 
@@ -179,7 +183,7 @@ function parseTranslations(d: unknown): void {
 }
 
 export function loadTranslations(): Promise<void> {
-  _tr ??= tryFetch<unknown>("/api/catalog/translations").then((d) => parseTranslations(d));
+  _tr ??= tryFetch<unknown>(`${catBase()}/translations`).then((d) => parseTranslations(d));
   return _tr;
 }
 
@@ -217,7 +221,7 @@ export function describe(raw: string | undefined | null): string {
 
 let _mods: Promise<ModifierCatalog | null> | null = null;
 export function loadModifiers(): Promise<ModifierCatalog | null> {
-  _mods ??= tryFetch<ModifierCatalog>("/api/catalog/modifiers");
+  _mods ??= tryFetch<ModifierCatalog>(`${catBase()}/modifiers`);
   return _mods;
 }
 

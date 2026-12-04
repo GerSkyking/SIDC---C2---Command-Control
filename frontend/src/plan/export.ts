@@ -280,11 +280,11 @@ export function initExport(ctx: PlanCtx): void {
       /* Thumbnail ist optional */
     }
   }
-  if (canEdit) setTimeout(() => void captureThumb(), 5000);
+  if (canEdit && !ctx.pub) setTimeout(() => void captureThumb(), 5000);
 
   root
-    .querySelector("#versions")!
-    .addEventListener("click", () =>
+    .querySelector("#versions")
+    ?.addEventListener("click", () =>
       openVersionPanel(planId, canEdit, myPlan?.level === "owner", () => void captureThumb()),
     );
 }

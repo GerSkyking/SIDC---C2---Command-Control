@@ -8,7 +8,8 @@ import { ZEUS_DEFAULT_H, type PlanCtx } from "./ctx";
 import { esc0, fmtInput, parseNaive, parseUtc } from "./geo";
 
 export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
-  const { planId, phases, canEdit, isMB } = ctx;
+  const { planId, phases, isMB } = ctx;
+  const canEdit = ctx.canEdit && !ctx.pub;
   const ph = phases.find((p) => p.id === phaseId);
   if (!ph || !canEdit || ctx.model.isNotesPhase(ph)) return;
   const isBuilder = ph.plane === "builder";

@@ -9,7 +9,8 @@ import { esc0, fmtInput, parseNaive } from "./geo";
 import { openPhaseEdit } from "./phaseEdit";
 
 export function initTimeline(ctx: PlanCtx): void {
-  const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, canEdit, isMB, canZeus, sig } = ctx;
+  const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, isMB, canZeus, sig } = ctx;
+  const canEdit = ctx.canEdit && !ctx.pub; // Phasen anlegen/ändern gehört nicht zu öffentlichen Links
   const { playerPhases, builderChildren, zeusChildren, zeusOpen, activePlayerId, isNotesPhase, hk } = ctx.model;
   const dtgInput = root.querySelector<HTMLInputElement>("#dtg")!;
   dtgInput.title = t("phase.hHour");

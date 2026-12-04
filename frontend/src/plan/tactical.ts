@@ -10,7 +10,8 @@ import type { WsMessage } from "../ws";
 import { TAC_AUTO, type PlanCtx, type TacAuto, type TacLayer } from "./ctx";
 
 export function initTactical(ctx: PlanCtx): void {
-  const { socket, root, planId, markers, strokes, canEdit, isMB, projectId, tacKey, tacState, layerListeners } = ctx;
+  const { socket, root, planId, markers, strokes, isMB, projectId, tacKey, tacState, layerListeners } = ctx;
+  const canEdit = ctx.canEdit && !ctx.pub; // Layer anlegen/löschen nur angemeldet
   // ── Taktische Layer (Auto-Layer nach Identität + eigene Layer) ────────
   const tacPanel = root.querySelector<HTMLDivElement>("#tacPanel")!;
   const tacBtn = root.querySelector<HTMLButtonElement>("#tacBtn")!;

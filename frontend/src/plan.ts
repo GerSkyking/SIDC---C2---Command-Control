@@ -13,7 +13,8 @@ import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { toastError } from "./notify";
-import { hoverHint, iconBtn, userMenu, wireUserMenu } from "./ui";
+import { hoverHint, iconBtn, themeSwitch, userMenu, wireThemeSwitch, wireUserMenu } from "./ui";
+import { mapAssetUrl, pubMode } from "./pubmode";
 import { mountScaleBar } from "./scalebar";
 import { autoRangeFill } from "./rangeFill";
 import { PlanSocket } from "./ws";
@@ -59,8 +60,28 @@ import { initAnnots } from "./plan/annots";
 import { initImages } from "./plan/images";
 import { initStarDialog } from "./plan/starDialog";
 import { initSearch } from "./plan/search";
-export async function openPlanView(root: HTMLElement, planId: string, me: Me): Promise<void> {
-  const snap = await api.snapshot(planId);
+/** Öffentlicher Link: dieselbe Ansicht wie im Plan, Rechte und Daten kommen vom Link statt von der Anmeldung. */
+export interface PubOpen {
+  token: string;
+  snap: any;
+}
+const GUEST: Me = {
+  id: "pub-guest",
+  username: "gast",
+  display_name: "Gast",
+  role: "user",
+  can_create_plans_effective: false,
+  is_mission_builder_effective: false,
+};
+export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen): Promise<void> {
+  const me: Me = meArg ?? GUEST;
+  if (pub) {
+    pubMode.token = pub.token;
+    pubMode.rights = { point: !!pub.snap.rights?.point, edit: !!pub.snap.rights?.edit, move: !!pub.snap.rights?.move };
+    window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
+  }
+  const snap = pub ? pub.snap : await api.snapshot(planIdArg);
+  const planId: string = pub ? (snap.plan.id as string) : planIdArg;
   const mapId: string = snap.plan.map_id;
   const cal: Calibration | null = snap.map_meta?.calibration ?? null;
   const markers = new Map<string, Marker>(snap.markers.map((m: Marker) => [m.id, m]));
@@ -84,10 +105,12 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   // zu Chips (siehe model.wireRefs); sonst bleiben sie inaktiv.
   const projectId: string | null = snap.plan.project_id ?? null;
   // `/plans` listet nur Pläne ohne Projekt; Projekt-Pläne stehen in `/plans/in-projects`.
-  const myPlan = projectId
-    ? (await api.plansInProjects()).find((p) => p.id === planId)
-    : (await api.plans()).find((p) => p.id === planId);
-  const canEdit = myPlan?.level === "editor" || myPlan?.level === "owner";
+  const myPlan = pub
+    ? undefined
+    : projectId
+      ? (await api.plansInProjects()).find((p) => p.id === planId)
+      : (await api.plans()).find((p) => p.id === planId);
+  const canEdit = pub ? pubMode.rights.edit : myPlan?.level === "editor" || myPlan?.level === "owner";
   const lineStyle = await loadPhaseLineStyle();
   const modCat = await loadModifiers();
   // SIDC (Symbolset + Entity) → subCategory, um die Modifikatoren eines
@@ -110,7 +133,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   ];
   const lineWidths = lineStyle?.widths ?? [{ width: 2, isDefault: true }, { width: 4, isDefault: false }];
   const peers = new Map<string, Peer>();
-  const caps = { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
+  const caps = { place: canEdit, move: canEdit || (!!pub && pubMode.rights.move), delete: canEdit, draw: canEdit };
 
   const isMB: boolean = !!me.is_mission_builder_effective;
   const phases: PhaseT[] = [...(snap.phases ?? [])].sort(
@@ -168,7 +191,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     langKeyBySidc,
     sig,
     map: null as unknown as maplibregl.Map, // wird direkt nach dem Seitenaufbau gesetzt
-    socket: new PlanSocket(planId),
+    socket: pub ? new PlanSocket(planId, `/public/plans/${pub.token}/live`) : new PlanSocket(planId),
+    pub: pub ? { token: pub.token, rights: pubMode.rights } : null,
     peers,
     phaseListeners,
     layerListeners,
@@ -255,13 +279,13 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
           <div class="pt-identity">
             ${logoSvg(22)}
             <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
-            <span class="badge" title="${t("plan.yourRole")}">${esc(myPlan?.level ?? "?")}</span>
+            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(canEdit ? "plan.publicEdit" : pubMode.rights.move ? "plan.publicMove" : "plan.public") : esc(myPlan?.level ?? "?")}</span>
           </div>
           <div class="pt-controls">
             <span class="presence" id="presence"></span>
             ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
             ${iconBtn("help", { id: "help", title: t("help.open") })}
-            ${userMenu(me)}
+            ${pub ? themeSwitch() : userMenu(me)}
           </div>
         </div>
       </div>
@@ -272,7 +296,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         ${rbGroup("rb.g.plane", `<div id="rb-plane"></div>`, "rb-plane-grp")}
         ${rbGroup("rb.g.phases", `<div class="rb-row" id="rb-phases-ctl"></div>`)}
         ${rbGroup("rb.g.display", `<div class="rb-row" id="rb-opacity"></div>`)}
-        ${rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
+        ${pub ? "" : rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
         ${rbGroup("rb.g.settings", rbBig("map", t("rb.mapSettings"), { attrs: 'data-open-settings="map"', title: t("tip.rb.mapSettings") }))}
       </div>
       <div class="pt-ribbon" id="rb-view" role="tabpanel" data-rb="view" hidden>
@@ -329,8 +353,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       }
       ${iconBtn("layers", { id: "layersBtn", title: t("tool.layers") })}
       ${iconBtn("tactical", { id: "tacBtn", title: t("tool.tactical") })}
-      ${iconBtn("groups", { id: "orbatBtn", title: t("orbat.inPlan") })}
-      ${canEdit ? iconBtn("star", { id: "tool-fav", title: t("tool.fav") + hk("fav") }) : ""}
+      ${pub ? "" : iconBtn("groups", { id: "orbatBtn", title: t("orbat.inPlan") })}
+      ${canEdit && !pub ? iconBtn("star", { id: "tool-fav", title: t("tool.fav") + hk("fav") }) : ""}
     </div>
     ${
       canEdit
@@ -387,7 +411,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
   const map = (ctx.map = new maplibregl.Map({
     container: "map",
-    style: `/api/maps/${mapId}/style.json`,
+    style: mapAssetUrl(mapId, "style.json"),
     maxPitch: 0, // 2D: nur Drehen, kein Kippen — der 3D-Schalter hebt das an
     canvasContextAttributes: { preserveDrawingBuffer: true }, // für Screenshots (toDataURL)
     attributionControl: false, // kein MapLibre-Logo / Attribution-Box
@@ -414,7 +438,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   };
   syncTopbarH();
   const stopRibbon = wireRibbon(topbarEl);
-  wireUserMenu(topbarEl);
+  if (pub) wireThemeSwitch(root);
+  else wireUserMenu(topbarEl);
   const wireAccessButton = (id: string, mode: "permissions" | "sharing") => {
     const button = topbarEl.querySelector<HTMLButtonElement>(`#${id}`);
     button?.addEventListener("click", async () => {
@@ -500,7 +525,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
   await initLayers(ctx);
   initTactical(ctx);
-  initOrbatPanel(ctx);
+  if (!pub) initOrbatPanel(ctx);
   initGrid(ctx);
   initSearch(ctx); // auch für Nur-Lesen-Zugriff
 
@@ -515,7 +540,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   initStrokes(ctx);
   initDots(ctx);
   initEraser(ctx);
-  await initFavorites(ctx);
+  if (!pub) await initFavorites(ctx);
   initMarkers(ctx);
   initContextMenu(ctx);
   initAreas(ctx);

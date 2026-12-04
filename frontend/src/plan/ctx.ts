@@ -376,6 +376,8 @@ export interface PlanCtx {
   phases: PhaseT[];
   projectId: string | null;
   myPlan: PlanItem | undefined;
+  /** Gesetzt, wenn die Ansicht über einen öffentlichen Link (mit Bearbeiten-Recht) läuft */
+  pub: { token: string; rights: { point: boolean; edit: boolean; move: boolean } } | null;
   canEdit: boolean;
   isMB: boolean;
   canZeus: boolean;

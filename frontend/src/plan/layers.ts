@@ -1,3 +1,4 @@
+import { mapAssetUrl } from "../pubmode";
 // Ebenen: Basiskarte-Layer (Sat/Grid/…), Höhenlinien/Höhenpunkte, Enfusion-Vektor-Layer, Orte (Map-Locations)
 // mit Sprache, Ebenen-Panel und der Abschnitt „Karte“ im Einstellungs-Menü (Sat-Anpassung, Straßenfarben, Orte-Gruppen).
 import type { GeoJSONSource } from "maplibre-gl";
@@ -246,7 +247,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   map.on("load", async () => {
     // Map-Locations  (Topo/Straßen-Overlay ist derzeit deaktiviert)
     try {
-      const r = await fetch(`/api/maps/${mapId}/locations.json`, { credentials: "include" });
+      const r = await fetch(mapAssetUrl(mapId, "locations.json"), { credentials: "include" });
       if (r.ok) {
         locData = await r.json();
         mapLang =
@@ -308,12 +309,12 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   async function addTerrainOverlays(): Promise<void> {
     const beforeId = map.getLayer("strokes") ? "strokes" : undefined;
     try {
-      enfusionPresent = await addEnfusionLayers(map, (k) => `/api/maps/${mapId}/${k}.geojson`, beforeId);
+      enfusionPresent = await addEnfusionLayers(map, (k) => mapAssetUrl(mapId, `${k}.geojson`), beforeId);
     } catch (err) {
       console.warn("Enfusion-Layer fehlgeschlagen:", err);
     }
     try {
-      const r = await fetch(`/api/maps/${mapId}/contours.geojson`, { credentials: "include" });
+      const r = await fetch(mapAssetUrl(mapId, "contours.geojson"), { credentials: "include" });
       if (r.ok) {
         map.addSource("contours", { type: "geojson", data: await r.json() });
         map.addLayer(
@@ -355,7 +356,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       /* keine Hoehenlinien */
     }
     try {
-      const r = await fetch(`/api/maps/${mapId}/peaks.geojson`, { credentials: "include" });
+      const r = await fetch(mapAssetUrl(mapId, "peaks.geojson"), { credentials: "include" });
       if (r.ok) {
         map.addSource("peaks", { type: "geojson", data: await r.json() });
         map.addLayer(

@@ -283,6 +283,8 @@ async def _handle(
     is_builder: bool, is_zeus: bool, msg: dict,
 ) -> None:
     t = msg.get("type")
+    # Gäste öffentlicher Links haben keinen Benutzer-Datensatz: created_by/updated_by bleiben leer
+    dbuid = None if getattr(user, "is_public", False) else user.id
 
     def bo(phase_id: str | None) -> bool:
         """Bearbeiten-Gate: JEDE Builder-Phase (auch die freigegebene) ist Missionsbauern
@@ -401,7 +403,7 @@ async def _handle(
 
     if t == "marker.create":
         data = {k: msg["data"].get(k) for k in MARKER_FIELDS if k in msg.get("data", {})}
-        m = await run_in_threadpool(_create_marker, plan_id, user.id, data)
+        m = await run_in_threadpool(_create_marker, plan_id, dbuid, data)
         await hub.broadcast(
             plan_id, {"type": "marker.upsert", "cid": msg.get("cid"), "marker": m},
             **await bflags(m.get("phase_id")),
@@ -409,19 +411,19 @@ async def _handle(
 
     elif t == "marker.move":
         res = await run_in_threadpool(
-            _update_marker, plan_id, msg["id"], user.id, is_owner,
+            _update_marker, plan_id, msg["id"], dbuid, is_owner,
             {"world_x": msg["world_x"], "world_y": msg["world_y"]},
         )
         await _emit_update(ws, plan_id, msg, res)
 
     elif t == "marker.modify":
         fields = {k: v for k, v in msg.get("data", {}).items() if k in MARKER_FIELDS}
-        res = await run_in_threadpool(_update_marker, plan_id, msg["id"], user.id, is_owner, fields)
+        res = await run_in_threadpool(_update_marker, plan_id, msg["id"], dbuid, is_owner, fields)
         await _emit_update(ws, plan_id, msg, res)
 
     elif t == "marker.lock":
         res = await run_in_threadpool(
-            _update_marker, plan_id, msg["id"], user.id, is_owner, {"locked": bool(msg.get("locked"))}
+            _update_marker, plan_id, msg["id"], dbuid, is_owner, {"locked": bool(msg.get("locked"))}
         )
         await _emit_update(ws, plan_id, msg, res)
 
@@ -435,7 +437,7 @@ async def _handle(
             await _reject(ws, msg.get("cid"), "Marker gesperrt oder nicht vorhanden")
 
     elif t == "stroke.commit":
-        s = await run_in_threadpool(_create_stroke, plan_id, user.id, msg.get("data", {}))
+        s = await run_in_threadpool(_create_stroke, plan_id, dbuid, msg.get("data", {}))
         await hub.broadcast(
             plan_id, {"type": "stroke.upsert", "cid": msg.get("cid"), "stroke": s},
             **await bflags(s.get("phase_id")),
@@ -456,7 +458,7 @@ async def _handle(
         )
 
     elif t == "annotation.create":
-        a = await run_in_threadpool(_create_annotation, plan_id, user.id, msg.get("data", {}))
+        a = await run_in_threadpool(_create_annotation, plan_id, dbuid, msg.get("data", {}))
         await hub.broadcast(
             plan_id, {"type": "annotation.upsert", "cid": msg.get("cid"), "annotation": a},
             **await bflags(a.get("phase_id")),
@@ -471,7 +473,7 @@ async def _handle(
         if not is_builder:  # Einzelfreigabe für Zeus: nur Missionsbau
             fields.pop("zeus_released", None)
             fields.pop("zeus_hours", None)
-        res = await run_in_threadpool(_update_annotation, plan_id, msg["id"], user.id, fields)
+        res = await run_in_threadpool(_update_annotation, plan_id, msg["id"], dbuid, fields)
         if res is not None:
             was_open = res.pop("_was_open", False)
             await _prime_phases(plan_id, [res.get("phase_id")])
@@ -497,7 +499,7 @@ async def _handle(
 
     elif t == "image.modify":
         fields = {k: v for k, v in msg.get("data", {}).items() if k in IMAGE_UPDATE_FIELDS}
-        res = await run_in_threadpool(_update_image, plan_id, msg["id"], user.id, fields)
+        res = await run_in_threadpool(_update_image, plan_id, msg["id"], dbuid, fields)
         if res is not None:
             await hub.broadcast(
                 plan_id, {"type": "image.upsert", "image": res},
@@ -512,7 +514,7 @@ async def _handle(
 
     elif t == "placement.create":
         data = {k: msg["data"].get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id") if k in msg.get("data", {})}
-        p = await run_in_threadpool(_create_placement, plan_id, user.id, data)
+        p = await run_in_threadpool(_create_placement, plan_id, dbuid, data)
         if p is not None:
             await hub.broadcast(
                 plan_id, {"type": "placement.upsert", "cid": msg.get("cid"), "placement": p},
@@ -523,7 +525,7 @@ async def _handle(
 
     elif t in ("placement.move", "placement.modify"):
         fields = {k: v for k, v in msg.get("data", {}).items() if k in PLACEMENT_UPDATE_FIELDS}
-        res = await run_in_threadpool(_update_placement, plan_id, msg["id"], user.id, fields)
+        res = await run_in_threadpool(_update_placement, plan_id, msg["id"], dbuid, fields)
         if res is not None:
             await hub.broadcast(
                 plan_id, {"type": "placement.upsert", "placement": res},

@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { pubMode } from "./pubmode";
 // Dünne fetch-Hülle. Session läuft über das HttpOnly-Cookie, daher nur credentials:"include".
 
 export class ApiError extends Error {
@@ -741,7 +742,7 @@ export const api = {
     if (o.caption) q.set("caption", o.caption);
     if (o.w) q.set("w", String(o.w));
     if (o.h) q.set("h", String(o.h));
-    const r = await fetch(`/plans/${planId}/images?${q}`, {
+    const r = await fetch(pubMode.token ? `/public/plans/${pubMode.token}/images?${q}` : `/plans/${planId}/images?${q}`, {
       method: "POST",
       credentials: "include",
       headers: { "content-type": file.type, "x-filename": encodeURIComponent(file.name) },
@@ -751,7 +752,8 @@ export const api = {
     return r.json();
   },
   planImages: (planId: string) => req<PlanImage[]>("GET", `/plans/${planId}/images`),
-  planImageUrl: (planId: string, id: string) => `/plans/${planId}/images/${id}/raw`,
+  planImageUrl: (planId: string, id: string) =>
+    pubMode.token ? `/public/plans/${pubMode.token}/images/${id}/raw` : `/plans/${planId}/images/${id}/raw`,
   publicImageUrl: (token: string, id: string) => `/public/plans/${token}/images/${id}/raw`,
   trash: () => req<PlanItem[]>("GET", "/plans/trash"),
   undeletePlan: (planId: string) => req<PlanItem>("POST", `/plans/${planId}/undelete`),

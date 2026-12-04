@@ -1,5 +1,6 @@
 // HUD und Kartensteuerung: Cursor-Koordinaten/Höhe (DEM-Kacheln bzw. Terrain), „Zeigen“ (Hervorhebung/Pfeil
 // für andere), 2D/3D + Navigations-Würfel, Kompass sowie die persönlichen Marker-/Textgrößen-Regler.
+import { mapAssetUrl } from "../pubmode";
 import { makeMovable } from "../movable";
 import { registerViewPanel } from "./panelView";
 import { initNavCube } from "../navcube";
@@ -34,7 +35,7 @@ export function initHud(ctx: PlanCtx): void {
         }
       })();
       if (!ts) return null;
-      demTpl = ts.tiles?.[0] ?? `/api/maps/${mapId}/tiles/terrain/{z}/{x}/{y}.png`;
+      demTpl = ts.tiles?.[0] ?? mapAssetUrl(mapId, "tiles/terrain/{z}/{x}/{y}.png");
       demZoom = Math.min(ts.maxzoom ?? 12, Math.max(ts.minzoom ?? 0, 12));
     }
     const n = 2 ** demZoom;

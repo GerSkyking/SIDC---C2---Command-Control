@@ -11,7 +11,8 @@ import type { PlanCtx } from "./ctx";
 import { parseNaive } from "./geo";
 
 export function initPhaseNotes(ctx: PlanCtx): void {
-  const { root, planId, phases, phaseListeners, canEdit, isMB, projectId, sig } = ctx;
+  const { root, planId, phases, phaseListeners, isMB, projectId, sig } = ctx;
+  const canEdit = ctx.canEdit && !ctx.pub;
   const { isNotesPhase, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
   // ── Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase ────
   const notesWin = document.createElement("div");

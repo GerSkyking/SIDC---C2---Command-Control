@@ -4,6 +4,7 @@
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { api } from "./api";
+import { openPlanView } from "./plan";
 import { PlanSocket } from "./ws";
 import { ensureMapIcon, mapIconId, markerLabelOffsets } from "./sidc/symbol";
 import { isTextMarker, markerLabelCategory } from "./sidc/sidc";
@@ -133,6 +134,9 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     root.innerHTML = `<div class="err-page ws-palette"><main class="err-card" role="alert"><h1>${t("plan.linkInvalid")}</h1><p class="muted">${t("plan.linkInvalidHint")}</p><a href="#/">${t("plan.linkInvalidBack")}</a></main></div>`;
     return;
   }
+
+  // Links mit Bearbeiten-Recht öffnen dieselbe Ansicht wie der Plan (alle Werkzeuge, Zeitstrahl, Dialoge)
+  if (snap.rights?.edit) return openPlanView(root, token, null, { token, snap });
 
   const markers = new Map<string, M>(snap.markers.map((m: M) => [m.id, m]));
   const strokes = new Map<string, S>(snap.strokes.map((s: S) => [s.id, s]));

@@ -193,5 +193,7 @@ def test_public_live_respects_share_scope(admin, client):
         _upload(admin, pid, PNG, phase_id=p_other["id"])  # außerhalb -> nicht zustellen
         shown = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()
         msg = pub.receive_json()
+        while msg["type"] in ("hello", "presence.join"):  # Willkommens-/Anwesenheitsnachrichten überspringen
+            msg = pub.receive_json()
         assert msg["type"] == "image.upsert" and msg["image"]["id"] == shown["id"]
         assert "author" not in msg["image"]
