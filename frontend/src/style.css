@@ -1058,10 +1058,6 @@ label.chk input { width: auto; }
 .ir-chk { font-size: 0.76rem; display: flex; align-items: center; gap: 0.25rem; }
 .ir-actions { display: flex; align-items: center; gap: 0.3rem; }
 .ir-actions .icon-btn, .ir-del { width: 1.6rem; height: 1.6rem; }
-.ir-gear-panel { background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: var(--r-sm); padding: 0.4rem 0.5rem; margin-top: 0.3rem;
-  display: flex; flex-direction: column; gap: 0.3rem; }
-.ir-delok { display: flex; align-items: center; gap: 0.25rem; font-size: 0.76rem; }
 .ir-item.ir-other { opacity: 0.5; }
 .ir-item.ir-other:hover { opacity: 0.85; }
 .ir-phase-badge { font-size: 0.68rem; color: var(--muted); }
@@ -1071,26 +1067,8 @@ label.chk input { width: auto; }
 .ir-group-title { font-size: 0.72rem; font-weight: 600; color: var(--muted); margin: 0.3rem 0.3rem 0.1rem; }
 
 /* ── Geteiltes Bild-Einstellungspanel (Sidebar-Zahnrad + Karten-Popover) ──── */
-.is-lbl { display: block; font-size: 0.72rem; color: var(--muted); margin-top: 0.15rem; }
-.is-note { width: 100%; min-height: 3.2rem; font-size: 0.8rem; color: var(--fg); resize: vertical; }
-.is-foot { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; margin-top: 0.15rem; }
-.is-meta { font-size: 0.68rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.is-foot-actions { display: flex; align-items: center; gap: 0.3rem; flex: none; }
-.is-places { display: flex; flex-direction: column; gap: 0.2rem; }
-.is-place-row { display: flex; align-items: center; justify-content: space-between; gap: 0.3rem;
-  font-size: 0.78rem; background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--r-sm); padding: 0.15rem 0.3rem; }
-.is-place-row .icon-btn { width: 1.3rem; height: 1.3rem; flex: none; }
-.is-place-add { display: flex; align-items: center; justify-content: center; gap: 0.3rem;
-  font-size: 0.78rem; padding: 0.25rem 0.4rem; }
 
 /* ── Zahnrad-Popover direkt am Kartenbild ─────────────────────────────── */
-.img-popover { position: absolute; z-index: 16; width: 19rem; max-width: 90vw;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
-  box-shadow: var(--shadow); padding: 0.5rem 0.6rem; }
-.img-popover-head { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.3rem; }
-.img-popover-head input { flex: 1; min-width: 0; font-size: 0.82rem; font-weight: 600; }
-.img-popover-head .icon-btn { width: 1.6rem; height: 1.6rem; flex: none; }
 .ir-thumb[draggable="true"] { cursor: grab; }
 .ir-thumb[draggable="true"]:active { cursor: grabbing; }
 .img-rail-tab { position: absolute; top: calc(var(--topbar-h, 3.2rem) + 0.5rem); right: 0; /* gleiche Höhe wie der Schließen-Knopf in der Leiste */
@@ -1324,7 +1302,6 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 
   /* Bilder-Leiste: fast volle Breite */
   .img-rail { width: min(var(--rail-w, 300px), 88vw); }
-  .img-popover { max-width: 92vw; }
 
   /* Listen / Verwaltung */
   .list { margin: 0.8rem auto; padding: 0 0.6rem; }
@@ -2957,7 +2934,7 @@ input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color:
 .wiz-backdrop { overflow-y: auto; }
 /* Schwebende Panels, Popover und Menüs */
 .eraser-panel { max-height: calc(100dvh - var(--topbar-h, 3.2rem) - 1.5rem); overflow-y: auto; }
-.img-popover, .ref-pop, .ctx-menu { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
+.ref-pop, .ctx-menu { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; }
 .notes-win { max-height: calc(100dvh - 1rem); overflow-y: auto; }
 
 /* Marker-Info-Fenster (Hotkey I) */

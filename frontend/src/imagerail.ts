@@ -1,13 +1,13 @@
 // Rechte, ausklappbare Bild-Sidebar für die Planansicht. Listet die Bilder der
-// aktuellen Phase/Ebene, erlaubt Upload, Beschriftung, Phasen-Zuordnung,
-// "auf Karte zeigen" und Löschen. Klick aufs Thumbnail öffnet die Lightbox.
+// aktuellen Phase/Ebene, erlaubt Upload, Beschriftung, Platzieren und Löschen
+// (Phase, Beschreibung und Skalierung ändert man am platzierten Bild auf der Karte). Klick aufs Thumbnail öffnet die Lightbox.
 import { api, type ImagePlacement, type PlanImage } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { esc } from "./esc";
-import { toast, toastError } from "./notify";
+import { confirmDialog, toast, toastError } from "./notify";
 import type { LightboxItem } from "./lightbox";
-import { renderImageSettings, isEditingImageNote, type ImgPanelPhase } from "./imagePanel";
+import { type ImgPanelPhase } from "./imagePanel";
 
 /** MIME-Type für die Drag&Drop-Nutzlast (Sidebar -> Karte). */
 export const IMAGE_DND_TYPE = "application/x-sidc-image";
@@ -143,10 +143,6 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
     return ctx.phases.find((p) => p.id === id)?.name ?? "";
   }
 
-  // Welche Zeile ihr Zahnrad-Panel gerade offen hat — bleibt über einen Neuaufbau
-  // hinweg erhalten (z. B. nach Phasenwechsel), außer die Zeile fällt aus der Liste.
-  const openGear = new Set<string>();
-
   function rowHtml(i: PlanImage, faded: boolean): string {
     return `<div class="ir-item${faded ? " ir-other" : ""}" data-iid="${esc(i.id)}">
       <img class="ir-thumb" src="${esc(api.planImageUrl(ctx.planId, i.id))}" alt="${esc(i.caption || i.filename)}"
@@ -159,10 +155,10 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
               ? `<input class="ir-cap" data-ir-cap value="${esc(i.caption)}" placeholder="${t("img.caption")}" title="${t("img.captionHint")}" />`
               : `<div class="ir-cap-ro">${esc(i.caption || i.filename)}</div>`
           }
-          ${ctx.canEdit ? `<button class="icon-btn" data-ir-gear title="${t("settings.title")}">${icon("settings", 14)}</button>` : ""}
+          ${ctx.canEdit ? `<button class="icon-btn" data-ir-place title="${t("img.placeHere")}" aria-label="${t("img.placeHere")}">${icon("marker", 14)}</button>
+          <button class="icon-btn danger" data-ir-del title="${t("img.delete")}" aria-label="${t("img.delete")}">${icon("trash", 14)}</button>` : ""}
         </div>
         ${faded && i.phase_id ? `<div class="ir-phase-badge" title="${t("tip.img.otherPhase")}">${esc(phaseName(i.phase_id))}</div>` : ""}
-        ${ctx.canEdit ? `<div class="ir-gear-panel" data-ir-gearpanel ${openGear.has(i.id) ? "" : "hidden"}></div>` : ""}
       </div>
     </div>`;
   }
@@ -202,40 +198,22 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
       if (cur) cur.caption = v;
       ctx.send({ type: "image.modify", id, data: { caption: v, phase_id: cur?.phase_id ?? null } });
     });
-    const panel = row.querySelector<HTMLElement>("[data-ir-gearpanel]");
-    const openPanel = () => {
-      const img = ctx.images.get(id);
-      if (!panel || !img) return;
-      renderImageSettings(panel, img, {
-        isMB: ctx.isMB,
-        phases: ctx.phases,
-        send: ctx.send,
-        getMapCenter: ctx.map.getCenter.bind(ctx.map),
-        getMapZoom: ctx.map.getZoom.bind(ctx.map),
-        getCurrentPhaseId: ctx.getCurrentPhaseId,
-        placementsOf: (imageId) => [...ctx.placements.values()].filter((p) => p.image_id === imageId),
-        onChanged: () => render(),
-        onDeleted: () => {
-          openGear.delete(id);
-          render();
-        },
+    row.querySelector("[data-ir-place]")?.addEventListener("click", () => {
+      const c = ctx.map.getCenter();
+      ctx.send({
+        type: "placement.create",
+        data: { image_id: id, phase_id: ctx.getCurrentPhaseId() || null, world_x: c.lng, world_y: c.lat, ref_zoom: ctx.map.getZoom() },
       });
-    };
-    row.querySelector("[data-ir-gear]")?.addEventListener("click", () => {
-      if (!panel) return;
-      panel.hidden = !panel.hidden;
-      if (panel.hidden) openGear.delete(id);
-      else {
-        openGear.add(id);
-        openPanel();
-      }
     });
-    if (panel && !panel.hidden) openPanel();
+    row.querySelector("[data-ir-del]")?.addEventListener("click", async () => {
+      if (!(await confirmDialog(t("img.deleteConfirm"), { danger: true, trash: true, okLabel: t("common.delete") }))) return;
+      ctx.send({ type: "image.delete", id });
+      render();
+    });
   }
 
   function render(): void {
     if (!open) return;
-    if (isEditingImageNote()) return; // Notiz wird gerade getippt — kein destruktiver Rebuild
     const current = currentList();
     const other = otherLists();
     if (!current.length && !other.builder.length && !other.player.length) {

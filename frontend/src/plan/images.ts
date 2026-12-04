@@ -6,7 +6,7 @@ import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
 import { mountImageRail, IMAGE_DND_TYPE, IMAGE_MAX_MB } from "../imagerail";
-import { renderPlacementSettings } from "../imagePanel";
+import { openImageEdit } from "./imageEdit";
 import { openLightbox } from "../lightbox";
 import { appendTipRows } from "./tipRows";
 import type { PlanCtx } from "./ctx";
@@ -33,69 +33,15 @@ export function initImages(ctx: PlanCtx): void {
       const pp = map.project([p.world_x, p.world_y]);
       el.style.transform = `translate(${pp.x}px, ${pp.y}px) scale(${imageScale(p)})`;
     }
-    positionImgPopover();
   }
 
-  // ── Zahnrad-Popover direkt am Kartenbild (Name/Notiz/Phase/Skalieren/…) ──
-  // Zielt auf eine PLATZIERUNG (nicht das Bild selbst) — dasselbe Bild kann
-  // mehrfach/in mehreren Phasen platziert sein, jede Platzierung hat ihr eigenes
-  // Popover mit eigener Phase/Skalierung.
-  let imgPopoverId: string | null = null;
-  let imgPopoverEl: HTMLElement | null = null;
-  function closeImgPopover(): void {
-    imgPopoverEl?.remove();
-    imgPopoverEl = null;
-    imgPopoverId = null;
-  }
-  function positionImgPopover(): void {
-    if (!imgPopoverEl || !imgPopoverId) return;
-    const p = placements.get(imgPopoverId);
-    if (!p) {
-      closeImgPopover();
-      return;
-    }
-    const pp = map.project([p.world_x, p.world_y]);
-    const w = p.map_width * imageScale(p);
-    const mr = map.getContainer().getBoundingClientRect();
-    const rr = root.getBoundingClientRect();
-    const ox = mr.left - rr.left;
-    const oy = mr.top - rr.top;
-    const popW = imgPopoverEl.offsetWidth || 304;
-    let left = ox + pp.x + w / 2 + 10;
-    left = Math.max(8, Math.min(left, rr.width - popW - 8));
-    const top = Math.max(8, oy + pp.y - 10);
-    imgPopoverEl.style.left = `${left}px`;
-    imgPopoverEl.style.top = `${top}px`;
-  }
-  function toggleImgPopover(placementId: string): void {
-    if (imgPopoverId === placementId) {
-      closeImgPopover();
-      return;
-    }
+  // Zahnrad am Kartenbild: Dialog „Bild bearbeiten“ für diese PLATZIERUNG (dasselbe Bild kann mehrfach/in
+  // mehreren Phasen platziert sein, jede Platzierung hat ihre eigene Phase und Skalierung).
+  function openImageDialog(placementId: string): void {
     const p = placements.get(placementId);
     const img = p ? images.get(p.image_id) : undefined;
     if (!p || !img) return;
-    closeImgPopover();
-    imgPopoverId = placementId;
-    const el = document.createElement("div");
-    el.className = "img-popover";
-    el.innerHTML = `
-      <div class="img-popover-head">
-        <input data-ip-cap value="${esc(img.caption)}" placeholder="${t("img.caption")}" title="${t("img.captionHint")}" />
-        <button class="icon-btn" data-ip-close title="${t("lightbox.close")}">${icon("x", 14)}</button>
-      </div>
-      <div data-ip-body></div>`;
-    root.appendChild(el);
-    imgPopoverEl = el;
-    el.querySelector<HTMLInputElement>("[data-ip-cap]")!.addEventListener("change", (e) => {
-      const v = (e.target as HTMLInputElement).value;
-      const curImg = images.get(img.id);
-      if (curImg) curImg.caption = v;
-      socket.send({ type: "image.modify", id: img.id, data: { caption: v, phase_id: curImg?.phase_id ?? null } });
-      renderMapImages();
-    });
-    el.querySelector("[data-ip-close]")!.addEventListener("click", () => closeImgPopover());
-    renderPlacementSettings(el.querySelector<HTMLElement>("[data-ip-body]")!, p, {
+    openImageEdit(p, img, {
       isMB,
       phases,
       send: (m) => socket.send(m),
@@ -104,9 +50,7 @@ export function initImages(ctx: PlanCtx): void {
         renderMapImages();
         imageRail?.refresh();
       },
-      onDeleted: () => closeImgPopover(),
     });
-    positionImgPopover();
   }
   // Hover: Name / Notiz / Ersteller / Phase des Kartenbilds (analog Marker-Hover).
   const imgHoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, anchor: "bottom", className: "mk-popup ws-palette" });
@@ -196,7 +140,7 @@ export function initImages(ctx: PlanCtx): void {
       });
       el.querySelector("[data-imggear]")?.addEventListener("click", (ev) => {
         ev.stopPropagation();
-        toggleImgPopover(p.id);
+        openImageDialog(p.id);
       });
       el.querySelector("[data-imgx]")?.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -285,24 +229,9 @@ export function initImages(ctx: PlanCtx): void {
     if (!imgDragId && !ctx.imgResizingId) positionImages();
   });
   phaseListeners.push(() => {
-    closeImgPopover();
+    document.querySelector(".img-edit-dlg")?.remove();
     renderMapImages();
   });
-  document.addEventListener(
-    "mousedown",
-    (e) => {
-      const t2 = e.target as HTMLElement;
-      if (imgPopoverEl && !imgPopoverEl.contains(t2) && !t2.closest("[data-imggear]")) closeImgPopover();
-    },
-    { signal: sig },
-  );
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape" && imgPopoverEl) closeImgPopover();
-    },
-    { signal: sig },
-  );
   renderMapImages();
 
   // Drag&Drop aus der Bild-Sidebar auf die Karte -> neue Platzierung anlegen
