@@ -105,7 +105,7 @@ export function groupByCategory(entries: CatalogEntry[]): CatalogCategory[] {
 }
 
 /** Öffentliche Links laden die Kataloge über den Link statt über die Anmeldung. */
-const catBase = (): string => (pubMode.token ? `/api/public/plans/${pubMode.token}/catalog` : "/api/catalog");
+const catBase = (): string => (pubMode.token ? `/public/plans/${pubMode.token}/catalog` : "/api/catalog");
 
 async function tryFetch<T>(url: string): Promise<T | null> {
   try {
