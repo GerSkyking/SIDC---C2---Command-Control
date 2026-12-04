@@ -2,15 +2,12 @@
 // und der öffentlichen Ansicht genutzt. Keine Abhängigkeiten.
 import { icon } from "./icons";
 import { t } from "./i18n";
-import { esc } from "./esc";
 
 export interface LightboxItem {
   url: string;
   caption?: string;
-  /** Kurze Beschreibung (einfacher Text), erscheint in einer eigenen Scrollbox unter dem Bild. */
+  /** Kurze Beschreibung (einfacher Text), steht unter der Beschriftung. Bearbeitet wird sie im Bild-Dialog. */
   note?: string;
-  /** Wenn gesetzt, ist die Notiz direkt im Lightbox editierbar (600ms-Debounce + Blur-Flush). */
-  onNoteSave?: (note: string) => void;
 }
 
 let open: HTMLElement | null = null;
@@ -35,40 +32,15 @@ export function openLightbox(items: LightboxItem[], start = 0): void {
   const img = back.querySelector<HTMLImageElement>(".lb-img")!;
   const cap = back.querySelector<HTMLElement>(".lb-cap")!;
   const noteEl = back.querySelector<HTMLElement>(".lb-note")!;
-  let noteTimer = 0;
-  // Ungespeicherte Notiz-Änderung (innerhalb der Debounce-Zeit) sofort sichern —
-  // beim Blättern zum nächsten Bild oder beim Schließen.
-  const flushNote = () => {
-    window.clearTimeout(noteTimer);
-    const it = items[idx];
-    const ta = noteEl.querySelector<HTMLTextAreaElement>(".lb-note-edit");
-    if (ta && it.onNoteSave) {
-      it.note = ta.value;
-      it.onNoteSave(ta.value);
-    }
-  };
   const show = () => {
     const it = items[idx];
     img.src = it.url;
     cap.textContent = it.caption || "";
     cap.hidden = !it.caption;
-    if (it.onNoteSave) {
-      noteEl.hidden = false;
-      noteEl.innerHTML =
-        `<textarea class="lb-note-edit" placeholder="${t("img.noteHint")}">${esc(it.note || "")}</textarea>`;
-      const ta = noteEl.querySelector<HTMLTextAreaElement>(".lb-note-edit")!;
-      ta.addEventListener("input", () => {
-        window.clearTimeout(noteTimer);
-        noteTimer = window.setTimeout(flushNote, 600);
-      });
-      ta.addEventListener("blur", flushNote);
-    } else {
-      noteEl.textContent = it.note || "";
-      noteEl.hidden = !it.note;
-    }
+    noteEl.textContent = it.note || "";
+    noteEl.hidden = !it.note;
   };
   const step = (d: number) => {
-    flushNote();
     idx = (idx + d + items.length) % items.length;
     show();
   };
@@ -96,7 +68,6 @@ export function openLightbox(items: LightboxItem[], start = 0): void {
   document.addEventListener("keydown", onKey, true);
   (back as unknown as { _cleanup: () => void })._cleanup = () => {
     document.removeEventListener("keydown", onKey, true);
-    flushNote();
   };
 
   back.setAttribute("role", "dialog");

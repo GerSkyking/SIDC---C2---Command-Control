@@ -128,13 +128,6 @@ export function initImages(ctx: PlanCtx): void {
             url: api.planImageUrl(planId, i.id),
             caption: i.caption || i.filename,
             note: i.note,
-            onNoteSave: canEdit
-              ? (v) => {
-                  const cur = images.get(i.id);
-                  if (cur) cur.note = v;
-                  socket.send({ type: "image.modify", id: i.id, data: { note: v, phase_id: cur?.phase_id ?? null } });
-                }
-              : undefined,
           },
         ]);
       });

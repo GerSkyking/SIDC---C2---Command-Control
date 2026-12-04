@@ -178,13 +178,6 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
         url: api.planImageUrl(ctx.planId, x.id),
         caption: x.caption || x.filename,
         note: x.note,
-        onNoteSave: ctx.canEdit
-          ? (v: string) => {
-              const cur = ctx.images.get(x.id);
-              if (cur) cur.note = v;
-              ctx.send({ type: "image.modify", id: x.id, data: { note: v, phase_id: cur?.phase_id ?? null } });
-            }
-          : undefined,
       }));
       ctx.onOpenLightbox(items, order.findIndex((x) => x.id === id));
     });
