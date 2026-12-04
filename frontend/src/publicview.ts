@@ -27,7 +27,9 @@ import { autoRangeFill } from "./rangeFill";
 import { shotOptsMarkup, wireShotOpts, renderMapCanvas, mimeExt } from "./screenshot";
 import { openLightbox } from "./lightbox";
 import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon, wireStripScroll } from "./ribbon";
-import { parseNaive } from "./plan/geo";
+import { lineDraftFC, parseNaive } from "./plan/geo";
+import { AREA_CLOSE_PX } from "./plan/ctx";
+import { defaultAreaFill } from "./plan/strokeArea";
 import type { ImagePlacement, PlanImage as PubImage } from "./api";
 import {
   addDotLayers,
@@ -225,6 +227,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     </div>` : ""}
     <div class="hud ws-palette" id="hud"><div class="hud-vals"><span class="hud-k">X</span><span class="hud-v" data-hud="x">–</span><span class="hud-k">Y</span><span class="hud-v" data-hud="y">–</span></div></div>
     <button class="line-done ws-palette" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
+    <button class="line-done line-gear line-del ws-palette" id="strokeDel" title="${t("line.delete")}" hidden>${icon("trash", 16)}</button>
     <div class="mk-scale ws-palette" id="mkScale" role="group" aria-label="${t("scale.title")}">
       <div class="mk-scale-row" title="${t("marker.scaleLocal")}">
         ${icon("marker", 13)}
@@ -695,6 +698,19 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
       source: "linedraft",
       paint: { "line-color": "#4c8dff", "line-width": 2, "line-dasharray": [2, 1] },
     });
+    map.addLayer({
+      id: "linedraft-pts",
+      type: "circle",
+      source: "linedraft",
+      filter: ["==", ["geometry-type"], "Point"],
+      // Startpunkt grün und größer, sobald ein Klick die Linie zur Fläche schließen würde (wie im Plan)
+      paint: {
+        "circle-radius": ["case", ["get", "hot"], 9, ["get", "first"], 5.5, 4],
+        "circle-color": ["case", ["get", "hot"], "#3ddc84", "#4c8dff"],
+        "circle-stroke-color": "#fff",
+        "circle-stroke-width": ["case", ["get", "hot"], 2, 1],
+      },
+    });
 
     map.addSource("peers", { type: "geojson", data: peerFC() });
     map.addLayer({
@@ -1072,43 +1088,74 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   const cid = () => Math.random().toString(36).slice(2);
   let linePts: [number, number][] = [];
   const lineDoneBtn = root.querySelector<HTMLButtonElement>("#lineDone")!;
+  const lineDelBtn = root.querySelector<HTMLButtonElement>("#strokeDel")!;
+  let lineCursor: [number, number] | null = null;
+  const nearStart = (p: [number, number] | null): boolean => {
+    if (!p || linePts.length < 3) return false;
+    const a = map.project(linePts[0]);
+    const b = map.project(p);
+    return Math.hypot(a.x - b.x, a.y - b.y) <= AREA_CLOSE_PX;
+  };
   const refreshLineDraft = () => {
     const src = map.getSource("linedraft") as GeoJSONSource | undefined;
-    if (src)
-      src.setData({
-        type: "FeatureCollection",
-        features:
-          linePts.length >= 2
-            ? [{ type: "Feature", geometry: { type: "LineString", coordinates: linePts }, properties: {} }]
-            : [],
-      });
+    src?.setData(lineDraftFC(linePts, lineCursor, nearStart(lineCursor)));
     if (mode === "line" && linePts.length >= 2) {
+      // Knopfgruppe mittig über dem letzten Punkt: Haken · Verwerfen (wie im Plan)
       const p = map.project(linePts[linePts.length - 1]);
       const mr = map.getContainer().getBoundingClientRect();
       const rr = root.getBoundingClientRect();
+      const bx = mr.left - rr.left + p.x;
+      const by = mr.top - rr.top + p.y;
       lineDoneBtn.hidden = false;
-      lineDoneBtn.style.left = `${Math.round(mr.left - rr.left + p.x - 16)}px`;
-      lineDoneBtn.style.top = `${Math.round(mr.top - rr.top + p.y - 46)}px`;
-    } else lineDoneBtn.hidden = true;
+      lineDelBtn.hidden = false;
+      lineDoneBtn.style.left = `${Math.round(bx - 35)}px`;
+      lineDelBtn.style.left = `${Math.round(bx + 3)}px`;
+      lineDoneBtn.style.top = lineDelBtn.style.top = `${Math.round(by - 50)}px`;
+    } else {
+      lineDoneBtn.hidden = true;
+      lineDelBtn.hidden = true;
+    }
   };
-  const finishLine = () => {
+  const finishLine = (closed = false) => {
     if (linePts.length >= 2)
       wsSend({
         type: "stroke.commit",
         cid: cid(),
-        data: { kind: "phaseline", points: linePts, color: lineColor, width: lineWidth, phase_id: currentPhaseId || null },
+        data: {
+          kind: "phaseline",
+          points: linePts,
+          color: lineColor,
+          width: lineWidth,
+          phase_id: currentPhaseId || null,
+          ...(closed ? { closed: true, name: "", ai_text: "", sidc: "", ...defaultAreaFill() } : {}),
+        },
       });
     linePts = [];
+    lineCursor = null;
     refreshLineDraft();
   };
-  lineDoneBtn.addEventListener("click", finishLine);
+  lineDelBtn.addEventListener("click", () => {
+    linePts = [];
+    lineCursor = null;
+    refreshLineDraft();
+  });
+  lineDoneBtn.addEventListener("click", () => finishLine());
   map.on("move", refreshLineDraft);
 
   map.on("mousemove", (e) => {
     if (mode === "point") sendCursor(e.lngLat.lng, e.lngLat.lat);
+    if (mode === "line" && linePts.length) {
+      lineCursor = [e.lngLat.lng, e.lngLat.lat];
+      refreshLineDraft();
+    }
   });
   map.on("click", (e) => {
     if (mode === "line") {
+      // Klick nahe am Startpunkt (ab 3 Punkten) schließt die Linie zur Fläche
+      if (nearStart([e.lngLat.lng, e.lngLat.lat])) {
+        finishLine(true);
+        return;
+      }
       linePts.push([e.lngLat.lng, e.lngLat.lat]);
       refreshLineDraft();
     }
