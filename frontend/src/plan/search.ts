@@ -489,7 +489,7 @@ export function initSearch(ctx: PlanCtx): void {
   document.addEventListener(
     "keydown",
     (e) => {
-      if (document.querySelector(".edit-modal, .wiz-backdrop")) return; // Dialog offen
+      if (document.querySelector(".edit-modal, .wiz-backdrop, dialog[open]")) return; // Dialog offen
       if (root.classList.contains("presenting")) return;
       const k = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === "f") {

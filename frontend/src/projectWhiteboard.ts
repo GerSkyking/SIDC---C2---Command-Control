@@ -7,10 +7,10 @@ import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { findRefCodes, refChipHtml } from "./md";
-import { confirmDialog, toast, toastError } from "./notify";
+import { confirmDialog, formDialog, toast, toastError } from "./notify";
 import { copyBtn, onDeepLink, takeDeepLink, wireCopyButtons, wireRefChips } from "./projectRefs";
 import { type ProjCtx, dragWith, modalOpen, startPolling } from "./projectUtil";
-import { hoverHint } from "./ui";
+import { creationChoice, hoverHint } from "./ui";
 
 const COLORS: NoteColor[] = ["yellow", "green", "blue", "pink", "orange", "gray"];
 const MIN_W = 140;
@@ -344,39 +344,27 @@ export function mountWhiteboard(host: HTMLElement, ctx: ProjCtx): void {
   /** Auswahl-Dialog; Rückgabe: Wert, "" = Verknüpfung entfernen, null = abgebrochen */
   const pickDialog = (title: string, options: { value: string; label: string }[], current: string): Promise<string | null> =>
     new Promise((resolve) => {
-      const back = document.createElement("div");
-      back.className = "edit-modal";
-      back.innerHTML = `<div class="card stack" style="width:min(26rem,94vw)">
-        <h1 style="margin:0;font-size:1.05rem"></h1>
-        <select data-sel size="${Math.min(10, Math.max(4, options.length))}" style="width:100%" aria-label="${esc(title)}">${options
-          .map((o) => `<option value="${esc(o.value)}" ${o.value === current ? "selected" : ""}>${esc(o.label)}</option>`)
-          .join("")}</select>
-        ${options.length ? "" : `<p class="muted" style="margin:0">${t("proj.wb.pickEmpty")}</p>`}
-        <div class="row" style="justify-content:flex-end;gap:.5rem">
-          ${current ? `<button data-clear class="danger">${t("proj.wb.unlink")}</button><span class="grow"></span>` : ""}
-          <button data-c>${t("common.cancel")}</button>
-          <button class="primary" data-ok>${t("common.ok")}</button>
-        </div></div>`;
-      back.querySelector("h1")!.textContent = title;
-      document.body.appendChild(back);
-      const sel = back.querySelector<HTMLSelectElement>("[data-sel]")!;
-      const done = (v: string | null) => {
-        back.remove();
-        resolve(v);
-      };
-      back.addEventListener("mousedown", (e) => e.target === back && done(null));
-      back.querySelector("[data-c]")!.addEventListener("click", () => done(null));
-      back.querySelector("[data-clear]")?.addEventListener("click", () => done(""));
-      back.querySelector("[data-ok]")!.addEventListener("click", () => done(sel.value || null));
-      sel.addEventListener("dblclick", () => sel.value && done(sel.value));
-      back.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") done(null);
-        else if (e.key === "Enter") {
-          e.preventDefault();
-          done(sel.value || null);
-        }
+      const all = current ? [{ value: "", label: t("proj.wb.unlink") }, ...options] : options;
+      const { dialog, form, close } = formDialog({
+        title,
+        okLabel: t("common.apply"),
+        cls: "wb-pick",
+        body: options.length
+          ? `<fieldset class="plan-create-options"><legend class="visually-hidden">${esc(title)}</legend>
+              <div class="plan-create-list">${all.map((o) => creationChoice("wb-pick", o.value, o.label, o.value === current && !!current)).join("")}</div></fieldset>`
+          : `<p class="muted">${t("proj.wb.pickEmpty")}</p>`,
       });
-      setTimeout(() => sel.focus(), 0);
+      let result: string | null = null;
+      dialog.addEventListener("close", () => resolve(result));
+      dialog.querySelector<HTMLInputElement>("input:checked")?.focus();
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const v = dialog.querySelector<HTMLInputElement>("input:checked")?.value;
+        if (v === undefined) return;
+        result = v;
+        close();
+      });
+      dialog.querySelectorAll<HTMLInputElement>("input[type=radio]").forEach((r) => r.addEventListener("dblclick", () => form.requestSubmit()));
     });
   const statusLabel = (s: string) => t("proj.col." + s);
   const linkTask = async (n: ProjectNote) => {

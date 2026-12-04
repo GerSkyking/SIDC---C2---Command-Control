@@ -199,7 +199,7 @@ export function initToolbar(ctx: PlanCtx): void {
     tint: m.tint || "",
   });
   const onHotkey = (ev: KeyboardEvent) => {
-    if (document.querySelector(".edit-modal, .wiz-backdrop")) return; // Dialog offen
+    if (document.querySelector(".edit-modal, .wiz-backdrop, dialog[open]")) return; // Dialog offen
     const a = actionForKey(ev);
     if (!a) return;
     const tb = (id: string) => toolbar.querySelector<HTMLButtonElement>(id);

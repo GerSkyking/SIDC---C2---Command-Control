@@ -8,7 +8,7 @@ import { esc } from "../esc";
 import { phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
 import { cid } from "../ws";
 import { api } from "../api";
-import { toast, toastError } from "../notify";
+import { formDialog, toast, toastError } from "../notify";
 import { STAR_SVG, ZEUS_DEFAULT_H, type Annot, type PlanCtx } from "./ctx";
 import { fmtInput, parseUtc } from "./geo";
 import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
@@ -440,44 +440,38 @@ export function initAnnots(ctx: PlanCtx): void {
   function deleteStarDialog(id: string, head: string): void {
     const targets = [...head.matchAll(/\{\{(doc|task|note):([0-9a-f]{32})\}\}/g)].map((m) => ({ kind: m[1], id: m[2] }));
     const canProject = !!projectId && targets.length > 0;
-    const back = document.createElement("div");
-    back.className = "edit-modal";
-    back.setAttribute("role", "dialog");
-    back.setAttribute("aria-modal", "true");
-    back.innerHTML = `<div class="card stack" style="width:min(26rem,94vw)">
-      <h1 style="margin:0;font-size:1.05rem">${t("star.del.title")}</h1>
-      <p class="muted" style="margin:0">${t(canProject ? "star.del.msg" : "star.del.msgMap")}</p>
-      <div class="stack" style="gap:.4rem">
-        <button class="danger" data-map>${icon("trash", 16)} ${t("star.del.mapOnly")}</button>
-        ${canProject ? `<button class="danger" data-proj>${icon("trash", 16)} ${t("star.del.withProject")}</button>` : ""}
-        <button data-c>${t("common.cancel")}</button>
-      </div></div>`;
-    document.body.appendChild(back);
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") close();
-    };
-    const close = (): void => {
-      document.removeEventListener("keydown", onKey, true);
-      back.remove();
-    };
-    document.addEventListener("keydown", onKey, true);
-    back.addEventListener("mousedown", (e) => e.target === back && close());
-    back.querySelector("[data-c]")!.addEventListener("click", close);
-    back.querySelector("[data-map]")!.addEventListener("click", () => {
-      close();
-      socket.send({ type: "annotation.delete", id });
+    const { form, close } = formDialog({
+      title: t("star.del.title"),
+      okLabel: t("common.delete"),
+      okIcon: "trash",
+      danger: true,
+      body: `<p class="app-dialog-msg">${t(canProject ? "star.del.msg" : "star.del.msgMap")}</p>
+        ${
+          canProject
+            ? `<fieldset class="plan-create-options"><legend class="visually-hidden">${t("star.del.title")}</legend><div class="plan-create-list">
+                <label class="plan-create-choice"><input type="radio" name="sd" value="map" checked /><span>${t("star.del.mapOnly")}</span></label>
+                <label class="plan-create-choice"><input type="radio" name="sd" value="proj" /><span>${t("star.del.withProject")}</span></label>
+              </div></fieldset>`
+            : ""
+        }`,
     });
-    back.querySelector("[data-proj]")?.addEventListener("click", async () => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const withProject = form.querySelector<HTMLInputElement>("input[name=sd]:checked")?.value === "proj";
       close();
+      if (!withProject) {
+        socket.send({ type: "annotation.delete", id });
+        return;
+      }
       let failed = false;
       for (const tg of targets) {
         try {
           if (tg.kind === "doc") await api.deleteProjectDoc(projectId!, tg.id);
           else if (tg.kind === "task") await api.deleteProjectTask(projectId!, tg.id);
           else await api.deleteProjectNote(projectId!, tg.id);
-        } catch (e) {
+        } catch (err) {
           failed = true;
-          toastError(e);
+          toastError(err);
         }
       }
       if (!failed) toast(t("star.del.done"), { kind: "success" });
@@ -635,6 +629,7 @@ export function initAnnots(ctx: PlanCtx): void {
     readAnnotVis,
     createAnnotAt,
     starColorHtml,
+    starColorMke,
     wireStarColor,
     readStarColor,
   });

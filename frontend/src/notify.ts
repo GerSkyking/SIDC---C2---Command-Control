@@ -137,6 +137,48 @@ function smallDialog(inner: string): { dialog: HTMLDialogElement; finish: () => 
   return { dialog, finish };
 }
 
+export interface FormDialogOpts {
+  title: string;
+  /** Inhalt des Rumpfes; Felder als `.field` (Label + Eingabe) */
+  body: string;
+  /** Beschriftung der Hauptaktion rechts; weglassen = nur „Schließen“ */
+  okLabel?: string;
+  okIcon?: string;
+  danger?: boolean;
+  /** statt „Abbrechen“ links, z. B. „Schließen“ */
+  cancelLabel?: string;
+  cls?: string;
+}
+
+/**
+ * Gemeinsames Formular-Fenster im Stil der Arbeitsbereich-Dialoge (plan-create): Kopf mit Titel und ✕,
+ * Rumpf, Fußzeile mit „Abbrechen“ links und der Aktion rechts. Der Aufrufer hängt sich an `submit` (Aktion)
+ * und `close` (Aufräumen) und öffnet nichts selbst: Das Fenster ist schon modal geöffnet.
+ * Esc, ✕, „Abbrechen“ und Klick daneben schließen; der Fokus geht an den Auslöser zurück.
+ */
+export function formDialog(o: FormDialogOpts): { dialog: HTMLDialogElement; form: HTMLFormElement; ok: HTMLButtonElement | null; close: () => void } {
+  const id = `app-dlg-${++dialogSeq}`;
+  const { dialog, finish } = smallDialog(`<form class="plan-create-form" novalidate>
+      <header class="plan-create-head"><h2 id="${id}-t">${esc(o.title)}</h2>
+        <button type="button" class="icon-btn" data-c aria-label="${t("common.close")}" title="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body app-dialog-body project-create-fields">${o.body}</div>
+      <footer class="plan-create-foot">
+        <button type="button" data-c>${esc(o.cancelLabel ?? (o.okLabel ? t("common.cancel") : t("common.close")))}</button>
+        ${o.okLabel ? `<button type="submit" class="${o.danger ? "danger" : "primary"}" data-ok>${o.okIcon ? icon(o.okIcon, 16) + " " : ""}${esc(o.okLabel)}</button>` : ""}
+      </footer></form>`);
+  dialog.classList.add("form-dialog");
+  if (o.cls) dialog.classList.add(...o.cls.split(" "));
+  dialog.setAttribute("aria-labelledby", `${id}-t`);
+  const close = () => finish();
+  dialog.addEventListener("close", finish);
+  dialog.addEventListener("mousedown", (e) => e.target === dialog && close());
+  dialog.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", close));
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>("input:not([type=hidden]), select, textarea")?.focus();
+  return { dialog, form: dialog.querySelector("form")!, ok: dialog.querySelector<HTMLButtonElement>("[data-ok]"), close };
+}
+
 let dialogSeq = 0;
 
 export function confirmDialog(message: string, opts: ConfirmOpts = {}): Promise<boolean> {

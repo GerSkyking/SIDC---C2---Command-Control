@@ -2,13 +2,14 @@
 import { api } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
-import { a11yModal, toast, toastError } from "./notify";
+import { formDialog, toast, toastError } from "./notify";
+import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { hoverHint } from "./ui";
 
 function codeBox(code: string, mins: number): string {
-  return `<div class="brg-code"><div class="row" style="gap:.5rem"><code>${esc(code)}</code><button data-copy="${esc(code)}">${t("brg.copy")}</button></div>
-    <span class="muted" style="font-size:.78rem">${t("brg.codeHint").replace("{m}", String(mins))}</span></div>`;
+  return `<div class="brg-code"><code>${esc(code)}</code><button type="button" data-copy="${esc(code)}">${t("brg.copy")}</button></div>
+    <small class="muted">${t("brg.codeHint").replace("{m}", String(mins))}</small>`;
 }
 
 /** Kopieren-Knöpfe in `root` verdrahten (nach dem Einfügen von codeBox aufrufen). */
@@ -59,44 +60,45 @@ export function mountAccountLinks(host: HTMLElement): void {
 /** Chat-Kopf: Gruppen-Chat mit Discord-Kanälen verbinden / Verbindungen lösen. */
 export async function openBridgeDialog(conversationId: string, name: string): Promise<void> {
   const me = await api.bridgeMe().catch(() => null);
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack" style="width:min(30rem,94vw)">
-    <h1 style="margin:0;font-size:1.05rem">${t("brg.title")} – ${esc(name)}</h1>
-    ${me?.enabled ? "" : `<p class="error">${t("brg.off")}</p>`}
-    <div data-links></div>
-    <p class="muted" style="font-size:.8rem;margin:0">${t("brg.chanHint")}</p>
-    <div data-out></div>
-    <div class="row" style="justify-content:flex-end;gap:.4rem"><button data-code ${me?.enabled ? "" : "disabled"}>${t("brg.newCode")}</button><button data-c>${t("common.close")}</button></div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, t("brg.title"));
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.addEventListener("keydown", (e) => e.key === "Escape" && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
+  const { dialog: back, form, ok } = formDialog({
+    title: `${t("brg.title")} – ${name}`,
+    okLabel: t("brg.newCode"),
+    cancelLabel: t("common.close"),
+    cls: "brg-dlg",
+    body: `${me?.enabled ? "" : `<p class="create-msg" role="alert">${t("brg.off")}</p>`}
+      <div class="field"><div class="brg-head"><h3 class="brg-h">${t("brg.channels")}</h3><span data-hint></span></div>
+        <div class="brg-links" data-links></div></div>
+      <div data-out></div>`,
+  });
+  back.querySelector("[data-hint]")!.replaceWith(hoverHint(t("brg.chanHint")));
+  if (ok && !me?.enabled) ok.disabled = true;
   const links = back.querySelector<HTMLElement>("[data-links]")!;
   const load = async () => {
     const rows = await api.bridgeLinks(conversationId).catch(() => []);
-    links.innerHTML = rows.length
-      ? rows
-          .map((r) => `<div class="row" style="gap:.4rem"><span class="grow">${esc(r.provider)} · ${r.channel_name ? `${esc(r.group_name)} #${esc(r.channel_name)}` : `<span class="muted">${esc(r.external_id)}</span>`}</span><button class="icon-btn" data-rm="${esc(r.id)}" title="${t("brg.remove")}">×</button></div>`)
-          .join("")
-      : `<p class="muted" style="font-size:.82rem">${t("brg.none")}</p>`;
-    links.querySelectorAll<HTMLElement>("[data-rm]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        await api.bridgeDeleteLink(b.dataset.rm!).catch(toastError);
+    links.innerHTML = rows.length ? "" : `<p class="muted brg-none">${t("brg.none")}</p>`;
+    for (const r of rows) {
+      const row = document.createElement("div");
+      row.className = "brg-row";
+      row.innerHTML = `<span class="tree-leaf-icon">${icon("link", 16)}</span><span class="brg-lbl">${esc(r.provider)} · ${
+        r.channel_name ? `${esc(r.group_name)} #${esc(r.channel_name)}` : `<span class="muted">${esc(r.external_id)}</span>`
+      }</span>`;
+      links.append(row);
+      rowActions(row, r.channel_name ?? r.external_id, action(t("brg.remove"), "x", "data-rm", true));
+      row.querySelector<HTMLElement>("[data-rm]")!.addEventListener("click", async () => {
+        await api.bridgeDeleteLink(r.id).catch(toastError);
         await load();
-      }),
-    );
+      });
+    }
   };
   void load();
-  back.querySelector("[data-code]")!.addEventListener("click", async () => {
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
     try {
       const r = await api.bridgeCode({ kind: "conv", conversation_id: conversationId });
       back.querySelector<HTMLElement>("[data-out]")!.innerHTML = codeBox(r.code, Math.round(r.expires_in / 60));
       wireCopy(back);
-    } catch (e) {
-      toastError(e);
+    } catch (err) {
+      toastError(err);
     }
   });
   // nach dem Einlösen des Codes zeigt sich die neue Verbindung hier

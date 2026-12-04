@@ -4,7 +4,7 @@ import { api, type PlanFolder, type PlanItem, type ProjectPlanItem } from "./api
 import { openAclEditor } from "./acl";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { confirmDialog, promptDialog, toastError } from "./notify";
+import { confirmDialog, formDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
 import { codeOf, copyCode } from "./projectRefs";
 import { hoverHint } from "./ui";
@@ -511,29 +511,21 @@ function cloneDialog(
     }
     return parts.join(" / ");
   };
-  const back = document.createElement("div");
-  back.className = "wiz-backdrop";
-  back.innerHTML = `
-    <div class="card stack" style="width:min(24rem,92vw)">
-      <h1 style="margin:0">${t("plans.cloneTitle")}</h1>
-      <label class="muted">${t("plans.cloneName")}</label>
-      <input id="cl-name" value="${esc(p.name)} (Kopie)" />
-      <label class="muted">${t("plans.cloneFolder")}</label>
-      <select id="cl-folder">
-        <option value="">${t("folder.root")}</option>
-        ${folders.map((f) => `<option value="${f.id}" ${f.id === p.folder_id ? "selected" : ""}>${esc(path(f))}</option>`).join("")}
-      </select>
-      <label title="${t("tip.plan.cloneAcl")}"><input type="checkbox" class="sw" role="switch" id="cl-acl" /> ${t("plans.cloneAcl")}</label>
-      <div class="row">
-        <button class="primary" id="cl-go">${t("plans.clone")}</button>
-        <button id="cl-x">${t("common.cancel")}</button>
-      </div>
-    </div>`;
-  document.body.appendChild(back);
-  const close = () => back.remove();
-  back.addEventListener("click", (e) => e.target === back && close());
-  back.querySelector("#cl-x")!.addEventListener("click", close);
-  back.querySelector("#cl-go")!.addEventListener("click", () => {
+  const { dialog: back, form, close } = formDialog({
+    title: t("plans.cloneTitle"),
+    okLabel: t("plans.clone"),
+    okIcon: "clone",
+    body: `<div class="field"><label for="cl-name">${t("plans.cloneName")}</label>
+        <input id="cl-name" maxlength="120" autocomplete="off" value="${esc(p.name)} (Kopie)" /></div>
+      <div class="field"><label for="cl-folder">${t("plans.cloneFolder")}</label>
+        <select id="cl-folder">
+          <option value="">${t("folder.root")}</option>
+          ${folders.map((f) => `<option value="${f.id}" ${f.id === p.folder_id ? "selected" : ""}>${esc(path(f))}</option>`).join("")}
+        </select></div>
+      <label class="chk" title="${t("tip.plan.cloneAcl")}"><input type="checkbox" class="sw" role="switch" id="cl-acl" /> <span>${t("plans.cloneAcl")}</span></label>`,
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
     const name = (back.querySelector("#cl-name") as HTMLInputElement).value.trim();
     if (!name) return;
     const folder = (back.querySelector("#cl-folder") as HTMLSelectElement).value || null;

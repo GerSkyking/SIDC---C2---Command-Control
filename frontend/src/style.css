@@ -180,7 +180,6 @@ select:disabled { cursor: default; opacity: .55; }
 .segmented .seg-btn.active { background: var(--accent); color: var(--accent-fg); }
 /* Fokus-/Auswahlrahmen nach innen statt nach außen */
 .segmented .seg-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
-.star-dlg .segmented .seg-btn.active { box-shadow: inset 0 0 0 2px var(--accent-fg); }
 .theme-switch { flex: none; }
 
 .center { min-height: 100vh; display: grid; place-items: center; padding: 2rem; }
@@ -832,9 +831,19 @@ select:disabled { cursor: default; opacity: .55; }
 .area-name-dlg [data-area-block][hidden] { display: none; }
 .star-why { display: flex; gap: 0.35rem; align-items: flex-start; margin: 0.4rem 0 0; font-size: 0.78rem;
   color: var(--muted); background: var(--surface-2); border-radius: var(--r-sm); padding: 0.35rem 0.5rem; }
-.star-dlg .seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.star-edit .seg-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .seg-btn.vis-mb.active { background: var(--star-mb); border-color: var(--star-mb); color: #fff; }
-.star-kinds { flex-wrap: wrap; }
+/* Stern-Dialog (plan/starDialog.ts): Art-Auswahl umbrechend, sonst wie die anderen Bearbeiten-Dialoge */
+.star-edit .star-kinds { flex-wrap: wrap; }
+.star-edit .star-kinds .seg-btn { flex: 1 1 8.5rem; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: .35rem; padding: 0 .75rem; }
+.star-edit [hidden] { display: none !important; }
+.star-edit .star-lbl { display: flex; align-items: center; gap: .3rem; }
+.star-edit .star-pickrow { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.mk-edit.star-edit .star-task { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.star-edit .star-task input, .star-edit .star-task select { width: 100%; }
+.star-edit textarea { min-height: 6rem; resize: vertical; }
+.star-edit .mke-head .ui-hint { margin-inline-start: .15rem; }
+@media (max-width: 34rem) { .star-edit .star-task { grid-template-columns: minmax(0, 1fr); } }
 .annot-tools { position: absolute; top: 2px; right: 2px; display: none; gap: 0.2rem;
   background: var(--surface); border-radius: var(--r-sm); }
 .annot:hover .annot-tools { display: flex; }
@@ -1507,8 +1516,24 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 .app-dialog { width: min(28rem, calc(100% - 2rem)); }
 .app-dialog .plan-create-body.app-dialog-body { min-height: 0; padding-block: 1.25rem; }
 .app-dialog-body .app-dialog-msg { margin: 0; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.5; }
-.app-dialog-body input { width: 100%; min-width: 0; }
+.app-dialog-body input:not([type="radio"], [type="checkbox"]) { width: 100%; min-width: 0; }
 .app-dialog .plan-create-foot button { display: inline-flex; align-items: center; gap: .35rem; }
+/* Gemeinsames Formularfenster (notify.ts formDialog): Felder untereinander, Listen ohne Rahmen */
+.form-dialog .plan-create-body.app-dialog-body { display: grid; gap: .9rem; align-content: start; }
+.form-dialog .app-dialog-body :is(input:not([type="radio"], [type="checkbox"]), select, textarea) { width: 100%; min-width: 0; }
+.form-dialog .app-dialog-body .field > label { font-weight: 600; font-size: .9rem; }
+.form-dialog .app-dialog-body .chk { display: flex; align-items: center; gap: .6rem; font-weight: 400; }
+.form-dialog .plan-create-options { margin: 0; padding: 0; border: 0; min-width: 0; }
+.wb-pick .plan-create-list { max-height: min(22rem, 50vh); overflow: auto; }
+.brg-dlg { width: min(32rem, calc(100% - 2rem)); }
+.brg-head { display: flex; align-items: center; gap: .35rem; }
+.brg-h { margin: 0; font-size: .9rem; font-weight: 600; }
+.brg-links { display: grid; }
+.brg-row { display: flex; align-items: center; gap: .6rem; padding: .35rem .15rem; border-bottom: 1px solid var(--border); }
+.brg-row:last-child { border-bottom: 0; }
+.brg-row .tree-leaf-icon { color: var(--muted); flex: none; display: inline-flex; }
+.brg-lbl { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.brg-none { margin: 0; font-size: .85rem; }
 .plan-create-form { --wizard-gutter: clamp(.875rem, 4vw, 1.5rem); }
 .plan-create-head,
 .plan-create-foot {
@@ -2546,7 +2571,7 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .sys-r input { flex: 1; min-width: 0; }
 .sys-r .link { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: .8rem; }
 
-.brg-code { display: flex; flex-direction: column; gap: .2rem; padding: .5rem; border-radius: 8px; background: var(--bg); border: 1px dashed var(--border); }
+.brg-code { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .55rem .75rem; border-radius: var(--r-sm); background: var(--surface-2); }
 .brg-code code { font-size: 1.05rem; letter-spacing: .06em; user-select: all; }
 
 /* ───────── Missionsbau-Werkzeuge: Verknüpfungs-Chips, Einfügen-/Suchfenster, Verzeichnis, Zeitleiste ───────── */
@@ -2851,15 +2876,9 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 .dir-star { color: var(--star); display: inline-flex; vertical-align: -2px; margin-right: 0.25rem; }
 .dir-star.star-mb { color: var(--star-mb); }
 /* Stern-Dialog + Sichtbarkeits-Block: Beschriftung über dem Feld, Felder volle Breite */
-.star-dlg > label, .star-dlg [data-ktask] label, .star-dlg [data-avmb] > label, .star-dlg [data-avphase] > label,
 .edit-modal [data-avmb] > label, .edit-modal [data-avphase] > label { display: block; }
-.star-dlg [data-ktask] label > select, .star-dlg [data-ktask] label > input { display: block; width: 100%; margin-top: 0.15rem; }
-.star-dlg > input, .star-dlg > textarea, .star-dlg [data-avmb] select, .star-dlg [data-avphase] select { width: 100%; }
-.star-dlg .seg-btn { display: inline-flex; align-items: center; gap: 0.3rem; }
-.star-dlg [data-avis], .edit-modal [data-avis] { display: flex; margin-top: 0.2rem; }
-.star-dlg [data-avis] .seg-btn, .edit-modal [data-avis] .seg-btn { flex: 1; }
-.star-sec { margin: 0.55rem 0 0.2rem; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.star-dlg [hidden] { display: none !important; }
+.edit-modal [data-avis] { display: flex; margin-top: 0.2rem; }
+.edit-modal [data-avis] .seg-btn { flex: 1; }
 /* Bereich um einen Pin: Leiste am Zeichnen/Bearbeiten (übernehmen, neu zeichnen, entfernen) */
 .area-bar { position: absolute; z-index: 6; display: flex; gap: 0.2rem; padding: 0.15rem; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: var(--shadow); }
@@ -2874,7 +2893,6 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 .area-style input[type="color"] { width: 100%; }
 .area-bar .area-ok { background: var(--ok, #3ddc84); color: #fff; border-color: transparent; }
 .area-bar .area-del { color: var(--danger); }
-.star-area-chk { margin-top: 0.6rem; }
 .area-bar[hidden] { display: none; }
 
 /* ── Suche im Plan (plan/search.ts) ─────────────────────────────────────── */

@@ -2,7 +2,8 @@
 import type { ProjectSpace } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
-import { a11yModal } from "./notify";
+import { formDialog } from "./notify";
+import { hoverHint } from "./ui";
 
 export const DOC_TYPES = ["mission", "opord", "briefing", "character", "faction", "place", "scene"] as const;
 export type DocType = "" | (typeof DOC_TYPES)[number];
@@ -39,65 +40,58 @@ export interface NewDocChoice {
  */
 export function askNewDoc(opts: { type?: DocType; spaces?: boolean; space?: ProjectSpace } = {}): Promise<NewDocChoice | null> {
   return new Promise((resolve) => {
-    const back = document.createElement("div");
-    back.className = "edit-modal";
     const sel = opts.type ?? "";
-    back.innerHTML = `<div class="card stack" style="width:min(28rem,94vw)">
-      <h1 style="margin:0;font-size:1.05rem">${t("tpl.title")}</h1>
-      <div class="field"><label class="muted" for="nd-n">${t("tpl.name")}</label>
-        <input id="nd-n" maxlength="120" autocomplete="off" placeholder="${esc(t("proj.docs.namePhDoc"))}" /></div>
-      <div class="field"><label class="muted" for="nd-t">${t("tpl.template")}</label>
+    const { dialog: back, form, close } = formDialog({
+      title: t("tpl.title"),
+      okLabel: t("tpl.create"),
+      cls: "tpl-dlg",
+      body: `<div class="field"><label for="nd-n">${t("tpl.name")}</label>
+        <input id="nd-n" maxlength="120" autocomplete="off" aria-required="true" aria-describedby="nd-e" placeholder="${esc(t("proj.docs.namePhDoc"))}" /></div>
+      <div class="field"><div class="brg-head"><label for="nd-t">${t("tpl.template")}</label><span data-hint></span></div>
         <select id="nd-t">${["", ...DOC_TYPES]
           .map((ty) => `<option value="${ty}" ${ty === sel ? "selected" : ""}>${ty ? t("dt." + ty) : t("tpl.empty")}</option>`)
           .join("")}</select>
-        <small class="muted" id="nd-h" role="note"></small></div>
+</div>
       ${
         opts.spaces
-          ? `<div class="field"><label class="muted" for="nd-s">${t("tpl.space")}</label>
+          ? `<div class="field"><label for="nd-s">${t("tpl.space")}</label>
               <select id="nd-s"><option value="public" ${opts.space !== "builder" ? "selected" : ""}>${t("proj.tab.public")}</option>
               <option value="builder" ${opts.space === "builder" ? "selected" : ""}>${t("proj.tab.builder")}</option></select></div>`
           : ""
       }
-      <p class="error" id="nd-e" role="alert" hidden></p>
-      <div class="row" style="justify-content:flex-end;gap:.5rem">
-        <button data-c>${t("common.cancel")}</button>
-        <button class="primary" data-ok>${t("tpl.create")}</button>
-      </div></div>`;
-    document.body.appendChild(back);
-    a11yModal(back, t("tpl.title"));
+      <p class="create-msg" id="nd-e" role="status"></p>`,
+    });
     const nameEl = back.querySelector<HTMLInputElement>("#nd-n")!;
     const typeEl = back.querySelector<HTMLSelectElement>("#nd-t")!;
-    const hint = back.querySelector<HTMLElement>("#nd-h")!;
-    const paintHint = () => (hint.textContent = typeEl.value ? t("tpl.hint." + typeEl.value) : t("tpl.hint.empty"));
+    let hint = back.querySelector<HTMLElement>("[data-hint]")!;
+    const paintHint = () => {
+      const h = hoverHint(typeEl.value ? t("tpl.hint." + typeEl.value) : t("tpl.hint.empty"));
+      hint.replaceWith(h);
+      hint = h;
+    };
     typeEl.addEventListener("change", paintHint);
     paintHint();
-    const done = (v: NewDocChoice | null) => {
-      back.remove();
-      resolve(v);
-    };
-    const ok = () => {
+    let result: NewDocChoice | null = null;
+    back.addEventListener("close", () => resolve(result));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
       const name = nameEl.value.trim();
       if (!name) {
         nameEl.classList.add("invalid");
-        const e = back.querySelector<HTMLElement>("#nd-e")!;
-        e.textContent = t("tpl.needName");
-        e.hidden = false;
+        nameEl.setAttribute("aria-invalid", "true");
+        back.querySelector<HTMLElement>("#nd-e")!.textContent = t("tpl.needName");
         nameEl.focus();
         return;
       }
       const ty = typeEl.value;
-      done({ name, type: isDocType(ty) ? ty : "", space: back.querySelector<HTMLSelectElement>("#nd-s")?.value === "builder" ? "builder" : "public" });
-    };
-    back.addEventListener("mousedown", (e) => e.target === back && done(null));
-    back.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") done(null);
-      else if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
-        e.preventDefault(); // der Fokus-Rückgabe-Knopf soll den Tastendruck nicht noch einmal erhalten
-        ok();
-      }
+      result = { name, type: isDocType(ty) ? ty : "", space: back.querySelector<HTMLSelectElement>("#nd-s")?.value === "builder" ? "builder" : "public" };
+      close();
     });
-    back.querySelector("[data-c]")!.addEventListener("click", () => done(null));
-    back.querySelector("[data-ok]")!.addEventListener("click", ok);
-    setTimeout(() => nameEl.focus(), 0);
+    nameEl.addEventListener("input", () => {
+      nameEl.classList.remove("invalid");
+      nameEl.removeAttribute("aria-invalid");
+      back.querySelector<HTMLElement>("#nd-e")!.textContent = "";
+    });
+    nameEl.focus();
   });
 }

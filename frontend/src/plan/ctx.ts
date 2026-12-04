@@ -255,6 +255,7 @@ export interface PlanUi {
   wireAnnotVis: (host: HTMLElement) => void;
   readAnnotVis: (host: HTMLElement, a: Annot | null) => Record<string, unknown>;
   starColorHtml: (cur: string) => string;
+  starColorMke: (cur: string) => string;
   wireStarColor: (host: HTMLElement) => void;
   readStarColor: (host: HTMLElement) => string;
   createAnnotAt: (pos: LngLat2) => void;
@@ -340,6 +341,7 @@ export function createUi(): PlanUi {
     readAnnotVis: () => ({}),
     createAnnotAt: noop,
     starColorHtml: () => "",
+    starColorMke: () => "",
     wireStarColor: noop,
     readStarColor: () => "",
     refreshAreas: noop,
