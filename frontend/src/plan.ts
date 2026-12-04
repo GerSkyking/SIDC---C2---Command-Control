@@ -535,7 +535,11 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   initSearch(ctx); // auch für Nur-Lesen-Zugriff
 
   if (!canEdit) {
-    if (pub) initToolbar(ctx); // Link mit Lesen: Werkzeugleiste mit Karte bewegen und Zeigen, wie im Plan
+    if (pub) {
+      // Link mit Lesen: Werkzeugleiste, Zeigen und Rechtsklick-Menü wie im Plan
+      initToolbar(ctx);
+      initContextMenu(ctx);
+    }
     wirePanelView(root); // Ansicht → Bedienelemente (ohne Werkzeugleiste/Layer)
     return;
   }
