@@ -15,6 +15,7 @@ import { makeMovable } from "./movable";
 import { registerViewPanel, wirePanelView } from "./plan/panelView";
 import { wireColorBox } from "./plan/dots";
 import { anchorToolPanel } from "./plan/toolPanels";
+import { initPublicStrokeEdit } from "./publicStrokeEdit";
 import { appendTipRows } from "./plan/tipRows";
 import { loadPhaseLineStyle } from "./sidc/catalog";
 import { lngLatToWorld } from "./sidc/sidc";
@@ -667,6 +668,24 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   });
   const refreshPeers = () => (map.getSource("peers") as GeoJSONSource)?.setData(peerFC());
 
+  // Bestehende Linien/Flächen/Punkte bearbeiten und löschen (mit Zeichenrecht), wie im Plan
+  const strokeEdit = rights.edit
+    ? initPublicStrokeEdit({
+        map,
+        root,
+        strokes: strokes as unknown as Map<string, import("./publicStrokeEdit").PubStroke>,
+        phases,
+        send: (m) => ws.send(m),
+        canSelect: () => mode === "pan" || mode === "mmove" || (mode === "line" && !linePts.length),
+        colors: () => styleColors,
+        widths: () => styleWidths,
+        redraw: () => {
+          (map.getSource("s") as GeoJSONSource | undefined)?.setData(sFC());
+          refreshAreas();
+        },
+      })
+    : null;
+
   map.on("load", async () => {
     await Promise.all([...markers.values()].map(ensureIcon));
     void loadExtras();
@@ -690,6 +709,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     });
     // Einfache Punkte (Punkt-Werkzeug): Kreis + Text wie im Editor (unter den Markern)
     addDotLayers(map, "s", "s-dots");
+    strokeEdit?.addLayers();
 
     map.addSource("linedraft", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
     map.addLayer({
@@ -843,6 +863,7 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   const refreshS = () => {
     (map.getSource("s") as GeoJSONSource)?.setData(sFC());
     refreshAreas();
+    strokeEdit?.refresh();
     void refreshM(); // Flächen-Symbole sind Marker-Features
   };
   const refreshAll = () => {
@@ -1042,6 +1063,11 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
 
   // Linien-Stil (wie im Plan): Farbe + Stärke, Panel am Werkzeugknopf; nur mit Bearbeiten-Recht
   let lineColor = -256;
+  let styleColors: { name: string; red: number; green: number; blue: number; packedColor: number; isDefault: boolean }[] = [
+    { name: "Gelb", red: 255, green: 255, blue: 0, packedColor: -256, isDefault: true },
+    { name: "Rot", red: 255, green: 0, blue: 0, packedColor: -65536, isDefault: false },
+  ];
+  let styleWidths = [2, 4];
   let lineWidth = 2;
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle");
   if (lineStylePanel) {
@@ -1051,11 +1077,10 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
     void loadPhaseLineStyle()
       .catch(() => null)
       .then((ls) => {
-        const colors = ls?.colors ?? [
-          { name: "Gelb", red: 255, green: 255, blue: 0, packedColor: -256, isDefault: true },
-          { name: "Rot", red: 255, green: 0, blue: 0, packedColor: -65536, isDefault: false },
-        ];
-        const widths = [...new Set((ls?.widths ?? [{ width: 2, isDefault: true }, { width: 4, isDefault: false }]).map((w) => w.width))].sort((a, b) => a - b);
+        if (ls?.colors?.length) styleColors = ls.colors;
+        if (ls?.widths?.length) styleWidths = [...new Set(ls.widths.map((w) => w.width))].sort((a, b) => a - b);
+        const colors = styleColors;
+        const widths = styleWidths;
         lineColor = (colors.find((c) => c.isDefault) ?? colors[0]).packedColor;
         wireColorBox(lineStylePanel.querySelector<HTMLDivElement>("#lc")!, colors, () => lineColor, (c) => (lineColor = c));
         const lw = lineStylePanel.querySelector<HTMLInputElement>("#lw")!;
@@ -1151,6 +1176,8 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   });
   map.on("click", (e) => {
     if (mode === "line") {
+      // Klick auf eine bestehende Linie (ohne laufende Linie) wählt sie aus, statt einen Punkt zu setzen
+      if (strokeEdit && !linePts.length && map.queryRenderedFeatures(e.point, { layers: ["s", "s-dots", "pverts-hit", "pmids-hit"].filter((l) => map.getLayer(l)) }).length) return;
       // Klick nahe am Startpunkt (ab 3 Punkten) schließt die Linie zur Fläche
       if (nearStart([e.lngLat.lng, e.lngLat.lat])) {
         finishLine(true);
