@@ -1028,13 +1028,6 @@ label.chk input { width: auto; }
 .pimg.dragging { opacity: 0.7 !important; cursor: grabbing; }
 .pimg-rz { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px;
   cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); }
-.pimg-x, .pimg-gear { position: absolute; top: 2px; display: none; width: 1.4rem; height: 1.4rem;
-  padding: 0; place-items: center; background: rgba(0, 0, 0, 0.6); color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.3); border-radius: var(--r-sm); cursor: pointer; }
-.pimg-x { right: 2px; }
-.pimg-gear { right: 22px; }
-.pimg:hover .pimg-x, .pimg:hover .pimg-gear { display: grid; }
-.pimg-x:hover, .pimg-gear:hover { background: rgba(0, 0, 0, 0.85); }
 
 .img-rail { position: absolute; top: var(--topbar-h, 3.2rem); right: 0; bottom: 0;
   width: var(--rail-w, 300px); background: var(--surface); border-left: 1px solid var(--border);
@@ -1130,7 +1123,7 @@ body.rail-open .layers-panel:not(.mv-pinned) { right: calc(var(--rail-w, 300px) 
 
 /* ── Lösch-Symbole immer rot ─────────────────────────────────────────── */
 [data-del]:not(.danger), [data-delf], [data-delmap], [data-src-del], [data-delcat], [data-dellegal], [data-adel],
-[data-orm], [data-delfav], [data-is-del], [data-ps-del], .tl-del, .ir-del, .pimg-x, .line-del { color: var(--danger); }
+[data-orm], [data-delfav], [data-is-del], [data-ps-del], .tl-del, .ir-del, .line-del { color: var(--danger); }
 button.danger .ic { color: var(--danger); }
 
 /* ── Radierer: Kreis + Größen-Panel ──────────────────────────────────── */
@@ -1229,8 +1222,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 #tbMore { display: none; }
 @media (hover: none) {
   /* Hover-only-Bedienelemente sind per Touch nicht erreichbar → dauerhaft zeigen */
-  .annot-tools, .pimg-x, .pimg-gear { display: flex; }
-  .pimg-x, .pimg-gear { display: grid; }
+  .annot-tools { display: flex; }
   .tl-del { opacity: 1; pointer-events: auto; }
 }
 @media (max-width: 760px) {
