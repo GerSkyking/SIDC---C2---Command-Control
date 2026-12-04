@@ -18,7 +18,7 @@ from ..deps import DbDep
 from ..models import Annotation, ImagePlacement, Layer, Map, Marker, Phase, Plan, PlanImage, PublicShare, Stroke
 from ..services.maps_import import map_dir
 from ..services.realtime import hub
-from .live import _marker_out
+from .live import _author_of, _marker_out
 from .plans import _builder_phase_ids, _image_dict, _placement_dict, _stroke_dict, released_markers
 from ..ratelimit import hit_limit
 from .tiles import ENFUSION_LAYERS, build_style, read_tile
@@ -100,7 +100,7 @@ def public_snapshot(token: str, db: DbDep) -> dict:
         return pid in allow
 
     markers = [
-        _marker_out(m)
+        _marker_out(m, _author_of(db, m))
         for m in db.scalars(select(Marker).where(Marker.plan_id == plan.id))
         if ok(m.phase_id)
     ]
@@ -139,7 +139,7 @@ def public_snapshot(token: str, db: DbDep) -> dict:
         ],
         "markers": markers,
         "strokes": [
-            _stroke_dict(s)
+            {**_stroke_dict(s), "author": _author_of(db, s)}
             for s in db.scalars(select(Stroke).where(Stroke.plan_id == plan.id))
             if ok(s.phase_id)
         ],
@@ -344,14 +344,12 @@ async def public_live(websocket: WebSocket, token: str) -> None:
 
     def visible(msg: dict) -> dict | None:
         """Live-Updates wie der Snapshot filtern: Objekte außerhalb der Freigabe-Phasen
-        nicht ausliefern, interne Nutzernamen (author) entfernen."""
+        nicht ausliefern."""
         for key in ("marker", "stroke", "annotation", "image", "placement"):
             obj = msg.get(key)
             if isinstance(obj, dict):
                 if not phase_ok(obj.get("phase_id")):
                     return None
-                if "author" in obj:
-                    return {**msg, key: {k: v for k, v in obj.items() if k != "author"}}
         return msg
 
     async def watch_share() -> None:
