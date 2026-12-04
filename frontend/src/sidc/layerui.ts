@@ -16,6 +16,14 @@ export interface TplCtx {
   layerId?: string | null;
   phases?: PhaseOpt[];
   phaseId?: string | null;
+  /** alle zuordenbaren Phasen (Hauptphase) und die passenden Zusatzphasen zur gewählten Hauptphase */
+  allPhases?: PhaseOpt[];
+  planePhases?: (pid: string | null) => PhaseOpt[];
+  /** Bestehenden Marker im Baukasten anpassen: Werte vorbelegen, nur Symbol-Reiter, nichts merken */
+  edit?: { sidc: string; unit_text: string; ai_text: string; rotation_degrees: number };
+  /** Nur das Symbol wählen (z. B. ORBAT): keine Texte, Richtung, Darstellung und Zuordnung */
+  symbolOnly?: boolean;
+  title?: string;
   onClose?: () => void; // Dialog wurde geschlossen (egal ob mit oder ohne Auswahl)
 }
 
@@ -30,9 +38,23 @@ export function layerSelectHtml(attr: string, layers: LayerOpt[], selected: stri
   );
 }
 
-/** Aufklappbare Mehrfachauswahl (Checkboxen) für weitere Phasen. */
-export function phaseMultiHtml(attr: string, phases: PhaseOpt[], selected: string[], exclude?: string | null): string {
+/** Mehrfachauswahl (Checkboxen) für weitere Phasen: aufklappbar, oder mit ``inline``
+ * direkt als Kästchen-Liste (Bearbeiten-Dialoge mit genug Platz). */
+export function phaseMultiHtml(attr: string, phases: PhaseOpt[], selected: string[], exclude?: string | null, inline = false): string {
   const list = phases.filter((p) => p.id !== exclude);
+  if (inline) {
+    if (!list.length) return `<span class="muted ph-checks-empty" ${attr}>${t("phase.extraNoOther")}</span>`;
+    return (
+      `<div class="ph-checks" role="group" aria-label="${t("phase.extra")}" ${attr}>` +
+      list
+        .map(
+          (p) =>
+            `<label class="chk"><input type="checkbox" value="${esc(p.id)}" ${selected.includes(p.id) ? "checked" : ""}/> <span>${p.builder ? "⚑ " : ""}${esc(p.name)}</span></label>`,
+        )
+        .join("") +
+      `</div>`
+    );
+  }
   if (!list.length) return `<span class="muted">—</span>`;
   const n = selected.filter((id) => list.some((p) => p.id === id)).length;
   return (

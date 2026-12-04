@@ -11,36 +11,32 @@ import {
 import { openBridgeDialog } from "./bridgeUi";
 import { esc } from "./esc";
 import { icon } from "./icons";
-import { langSelect, t, wireLangSelect } from "./i18n";
+import { t } from "./i18n";
 import { attachMentions, renderMentionText } from "./mentionInput";
-import { a11yModal, confirmDialog, promptDialog, toastError } from "./notify";
+import { confirmDialog, promptDialog, toastError } from "./notify";
 import { relTime, startPolling } from "./projectUtil";
-import { openSettings } from "./settings";
-import { navAdmin, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 const SYSTEM = "system";
 
 export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Promise<void> {
   app.innerHTML = `
-   <div class="shell">
+   <div class="shell workspace-shell">
     ${sidebar("chat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
     <div class="shell-main">
-     <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}
-       <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button></div>
+     <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>
+       ${userMenu(me)}</div>
      <div class="chat" id="chat">
       <aside class="chat-side">
         <div class="chat-side-h"><strong>${t("chat.conversations")}</strong>
-          <button class="icon-btn" id="chNew" title="${t("chat.new")}" aria-label="${t("chat.new")}">${icon("plus", 16)}</button></div>
+          <button type="button" class="primary chat-new" id="chNew" aria-haspopup="dialog">${icon("plus", 14)} ${t("chat.newShort")}</button></div>
         <div id="chList" class="chat-list"></div>
       </aside>
       <section class="chat-main" id="chMain"></section>
      </div>
     </div>
    </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")?.addEventListener("click", openSettings);
 
   const root = app.querySelector<HTMLElement>("#chat")!;
   const listEl = app.querySelector<HTMLElement>("#chList")!;
@@ -49,8 +45,15 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
   let sysUnread = 0;
   let sel: string | null = selIn ?? null;
   let stopMain: (() => void) | null = null;
+  let listVersion = 0;
 
   const bump = () => window.dispatchEvent(new Event("chat-unread-changed"));
+  const conversationAction = (c: ChatConversation) => {
+    if (c.kind === "dm") return { label: "chat.hide", symbol: "eye", run: api.chatHide };
+    if (c.is_owner) return { label: "chat.deleteGroup", symbol: "trash", run: api.chatDelete, confirm: "chat.deleteGroupConfirm" };
+    if (!c.source_type) return { label: "chat.leave", symbol: "unlink", run: api.chatLeave, confirm: "chat.leaveConfirm" };
+    return null;
+  };
 
   // ── Seitenliste ──
   const paintList = () => {
@@ -62,29 +65,58 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     listEl.innerHTML =
       row(SYSTEM, icon("audit", 18), t("chat.system"), t("chat.systemSub"), sysUnread) +
       convs
-        .map((c) =>
-          row(
+        .map((c) => {
+          const action = conversationAction(c);
+          return `<div class="chat-list-entry${sel === c.id ? " sel" : ""}">${row(
             c.id,
             c.kind === "dm" ? icon("users", 18) : icon("groups", 18),
             c.name || "?",
             c.last ? `${c.last.user_label ? c.last.user_label + ": " : ""}${c.last.text}` : t("chat.noMessages"),
             c.unread,
             c.last ? relTime(c.last.created_at) : "",
-          ),
-        )
+          )}${action ? `<button type="button" class="icon-btn chat-row-action${action.confirm ? " danger" : ""}"
+              data-chat-action="${esc(c.id)}" title="${t(action.label)}" aria-label="${t(action.label)} · ${esc(c.name)}">${icon(action.symbol, 16)}</button>` : ""}</div>`;
+        })
         .join("");
   };
   listEl.addEventListener("click", (e) => {
+    const action = (e.target as Element).closest<HTMLButtonElement>("[data-chat-action]");
+    if (action) {
+      const c = convs.find((item) => item.id === action.dataset.chatAction);
+      if (c) void removeFromList(c, action);
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-id]");
     if (b) void select(b.dataset.id!);
   });
 
   const loadList = async () => {
+    const version = ++listVersion;
     const [c, u] = await Promise.all([api.chatConversations(), api.chatUnread()]);
+    if (version !== listVersion) return;
     convs = c;
     sysUnread = u.notifications;
     paintList();
   };
+
+  async function removeFromList(c: ChatConversation, button: HTMLButtonElement): Promise<void> {
+    const action = conversationAction(c);
+    if (!action) return;
+    button.disabled = true;
+    try {
+      if (action.confirm && !(await confirmDialog(t(action.confirm), { danger: true, trash: action.symbol === "trash" }))) return;
+      await action.run(c.id);
+      listVersion++;
+      convs = convs.filter((item) => item.id !== c.id);
+      if (sel === c.id) await select(null);
+      else paintList();
+      bump();
+    } catch (error) {
+      toastError(error);
+    } finally {
+      button.disabled = false;
+    }
+  }
 
   async function select(id: string | null): Promise<void> {
     stopMain?.();
@@ -122,15 +154,26 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
     });
   });
 
-  mainEl.innerHTML = `<div class="chat-empty muted">${t("common.loading")}</div>`;
-  try {
-    await loadList();
-  } catch (e) {
-    mainEl.innerHTML = `<p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>`;
-    return;
+  mainEl.innerHTML = `<div class="chat-empty muted" role="status" data-delayed-loading>${t("common.loading")}</div>`;
+  for (;;) {
+    try {
+      await loadList();
+      break;
+    } catch {
+      // In der Liste anzeigen: auf schmalen Bildschirmen ist ohne Auswahl nur sie sichtbar.
+      if (!listEl.isConnected) return;
+      mainEl.innerHTML = "";
+      listEl.innerHTML = `<div class="chat-load-error proj-load-state">
+        <p class="plan-workspace-notice error" role="alert">${t("chat.loadFailed")}</p>
+        <button type="button">${t("plans.wizardRetry")}</button></div>`;
+      const retry = listEl.querySelector("button")!;
+      retry.focus();
+      await new Promise<void>((resolve) => retry.addEventListener("click", () => resolve(), { once: true }));
+      listEl.innerHTML = `<p class="chat-load-error muted" role="status" data-delayed-loading>${t("common.loading")}</p>`;
+    }
   }
   await select(sel && (sel === SYSTEM || convs.some((c) => c.id === sel)) ? sel : null);
-  startPolling(root, loadList, () => !!document.querySelector(".edit-modal"), 6000);
+  startPolling(root, loadList, () => !!document.querySelector(".edit-modal, dialog[open]"), 6000);
 }
 
 // ─── Unterhaltung ──────────────────────────────────────────────────────────
@@ -152,14 +195,22 @@ function mountConversation(
     <header class="chat-head"><button class="icon-btn chat-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back", 18)}</button>
       <strong class="grow">${esc(conv.name)}</strong>
       ${conv.kind === "group" && conv.is_owner ? `<button class="icon-btn" data-bridge title="${t("brg.title")}" aria-label="${t("brg.title")}">${icon("channel", 16)}</button>` : ""}
-      ${conv.kind === "group" ? `<button class="icon-btn" data-members title="${t("chat.members")}" aria-label="${t("chat.members")}">${icon("users", 16)} <span class="muted">${conv.member_count}</span></button>` : ""}
+      ${conv.kind === "group" ? `<button class="icon-btn" data-members title="${t("chat.members")}" aria-label="${t("chat.members")}">${icon("users", 16)}<span class="chat-count">${conv.member_count}</span></button>` : ""}
     </header>
     <div class="chat-msgs" aria-live="polite"></div>
-    <div class="chat-compose"><textarea rows="2" maxlength="5000" placeholder="${esc(t("chat.ph"))}" aria-label="${esc(t("chat.ph"))}"></textarea>
-      <button class="primary" data-send>${t("thread.send")}</button></div>`;
+    <div class="chat-compose">
+      <div class="chat-compose-row"><textarea rows="1" maxlength="5000" placeholder="${esc(t("chat.phShort"))}" aria-label="${esc(t("chat.phShort"))}" aria-describedby="chat-compose-hint"></textarea>
+        <button class="primary" data-send>${t("thread.send")}</button></div>
+      <p class="chat-compose-hint muted" id="chat-compose-hint">${t("chat.hint")}</p></div>`;
   const list = host.querySelector<HTMLElement>(".chat-msgs")!;
   const ta = host.querySelector<HTMLTextAreaElement>(".chat-compose textarea")!;
   attachMentions(ta, () => cands);
+  // Feld wächst mit dem Text (bis zur CSS-Höchsthöhe) und schrumpft nach dem Senden wieder
+  const fit = () => {
+    ta.style.height = "auto";
+    ta.style.height = `${ta.scrollHeight + (ta.offsetHeight - ta.clientHeight)}px`;
+  };
+  ta.addEventListener("input", fit);
   host.querySelector(".chat-back")!.addEventListener("click", back);
 
   const paint = (force = false) => {
@@ -225,6 +276,7 @@ function mountConversation(
     try {
       await api.postChatMessage(conv.id, text);
       ta.value = "";
+      fit();
       editing = null;
       msgs = await api.chatMessages(conv.id);
       paint(true);
@@ -413,30 +465,48 @@ function mountSystem(host: HTMLElement, changed: () => void, back: () => void): 
 
 // ─── Dialoge ───────────────────────────────────────────────────────────────
 
+/** Natives Dialogfenster im Stil des Plan-Assistenten, im Arbeitsbereich eingehängt (übernimmt dessen Palette). */
+function chatDialog(id: string, title: string, body: string, foot: string): { dlg: HTMLDialogElement; close: () => void } {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const dlg = document.createElement("dialog");
+  dlg.className = "plan-create chat-dialog";
+  dlg.setAttribute("aria-labelledby", id);
+  dlg.innerHTML = `<div class="plan-create-form">
+      <header class="plan-create-head"><h2 id="${id}">${esc(title)}</h2>
+        <button type="button" class="icon-btn" data-c aria-label="${t("common.close")}" title="${t("common.close")}">${icon("x", 18)}</button>
+      </header>
+      <div class="plan-create-body chat-dialog-body">${body}</div>
+      <footer class="plan-create-foot">${foot}</footer>
+    </div>`;
+  (document.querySelector(".workspace-shell") ?? document.body).append(dlg);
+  dlg.addEventListener("close", () => {
+    dlg.remove();
+    if (opener?.isConnected) opener.focus();
+  });
+  dlg.addEventListener("mousedown", (e) => e.target === dlg && dlg.close());
+  dlg.querySelectorAll("[data-c]").forEach((b) => b.addEventListener("click", () => dlg.close()));
+  dlg.showModal();
+  return { dlg, close: () => dlg.open && dlg.close() };
+}
+
 async function openNewDialog(done: (cid: string) => Promise<void>): Promise<void> {
   const data = await api.chatUsers().catch(() => ({ users: [], groups: [], projects: [] }));
-  const back = document.createElement("div");
-  back.className = "edit-modal";
-  back.innerHTML = `<div class="card stack" style="width:min(30rem,94vw);max-height:90vh;overflow:auto">
-    <h1 style="margin:0;font-size:1.05rem">${t("chat.new")}</h1>
-    <div class="segmented" role="tablist">
-      <button data-tab="dm" class="seg-btn active" title="${t("tip.chat.tabDm")}">${t("chat.tab.dm")}</button><button data-tab="group" class="seg-btn" title="${t("tip.chat.tabGroup")}">${t("chat.tab.group")}</button>
-      <button data-tab="src" class="seg-btn" title="${t("chat.srcHint")}">${t("chat.tab.src")}</button></div>
-    <div data-pane="dm"><input id="nq" placeholder="${esc(t("chat.search"))}" /><div class="chat-pick" id="nList"></div></div>
-    <div data-pane="group" hidden><input id="gn" maxlength="80" placeholder="${esc(t("chat.groupName"))}" />
+  const { dlg: back, close } = chatDialog("chat-new-title", t("chat.new"), `
+    <div class="proj-tabs chat-dialog-tabs" role="tablist" aria-label="${t("chat.new")}">
+      <button type="button" data-tab="dm" class="proj-tab active" role="tab" aria-selected="true" title="${t("tip.chat.tabDm")}">${t("chat.tab.dm")}</button>
+      <button type="button" data-tab="group" class="proj-tab" role="tab" aria-selected="false" tabindex="-1" title="${t("tip.chat.tabGroup")}">${t("chat.tab.group")}</button>
+      <button type="button" data-tab="src" class="proj-tab" role="tab" aria-selected="false" tabindex="-1" title="${t("chat.srcHint")}">${t("chat.tab.src")}</button>
+    </div>
+    <div data-pane="dm" role="tabpanel"><input id="nq" type="search" placeholder="${esc(t("chat.search"))}" aria-label="${esc(t("chat.search"))}" /><div class="chat-pick" id="nList"></div></div>
+    <div data-pane="group" role="tabpanel" hidden><input id="gn" maxlength="80" placeholder="${esc(t("chat.groupName"))}" aria-label="${esc(t("chat.groupName"))}" />
       <div class="chat-pick" id="gList">${data.users.map((u) => `<label><input type="checkbox" value="${esc(u.id)}" /> ${esc(u.label)} <span class="muted">@${esc(u.username)}</span></label>`).join("")}</div></div>
-    <div data-pane="src" hidden>
-      <p class="muted" style="font-size:.8rem">${t("chat.srcHint")}</p>
-      <div class="chat-pick">${data.groups.map((g) => `<button data-src="group:${esc(g.id)}">${icon("groups", 14)} ${esc(g.name)} <span class="muted">${t("chat.srcGroup")}</span></button>`).join("")}
-        ${data.projects.map((p) => `<button data-src="project:${esc(p.id)}">${icon("folder", 14)} ${esc(p.name)} <span class="muted">${t("chat.srcProject")}</span></button>`).join("")}
-        ${data.groups.length + data.projects.length ? "" : `<p class="muted">${t("chat.srcNone")}</p>`}</div></div>
-    <div class="row" style="justify-content:flex-end"><button data-c>${t("common.cancel")}</button><button class="primary" data-ok hidden>${t("chat.create")}</button></div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, t("chat.new"));
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.addEventListener("keydown", (e) => e.key === "Escape" && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
+    <div data-pane="src" role="tabpanel" hidden>
+      <p class="muted chat-dialog-hint">${t("chat.srcHint")}</p>
+      <div class="chat-pick">${data.groups.map((g) => `<button type="button" data-src="group:${esc(g.id)}">${icon("groups", 14)} ${esc(g.name)} <span class="muted">${t("chat.srcGroup")}</span></button>`).join("")}
+        ${data.projects.map((p) => `<button type="button" data-src="project:${esc(p.id)}">${icon("folder", 14)} ${esc(p.name)} <span class="muted">${t("chat.srcProject")}</span></button>`).join("")}
+        ${data.groups.length + data.projects.length ? "" : `<p class="muted">${t("chat.srcNone")}</p>`}</div></div>`,
+    `<button type="button" data-c>${t("common.cancel")}</button><button type="button" class="primary" data-ok hidden>${t("chat.create")}</button>`);
+  back.querySelector<HTMLInputElement>("#nq")!.focus();
   const ok = back.querySelector<HTMLButtonElement>("[data-ok]")!;
   const go = async (fn: () => Promise<{ id: string }>) => {
     try {
@@ -448,19 +518,33 @@ async function openNewDialog(done: (cid: string) => Promise<void>): Promise<void
     }
   };
 
-  back.querySelectorAll<HTMLElement>("[data-tab]").forEach((b) =>
-    b.addEventListener("click", () => {
-      back.querySelectorAll("[data-tab]").forEach((x) => x.classList.toggle("active", x === b));
-      back.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
-      ok.hidden = b.dataset.tab !== "group";
-    }),
-  );
+  const tabBtns = [...back.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+  const selectTab = (b: HTMLButtonElement, focus = false) => {
+    tabBtns.forEach((x) => {
+      x.classList.toggle("active", x === b);
+      x.setAttribute("aria-selected", String(x === b));
+      x.tabIndex = x === b ? 0 : -1;
+    });
+    back.querySelectorAll<HTMLElement>("[data-pane]").forEach((p) => (p.hidden = p.dataset.pane !== b.dataset.tab));
+    ok.hidden = b.dataset.tab !== "group";
+    if (focus) b.focus();
+  };
+  tabBtns.forEach((b, i) => {
+    b.addEventListener("click", () => selectTab(b));
+    b.addEventListener("keydown", (e) => {
+      const n = tabBtns.length;
+      const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      selectTab(tabBtns[j], true);
+    });
+  });
   const nList = back.querySelector<HTMLElement>("#nList")!;
   const paintDm = (q: string) => {
     const ql = q.toLowerCase();
     nList.innerHTML = data.users
       .filter((u) => !ql || u.label.toLowerCase().includes(ql) || u.username.toLowerCase().includes(ql))
-      .map((u) => `<button data-u="${esc(u.id)}">${icon("users", 14)} ${esc(u.label)} <span class="muted">@${esc(u.username)}</span></button>`)
+      .map((u) => `<button type="button" data-u="${esc(u.id)}">${icon("users", 14)} ${esc(u.label)} <span class="muted">@${esc(u.username)}</span></button>`)
       .join("");
   };
   paintDm("");
@@ -491,26 +575,16 @@ async function openMembersDialog(conv: ChatConversation, left: () => Promise<voi
     api.chatMembers(conv.id).catch(() => []),
     conv.is_owner && !conv.source_type ? api.chatUsers().catch(() => null) : Promise.resolve(null),
   ]);
-  const back = document.createElement("div");
-  back.className = "edit-modal";
   const own = conv.is_owner && !conv.source_type;
   const have = new Set(members.map((m) => m.user_id));
-  back.innerHTML = `<div class="card stack" style="width:min(26rem,94vw);max-height:90vh;overflow:auto">
-    <h1 style="margin:0;font-size:1.05rem">${esc(conv.name)}</h1>
-    ${conv.source_type ? `<p class="muted" style="font-size:.8rem">${t(conv.source_type === "group" ? "chat.boundGroup" : "chat.boundProject")}</p>` : ""}
+  const { dlg: back, close } = chatDialog("chat-members-title", conv.name, `
+    ${conv.source_type ? `<p class="muted chat-dialog-hint">${t(conv.source_type === "group" ? "chat.boundGroup" : "chat.boundProject")}</p>` : ""}
     <ul class="chat-members">${members
-      .map((m) => `<li>${esc(m.label)}${m.is_owner ? ` <span class="muted">(${t("chat.owner")})</span>` : ""}${own && !m.is_owner ? ` <button class="icon-btn" data-rm="${esc(m.user_id)}" title="${t("common.delete")}">${icon("x", 12)}</button>` : ""}</li>`)
+      .map((m) => `<li><span class="chat-member-name">${icon("users", 14)} ${esc(m.label)}${m.is_owner ? ` <span class="muted">(${t("chat.owner")})</span>` : ""}</span>${own && !m.is_owner ? `<button type="button" class="icon-btn" data-rm="${esc(m.user_id)}" title="${t("common.delete")}" aria-label="${t("common.delete")}: ${esc(m.label)}">${icon("x", 14)}</button>` : ""}</li>`)
       .join("")}</ul>
-    ${own && data ? `<label class="muted">${t("chat.addMember")}</label><select id="mAdd" aria-label="${t("chat.addMember")}" title="${t("tip.chat.addMember")}"><option value="">–</option>${data.users.filter((u) => !have.has(u.id)).map((u) => `<option value="${esc(u.id)}">${esc(u.label)}</option>`).join("")}</select>` : ""}
-    <div class="row" style="justify-content:space-between">
-      ${conv.kind === "group" && !conv.source_type ? `<button class="danger" data-leave>${t("chat.leave")}</button>` : "<span></span>"}
-      <span class="row">${own ? `<button data-rename>${t("chat.rename")}</button>` : ""}<button data-c>${t("common.close")}</button></span></div></div>`;
-  document.body.appendChild(back);
-  a11yModal(back, conv.name);
-  const close = () => back.remove();
-  back.addEventListener("mousedown", (e) => e.target === back && close());
-  back.addEventListener("keydown", (e) => e.key === "Escape" && close());
-  back.querySelector("[data-c]")!.addEventListener("click", close);
+    ${own && data ? `<div class="field"><label for="mAdd">${t("chat.addMember")}</label><select id="mAdd" title="${t("tip.chat.addMember")}"><option value="">–</option>${data.users.filter((u) => !have.has(u.id)).map((u) => `<option value="${esc(u.id)}">${esc(u.label)}</option>`).join("")}</select></div>` : ""}`,
+    `${conv.kind === "group" && !conv.source_type ? `<button type="button" class="danger chat-leave" data-leave>${t("chat.leave")}</button>` : ""}
+     ${own ? `<button type="button" data-rename>${t("chat.rename")}</button>` : ""}<button type="button" class="primary" data-c>${t("common.close")}</button>`);
   const reopen = () => {
     close();
     changed();

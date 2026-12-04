@@ -310,7 +310,7 @@ curl -X POST https://c2.example.org/api/public/feedback/<TOKEN> -H "Content-Type
 
 Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
 
-- **Rechte vergeben** (Rollen, Häkchen an Nutzern/Gruppen) dürfen nur **lokale Admins** (ohne OIDC-Identität); Gruppenrechte nur, wer selbst Mitglied der Gruppe ist.
+- **Rechte vergeben** (Rollen, Häkchen an Nutzern/Gruppen) dürfen nur **lokale Admins** (ohne OIDC-Identität). Für Gruppenrechte muss der Admin nicht selbst Mitglied der Gruppe sein.
   Mitglieder von Gruppen mit Rechten setzt nur ein lokaler Admin. Mit OIDC kommen die Rechte aus dem Identity-Provider.
 - **Rechte aus OIDC-Gruppen** (optional, per `.env`): Mit `OIDC_REQUIRED_GROUPS` kommt nur hinein, wer eine der Zugangsgruppen im Token hat
   (sonst Ablehnungsseite, kein Konto; verliert jemand die Gruppe, wird das Konto beim nächsten Login deaktiviert und bei Rückkehr wieder aktiviert).
@@ -325,10 +325,14 @@ Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
 - **Benutzer & Gruppen** (Admin + Techniker, Techniker nur lesen): anlegen, Rolle, *Pläne erstellen*, *Missionsbau*, *Zeus*, aktiv/deaktiviert, Passwort-Reset,
   Discord-ID, löschen; Gruppen mit Mitgliedern und denselben Häkchen.
 - **Log** (nur Admin): Login-Versuche und alle wichtigen Aktionen, filterbar.
-- **Speicher** (Admin + Techniker): belegter Platz je Projekt (Bilder, Dateien) und je Karte.
+- **Speicher** (Admin + Techniker): belegter, verfügbarer und gesamter Dateisystemspeicher für Karten und Uploads. Im Belegungsbalken sind die Dateien in diesen App-Verzeichnissen farbig markiert. Ein gemeinsam genutztes Dateisystem erscheint einmal. Darunter steht der erfasste Verbrauch je Projekt (Bilder, Dateien) und je Karte.
 - **Einstellungen:** SIDC-Kataloge hochladen (`SIDC_AllMarkersCatalog.json`, `SIDC_QuickMarkerMenuCatalog.json`,
   `SIDC_PhaseLineStyleCatalog.json`, `SIDC_ModifierCatalog.json`, Übersetzungen `SIDC_Translations.xlsx`),
-  **Karten** importieren (Download-Link, Direkt-Upload oder Gitea-Quelle; *Aktualisieren* lädt eine neue ZIP),
+  **Karten** importieren (Download-Link, Direkt-Upload oder Gitea-Quelle). Die Kartenliste zeigt die letzte
+  erfolgreiche Importart. Im Kartenmenü lässt sich der
+  gespeicherte Download-Link unter **Quelle bearbeiten** ändern oder entfernen. Ein ZIP-Upload wird
+  entpackt und als Archiv entfernt. Dateiname und Upload-Zeitpunkt neuer ZIP-Importe bleiben in den Karteninformationen sichtbar.
+  **Mit ZIP-Datei aktualisieren** ersetzt den Karteninhalt durch einen neuen Upload.
   Discord-Brücke, Service-Neustart.
 
 ## C8. Karten-Pakete (`*_mappack_v*.zip`)

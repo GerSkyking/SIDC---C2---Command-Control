@@ -10,52 +10,74 @@ import { lngLatToWorld } from "../sidc/sidc";
 import { cid } from "../ws";
 import { AREA_CLOSE_PX, type LngLat2, type PlanCtx, type Stroke } from "./ctx";
 import { wireColorBox } from "./dots";
-import { areaFieldsHtml, openAreaNameDialog, wireAreaFields } from "./strokeArea";
+import { areaFillHtml, areaLabelHtml, defaultAreaFill, wireAreaFields } from "./strokeArea";
+import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 import { MEASURE_KIND, normPattern, normStrength } from "../mapAreas";
 import { fmtDist, hexToPacked, lineDraftFC } from "./geo";
 import { isStrokeDot } from "./render";
+import { afterDraw, appendTipRows } from "./tipRows";
 
 export function initStrokes(ctx: PlanCtx): void {
-  const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners, layerListeners } = ctx;
-  const { bindXPhases, zeusBlocked, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
+  const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners } = ctx;
+  const { zeusBlocked, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
   ctx.measurePhaseId = ctx.currentPhaseId || null;
-  let measureLayerId: string | null = null;
-  let measureExtra: string[] = [];
-  let lineExtraPhases: string[] = [];
-  let renderMeasureX: () => void = () => {};
-  let renderLineX: () => void = () => {};
+  // Phase: immer die aktive Phase; taktischer Layer: gemeinsame Auswahl im Panel „Taktischer Layer“ (layerPick.ts)
   {
-    const mp = root.querySelector<HTMLSelectElement>("#mPhase")!;
-    const ml = root.querySelector<HTMLSelectElement>("#mLayer")!;
-    const fill = () => {
-      ml.innerHTML =
-        `<option value="">${t("tac.autoOpt")}</option>` +
-        ctx.tacLayers.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
-      if (measureLayerId && !ctx.tacLayers.some((l) => l.id === measureLayerId)) measureLayerId = null;
-      ml.value = measureLayerId ?? "";
-    };
-    fill();
-    layerListeners.push(fill);
-    mp.value = ctx.measurePhaseId ?? "";
-    renderMeasureX = bindXPhases(root.querySelector<HTMLElement>("#mXph")!, () => ctx.measurePhaseId, () => measureExtra, (v) => (measureExtra = v));
-    mp.addEventListener("change", () => {
-      ctx.measurePhaseId = mp.value || ctx.currentPhaseId || null;
-      renderMeasureX();
-    });
-    ml.addEventListener("change", () => (measureLayerId = ml.value || null));
     phaseListeners.push(() => {
       ctx.measurePhaseId = ctx.currentPhaseId || null;
-      mp.value = ctx.measurePhaseId ?? "";
-      renderMeasureX();
       redrawMeasure();
     });
   }
   ctx.linePhaseId = ctx.currentPhaseId || null;
-  let lineLayerId: string | null = null;
 
   const lineDoneBtn = root.querySelector<HTMLButtonElement>("#lineDone")!;
   const strokeGearBtn = root.querySelector<HTMLButtonElement>("#strokeGear")!;
   const strokeDelBtn = root.querySelector<HTMLButtonElement>("#strokeDel")!;
+  // Punkt bearbeiten: statt des Hakens ein „i“, dessen Hover eine Infokarte zum Punkt zeigt (wie beim Marker)
+  const strokeInfoBtn = document.createElement("button");
+  strokeInfoBtn.type = "button";
+  strokeInfoBtn.className = "line-done line-gear ws-palette";
+  strokeInfoBtn.id = "strokeInfo";
+  strokeInfoBtn.title = t("common.info");
+  strokeInfoBtn.setAttribute("aria-expanded", "false");
+  strokeInfoBtn.innerHTML = icon("info", 16);
+  strokeInfoBtn.hidden = true;
+  const strokeInfoCard = document.createElement("div");
+  strokeInfoCard.className = "mk-tip-card stroke-info-card ws-palette";
+  strokeInfoCard.hidden = true;
+  strokeDelBtn.after(strokeInfoBtn, strokeInfoCard);
+  let groupMidX = 0; // Mitte der Knopfgruppe (= Ankerpunkt), gesetzt in positionLineDone
+  const showStrokeInfo = (on: boolean) => {
+    const s = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    strokeInfoBtn.setAttribute("aria-expanded", String(on && !!s));
+    if (!on || !s) {
+      strokeInfoCard.hidden = true;
+      return;
+    }
+    const tip = document.createElement("div");
+    tip.className = "mk-tip";
+    const b = document.createElement("b");
+    b.className = "mk-tip-title";
+    b.textContent = s.name?.trim() || t(isStrokeDot(s) ? "dot.title" : s.kind === MEASURE_KIND ? "measure.title" : "line.title");
+    tip.append(b);
+    const lyName = ctx.tacLayers.find((l) => l.id === s.layer_id)?.name;
+    appendTipRows(tip, [
+      ...(lyName ? [{ ic: "layers", label: t("wiz.layer"), value: lyName }] : []),
+      { ic: "user", label: t("marker.author"), value: s.author || "—" },
+      { ic: "clock", label: t("phase.assign"), value: ctx.model.phaseNameOf(s.phase_id ?? null) },
+    ]);
+    strokeInfoCard.replaceChildren(tip);
+    strokeInfoCard.hidden = false;
+    // mittig über der Knopfgruppe, 6 px Abstand
+    const br = strokeInfoBtn.getBoundingClientRect();
+    const rr = root.getBoundingClientRect();
+    strokeInfoCard.style.left = `${Math.round(groupMidX - strokeInfoCard.offsetWidth / 2)}px`;
+    strokeInfoCard.style.top = `${Math.round(br.top - rr.top - 6 - strokeInfoCard.offsetHeight)}px`;
+  };
+  strokeInfoBtn.addEventListener("mouseenter", () => showStrokeInfo(true));
+  strokeInfoBtn.addEventListener("mouseleave", () => showStrokeInfo(false));
+  strokeInfoBtn.addEventListener("focus", () => showStrokeInfo(true));
+  strokeInfoBtn.addEventListener("blur", () => showStrokeInfo(false));
   // Anker für den grünen Haken (und das Zahnrad): letzter Punkt der laufenden
   // Linie bzw. der gerade bearbeiteten Linie/Messlinie.
   // Marker-Kette (Phasenlinie aus Markern) läuft: Haken/Papierkorb am letzten gesetzten Punkt
@@ -76,10 +98,15 @@ export function initStrokes(ctx: PlanCtx): void {
     const running = (ctx.mode === "line" && ctx.linePts.length >= 2) || (ctx.mode === "measure" && ctx.measureActive.length >= 2);
     const showGear = !!ctx.editStrokeId && !running;
     const showDel = !!ctx.editStrokeId || running || chainRunning(); // laufend: Löschen = verwerfen
+    const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    // bestehender Punkt / bestehende Linie ausgewählt: „i“ statt Haken (Haken nur beim laufenden Zeichnen)
+    const dotEdit = !!es && !running && !chainRunning();
     if (!a) {
       lineDoneBtn.hidden = true;
       strokeGearBtn.hidden = true;
       strokeDelBtn.hidden = true;
+      strokeInfoBtn.hidden = true;
+      strokeInfoCard.hidden = true;
       return;
     }
     const p = map.project(a);
@@ -89,19 +116,20 @@ export function initStrokes(ctx: PlanCtx): void {
     const rr = root.getBoundingClientRect();
     const bx = mr.left - rr.left + p.x;
     const by = mr.top - rr.top + p.y;
-    lineDoneBtn.hidden = false;
-    lineDoneBtn.style.left = `${Math.round(bx - 16)}px`;
-    lineDoneBtn.style.top = `${Math.round(by - 46)}px`;
+    // Knopfgruppe mittig über dem Ankerpunkt (wie das Marker-Menü): 32 px Knöpfe, 6 px Abstand
+    const first = dotEdit ? strokeInfoBtn : lineDoneBtn;
+    const btns = [first, ...(showGear ? [strokeGearBtn] : []), ...(showDel ? [strokeDelBtn] : [])];
+    lineDoneBtn.hidden = dotEdit;
+    strokeInfoBtn.hidden = !dotEdit;
+    if (!dotEdit) strokeInfoCard.hidden = true;
     strokeGearBtn.hidden = !showGear;
-    if (showGear) {
-      strokeGearBtn.style.left = `${Math.round(bx + 22)}px`;
-      strokeGearBtn.style.top = `${Math.round(by - 46)}px`;
-    }
     strokeDelBtn.hidden = !showDel;
-    if (showDel) {
-      strokeDelBtn.style.left = `${Math.round(bx + (showGear ? 60 : 22))}px`;
-      strokeDelBtn.style.top = `${Math.round(by - 46)}px`;
-    }
+    const total = btns.length * 32 + (btns.length - 1) * 6;
+    groupMidX = bx;
+    btns.forEach((b, i) => {
+      b.style.left = `${Math.round(bx - total / 2 + i * 38)}px`;
+      b.style.top = `${Math.round(by - 50)}px`;
+    });
   };
   lineDoneBtn.addEventListener("click", () => {
     if (chainRunning()) ctx.ui.setMode("move"); // Kette fertig
@@ -141,12 +169,9 @@ export function initStrokes(ctx: PlanCtx): void {
     const b = map.project(p);
     return Math.hypot(a.x - b.x, a.y - b.y) <= AREA_CLOSE_PX;
   };
-  // Geschlossener Entwurf, solange der Benennen-Dialog offen ist
-  let closingPts: LngLat2[] | null = null;
   const refreshLineDraft = () => {
     const src = map.getSource("linedraft") as GeoJSONSource | undefined;
-    if (closingPts) src?.setData(lineDraftFC(closingPts, null, false, true));
-    else src?.setData(lineDraftFC(ctx.linePts, ctx.lineCursor, nearStart(ctx.lineCursor)));
+    src?.setData(lineDraftFC(ctx.linePts, ctx.lineCursor, nearStart(ctx.lineCursor)));
     positionLineDone();
   };
 
@@ -172,11 +197,13 @@ export function initStrokes(ctx: PlanCtx): void {
     f(id);
   };
   /** Linie anlegen (mit Undo = löschen, Redo = neu anlegen). */
-  const commitStroke = (data: Record<string, unknown>): void => {
+  const commitStroke = (data: Record<string, unknown>, onCreated?: (id: string) => void): void => {
     let origId: string | null = null;
     const onId = (id: string) => {
-      if (!origId) origId = id;
-      else if (id !== origId) alias.set(resolve(origId), id);
+      if (!origId) {
+        origId = id;
+        onCreated?.(id);
+      } else if (id !== origId) alias.set(resolve(origId), id);
     };
     sendCommit(data, onId);
     ctx.ui.pushCmd({
@@ -314,59 +341,41 @@ export function initStrokes(ctx: PlanCtx): void {
         width: 2,
         name: "",
         phase_id: ctx.measurePhaseId ?? ctx.currentPhaseId ?? null,
-        extra_phase_ids: [...measureExtra],
-        layer_id: measureLayerId,
+        extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
+        layer_id: ctx.activeLayerId,
       });
     ctx.measureActive = [];
     ctx.measureCursor = null;
     redrawMeasure();
   };
   // Linien-Stil-Panel
-  const lcBox = root.querySelector<HTMLDivElement>("#lc")!;
-  const drawColors = () =>
-    (lcBox.innerHTML = lineColors
-      .map(
-        (c) =>
-          `<button data-pc="${c.packedColor}" title="${esc(c.name)}" style="background:rgb(${c.red},${c.green},${c.blue})" class="${
-            c.packedColor === ctx.lineColor ? "active" : ""
-          }"></button>`,
-      )
-      .join(""));
-  drawColors();
-  lcBox.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("[data-pc]") as HTMLElement | null;
-    if (!b) return;
-    ctx.lineColor = Number(b.dataset.pc);
-    drawColors();
-  });
-  root.querySelector<HTMLSelectElement>("#lw")!.addEventListener("change", (e) => {
-    ctx.lineWidth = Number((e.target as HTMLSelectElement).value);
-  });
+  // Farbe: Linienpalette plus freie Farbwahl (wie beim Punkt-Werkzeug)
+  wireColorBox(root.querySelector<HTMLDivElement>("#lc")!, lineColors, () => ctx.lineColor, (c) => (ctx.lineColor = c));
+  // Stärke als Regler über die erlaubten Linienstärken (Stufen aus der Linienkonfiguration, aufsteigend)
   {
-    const lp = root.querySelector<HTMLSelectElement>("#lPhase")!;
-    const ll = root.querySelector<HTMLSelectElement>("#lLayer")!;
-    lp.value = ctx.linePhaseId ?? "";
-    const fillLayers = () => {
-      ll.innerHTML =
-        `<option value="">${t("tac.autoOpt")}</option>` +
-        ctx.tacLayers.map((l) => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("");
-      if (lineLayerId && !ctx.tacLayers.some((l) => l.id === lineLayerId)) lineLayerId = null;
-      ll.value = lineLayerId ?? "";
+    const widths = [...new Set(lineWidths.map((w) => w.width))].sort((a, b) => a - b);
+    const lw = root.querySelector<HTMLInputElement>("#lw")!;
+    const lwV = root.querySelector<HTMLSpanElement>("#lw-v")!;
+    const sync = () => {
+      const i = Number(lw.value);
+      lwV.textContent = String(widths[i]);
+      lw.setAttribute("aria-valuetext", String(widths[i]));
+      lw.style.setProperty("--rb-fill", `${widths.length > 1 ? (i / (widths.length - 1)) * 100 : 100}%`);
     };
-    fillLayers();
-    layerListeners.push(fillLayers);
-    renderLineX = bindXPhases(root.querySelector<HTMLElement>("#lXph")!, () => ctx.linePhaseId, () => lineExtraPhases, (v) => (lineExtraPhases = v));
-    lp.addEventListener("change", () => {
-      ctx.linePhaseId = lp.value || ctx.currentPhaseId || null;
-      renderLineX();
+    lw.max = String(Math.max(0, widths.length - 1));
+    const start = widths.indexOf(ctx.lineWidth);
+    lw.value = String(start >= 0 ? start : 0);
+    lw.disabled = widths.length < 2;
+    sync();
+    lw.addEventListener("input", () => {
+      ctx.lineWidth = widths[Number(lw.value)];
+      sync();
     });
-    phaseListeners.push(() => {
-      ctx.linePhaseId = ctx.currentPhaseId || null;
-      lp.value = ctx.linePhaseId ?? "";
-      renderLineX();
-    });
-    ll.addEventListener("change", () => (lineLayerId = ll.value || null));
   }
+  // Phase: immer die aktive Phase (Auswahl im Panel entfernt)
+  phaseListeners.push(() => {
+    ctx.linePhaseId = ctx.currentPhaseId || null;
+  });
   const finishLine = () => {
     if (ctx.linePts.length >= 2 && zeusBlocked()) return;
     if (ctx.linePts.length >= 2) commitStroke(lineData(ctx.linePts));
@@ -380,25 +389,20 @@ export function initStrokes(ctx: PlanCtx): void {
       color: ctx.lineColor,
       width: ctx.lineWidth,
       phase_id: ctx.linePhaseId ?? ctx.currentPhaseId ?? null,
-      extra_phase_ids: [...lineExtraPhases],
-      layer_id: lineLayerId,
+      extra_phase_ids: [], // weitere Phasen erst nach dem Platzieren (Bearbeiten-Menü)
+      layer_id: ctx.activeLayerId,
     };
   }
-  // Linie zur Fläche geschlossen → Benennen-Dialog (Name, Symbol, Füllung), dann mit closed:true speichern
+  // Linie zur Fläche geschlossen → gleich als Fläche speichern (Standardfüllung) und den normalen
+  // Linien-Dialog öffnen; Name, Symbol und Füllung werden dort gesetzt (kein eigener Benennen-Dialog mehr)
   const closeLine = () => {
     if (ctx.linePts.length < 3 || zeusBlocked()) return;
     const base = lineData([...ctx.linePts]);
-    closingPts = base.points as LngLat2[];
     ctx.linePts = [];
     ctx.lineCursor = null;
     refreshLineDraft();
-    openAreaNameDialog(root, sig, (f) => {
-      closingPts = null;
-      refreshLineDraft();
-      commitStroke({ ...base, closed: true, name: f.name, ai_text: f.ai_text, sidc: f.sidc, fill: f.fill, fill_pattern: f.fill_pattern, fill_strength: f.fill_strength });
-    });
+    commitStroke({ ...base, closed: true, name: "", ai_text: "", sidc: "", ...defaultAreaFill() }, (id) => openStrokeSettings(id));
   };
-  root.querySelector("#lineFinish")!.addEventListener("click", finishLine);
   // Laufende Linie verwerfen (Rechtsklick / Escape) — ohne sie zu setzen.
   const cancelLine = () => {
     ctx.linePts = [];
@@ -415,45 +419,82 @@ export function initStrokes(ctx: PlanCtx): void {
     const isClosed = s.closed === true && s.points.length >= 3;
     const back = document.createElement("div");
     back.className = "edit-modal area-name-dlg";
-    back.innerHTML = `<div class="card" style="width:min(24rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("line.edit")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <label class="chk-lbl" title="${t("tip.draw.phase")}">${t("phase.assign")}
-        <select data-sphase>
-          ${selectablePhases()
-            .map(
-              (ph) =>
-                `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-            )
-            .join("")}
-        </select></label>
-      <label class="chk-lbl">${t("phase.extra")}<div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id)}</div></label>
-      ${
-        `<label class="chk-lbl">${t("wiz.layer")}${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id)}</label>`
-      }
-      <div class="chk-lbl" data-scolor-wrap>${t("line.color")}<div class="line-colors" data-scolorbox></div></div>
-      <label class="chk-lbl">${t("line.width")}
-        <select data-swidth>${lineWidths
-          .map((w) => `<option value="${w.width}" ${w.width === s.width ? "selected" : ""}>${w.width}</option>`)
-          .join("")}</select></label>
-      <label class="chk" style="margin-top:.5rem" title="${t("areaName.closedHint")}"><input type="checkbox" data-sclosed ${isClosed ? "checked" : ""} ${
-        s.points.length < 3 ? "disabled" : ""
-      }/> <span>${t("areaName.closed")}</span></label>
-      <div data-area-block ${isClosed ? "" : "hidden"}>${areaFieldsHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>
-      <div class="row" style="margin-top:.6rem"><button class="primary" data-save style="flex:1">${t("common.save")}</button></div>
+    const isMeasure = s.kind === MEASURE_KIND;
+    const title = t(isMeasure ? "measure.title" : "line.title");
+    // Stärke als Regler über die festen Linienstärken (wie im Linien-Panel)
+    const widths = lineWidths.map((w) => w.width);
+    if (!widths.includes(s.width)) widths.push(s.width);
+    widths.sort((a, b) => a - b);
+    const wIdx = Math.max(0, widths.indexOf(s.width));
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette" role="dialog" aria-label="${esc(title)}">
+      <div class="mke-head">
+        <span class="mke-ic">${icon(isMeasure ? "ruler" : "line", 20)}</span>
+        <strong>${esc(title)}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      ${isMeasure ? "" : editTabsHtml("lne", esc(title), [["gen", t("mke.tab.general")], ["asg", t("mke.sec.assign")]])}
+      <div class="mke-panes">
+      ${isMeasure ? "" : `${editPaneOpen("lne", "gen", true)}
+      <section class="mke-sec" data-area-block ${isClosed ? "" : "hidden"}>
+        <h3>${t("mke.sec.label")}</h3>
+        ${areaLabelHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-f"><label>${t("line.color")}</label><div class="line-colors mke-colors" data-scolorbox></div></div>
+        <div class="mke-f"><label>${t("line.width")}</label>
+          <div class="mke-range"><input type="range" data-swidth min="0" max="${widths.length - 1}" step="1" value="${wIdx}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx]}" />
+            <span data-swidthv>${widths[wIdx]}</span></div></div>
+        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-sclosed ${isClosed ? "checked" : ""} ${
+          s.points.length < 3 ? "disabled" : ""
+        }/> <span>${t("areaName.closed")}</span></label>
+        <div data-area-fillblock ${isClosed ? "" : "hidden"}>${areaFillHtml({ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) })}</div>
+      </section>
+      </div>`}
+      ${isMeasure ? `<div class="mke-pane">` : editPaneOpen("lne", "asg", false)}
+      <section class="mke-sec">
+        <div class="mke-grid">
+          <div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>
+            <select data-sphase aria-label="${t("phase.assign")}">
+              ${selectablePhases()
+                .map(
+                  (ph) =>
+                    `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                )
+                .join("")}
+            </select></div>
+          <div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id)}</div>
+        </div>
+        <div class="mke-f"><label>${t("phase.extra")}</label><div data-sx>${phaseMultiHtml("data-xphases", samePlanePhases(s.phase_id), s.extra_phase_ids ?? [], s.phase_id, true)}</div></div>
+      </section>
+      </div>
+      </div>
+      <div class="mke-foot"><span class="grow"></span><button type="button" class="primary" data-save>${t("common.save")}</button></div>
     </div>`;
     document.body.appendChild(back);
+    wireEditTabs(back);
     let pickedColor = s.color;
-    wireColorBox(back.querySelector<HTMLElement>("[data-scolorbox]")!, lineColors, () => pickedColor, (c) => (pickedColor = c));
-    if (s.kind === MEASURE_KIND) {
-      // Lineal: nur Phase/Zusatzphasen/Ebene sinnvoll — Farbe, Breite und Fläche ausblenden
-      back.querySelector<HTMLElement>("[data-scolor-wrap]")?.setAttribute("hidden", "");
-      for (const sel of ["[data-swidth]", "[data-sclosed]"])
-        back.querySelector<HTMLElement>(sel)?.closest("label")?.setAttribute("hidden", "");
-      back.querySelector<HTMLElement>("[data-area-block]")?.setAttribute("hidden", "");
+    const colorBox = back.querySelector<HTMLElement>("[data-scolorbox]");
+    if (colorBox) wireColorBox(colorBox, lineColors, () => pickedColor, (c) => (pickedColor = c));
+    // Lineal: nur Phase/Zusatzphasen/Ebene sinnvoll — Abschnitt Darstellung ist dort ausgeblendet (data-slook)
+    {
+      const wr = back.querySelector<HTMLInputElement>("[data-swidth]");
+      const wv = back.querySelector<HTMLElement>("[data-swidthv]");
+      const fill = () => {
+        if (!wr || !wv) return;
+        const w = widths[Number(wr.value)] ?? s.width;
+        wv.textContent = String(w);
+        wr.setAttribute("aria-valuetext", String(w));
+        wr.style.setProperty("--rb-fill", `${widths.length > 1 ? (Number(wr.value) / (widths.length - 1)) * 100 : 100}%`);
+      };
+      wr?.addEventListener("input", fill);
+      fill();
     }
-    const readArea = wireAreaFields(back,{ name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) }, root, back);
-    const closedIn = back.querySelector<HTMLInputElement>("[data-sclosed]")!;
-    closedIn.addEventListener("change", () => (back.querySelector<HTMLElement>("[data-area-block]")!.hidden = !closedIn.checked));
+    const readArea = isMeasure ? null : wireAreaFields(back, { name: s.name ?? "", ai_text: s.ai_text ?? "", sidc: s.sidc ?? "", fill: s.fill !== false, fill_pattern: normPattern(s.fill_pattern), fill_strength: normStrength(s.fill_strength) }, root, back);
+    const closedIn = back.querySelector<HTMLInputElement>("[data-sclosed]");
+    closedIn?.addEventListener("change", () => {
+      for (const el of back.querySelectorAll<HTMLElement>("[data-area-block], [data-area-fillblock]")) el.hidden = !closedIn.checked;
+    });
     const close = () => back.remove();
     back.addEventListener("mousedown", (e) => e.target === back && close());
     back.querySelector("[data-x]")!.addEventListener("click", close);
@@ -461,7 +502,7 @@ export function initStrokes(ctx: PlanCtx): void {
       const sp = back.querySelector<HTMLSelectElement>("[data-sphase]")!;
       sp.addEventListener("change", () => {
         const host = back.querySelector<HTMLElement>("[data-sx]")!;
-        host.innerHTML = phaseMultiHtml("data-xphases", samePlanePhases(sp.value), readPhaseMulti(back, "data-xphases"), sp.value);
+        host.innerHTML = phaseMultiHtml("data-xphases", samePlanePhases(sp.value), readPhaseMulti(back, "data-xphases"), sp.value, true);
       });
     }
     back.querySelector("[data-save]")!.addEventListener("click", () => {
@@ -472,11 +513,11 @@ export function initStrokes(ctx: PlanCtx): void {
           ? back.querySelector<HTMLSelectElement>("[data-slayer]")!.value || null
           : (s.layer_id ?? null),
         color: pickedColor,
-        width: Number(back.querySelector<HTMLSelectElement>("[data-swidth]")!.value),
-        closed: closedIn.checked && s.points.length >= 3,
+        width: widths[Number(back.querySelector<HTMLInputElement>("[data-swidth]")?.value ?? wIdx)] ?? s.width,
+        closed: (closedIn ? closedIn.checked : isClosed) && s.points.length >= 3,
       };
       // Name/Symbol/Füllung nur bei geschlossener Fläche (bei offener Linie bleiben sie gespeichert)
-      if (data.closed) Object.assign(data, readArea());
+      if (data.closed && readArea) Object.assign(data, readArea());
       modifyStroke(strokeId, data);
       close();
     });
@@ -538,10 +579,24 @@ export function initStrokes(ctx: PlanCtx): void {
     e.preventDefault();
     map.dragPan.disable();
     map.getCanvas().style.cursor = "grabbing";
+    // Punkt: Auswahlring und Knöpfe würden dem Punkt vorauseilen (eigene kleine Quelle bzw. DOM,
+    // der Punkt selbst hängt an der großen Linienquelle) — beim Ziehen ausblenden, danach neu setzen.
+    const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    const isDot = !!es && isStrokeDot(es);
+    let hidden = false;
     const onMove = (ev: maplibregl.MapMouseEvent) => {
       pts[idx] = [ev.lngLat.lng, ev.lngLat.lat];
       if (ctx.editStrokeId) ctx.ui.refreshStrokes();
       else redrawMeasure();
+      if (isDot) {
+        if (!hidden) {
+          hidden = true;
+          (map.getSource("strokeverts") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: [] });
+          for (const b of [lineDoneBtn, strokeGearBtn, strokeDelBtn, strokeInfoBtn]) b.hidden = true;
+          strokeInfoCard.hidden = true;
+        }
+        return;
+      }
       ctx.ui.refreshStrokeVerts();
       positionLineDone(); // Haken/Zahnrad/Papierkorb folgen dem Punkt
     };
@@ -550,6 +605,12 @@ export function initStrokes(ctx: PlanCtx): void {
       map.dragPan.enable();
       map.getCanvas().style.cursor = ctx.ui.modeCursor();
       if (ctx.editStrokeId) saveVerts(ctx.editStrokeId, before, pts);
+      // erst nach dem Zeichnen des Punkts an der neuen Lage wieder einblenden
+      if (hidden)
+        afterDraw(map, () => {
+          ctx.ui.refreshStrokeVerts();
+          positionLineDone();
+        });
     };
     map.on("mousemove", onMove);
     // document statt map: Loslassen außerhalb der Karte darf den Drag nicht hängen lassen
@@ -668,7 +729,5 @@ export function initStrokes(ctx: PlanCtx): void {
     commitStroke,
     modifyStroke,
     deleteStroke,
-    renderMeasureX: () => renderMeasureX(),
-    renderLineX: () => renderLineX(),
   });
 }

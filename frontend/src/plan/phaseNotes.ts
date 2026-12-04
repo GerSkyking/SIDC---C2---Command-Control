@@ -7,29 +7,49 @@ import { icon } from "../icons";
 import { renderMarkdown } from "../md";
 import { attachMdToolbar } from "../mdtoolbar";
 import { toastError } from "../notify";
-import { ZEUS_DEFAULT_H, type PlanCtx } from "./ctx";
-import { esc0, fmtInput, parseNaive, parseUtc } from "./geo";
+import type { PlanCtx } from "./ctx";
+import { parseNaive } from "./geo";
 
 export function initPhaseNotes(ctx: PlanCtx): void {
-  const { root, planId, phases, phaseListeners, canEdit, isMB, projectId, sig } = ctx;
-  const { isNotesPhase, activePlayerId, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
+  const { root, planId, phases, phaseListeners, isMB, projectId, sig } = ctx;
+  const canEdit = ctx.canEdit && !ctx.pub;
+  const { isNotesPhase, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
   // ── Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase ────
   const notesWin = document.createElement("div");
-  notesWin.className = "notes-win";
+  notesWin.className = "notes-win ws-palette";
   notesWin.hidden = true;
   notesWin.innerHTML = `
-    <div class="notes-head"><span>${t("notes.title")}</span><span class="grow"></span>
-      ${canEdit ? `<button class="notes-img icon-btn" title="${t("notes.insertImage")}">${icon("image", 16)}</button>` : ""}
-      <button class="notes-x icon-btn" title="${t("common.close")}">${icon("x", 16)}</button></div>
-    <div class="notes-tabs"></div>
-    <div class="notes-times"></div>
-    <div class="notes-split">
-      <textarea class="notes-edit" placeholder="${t("notes.hint")}" ${canEdit ? "" : "readonly"}></textarea>
-      <div class="notes-view"></div>
+    <div class="notes-head"><span class="notes-title">${t("notes.title")}</span><span class="grow"></span>
+      <button type="button" class="notes-x icon-btn" title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button></div>
+    <div class="notes-body">
+      <nav class="notes-rail" aria-label="${t("notes.phases")}"></nav>
+      <section class="notes-main">
+        <header class="np-head">
+          <div class="np-titles"><h2 class="np-name"></h2><p class="np-meta"></p></div>
+        </header>
+        ${
+          canEdit
+            ? `<div class="notes-tools">
+          <button type="button" class="notes-img np-tool np-icon" title="${t("notes.insertImage")}" aria-label="${t("notes.insertImage")}">${icon("image", 18)}</button>
+          <span class="grow"></span>
+          <button type="button" class="np-preview np-tool" aria-pressed="false">${icon("eye", 17)} <span>${t("notes.preview")}</span></button>
+        </div>`
+            : ""
+        }
+        <textarea class="notes-edit" placeholder="${t("notes.hint")}" aria-label="${t("notes.text")}" ${canEdit ? "" : "readonly"}></textarea>
+        <div class="notes-view"></div>
+        ${canEdit ? `<footer class="notes-foot"><span class="notes-status" data-state="idle" role="status" aria-live="polite">${t("notes.autosave")}</span></footer>` : ""}
+      </section>
     </div>`;
   root.appendChild(notesWin);
   const placeNotesWin = () => {
-    let pos = { x: window.innerWidth - 380, y: 96 };
+    const w = notesWin.offsetWidth || 640;
+    // Standard: knapp unter der Timeline, rechts mit Abstand vor dem Reiter „Bilder“ (live gemessen,
+    // passt so auch bei eingeklapptem Band oder ohne Bilder-Reiter)
+    const tl = document.getElementById("timeline")?.getBoundingClientRect();
+    const rail = document.querySelector<HTMLElement>(".img-rail-tab");
+    const railLeft = rail && !rail.hidden && rail.offsetWidth ? rail.getBoundingClientRect().left : window.innerWidth;
+    let pos = { x: railLeft - w - 12, y: tl && tl.height ? tl.bottom + 8 : 96 };
     try {
       const raw = localStorage.getItem("sidc_noteswin");
       if (raw) pos = JSON.parse(raw);
@@ -38,7 +58,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     }
     // Immer sichtbar halten, auch wenn die gespeicherte Position von einem
     // größeren Fenster stammt.
-    const x = Math.max(0, Math.min(pos.x, window.innerWidth - 120));
+    const x = Math.max(0, Math.min(pos.x, window.innerWidth - w - 8));
     const y = Math.max(0, Math.min(pos.y, window.innerHeight - 80));
     notesWin.style.left = `${x}px`;
     notesWin.style.top = `${y}px`;
@@ -57,111 +77,112 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   };
   window.addEventListener("resize", fitNotesWin, { signal: sig });
   placeNotesWin();
-  const nTabs = notesWin.querySelector<HTMLDivElement>(".notes-tabs")!;
-  const nTimes = notesWin.querySelector<HTMLDivElement>(".notes-times")!;
+  const nRail = notesWin.querySelector<HTMLElement>(".notes-rail")!;
+  // Schmale Leiste: Phasenzeilen auch per Ziehen (Maus/Stift) und normalem Mausrad
+  // seitlich verschieben; Touch scrollt nativ. Nach einem Ziehen kein Klick auf die Phase.
+  const listAt = (el: EventTarget | null) => (el as HTMLElement | null)?.closest?.<HTMLElement>(".nr-list") ?? null;
+  const overflows = (l: HTMLElement) => l.scrollWidth - l.clientWidth > 1;
+  let railDrag: { list: HTMLElement; id: number; x: number; left: number; moved: boolean } | undefined;
+  nRail.addEventListener("pointerdown", (e) => {
+    const list = listAt(e.target);
+    if (!list || e.pointerType === "touch" || e.button !== 0 || !overflows(list)) return;
+    railDrag = { list, id: e.pointerId, x: e.clientX, left: list.scrollLeft, moved: false };
+  }, { signal: sig });
+  nRail.addEventListener("pointermove", (e) => {
+    if (!railDrag || e.pointerId !== railDrag.id) return;
+    const dx = e.clientX - railDrag.x;
+    if (!railDrag.moved && Math.abs(dx) < 4) return;
+    if (!railDrag.moved) {
+      railDrag.moved = true;
+      railDrag.list.setPointerCapture(e.pointerId);
+      railDrag.list.classList.add("dragging");
+    }
+    railDrag.list.scrollLeft = railDrag.left - dx;
+  }, { signal: sig });
+  const endRailDrag = (e: PointerEvent) => {
+    if (!railDrag || e.pointerId !== railDrag.id) return;
+    const { list, moved } = railDrag;
+    railDrag = undefined;
+    list.classList.remove("dragging");
+    if (moved) {
+      // den folgenden Klick (Phase wechseln) verschlucken
+      const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+      nRail.addEventListener("click", swallow, { capture: true, once: true, signal: sig });
+      setTimeout(() => nRail.removeEventListener("click", swallow, { capture: true }), 0);
+    }
+  };
+  nRail.addEventListener("pointerup", endRailDrag, { signal: sig });
+  nRail.addEventListener("pointercancel", endRailDrag, { signal: sig });
+  nRail.addEventListener("wheel", (e) => {
+    const list = listAt(e.target);
+    if (!list || !overflows(list) || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    list.scrollLeft += e.deltaY;
+  }, { passive: false, signal: sig });
   const nEdit = notesWin.querySelector<HTMLTextAreaElement>(".notes-edit")!;
-  if (canEdit) attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
+  if (canEdit) {
+    attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
+    // Umschalter der Formatierleiste in die Werkzeugzeile über dem Text
+    const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
+    if (tg) {
+      tg.classList.remove("icon-btn");
+      tg.classList.add("np-tool", "np-icon");
+      tg.innerHTML = icon("keyboard", 18);
+      tg.setAttribute("aria-label", t("notes.format"));
+      tg.title = t("notes.format");
+      notesWin.querySelector(".notes-tools")!.prepend(tg);
+    }
+  }
   const nView = notesWin.querySelector<HTMLDivElement>(".notes-view")!;
+  const nName = notesWin.querySelector<HTMLElement>(".np-name")!;
+  const nMeta = notesWin.querySelector<HTMLElement>(".np-meta")!;
+  const nStatus = notesWin.querySelector<HTMLElement>(".notes-status");
+  const nPrev = notesWin.querySelector<HTMLButtonElement>(".np-preview");
+  const editBox = (nEdit.closest(".mdtb") as HTMLElement | null) ?? nEdit;
+  // Schreiben oder Vorschau (ohne Schreibrecht nur Vorschau)
+  let mode: "edit" | "view" = canEdit ? "edit" : "view";
+  const applyMode = () => {
+    editBox.hidden = mode !== "edit";
+    nView.hidden = mode !== "view";
+    nPrev?.setAttribute("aria-pressed", String(mode === "view"));
+    const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
+    if (tg) tg.hidden = mode !== "edit";
+  };
+  applyMode();
+  nPrev?.addEventListener("click", () => {
+    mode = mode === "view" ? "edit" : "view";
+    applyMode();
+    if (mode === "edit") nEdit.focus();
+  });
+  const setStatus = (key: string) => {
+    if (!nStatus) return;
+    nStatus.textContent = t(key);
+    nStatus.dataset.state = key === "notes.saving" ? "saving" : key === "notes.saved" ? "saved" : key === "notes.saveFailed" ? "error" : "idle";
+  };
+  const timeOf = (x: number | undefined) => (x == null ? "" : new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" }));
   let notesTabId = ctx.currentPhaseId;
   const saveTimers = new Map<string, number>();
 
+  // Kopf der Notiz: Name und Kurzangaben der Phase (Bearbeiten über den Stift im Zeitstrahl)
   const renderNotesTimes = () => {
     const ph = phases.find((p) => p.id === notesTabId);
-    if (!ph) {
-      nTimes.innerHTML = "";
-      return;
-    }
+    if (!ph) return;
     const sp = ctx.ui.computeSpans().get(ph.id);
-    const val = (raw: string | null | undefined, fb?: number) =>
-      raw ? fmtInput(parseNaive(raw)) : fb != null ? fmtInput(new Date(fb)) : "";
-    nTimes.innerHTML =
-      `<label class="nt-name">${t("common.name")}<input data-nname ${canEdit && !isNotesPhase(ph) ? "" : "disabled"} value="${esc0(ph.name)}"/></label>` +
-      `<label title="${t("tip.ph.times")}">${t("phase.start")}<input type="datetime-local" data-nstart ${canEdit && !isNotesPhase(ph) ? "" : "disabled"} value="${val(ph.start_at, sp?.s)}"/></label>` +
-      `<label title="${t("tip.ph.times")}">${t("phase.end")}<input type="datetime-local" data-nend ${canEdit && !isNotesPhase(ph) ? "" : "disabled"} value="${val(ph.end_at, sp?.e)}"/></label>` +
-      (ph.start_at || ph.end_at
-        ? `<button data-ntclear title="${t("tip.ph.clear")}" aria-label="${t("tip.ph.clear")}">${icon("x", 12)}</button>`
-        : `<span class="muted" title="${t("tip.ph.auto")}">(auto)</span>`) +
-      (isNotesPhase(ph)
-        ? `<span class="nt-notes-info">⚑ ${t("notes.layerHint")}</span>` +
-          (isMB ? `<span class="nt-zbadge" role="status">${t("notes.perPin")}</span>` : "")
-        : "") +
-      (isMB && canEdit && ph.plane === "builder" && !isNotesPhase(ph)
-        ? `<span class="nt-zeus"><label class="chk" title="${t("tip.ph.playerRel")}"><input type="checkbox" data-prel ${ph.player_released ? "checked" : ""}/> ${t("phase.playerRelease")}</label>` +
-          `<label class="chk" title="${t("tip.ph.zeusRel")}"><input type="checkbox" data-zrel ${ph.zeus_released ? "checked" : ""}/> ${t("zeus.release")}</label>` +
-          `<label>${t("zeus.hours")}<input type="number" min="0" step="1" data-zhours style="width:4.5rem" value="${
-            ph.zeus_released && ph.zeus_until
-              ? Math.max(1, Math.round((parseUtc(ph.zeus_until) - Date.now()) / 3600e3))
-              : ph.zeus_released
-                ? ""
-                : String(ZEUS_DEFAULT_H)
-          }" placeholder="${t("zeus.unlimited")}" title="${t("zeus.hoursHint")}"/></label>` +
-          `<button type="button" class="zq" data-zq="${ZEUS_DEFAULT_H}" title="${t("tip.ph.zq").replace("{h}", String(ZEUS_DEFAULT_H))}">${ZEUS_DEFAULT_H} h</button>` +
-          `<button type="button" class="zq" data-zq="" title="${t("tip.ph.zqInf")}">${t("zeus.unlimited")}</button>` +
-          (ph.zeus_released && ph.zeus_until
-            ? `<span class="muted">${t("zeus.until")} ${fmtInput(new Date(parseUtc(ph.zeus_until)))}</span>`
-            : "") +
-          `</span>`
-        : "");
-    if (!canEdit) return;
-    const sendZeus = async () => {
-      const rel = nTimes.querySelector<HTMLInputElement>("[data-zrel]")!.checked;
-      const hv = nTimes.querySelector<HTMLInputElement>("[data-zhours]")!.value.trim();
-      try {
-        const upd = await api.patchPhase(planId, ph.id, { zeus_released: rel, zeus_hours: hv === "" ? null : Number(hv) });
-        ph.zeus_released = upd.zeus_released;
-        ph.zeus_until = upd.zeus_until;
-      } catch (e) {
-        toastError(e);
-      }
-      ctx.ui.renderTimeline();
-      renderNotesTimes();
-    };
-    nTimes.querySelector("[data-prel]")?.addEventListener("change", async (e) => {
-      try {
-        const upd = await api.patchPhase(planId, ph.id, { player_released: (e.target as HTMLInputElement).checked });
-        ph.player_released = upd.player_released;
-      } catch (err) {
-        toastError(err);
-      }
-      renderNotesTimes();
-      ctx.ui.applyPhase();
-    });
-    nTimes.querySelector("[data-zrel]")?.addEventListener("change", () => void sendZeus());
-    // Schnellknöpfe: Freigabe sofort setzen (leer = unbegrenzt)
-    nTimes.querySelectorAll<HTMLButtonElement>("[data-zq]").forEach((b) =>
-      b.addEventListener("click", async () => {
-        const h = b.dataset.zq ? Number(b.dataset.zq) : null;
-        try {
-          const upd = await api.patchPhase(planId, ph.id, { zeus_released: true, zeus_hours: h });
-          ph.zeus_released = upd.zeus_released;
-          ph.zeus_until = upd.zeus_until;
-        } catch (e) {
-          toastError(e);
-        }
-        ctx.ui.renderTimeline();
-        renderNotesTimes();
-      }),
-    );
-    nTimes.querySelector("[data-zhours]")?.addEventListener("change", () => {
-      if (nTimes.querySelector<HTMLInputElement>("[data-zrel]")!.checked) void sendZeus();
-    });
-    const get = (s: string) => {
-      const v = nTimes.querySelector<HTMLInputElement>(s)!.value;
-      return v ? parseNaive(v).getTime() : null;
-    };
-    const commit = () => ctx.ui.patchPhaseTimes(ph.id, get("[data-nstart]"), get("[data-nend]"));
-    nTimes.querySelector("[data-nstart]")?.addEventListener("change", commit);
-    nTimes.querySelector("[data-nend]")?.addEventListener("change", commit);
-    nTimes.querySelector("[data-ntclear]")?.addEventListener("click", () => ctx.ui.patchPhaseTimes(ph.id, null, null));
-    nTimes.querySelector<HTMLInputElement>("[data-nname]")?.addEventListener("change", (e) => {
-      const nm = (e.target as HTMLInputElement).value.trim();
-      if (!nm || nm === ph.name) return;
-      ph.name = nm;
-      // gepaarte Builder-/Spieler-Phase gleich mit umbenennen (Altverhalten)
-      void api.renamePhase(planId, ph.id, nm).catch((err) => toastError(err));
-      ctx.ui.renderTimeline();
-      paintNotes();
-    });
+    const s0 = ph.start_at ? parseNaive(ph.start_at).getTime() : sp?.s;
+    const e0 = ph.end_at ? parseNaive(ph.end_at).getTime() : sp?.e;
+    const dt = (x: number) => new Date(x).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
+    const tm = (x: number) => new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" });
+    const same = s0 != null && e0 != null && new Date(s0).toDateString() === new Date(e0).toDateString();
+    const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
+    const fixed = !!(ph.start_at || ph.end_at);
+    nName.textContent = `${isNotesPhase(ph) ? "⚑ " : ""}${ph.name}`;
+    const plane = (ph.plane ?? "player") === "builder" ? t("mb.builder") : t("mb.player");
+    nMeta.innerHTML =
+      `<span>${esc(plane)}</span>` +
+      (range ? `<span class="np-time">${icon("clock", 13)} ${range}</span>` : "") +
+      (isNotesPhase(ph) ? "" : `<span title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
+      (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "") +
+      (ph.plane === "builder" && ph.zeus_released ? `<span class="np-tag">${icon("check", 12)} Zeus</span>` : "");
   };
   ctx.ui.repaintNotesTimes = () => {
     if (!notesWin.hidden) renderNotesTimes();
@@ -178,54 +199,65 @@ export function initPhaseNotes(ctx: PlanCtx): void {
       ph.id,
       window.setTimeout(() => {
         saveTimers.delete(ph.id);
-        void api.updatePhaseNotes(planId, ph.id, ph.notes).catch((err) => toastError(err));
+        void api
+          .updatePhaseNotes(planId, ph.id, ph.notes)
+          .then(() => setStatus("notes.saved"))
+          .catch((err) => {
+            setStatus("notes.saveFailed");
+            toastError(err);
+          });
       }, 600),
     );
+    setStatus("notes.saving");
   };
   const paintNotes = () => {
     const ph = phases.find((p) => p.id === notesTabId) ?? phases[0];
     if (!ph) return;
     notesTabId = ph.id;
-    const tabBtn = (p: (typeof phases)[number]) =>
-      `<button data-nt="${p.id}" class="${p.id === notesTabId ? "active" : ""}">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</button>`;
     const playerP = phases.filter((p) => (p.plane ?? "player") !== "builder");
     const builderP = phases.filter((p) => (p.plane ?? "player") === "builder" && !isNotesPhase(p));
-    const addBtn = (attr: string, title: string) =>
-      canEdit ? `<button class="notes-tab-add" ${attr} title="${title}">${icon("plus", 11)}</button>` : "";
-    nTabs.innerHTML =
-      `<div class="notes-tab-grp"><span class="notes-grp-h">${t("mb.player")}</span>${playerP.map(tabBtn).join("")}` +
-      addBtn("data-add-player", t("phase.add")) +
-      `</div>` +
-      (builderP.length || isMB
-        ? `<div class="notes-tab-sep"></div><div class="notes-tab-grp"><span class="notes-grp-h">${t("mb.builder")}</span>${builderP.map(tabBtn).join("")}` +
-          addBtn("data-add-sub", t("mb.subPhase")) +
-          `</div>`
-        : "");
-    nTabs.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
+    const spans = ctx.ui.computeSpans();
+    const row = (p: (typeof phases)[number]) => {
+      const on = p.id === notesTabId;
+      const has = !!(p.notes ?? "").trim();
+      return (
+        `<button type="button" class="nr-row ${on ? "active" : ""}" data-nt="${p.id}" ${on ? 'aria-current="true"' : ""}>` +
+        `<span class="nr-dot ${has ? "on" : ""}" title="${t(has ? "notes.hasNote" : "notes.noNote")}"></span>` +
+        `<span class="nr-name">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</span>` +
+        `<span class="nr-time">${timeOf(spans.get(p.id)?.s)}</span></button>`
+      );
+    };
+    const grp = (label: string, list: typeof phases) =>
+      `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span></div><div class="nr-list">${list.map(row).join("")}</div></div>`;
+    nRail.innerHTML = grp(t("mb.player"), playerP) + (builderP.length ? grp(t("mb.builder"), builderP) : "");
+    nRail.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();
         notesTabId = b.dataset.nt!;
         paintNotes();
       }),
     );
-    nTabs.querySelector("[data-add-player]")?.addEventListener("click", () => void ctx.ui.addPlayerPhase());
-    nTabs.querySelector("[data-add-sub]")?.addEventListener("click", () => void ctx.ui.addSubPhase(activePlayerId()));
+    nRail.querySelector(".nr-row.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     nEdit.value = ph.notes ?? "";
-    nView.innerHTML = renderMarkdown(ph.notes ?? "");
+    nView.innerHTML = (ph.notes ?? "").trim() ? renderMarkdown(ph.notes ?? "") : `<p class="muted notes-empty">${t("notes.emptyView")}</p>`;
     wireNoteImageRefs(nView);
     wireRefs(nView);
     renderNotesTimes();
+    applyMode();
   };
   nEdit.addEventListener("input", () => {
     flushNotes();
+    nRail.querySelector(".nr-row.active .nr-dot")?.classList.toggle("on", !!nEdit.value.trim());
     nView.innerHTML = renderMarkdown(nEdit.value);
     wireNoteImageRefs(nView);
     wireRefs(nView);
   });
   notesWin.querySelector(".notes-img")?.addEventListener("click", async () => {
-    const pick = await pickPlanImage();
+    const pick = await pickPlanImage(notesTabId);
     if (!pick) return;
     const s = nEdit.selectionStart ?? nEdit.value.length;
+    mode = "edit";
+    applyMode();
     nEdit.value = nEdit.value.slice(0, s) + `{{img:${pick}}}` + nEdit.value.slice(s);
     nEdit.dispatchEvent(new Event("input"));
     nEdit.focus();

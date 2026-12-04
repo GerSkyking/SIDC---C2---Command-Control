@@ -162,12 +162,16 @@ def _snapshot(
     if not include_builder:  # verborgene Zusatz-Phasen nicht verraten
         for d in mdicts + sdicts + adicts:
             d["extra_phase_ids"] = [x for x in d["extra_phase_ids"] if x not in hide]
+    pdicts = [_placement_dict(p) for p in placements]
+    if not include_builder:
+        for d in pdicts:
+            d["extra_phase_ids"] = [x for x in d["extra_phase_ids"] if x not in hide]
     return {
         "markers": mdicts,
         "strokes": sdicts,
         "annotations": adicts,
         "images": [_image_dict(i) for i in imgs],
-        "image_placements": [_placement_dict(p) for p in placements],
+        "image_placements": pdicts,
     }
 
 
@@ -233,6 +237,7 @@ def _placement_dict(p: ImagePlacement) -> dict:
         "id": p.id, "image_id": p.image_id, "phase_id": p.phase_id,
         "world_x": p.world_x, "world_y": p.world_y, "map_width": p.map_width,
         "scale_fixed": p.scale_fixed, "ref_zoom": p.ref_zoom,
+        "extra_phase_ids": list(p.extra_phase_ids or []),
     }
 
 
@@ -345,6 +350,13 @@ def purge_plan(plan_id: str, request: Request, user: CurrentUser, db: DbDep) -> 
     return {"ok": True}
 
 
+@router.get("/acl-candidates", response_model=list[ACLCandidate])
+def create_acl_candidates(user: CurrentUser, db: DbDep) -> list[ACLCandidate]:
+    if not can_create_plans(db, user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    return _acl_candidates(db, group_prefix="")
+
+
 @router.post("", response_model=PlanOut, status_code=status.HTTP_201_CREATED)
 def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbDep) -> Plan:
     project_id = body.project_id or None
@@ -354,11 +366,18 @@ def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbD
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung, Pläne zu erstellen")
     folder_id = body.folder_id or None
     _check_folder_scope(db, folder_id, project_id)
+    subjects = {(e.subject_type, e.subject_id) for e in body.acl}
+    if subjects:
+        allowed = {(c.subject_type, c.subject_id) for c in _acl_candidates(db)}
+        allowed.discard(("user", user.id))
+        if len(subjects) != len(body.acl) or not subjects <= allowed:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or duplicate access entries")
     plan = Plan(name=body.name, map_id=body.map_id, folder_id=folder_id, project_id=project_id,
                 created_by=user.id)
     db.add(plan)
     db.flush()
     db.add(PlanACL(plan_id=plan.id, subject_type="user", subject_id=user.id, level="owner"))
+    db.add_all(PlanACL(plan_id=plan.id, **entry.model_dump()) for entry in body.acl)
     db.add(Layer(plan_id=plan.id, name="Allgemein", is_default=True))
     base = Phase(plan_id=plan.id, name="Base", ordering=0, locked=True)
     db.add(base)
@@ -367,6 +386,9 @@ def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbD
     if project_id is not None:
         db.flush()
         ensure_notes_phase(db, plan)
+    if subjects:
+        recipients = notify.subject_user_ids(db, subjects)
+        notify.send(db, recipients, "plan_shared", actor=user, title=plan.name, plan_id=plan.id)
     db.commit()
     audit.record(db, "plan.create", user_id=user.id, target_type="plan", target_id=plan.id,
                  request=request, name=plan.name, map_id=plan.map_id)
@@ -628,6 +650,8 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     # Ersteller-Namen für die Marker-Anzeige (Hover) anreichern – nur hier,
     # nicht in _snapshot (dessen Output wird für Versionen/Klonen als Marker-kwargs
     # wiederverwendet).
+    from .live import _guest_label
+
     mk_rows = list(db.scalars(select(Marker).where(Marker.plan_id == plan.id)))
     uids = {m.created_by for m in mk_rows if m.created_by}
     names = (
@@ -637,7 +661,7 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     by_id = {m.id: m for m in mk_rows}
     for md in snap["markers"]:
         src = by_id.get(md["id"])
-        md["author"] = names.get(src.created_by or "") if src else None
+        md["author"] = (names.get(src.created_by or "") or _guest_label(src)) if src else None
     # Ersteller-Namen auch für Bilder (Hover-Info im Popover/Lightbox).
     img_rows = list(db.scalars(select(PlanImage).where(PlanImage.plan_id == plan.id)))
     img_uids = {i.created_by for i in img_rows if i.created_by}
@@ -648,7 +672,27 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     img_by_id = {i.id: i for i in img_rows}
     for idct in snap["images"]:
         src = img_by_id.get(idct["id"])
-        idct["author"] = img_names.get(src.created_by or "") if src else None
+        idct["author"] = (img_names.get(src.created_by or "") or _guest_label(src)) if src else None
+    # Ersteller-Namen für Punkte/Linien (Info am ausgewählten Punkt)
+    st_rows = {s.id: s for s in db.scalars(select(Stroke).where(Stroke.plan_id == plan.id))}
+    st_uids = {s.created_by for s in st_rows.values() if s.created_by}
+    st_names = (
+        {u.id: u.label for u in db.scalars(select(User).where(User.id.in_(st_uids)))}
+        if st_uids else {}
+    )
+    # Ersteller der Platzierung (wer das Bild auf die Karte gesetzt hat; nicht zwingend der Hochladende)
+    pl_rows = {p.id: p for p in db.scalars(select(ImagePlacement).where(ImagePlacement.plan_id == plan.id))}
+    pl_uids = {p.created_by for p in pl_rows.values() if p.created_by}
+    pl_names = (
+        {u.id: u.label for u in db.scalars(select(User).where(User.id.in_(pl_uids)))}
+        if pl_uids else {}
+    )
+    for pd in snap["image_placements"]:
+        src = pl_rows.get(pd["id"])
+        pd["author"] = (pl_names.get(src.created_by or "") or _guest_label(src)) if src else None
+    for sd in snap["strokes"]:
+        src = st_rows.get(sd["id"])
+        sd["author"] = (st_names.get(src.created_by or "") or _guest_label(src)) if src else None
     if not builder:
         snap["markers"].extend(released_markers(db, plan.id))
     return {
@@ -942,6 +986,10 @@ def get_acl(plan: OwnerPlan, db: DbDep) -> list[PlanACL]:
 @router.get("/{plan_id}/acl/candidates", response_model=list[ACLCandidate])
 def acl_candidates(plan: OwnerPlan, db: DbDep) -> list[ACLCandidate]:
     """User + Gruppen, die als ACL-Subjekt gewählt werden können (nur für Plan-Owner)."""
+    return _acl_candidates(db)
+
+
+def _acl_candidates(db: DbDep, *, group_prefix: str = "Gruppe: ") -> list[ACLCandidate]:
     from ..models import Group, User
 
     out = [
@@ -953,7 +1001,7 @@ def acl_candidates(plan: OwnerPlan, db: DbDep) -> list[ACLCandidate]:
         for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username))
     ]
     out += [
-        ACLCandidate(subject_type="group", subject_id=g.id, name=f"Gruppe: {g.name}")
+        ACLCandidate(subject_type="group", subject_id=g.id, name=group_prefix + g.name)
         for g in db.scalars(select(Group).order_by(Group.name))
     ]
     return out
@@ -1009,6 +1057,11 @@ def _apply_share_body(s, body: dict, *, is_mb: bool) -> None:
     for k in ("can_point", "can_edit", "can_move"):
         if k in fs:
             setattr(s, k, bool(fs.get(k)))
+    # Rechte eines Links: Lesen (nichts) < Bearbeiten (zeigen, verschieben, anlegen, ändern, löschen) < Missionsbau
+    # (zusätzlich Missionsbau-Phasen). Zeigen/Verschieben sind keine eigenen Rechte mehr.
+    s.can_point = s.can_move = bool(s.can_edit)
+    if not s.can_edit:
+        s.include_builder = False
     if "phase_ids" in fs:
         v = fs.get("phase_ids")
         s.phase_ids = [str(x) for x in v] if isinstance(v, list) else []
@@ -1348,6 +1401,16 @@ def create_version(body: VersionCreateIn, plan: EditorPlan, user: CurrentUser, d
     db.add(v)
     db.commit()
     return {"id": v.id}
+
+
+@router.delete("/{plan_id}/versions/{version_id}", status_code=status.HTTP_204_NO_CONTENT, response_class=Response)
+def delete_version(version_id: str, plan: OwnerPlan, db: DbDep) -> Response:
+    v = db.get(PlanVersion, version_id)
+    if v is None or v.plan_id != plan.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    db.delete(v)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/{plan_id}/restore/{version_id}")

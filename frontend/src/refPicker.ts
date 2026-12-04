@@ -3,6 +3,7 @@
 //   openRefPicker({ projectId, mode: "search" })  -> navigiert zum Treffer (Rückgabe immer null)
 // Suchfeld (Debounce) + Typ-Filter; „Orte" öffnet ein Untermenü Karte → Ortsliste (aus locations.json der Karte).
 // Bedienung per Tastatur: Pfeile wählen, Enter übernimmt, Esc geht zurück bzw. schließt.
+import { setLoadingHint } from "./ui";
 import { api } from "./api";
 import { esc } from "./esc";
 import { getLang, t } from "./i18n";
@@ -79,24 +80,43 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
 
     const back = document.createElement("div");
     back.className = "edit-modal rp-back";
-    back.innerHTML = `<div class="card rp-card">
+    // Befehlspalette: Suchzeile oben, darunter Typ-Filter bzw. Zurück + Ebene, Trefferliste ohne Rahmen, Tastenleiste unten
+    back.innerHTML = `<div class="rp-card ws-palette">
       <div class="rp-head">
-        <h1 class="rp-title" id="rp-title"></h1>
+        <span class="rp-lens" aria-hidden="true">${icon("search", 18)}</span>
+        <input class="rp-q" type="search" role="combobox" aria-expanded="true" aria-controls="rp-list" aria-autocomplete="list"
+          autocomplete="off" spellcheck="false" aria-label="${t("rp.search")}" />
         <button type="button" class="icon-btn" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <div class="rp-crumb" hidden><button type="button" data-back>${icon("back", 14)} ${t("rp.back")}</button></div>
-      <input class="rp-q" type="search" role="combobox" aria-expanded="true" aria-controls="rp-list" aria-autocomplete="list"
-        autocomplete="off" spellcheck="false" aria-label="${t("rp.search")}" />
+      <div class="rp-bar">
+      <div class="rp-crumb" hidden><button type="button" class="icon-btn" data-back title="${t("rp.back")}" aria-label="${t("rp.back")}">${icon("back", 15)}</button></div>
+      <h1 class="rp-title" id="rp-title"></h1>
       <div class="rp-filters" role="group" aria-label="${t("rp.filters")}">${TYPES.map(
         (ty) => `<button type="button" class="rp-f" data-type="${ty}" aria-pressed="false">${icon(REF_ICON[ty], 13)} ${t("rp.f." + ty)}</button>`,
       ).join("")}${
         insert ? `<button type="button" class="rp-f rp-f-place" data-places aria-haspopup="true">${icon("marker", 13)} ${t("rp.f.place")} ${icon("chevron", 12)}</button>` : ""
       }</div>
-      <ul class="rp-list" id="rp-list" role="listbox" aria-labelledby="rp-title"></ul>
-      <p class="rp-status muted" role="status" aria-live="polite"></p>
-      <p class="rp-foot muted">${t("rp.keys")}</p>
+      </div>
+      <div class="rp-res">
+        <ul class="rp-list" id="rp-list" role="listbox" aria-labelledby="rp-title"></ul>
+        <p class="rp-status" role="status" aria-live="polite"></p>
+      </div>
+      <p class="rp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> ${t("rp.k.move")}</span><span><kbd>Enter</kbd> ${t("rp.k.ok")}</span><span><kbd>Esc</kbd> ${t("rp.k.esc")}</span></p>
     </div>`;
-    document.body.appendChild(back);
+    // Aus einem offenen modalen Dialog heraus (z. B. „Neues Feedback") ist der Rest der Seite gesperrt:
+    // dann in einem eigenen modalen <dialog> darüber öffnen, sonst wie gewohnt direkt im body
+    let layer: HTMLDialogElement | null = null;
+    if (document.querySelector("dialog:modal")) {
+      layer = document.createElement("dialog");
+      layer.className = "rp-layer";
+      layer.append(back);
+      layer.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        done(null);
+      });
+      document.body.appendChild(layer);
+      layer.showModal();
+    } else document.body.appendChild(back);
     a11yModal(back, insert ? t("rp.title") : t("rp.titleSearch"));
     const $ = <T extends HTMLElement>(s: string) => back.querySelector<T>(s)!;
     const input = $<HTMLInputElement>(".rp-q");
@@ -110,6 +130,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       window.clearTimeout(timer);
       seq++;
       back.remove();
+      layer?.remove();
       resolve(v);
     };
     const choose = (it: Item | undefined) => {
@@ -203,14 +224,14 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       try {
         if (q.length < 2) {
           if (insert && active.size === 1) {
-            status.textContent = t("common.loading");
+            setLoadingHint(status);
             const r = await browse([...active][0]);
             if (my !== seq) return;
             show(r.slice(0, MAX_SHOWN), r.length > MAX_SHOWN ? t("rp.more").replace("{n}", String(r.length)) : "");
           } else show([], t("rp.hintMin"));
           return;
         }
-        status.textContent = t("common.loading");
+        setLoadingHint(status);
         const r = await refApi.search(pid, q, { types: active.size ? [...active] : undefined, limit: 30 });
         if (my !== seq) return;
         show(r.filter((x) => x.ok !== false).map((x) => ({ type: x.type, id: x.id, label: x.label, sub: x.sub, snippet: x.snippet, href: x.href })));
@@ -229,7 +250,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       view = "maps";
       input.value = "";
       paintTitle();
-      status.textContent = t("common.loading");
+      setLoadingHint(status);
       try {
         const ms = await api.maps();
         maps = ms.filter((m) => m.status === "ready").map((m) => ({ type: "map", id: m.id, label: m.name }));
@@ -246,7 +267,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       mapName = m.label;
       input.value = "";
       paintTitle();
-      status.textContent = t("common.loading");
+      setLoadingHint(status);
       try {
         placeItems = await loadPlaces(mapId);
         await run();

@@ -2,7 +2,7 @@
 // Plan-Vorschaubild und Versions-Panel.
 import { api } from "../api";
 import { t } from "../i18n";
-import { toast } from "../notify";
+import { formDialog, toast } from "../notify";
 import { mimeExt, renderMapCanvas, wireShotOpts } from "../screenshot";
 import { openVersionPanel } from "../versions";
 import type { PlanCtx } from "./ctx";
@@ -64,25 +64,23 @@ export function initExport(ctx: PlanCtx): void {
   // ── Briefing-PDF: je Phase eine Seite (Karte auf Phasen-Marker gerahmt) ──
   const briefingPlaneChoice = (): Promise<"player" | "builder" | null> =>
     new Promise((resolve) => {
-      const back = document.createElement("div");
-      back.className = "edit-modal";
-      back.innerHTML = `<div class="card stack" style="width:min(22rem,94vw)">
-        <h1 style="margin:0;font-size:1.05rem">${t("briefing.planeTitle")}</h1>
-        <div class="row" style="gap:.5rem">
-          <button class="primary" data-pl="player" style="flex:1" title="${t("tip.brief.player")}">${t("mb.player")}</button>
-          <button data-pl="builder" style="flex:1" title="${t("tip.brief.builder")}">${t("mb.builder")}</button>
-        </div>
-        <button data-pl="" class="muted">${t("common.cancel")}</button>
-      </div>`;
-      const done = (v: "player" | "builder" | null) => {
-        back.remove();
-        resolve(v);
-      };
-      back.addEventListener("mousedown", (e) => e.target === back && done(null));
-      back.querySelectorAll<HTMLButtonElement>("[data-pl]").forEach((b) =>
-        b.addEventListener("click", () => done((b.dataset.pl as "player" | "builder") || null)),
-      );
-      document.body.appendChild(back);
+      const { dialog, form, close } = formDialog({
+        title: t("briefing.planeTitle"),
+        okLabel: t("briefing.make"),
+        okIcon: "present",
+        body: `<fieldset class="plan-create-options">
+          <div class="plan-create-list">
+            <label class="plan-create-choice" title="${t("tip.brief.player")}"><input type="radio" name="bf-pl" value="player" checked /><span>${t("mb.player")}</span></label>
+            <label class="plan-create-choice" title="${t("tip.brief.builder")}"><input type="radio" name="bf-pl" value="builder" /><span>${t("mb.builder")}</span></label>
+          </div></fieldset>`,
+      });
+      let result: "player" | "builder" | null = null;
+      dialog.addEventListener("close", () => resolve(result));
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        result = (form.querySelector<HTMLInputElement>("input[name=bf-pl]:checked")?.value as "player" | "builder") ?? "player";
+        close();
+      });
     });
   const briefingBtn = root.querySelector<HTMLButtonElement>("#briefing")!;
   briefingBtn.addEventListener("click", async () => {
@@ -282,11 +280,11 @@ export function initExport(ctx: PlanCtx): void {
       /* Thumbnail ist optional */
     }
   }
-  if (canEdit) setTimeout(() => void captureThumb(), 5000);
+  if (canEdit && !ctx.pub) setTimeout(() => void captureThumb(), 5000);
 
   root
-    .querySelector("#versions")!
-    .addEventListener("click", () =>
+    .querySelector("#versions")
+    ?.addEventListener("click", () =>
       openVersionPanel(planId, canEdit, myPlan?.level === "owner", () => void captureThumb()),
     );
 }

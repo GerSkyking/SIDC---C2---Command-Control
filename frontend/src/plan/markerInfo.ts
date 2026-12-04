@@ -1,30 +1,66 @@
-// Info-Fenster zu einem Marker (Hotkey „I“ über dem Marker): Name, Bedeutung des Symbols,
-// Layer, Autor und Phase. Unabhängig vom Haken „Marker-Info“ im Ebenen-Panel.
+// Info-Fenster zu einem Marker (Hotkey „I“ über dem Marker): Symbol mit Bedeutung und Modifikatoren,
+// Beschriftung und Zuordnung. Nur lesen. Unabhängig vom Haken „Marker-Info“ im Ebenen-Panel.
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
+import { AFFILIATIONS, AMPLIFIERS, DIRECTIONS, isTextMarker } from "../sidc/sidc";
+import { iconSrc } from "../sidc/symbol";
 import type { Marker, PlanCtx } from "./ctx";
 
 export function openMarkerInfo(ctx: PlanCtx, m: Marker): void {
-  const { markerLabel, markerInfoText, phaseNameOf } = ctx.model;
-  const layer = ctx.tacLayers.find((l) => l.id === m.layer_id)?.name;
+  const { markerInfoText, markerModifierLabels, phaseNameOf } = ctx.model;
+  const key = m.sidc.slice(4, 6) + m.sidc.slice(10, 16);
+  const symName = ctx.nameBySidc.get(key) || "";
+  const title = m.unit_text || symName || t("marker.heading");
   const meaning = markerInfoText(m.sidc);
-  const rows: [string, string][] = [
-    ...(layer ? ([[t("wiz.layer"), layer]] as [string, string][]) : []),
-    [t("marker.author"), m.author || "—"],
-    [t("phase.assign"), phaseNameOf(m.phase_id)],
-  ];
+  const mods = isTextMarker(m.sidc) ? [] : markerModifierLabels(m.sidc);
+  const layer = ctx.tacLayers.find((l) => l.id === m.layer_id)?.name;
+
+  // Kurzangaben unter dem Symbolnamen: Fraktion · Größenordnung · Richtung
+  const aff = AFFILIATIONS.find((a) => a.digit === m.sidc[3])?.label.replace(/\s*\(.*\)\s*$/, "");
+  const ech = m.sidc.slice(8, 10);
+  const echLbl = ech !== "00" ? AMPLIFIERS.find((a) => a.digits === ech)?.label : undefined;
+  const dir = m.rotation_degrees >= 0 ? DIRECTIONS.find((d) => d.degrees === m.rotation_degrees)?.label : undefined;
+  const meta = [aff, echLbl, dir ? `${t("wiz.direction")} ${dir}` : ""].filter(Boolean) as string[];
+
+  const row = (k: string, v: string, muted = false) =>
+    `<dt>${esc(k)}</dt><dd${muted ? ' class="muted"' : ""}>${esc(v)}</dd>`;
+  const extra = (m.extra_phase_ids ?? []).map((id) => phaseNameOf(id)).filter(Boolean);
+  const labelRows = [
+    m.unit_text ? row(t("marker.unitText"), m.unit_text) : "",
+    m.ai_text ? row(t("marker.aiText"), m.ai_text) : "",
+  ].join("");
+
   const back = document.createElement("div");
   back.className = "edit-modal";
-  back.setAttribute("role", "dialog");
-  back.setAttribute("aria-modal", "true");
-  back.innerHTML = `<div class="card stack mk-info-dlg" style="width:min(30rem,96vw)">
-    <div class="row"><h1 style="flex:1;margin:0;overflow-wrap:anywhere">${esc(markerLabel(m) || "—")}</h1>
-      <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-    <div class="mk-info-meaning">${
-      meaning ? esc(meaning).replace(/\n/g, "<br>") : `<span class="muted">${t("marker.infoNone")}</span>`
-    }</div>
-    <dl class="mk-info-rows">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+  back.innerHTML = `<div class="edit-panel mk-edit ws-palette mk-info" role="dialog" aria-modal="true" aria-labelledby="mki-title">
+    <div class="mke-head">
+      <img class="edit-ico" src="${esc(iconSrc(m.sidc, 28))}" width="28" height="28" alt="" data-hide-on-error/>
+      <strong id="mki-title">${esc(title)}</strong>
+      <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+    </div>
+    <section class="mke-sec">
+      <div class="mki-sym">
+        <div class="mki-prev"><img src="${esc(iconSrc(m.sidc, 56))}" width="56" height="56" alt="" data-hide-on-error/></div>
+        <div class="mki-id">
+          <b>${esc(symName || "—")}</b>
+          ${meta.length ? `<span>${esc(meta.join(" · "))}</span>` : ""}
+          <code>${esc(m.sidc)}</code>
+        </div>
+      </div>
+      ${mods.length ? `<ul class="mki-chips" aria-label="${t("wiz.advanced")}">${mods.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <p class="mki-text${meaning ? "" : " muted"}">${meaning ? esc(meaning).replace(/\n/g, "<br>") : t("marker.infoNone")}</p>
+    </section>
+    ${labelRows ? `<section class="mke-sec"><h3>${t("mke.sec.label")}</h3><dl class="mki-rows">${labelRows}</dl></section>` : ""}
+    <section class="mke-sec">
+      <h3>${t("mke.sec.assign")}</h3>
+      <dl class="mki-rows">
+        ${row(t("phase.assign"), phaseNameOf(m.phase_id))}
+        ${extra.length ? row(t("phase.extra"), extra.join(", ")) : ""}
+        ${row(t("wiz.layer"), layer || t("mki.noLayer"), !layer)}
+        ${row(t("marker.author"), m.author || "—", !m.author)}
+      </dl>
+    </section>
   </div>`;
   const close = () => {
     document.removeEventListener("keydown", onKey, true);
@@ -41,4 +77,5 @@ export function openMarkerInfo(ctx: PlanCtx, m: Marker): void {
   });
   back.querySelector("[data-x]")!.addEventListener("click", close);
   document.body.append(back);
+  back.querySelector<HTMLElement>("[data-x]")!.focus();
 }

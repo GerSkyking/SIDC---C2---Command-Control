@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import shutil
 import signal
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, text
 
 from .. import audit, oidc_access
 from ..deps import AdminUser, DbDep, StaffUser
@@ -337,6 +339,62 @@ async def maps_storage(admin: StaffUser, db: DbDep) -> list[dict]:
     return out
 
 
+class DbTableSize(BaseModel):
+    name: str
+    bytes: int
+
+
+class DbStorage(BaseModel):
+    total_bytes: int
+    tables: list[DbTableSize]
+
+
+@router.get("/db/storage", response_model=DbStorage)
+def db_storage(admin: StaffUser, db: DbDep) -> DbStorage:
+    """Größe der Datenbank und ihrer größten Tabellen (inkl. Indizes und TOAST). Unter SQLite nur die Dateigröße."""
+    if db.bind.dialect.name == "postgresql":
+        total = int(db.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0)
+        rows = db.execute(text(
+            "SELECT relname, pg_total_relation_size(relid) AS b FROM pg_catalog.pg_statio_user_tables "
+            "ORDER BY b DESC LIMIT 8"
+        )).all()
+        return DbStorage(total_bytes=total, tables=[DbTableSize(name=r[0], bytes=int(r[1])) for r in rows])
+    pages = int(db.execute(text("PRAGMA page_count")).scalar() or 0)
+    size = int(db.execute(text("PRAGMA page_size")).scalar() or 0)
+    return DbStorage(total_bytes=pages * size, tables=[])
+
+
+class StorageFilesystem(BaseModel):
+    areas: list[Literal["maps", "uploads"]]
+    total_bytes: int
+    used_bytes: int
+    available_bytes: int
+    app_bytes: int = 0
+
+
+@router.get("/system/storage", response_model=list[StorageFilesystem])
+def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
+    settings = get_settings()
+    filesystems: dict[int, StorageFilesystem] = {}
+    paths = (("maps", settings.maps_dir), ("uploads", settings.uploads_dir))
+    for area, path in paths:
+        try:
+            device = path.stat().st_dev
+            if device in filesystems:
+                filesystems[device].areas.append(area)
+                filesystems[device].app_bytes += dir_bytes(path)
+                continue
+            usage = shutil.disk_usage(path)
+        except OSError:
+            continue
+        if usage.total > 0:
+            filesystems[device] = StorageFilesystem(
+                areas=[area], total_bytes=usage.total, used_bytes=usage.used, available_bytes=usage.free,
+                app_bytes=dir_bytes(path),
+            )
+    return list(filesystems.values())
+
+
 # ─── Gruppen ───────────────────────────────────────────────────────────────
 
 class GroupIn(BaseModel):
@@ -418,10 +476,8 @@ def patch_group(group_id: str, body: GroupIn, admin: StaffUser, db: DbDep) -> Gr
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     _no_system(g)
     if any(getattr(body, f) != getattr(g, f) for f in GROUP_RIGHTS):
-        # Gruppenrechte: nur lokaler Admin, der selbst Mitglied der Gruppe ist
+        # Gruppenrechte: nur lokaler Admin (Mitgliedschaft in der Gruppe ist nicht nötig)
         _require_local_admin(db, admin)
-        if not db.scalar(select(GroupMember.user_id).where(GroupMember.group_id == g.id, GroupMember.user_id == admin.id)):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Gruppenrechte setzt nur ein Mitglied der Gruppe")
     if db.scalar(select(Group.id).where(Group.name == body.name, Group.id != group_id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
     g.name = body.name

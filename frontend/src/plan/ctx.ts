@@ -26,6 +26,7 @@ export interface Marker {
   channel?: string;
   author?: string;
   locked: boolean;
+  timestamp_visible?: boolean;
   rotation_degrees: number;
   icon_rotation: number;
   scale?: number;
@@ -65,6 +66,8 @@ export interface Stroke {
   kind?: string;
   /** Zusatztext zum Flächen-Symbol */
   ai_text?: string;
+  /** Ersteller (Anzeigename), vom Server angereichert */
+  author?: string | null;
 }
 export type Mode = "move" | "markermove" | "point" | "line" | "dot" | "erase" | "place" | "measure" | "text" | "ref" | "area";
 /** Standardfrist für Zeus-Freigaben (Phasen und Missionsbau-Notizen), in Stunden. */
@@ -227,8 +230,6 @@ export interface PlanUi {
   finishLine: () => void;
   cancelLine: () => void;
   refreshLineDraft: () => void;
-  renderMeasureX: () => void;
-  renderLineX: () => void;
   /** Server hat einen Stroke mit dieser cid angelegt (Undo/Redo der Anlage). */
   strokeCommitted: (cid: string, id: string) => void;
   /** Stroke anlegen / Felder ändern / löschen — jeweils mit Undo/Redo. */
@@ -250,10 +251,11 @@ export interface PlanUi {
   renderAnnots: () => void;
   positionAnnots: () => void;
   openAnnotEditor: (id: string, isNew?: boolean) => void;
-  annotVisHtml: (a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }) => string;
+  annotVisHtml: (a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }, mke?: boolean) => string;
   wireAnnotVis: (host: HTMLElement) => void;
   readAnnotVis: (host: HTMLElement, a: Annot | null) => Record<string, unknown>;
   starColorHtml: (cur: string) => string;
+  starColorMke: (cur: string) => string;
   wireStarColor: (host: HTMLElement) => void;
   readStarColor: (host: HTMLElement) => string;
   createAnnotAt: (pos: LngLat2) => void;
@@ -320,8 +322,6 @@ export function createUi(): PlanUi {
     finishLine: noop,
     cancelLine: noop,
     refreshLineDraft: noop,
-    renderMeasureX: noop,
-    renderLineX: noop,
     strokeCommitted: noop,
     commitStroke: noop,
     modifyStroke: noop,
@@ -341,6 +341,7 @@ export function createUi(): PlanUi {
     readAnnotVis: () => ({}),
     createAnnotAt: noop,
     starColorHtml: () => "",
+    starColorMke: () => "",
     wireStarColor: noop,
     readStarColor: () => "",
     refreshAreas: noop,
@@ -375,6 +376,8 @@ export interface PlanCtx {
   phases: PhaseT[];
   projectId: string | null;
   myPlan: PlanItem | undefined;
+  /** Gesetzt, wenn die Ansicht über einen öffentlichen Link (mit Bearbeiten-Recht) läuft */
+  pub: { token: string; rights: { edit: boolean; builder: boolean } } | null;
   canEdit: boolean;
   isMB: boolean;
   canZeus: boolean;
@@ -422,6 +425,8 @@ export interface PlanCtx {
   showUnitAiLabels: boolean;
   showMarkerInfo: boolean;
   tacLayers: TacLayer[];
+  /** Taktischer Layer für neue Elemente (null = Auto), gewählt im Panel „Taktischer Layer“. */
+  activeLayerId: string | null;
   planOrbatCache: Orbat[];
   hoverLngLat: { lng: number; lat: number } | null;
   hoverMarkerId: string | null;
@@ -450,4 +455,12 @@ export interface PlanCtx {
   areaCursor: LngLat2 | null;
   editAreaId: string | null;
   imgResizingId: string | null;
+}
+
+/** Alle Punkte einer Marker-Linie (gleiche linked_group_id, z. B. Phase Line), nach point_index —
+ * sonst nur der Marker selbst. Eine solche Linie gilt beim Bearbeiten und Löschen als ein Objekt. */
+export function markerChain(markers: Map<string, Marker>, m: Marker): Marker[] {
+  if (m.linked_group_id == null || m.linked_group_id < 0) return [m];
+  const list = [...markers.values()].filter((x) => x.linked_group_id === m.linked_group_id);
+  return list.length ? list.sort((a, b) => a.point_index - b.point_index) : [m];
 }

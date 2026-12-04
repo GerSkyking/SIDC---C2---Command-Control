@@ -6,7 +6,8 @@ import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
 import { openLightbox } from "../lightbox";
-import { toast } from "../notify";
+import { IMAGE_MAX_MB, readDims } from "../imagerail";
+import { toast, toastError } from "../notify";
 import { wireRefChips, type WireOpts } from "../projectRefs";
 import { getKeybinds, keyLabel, type HotAction } from "../settings";
 import { describe } from "../sidc/catalog";
@@ -20,39 +21,84 @@ export type PlanModel = ReturnType<typeof createModel>;
 export function createModel(ctx: PlanCtx) {
   const { planId, phases, images, peers, isMB, projectId, tacState } = ctx;
 
-  // Kleiner Bild-Wähler für "Bild in Notiz einfügen".
-  const pickPlanImage = (): Promise<string | null> =>
+  // Bild-Wähler für „Bild in Notiz einfügen“: Bilder der Phase zuerst, dann die übrigen des Plans;
+  // neues Bild direkt hochladen und einfügen. Missionsbau-Bilder nur für Missionsbauer.
+  const pickPlanImage = (phaseId: string = ctx.currentPhaseId): Promise<string | null> =>
     new Promise((resolve) => {
-      const list = [...images.values()];
+      const builderIds = new Set(phases.filter((p) => p.plane === "builder").map((p) => p.id));
+      const list = [...images.values()].filter((i) => isMB || !i.phase_id || !builderIds.has(i.phase_id));
+      const here = list.filter((i) => i.phase_id === (phaseId || null) || i.phase_id == null);
+      const other = list.filter((i) => !here.includes(i));
+      const tile = (i: (typeof list)[number]) =>
+        `<button type="button" class="ir-pick-item" data-pick="${esc(i.id)}" title="${esc(i.caption || i.filename)}">
+           <img src="${esc(api.planImageUrl(planId, i.id))}" alt="" loading="lazy" />
+           <span>${esc(i.caption || i.filename)}</span></button>`;
+      const group = (h: string, xs: typeof list) =>
+        xs.length ? `<section class="mke-sec"><h3>${h}</h3><div class="ir-pick">${xs.map(tile).join("")}</div></section>` : "";
       const back = document.createElement("div");
       back.className = "edit-modal";
-      back.innerHTML = `<div class="card stack" style="width:min(34rem,92vw)">
-        <div class="row"><strong style="flex:1">${t("img.pickTitle")}</strong>
-          <button class="icon-btn" data-x title="${t("common.close")}">${icon("x", 16)}</button></div>
-        <div class="ir-pick">${
+      back.innerHTML = `<div class="edit-panel mk-edit ws-palette img-pick" role="dialog" aria-modal="true" aria-labelledby="ipk-title">
+        <div class="mke-head">
+          <span class="mke-ic">${icon("image", 18)}</span>
+          <strong id="ipk-title">${t("img.pickTitle")}</strong>
+          <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+        </div>
+        <div class="ipk-body">${
           list.length
-            ? list
-                .map(
-                  (i) =>
-                    `<button class="ir-pick-item" data-pick="${esc(i.id)}">
-                       <img src="${esc(api.planImageUrl(planId, i.id))}" alt="" loading="lazy" />
-                       <span>${esc(i.caption || i.filename)}</span></button>`,
-                )
-                .join("")
-            : `<p class="muted">${t("imgrail.empty")}</p>`
-        }</div></div>`;
+            ? group(t("img.pickThisPhase"), here) + group(t("imgrail.otherPhases"), other)
+            : `<div class="ipk-empty">${icon("image", 28)}<p>${t("img.pickEmpty")}</p></div>`
+        }</div>
+        <div class="mke-foot">
+          <button type="button" data-up>${icon("upload", 15)} ${t("img.pickUpload")}</button>
+          <span class="grow"></span>
+          <button type="button" data-cancel>${t("common.cancel")}</button>
+        </div>
+        <input type="file" accept="image/*" data-file hidden />
+      </div>`;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        done(null);
+      };
       const done = (v: string | null) => {
+        document.removeEventListener("keydown", onKey, true);
         back.remove();
         resolve(v);
       };
+      document.addEventListener("keydown", onKey, true);
       back.addEventListener("mousedown", (e) => {
         if (e.target === back) done(null);
       });
       back.querySelector("[data-x]")!.addEventListener("click", () => done(null));
+      back.querySelector("[data-cancel]")!.addEventListener("click", () => done(null));
       back.querySelectorAll<HTMLButtonElement>("[data-pick]").forEach((b) =>
         b.addEventListener("click", () => done(b.dataset.pick!)),
       );
+      const file = back.querySelector<HTMLInputElement>("[data-file]")!;
+      const upBtn = back.querySelector<HTMLButtonElement>("[data-up]")!;
+      upBtn.addEventListener("click", () => file.click());
+      file.addEventListener("change", async () => {
+        const f = file.files?.[0];
+        file.value = "";
+        if (!f) return;
+        if (f.size > IMAGE_MAX_MB * 1024 * 1024) {
+          toast(t("img.tooLarge").replace("{mb}", String(IMAGE_MAX_MB)), { kind: "error" });
+          return;
+        }
+        upBtn.disabled = true;
+        try {
+          const dim = await readDims(f);
+          const img = await api.uploadPlanImage(planId, f, { phase_id: phaseId || null, w: dim?.w, h: dim?.h });
+          images.set(img.id, img);
+          ctx.ui.refreshImageRail();
+          done(img.id);
+        } catch (e) {
+          upBtn.disabled = false;
+          toastError(e);
+        }
+      });
       document.body.appendChild(back);
+      (back.querySelector<HTMLElement>("[data-pick]") ?? upBtn).focus();
     });
 
   // Notiz-Bild-Chips ({{img:id}}) mit Text füllen + Klick -> Lightbox.
@@ -206,12 +252,14 @@ export function createModel(ctx: PlanCtx) {
     Math.max(phaseOpacityOf(pid), ...(extras ?? []).map((x) => phaseOpacityOf(x)));
   const tplCtx = (): TplCtx => ({
     layers: ctx.tacLayers.map((l) => ({ id: l.id, name: l.name })),
-    layerId: null,
+    layerId: ctx.activeLayerId, // Vorauswahl aus dem Panel „Taktischer Layer“
     phases: samePlanePhases(ctx.currentPhaseId),
     phaseId: ctx.currentPhaseId,
+    allPhases: selectablePhases().map((p) => ({ id: p.id, name: p.name, builder: p.plane === "builder" })),
+    planePhases: samePlanePhases,
   });
 
-  const phaseOpacityOf = (phaseId: string | null | undefined): number => {
+  const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | "crossOpacity" => {
     if (phaseId == null) return 1;
     const mB = isBuilderPhase(phaseId);
     // Freigegebene Base-Missionsbau-Phase: immer voll sichtbar, auch in der
@@ -224,17 +272,20 @@ export function createModel(ctx: PlanCtx) {
     }
     // Zeus-Ansicht: Spieler-Inhalt (nur ansehen) + für Zeus freigegebene Missionsbau-Phasen
     if (ctx.actAs === "zeus") {
-      const outO = Math.max(0, Math.min(100, ctx.outOpacity)) / 100;
-      if (mB) return zeusOpen(phaseId) ? (phaseId === ctx.currentPhaseId ? 1 : outO) : 0;
-      return phaseId === activePlayerId() || phaseId === ctx.currentPhaseId ? 1 : outO;
+      if (mB) return zeusOpen(phaseId) ? (phaseId === ctx.currentPhaseId ? 1 : "outOpacity") : 0;
+      return phaseId === activePlayerId() || phaseId === ctx.currentPhaseId ? 1 : "outOpacity";
     }
     if (mB && !isMB) return 0; // Zeus-freigegebene Phasen nur in der Zeus-Ansicht
     // Missionsbau in Spieler-Ansicht = echte Spieler-Vorschau: Missionsbau-Inhalte weg.
     if (mB && isMB && ctx.actAs === "player") return 0;
     const curB = isBuilderPhase(ctx.currentPhaseId);
-    if (mB !== curB) return Math.max(0, Math.min(100, ctx.crossOpacity)) / 100; // andere Ebene
+    if (mB !== curB) return "crossOpacity"; // andere Ebene
     if (phaseId === ctx.currentPhaseId) return 1;
-    return Math.max(0, Math.min(100, ctx.outOpacity)) / 100; // Fremdphase (gleiche Ebene)
+    return "outOpacity"; // Fremdphase (gleiche Ebene)
+  };
+  const phaseOpacityOf = (phaseId: string | null | undefined): number => {
+    const source = phaseOpacitySource(phaseId);
+    return typeof source === "number" ? source : Math.max(0, Math.min(100, ctx[source])) / 100;
   };
   const phaseOpacity = (m: Marker): number =>
     Math.max(phaseOpacityOf(m.phase_id), ...(m.extra_phase_ids ?? []).map((x) => phaseOpacityOf(x))) *
@@ -277,6 +328,7 @@ export function createModel(ctx: PlanCtx) {
     wireNoteImageRefs,
     wireRefs,
     markerInfoText,
+    markerModifierLabels,
     markerLabel,
     upsertPeer,
     isNotesPhase,
@@ -296,6 +348,7 @@ export function createModel(ctx: PlanCtx) {
     multiPhaseOpacity,
     tplCtx,
     phaseOpacityOf,
+    phaseOpacitySource,
     phaseOpacity,
     phaseNameOf,
     hk,

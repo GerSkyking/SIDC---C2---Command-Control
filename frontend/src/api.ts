@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import { pubMode } from "./pubmode";
 // Dünne fetch-Hülle. Session läuft über das HttpOnly-Cookie, daher nur credentials:"include".
 
 export class ApiError extends Error {
@@ -46,6 +47,11 @@ export interface MapItem {
   name: string;
   status: string;
   error: string | null;
+}
+export interface MapImportSource {
+  url: string | null;
+  zip_filename: string | null;
+  zip_uploaded_at: string | null;
 }
 
 export interface ApiTokenItem {
@@ -177,6 +183,10 @@ export interface ImagePlacement {
   map_width: number;
   scale_fixed: boolean;
   ref_zoom: number;
+  /** weitere Phasen (gleiche Ebene), in denen die Platzierung ebenfalls sichtbar ist */
+  extra_phase_ids?: string[];
+  /** wer das Bild auf die Karte gesetzt hat (Anzeigename; Gäste mit „(Gast)“) */
+  author?: string | null;
 }
 // ─── Missionsbau-Projekte (docs/PROJEKTE.md) ──────────────────────────────
 export type ProjectRole = "viewer" | "editor" | "owner";
@@ -416,6 +426,17 @@ export interface ProjectStorageRow {
   plans_count: number;
   total_bytes: number;
 }
+export interface StorageFilesystem {
+  areas: ("maps" | "uploads")[];
+  total_bytes: number;
+  used_bytes: number;
+  available_bytes: number;
+  app_bytes: number;
+}
+export interface DbStorage {
+  total_bytes: number;
+  tables: { name: string; bytes: number }[];
+}
 export interface MapStorageRow {
   map_id: string;
   name: string;
@@ -552,11 +573,15 @@ export const api = {
     req<{ ok: boolean; valid: boolean; account: string | null; owner_session: boolean }>("POST", "/auth/oidc/link", { code }),
 
   maps: () => req<MapItem[]>("GET", "/api/maps"),
+  mapImportMethods: () => req<Record<string, string>>("GET", "/api/maps/import-methods"),
   importMap: (id: string, name: string, url: string) =>
     req<MapItem>("POST", "/api/maps", { id, name, url }),
   reimportMap: (id: string) => req<MapItem>("POST", `/api/maps/${id}/reimport`),
   uploadMapFile: (id: string, name: string, file: File, onProgress?: (pct: number) => void) =>
-    uploadZip<MapItem>(`/api/maps/${id}/upload?name=${encodeURIComponent(name)}`, file, onProgress),
+    uploadZip<MapItem>(`/api/maps/${id}/upload?${new URLSearchParams({ name, filename: file.name })}`, file, onProgress),
+  mapImportSource: (id: string) => req<MapImportSource>("GET", `/api/maps/${encodeURIComponent(id)}/source`),
+  updateMapImportSource: (id: string, url: string | null) =>
+    req<MapImportSource>("PATCH", `/api/maps/${encodeURIComponent(id)}/source`, { url }),
   apiTokens: () => req<ApiTokenItem[]>("GET", "/api/tokens"),
   createApiToken: (name: string, expires_days: number | null) =>
     req<ApiTokenItem & { token: string }>("POST", "/api/tokens", { name, expires_days }),
@@ -693,8 +718,9 @@ export const api = {
 
   plans: () => req<PlanItem[]>("GET", "/plans"),
   plansInProjects: () => req<ProjectPlanItem[]>("GET", "/plans/in-projects"),
-  createPlan: (name: string, map_id: string, folder_id: string | null = null) =>
-    req<PlanItem>("POST", "/plans", { name, map_id, folder_id }),
+  createPlan: (name: string, map_id: string, folder_id: string | null = null, acl?: Omit<AclEntry, "id">[], project_id?: string) =>
+    req<PlanItem>("POST", "/plans", { name, map_id, folder_id, acl, project_id }),
+  createPlanAclCandidates: () => req<AclCandidate[]>("GET", "/plans/acl-candidates"),
   snapshot: (planId: string) => req<any>("GET", `/plans/${planId}/snapshot`),
   renamePlan: (planId: string, name: string) => req<PlanItem>("PATCH", `/plans/${planId}`, { name }),
   deletePlan: (planId: string) => req<void>("DELETE", `/plans/${planId}`),
@@ -718,17 +744,18 @@ export const api = {
     if (o.caption) q.set("caption", o.caption);
     if (o.w) q.set("w", String(o.w));
     if (o.h) q.set("h", String(o.h));
-    const r = await fetch(`/plans/${planId}/images?${q}`, {
+    const r = await fetch(pubMode.token ? `/public/plans/${pubMode.token}/images?${q}` : `/plans/${planId}/images?${q}`, {
       method: "POST",
       credentials: "include",
-      headers: { "content-type": file.type, "x-filename": encodeURIComponent(file.name) },
+      headers: { "content-type": file.type, "x-filename": encodeURIComponent(file.name), ...(pubMode.token ? { "x-guest-name": encodeURIComponent(pubMode.name) } : {}) },
       body: file,
     });
     if (!r.ok) throw new ApiError(r.status, (await r.json().catch(() => ({}))).detail || r.statusText);
     return r.json();
   },
   planImages: (planId: string) => req<PlanImage[]>("GET", `/plans/${planId}/images`),
-  planImageUrl: (planId: string, id: string) => `/plans/${planId}/images/${id}/raw`,
+  planImageUrl: (planId: string, id: string) =>
+    pubMode.token ? `/public/plans/${pubMode.token}/images/${id}/raw` : `/plans/${planId}/images/${id}/raw`,
   publicImageUrl: (token: string, id: string) => `/public/plans/${token}/images/${id}/raw`,
   trash: () => req<PlanItem[]>("GET", "/plans/trash"),
   undeletePlan: (planId: string) => req<PlanItem>("POST", `/plans/${planId}/undelete`),
@@ -779,6 +806,8 @@ export const api = {
   saveVersion: (planId: string, label: string) =>
     req<{ id: string }>("POST", `/plans/${planId}/versions`, { label }),
   planVersions: (planId: string) => req<PlanVersionRow[]>("GET", `/plans/${planId}/versions`),
+  deleteVersion: (planId: string, versionId: string) =>
+    req<void>("DELETE", `/plans/${planId}/versions/${versionId}`),
   restoreVersion: (planId: string, versionId: string) =>
     req<void>("POST", `/plans/${planId}/restore/${versionId}`),
 
@@ -833,6 +862,8 @@ export const api = {
   chatMembers: (id: string) => req<{ user_id: string; label: string; is_owner: boolean }[]>("GET", `/chat/conversations/${id}/members`),
   chatPutMembers: (id: string, b: { add?: string[]; remove?: string[] }) => req<unknown>("PUT", `/chat/conversations/${id}/members`, b),
   chatLeave: (id: string) => req<void>("POST", `/chat/conversations/${id}/leave`),
+  chatHide: (id: string) => req<{ ok: boolean }>("POST", `/chat/conversations/${id}/hide`),
+  chatDelete: (id: string) => req<{ ok: boolean }>("DELETE", `/chat/conversations/${id}`),
   chatRead: (id: string) => req<void>("POST", `/chat/conversations/${id}/read`),
   chatMentionables: (id: string) => req<Mentionable[]>("GET", `/chat/conversations/${id}/mentionables`),
   chatMessages: (id: string) => req<ChatMessage[]>("GET", `/chat/conversations/${id}/messages`),
@@ -927,4 +958,6 @@ export const api = {
     req<PlanFolder>("POST", "/folders", { name, parent_id, project_id }),
   adminProjectStorage: () => req<ProjectStorageRow[]>("GET", "/api/admin/projects/storage"),
   adminMapStorage: () => req<MapStorageRow[]>("GET", "/api/admin/maps/storage"),
+  adminSystemStorage: () => req<StorageFilesystem[]>("GET", "/api/admin/system/storage"),
+  adminDbStorage: () => req<DbStorage>("GET", "/api/admin/db/storage"),
 };

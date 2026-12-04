@@ -10,6 +10,7 @@ import {
   areaFeatures,
   areaCentroid,
   areaLabelFeature,
+  DOT_DEFAULT_SIZE,
   DOT_KIND,
   MEASURE_KIND,
   dotFeature,
@@ -84,7 +85,8 @@ export function initRender(ctx: PlanCtx): void {
           // (linienhaftes Control-Measure-Symbol, z. B. Phase Line) — bestimmt, wo
           // Einheitstext/Zusatztext relativ zum Symbol stehen.
           labelcat: markerLabelCategory(m.sidc),
-          label: markerLabel(m),
+          // Karte: nur der eingegebene Einheitstext (Symbolname/Modifikatoren stehen in Info, Liste, Tooltip)
+          label: isTextMarker(m.sidc) ? markerLabel(m) : m.unit_text || "",
           ai: m.ai_text || "",
           unitOff: labelOff.unit,
           aiOff: labelOff.ai,
@@ -240,16 +242,20 @@ export function initRender(ctx: PlanCtx): void {
       const ll = map.unproject([a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f]);
       return [ll.lng, ll.lat];
     };
-    // Abstand zum Icon-Rand (skaliert mit der Icon-Größe des Markers) — groß
-    // genug, dass das Symbol frei lesbar bleibt.
-    const gapPx = (m: Marker) =>
-      Math.max(38, 52 * Math.max(0.25, Math.min(3, m.scale ?? 1)) * ctx.personalScale);
+    // Abstand zum Symbol: halbe Symbolbreite wie gezeichnet (Bild ÷ pixelRatio × 0.8 × Größe) plus
+    // kleiner Rand — ein fester Mindestabstand ließ beim Herauszoomen kaum Linie übrig.
+    const gapPx = (m: Marker): number => {
+      const sc = Math.max(0.25, Math.min(3, m.scale ?? 1)) * ctx.personalScale;
+      const img = map.getImage(iconIdOf(m));
+      const w = img ? Math.max(img.data.width, img.data.height) / (img.pixelRatio || 1) : 32;
+      return (w * 0.8 * sc) / 2 + 6;
+    };
     const feats: GeoJSON.Feature[] = [];
     for (const list of byGroup.values()) {
       if (list.length < 2) continue;
       list.sort((a, b) => a.point_index - b.point_index);
       const anchor = list[0];
-      const color = packedToHex(anchor.line_color);
+      const color = anchor.line_color === -1 ? "#ffd700" : packedToHex(anchor.line_color); // -1 = Standardfarbe Gold
       const width = anchor.line_width > 0 ? anchor.line_width : 2;
       // Je Segment eine eigene Linie, an BEIDEN Enden vom jeweiligen Marker eingerückt.
       for (let i = 1; i < list.length; i++) {
@@ -264,6 +270,7 @@ export function initRender(ctx: PlanCtx): void {
             coordinates: [trim(pa, pb, gapPx(a)), trim(pb, pa, gapPx(b))],
           },
           properties: {
+            id: a.id, // Klick auf die Linie wählt die Marker-Linie aus
             color,
             width,
             opacity: Math.min(phaseOpacity(a), phaseOpacity(b)),
@@ -359,17 +366,40 @@ export function initRender(ctx: PlanCtx): void {
       },
       layout: { "line-cap": "round", "line-join": "round" },
     });
+    // Unsichtbarer breiter Streifen über der Verbindungslinie zum Anklicken
+    map.addLayer({
+      id: "chains-hit",
+      type: "line",
+      source: "chains",
+      filter: [">", ["coalesce", ["get", "opacity"], 1], 0],
+      paint: { "line-color": "#000", "line-width": 14, "line-opacity": 0 },
+      layout: { "line-cap": "round" },
+    });
 
     map.addSource("strokeverts", { type: "geojson", data: emptyFC() });
+    // Schein des Auswahlrings um einen Punkt
+    map.addLayer({
+      id: "strokeverts-glow",
+      type: "circle",
+      source: "strokeverts",
+      filter: ["has", "dotR"],
+      paint: {
+        "circle-radius": ["+", ["get", "dotR"], 3],
+        "circle-color": "rgba(0,0,0,0)",
+        "circle-stroke-color": "rgba(255,211,79,0.25)",
+        "circle-stroke-width": 4,
+        "circle-blur": 0.2,
+      },
+    });
     map.addLayer({
       id: "strokeverts",
       type: "circle",
       source: "strokeverts",
       filter: ["!", ["has", "mid"]],
       paint: {
-        "circle-radius": IS_MOBILE ? 11 : 8,
-        "circle-color": "#ffc720",
-        "circle-stroke-color": "#fff",
+        "circle-radius": ["case", ["has", "dotR"], ["+", ["get", "dotR"], 2], IS_MOBILE ? 11 : 8],
+        "circle-color": ["case", ["has", "dotR"], "rgba(255,211,79,0.12)", "#ffc720"],
+        "circle-stroke-color": ["case", ["has", "dotR"], "#ffd34f", "#fff"],
         "circle-stroke-width": 2,
       },
     });
@@ -471,6 +501,20 @@ export function initRender(ctx: PlanCtx): void {
     });
 
     map.addSource("markers", { type: "geojson", data: markerFC() });
+    // Unsichtbare Trefferfläche um jedes Symbol: dünne Symbole (z. B. Phase Line) sind sonst
+    // nur auf dem Strich selbst anklickbar. Mit Deckkraft 0 bleibt der Layer abfragbar.
+    map.addLayer({
+      id: "marker-hit",
+      type: "circle",
+      source: "markers",
+      filter: ["!=", ["get", "istext"], true],
+      paint: {
+        "circle-radius": ["*", 16, ["coalesce", ["get", "scale"], 1]],
+        "circle-color": "#000",
+        "circle-opacity": 0,
+        "circle-stroke-width": 0,
+      },
+    });
     map.addLayer({
       id: "marker-dot",
       type: "circle",
@@ -698,11 +742,14 @@ export function initRender(ctx: PlanCtx): void {
     ctx.editStrokeId ? strokes.get(ctx.editStrokeId)?.points : undefined;
   const refreshStrokeVerts = () => {
     const pts = editPts() ?? [];
-    const closed = !!(ctx.editStrokeId && strokes.get(ctx.editStrokeId)?.closed) && pts.length >= 3;
+    const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    const closed = !!es?.closed && pts.length >= 3;
+    // Punkt (kind "dot"): statt gefülltem Griff ein goldener Auswahlring um den Punkt (wie beim Marker)
+    const dotR = es && isStrokeDot(es) ? (es.width > 0 ? Math.min(30, es.width) : DOT_DEFAULT_SIZE) : 0;
     const feats: GeoJSON.Feature[] = pts.map((pt, i) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: pt },
-      properties: { i },
+      properties: dotR ? { i, dotR } : { i },
     }));
     // Mittelpunkte (i = Index des Segmentstarts; geschlossene Fläche hat zusätzlich Segment letzter → erster)
     const segs = pts.length < 2 ? 0 : closed ? pts.length : pts.length - 1;

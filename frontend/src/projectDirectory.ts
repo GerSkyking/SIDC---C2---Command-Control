@@ -1,5 +1,6 @@
 // Tab „Verzeichnis": Dateien beider Bereiche nach Dokumenttyp gruppiert (Personen, Fraktionen, Orte, Szenen …),
 // Suche nach Titel UND Inhalt (search?types=doc). Klick öffnet die Datei, „Neu" legt sie mit passender Vorlage an.
+import { hoverHint, setLoadingHint } from "./ui";
 import { api, type ProjectSpace } from "./api";
 import { esc } from "./esc";
 import { icon } from "./icons";
@@ -7,7 +8,8 @@ import { t } from "./i18n";
 import { renderMarkdown } from "./md";
 import { toastError } from "./notify";
 import { type MapNote, projectMapNotes } from "./projectFeedbackApi";
-import { copyBtn, projectLink, refApi, wireCopyButtons, wireRefChips } from "./projectRefs";
+import { codeOf, copyCode, projectLink, refApi, wireRefChips } from "./projectRefs";
+import { action, rowActions } from "./explorerActions";
 import { DOC_TYPE_ICON, type DocType, askNewDoc, docTypeLabel, isDocType, templateContent } from "./projectTemplates";
 import { type ProjCtx, relTime } from "./projectUtil";
 
@@ -38,18 +40,17 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
 
   host.innerHTML = `
     <div class="dir">
-      <p class="muted dir-intro">${t("dir.intro")}</p>
       <div class="dir-bar">
         <input type="search" id="dirQ" class="dir-q" maxlength="200" autocomplete="off" placeholder="${esc(t("dir.searchPh"))}" aria-label="${esc(t("dir.search"))}" />
         <span class="muted dir-status" id="dirStatus" role="status" aria-live="polite"></span>
       </div>
-      <div class="dir-groups" id="dirGroups"><p class="muted">${t("common.loading")}</p></div>
+      <div class="dir-groups" id="dirGroups"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
       <section class="dir-map" id="dirMap" aria-labelledby="dirMapH" hidden></section>
     </div>`;
   const box = host.querySelector<HTMLElement>("#dirGroups")!;
   const status = host.querySelector<HTMLElement>("#dirStatus")!;
   const qEl = host.querySelector<HTMLInputElement>("#dirQ")!;
-  wireCopyButtons(box);
+  host.querySelector(".dir-bar")!.insertBefore(hoverHint(t("dir.intro")), status);
 
   // ── „Auf der Karte“: Annotationen aus allen Plänen des Projekts (nur Missionsbau) ──
   const mapBox = host.querySelector<HTMLElement>("#dirMap")!;
@@ -145,19 +146,26 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
           list.length
             ? `<ul class="dir-list">${list
                 .map(
-                  (d) => `<li class="dir-item">
+                  (d) => `<li class="dir-item" data-id="${esc(d.id)}">
                     <a class="dir-link" href="${esc(projectLink(ctx.id, d.space, "doc=" + d.id))}">
                       <span class="dir-name">${esc(d.name.replace(/\.md$/i, ""))}</span>
                       ${d.type ? `<span class="badge" title="${esc(docTypeLabel(d.type))}">${esc(docTypeLabel(d.type))}</span>` : ""}
                       ${d.space === "builder" ? `<span class="dir-space" title="${esc(t("proj.tab.builder"))}">${icon("lock", 12)}</span>` : ""}
                       ${hits?.get(d.id) ? `<span class="dir-snip">${esc(hits.get(d.id)!)}</span>` : ""}
-                    </a>${copyBtn("doc", d.id, "icon-btn", 14)}</li>`,
+                    </a></li>`,
                 )
                 .join("")}</ul>`
             : `<p class="muted dir-none">${t("dir.emptyGroup")}</p>`
         }</section>`;
     }).join("");
     if (hits && !hits.size) box.innerHTML = `<p class="muted dir-none">${t("dir.noHits")}</p>`;
+    // Zeilenaktionen über Drei-Punkte-Menü und Rechtsklick
+    box.querySelectorAll<HTMLElement>(".dir-item[data-id]").forEach((li) => {
+      const d = docs.find((x) => x.id === li.dataset.id);
+      if (!d) return;
+      rowActions(li, d.name, action(t("ref.copyCode"), "link", "data-code"));
+      li.querySelector("[data-code]")!.addEventListener("click", () => void copyCode(codeOf("doc", d.id)));
+    });
     box.querySelectorAll<HTMLElement>("[data-new]").forEach((b) =>
       b.addEventListener("click", () => void createIn(GROUPS.find((g) => g.id === b.dataset.new)!)),
     );
@@ -200,7 +208,7 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
       paint();
       return;
     }
-    status.textContent = t("common.loading");
+    setLoadingHint(status);
     try {
       const r = await refApi.search(ctx.id, q, { types: ["doc"], limit: 60 });
       if (my !== seq) return;

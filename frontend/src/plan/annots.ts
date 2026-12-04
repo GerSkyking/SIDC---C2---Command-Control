@@ -8,9 +8,10 @@ import { esc } from "../esc";
 import { phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
 import { cid } from "../ws";
 import { api } from "../api";
-import { toast, toastError } from "../notify";
+import { formDialog, toast, toastError } from "../notify";
 import { STAR_SVG, ZEUS_DEFAULT_H, type Annot, type PlanCtx } from "./ctx";
 import { fmtInput, parseUtc } from "./geo";
+import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 
 export function initAnnots(ctx: PlanCtx): void {
   const { map, socket, root, planId, annots, canEdit, caps, isMB, projectId, sig, phaseListeners } = ctx;
@@ -45,8 +46,6 @@ export function initAnnots(ctx: PlanCtx): void {
     if (!head.match(REF_CODE_RE) || head.replace(REF_CODE_RE, "").trim()) return null;
     return { head: head.trim(), rest: lines.slice(i + 1).join("\n").trim() };
   };
-  const annotFirstLine = (s: string): string =>
-    (s.split("\n").find((l) => l.trim()) ?? "").replace(/^#{1,6}\s+/, "").trim() || t("annot.placeholder");
   // Referenz-Zoom für Notizen ohne eigenen ref_zoom (Altbestand): der Zoom beim
   // ersten Zeichnen der Notizen — so skalieren sie ab jetzt mit der Karte mit.
   let annotRefFallback = 0;
@@ -71,8 +70,9 @@ export function initAnnots(ctx: PlanCtx): void {
   // ── Sichtbarkeit einer Notiz/eines Stern-Pins ──
   // Projekt-Plan + Missionsbau: „Alle" (normale Notiz in einer Phase) oder „Nur Missionsbau" (Layer
   // Missionsbau-Notizen, optional für Zeus freigegeben). Alle anderen wählen wie gewohnt die Phase.
-  function annotVisHtml(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }): string {
+  function annotVisHtml(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }, mke = false): string {
     const mb = a.mb ?? isNotesAnnot(a as Annot);
+    if (mke) return annotVisMke(a, mb);
     const pid = mb ? ctx.currentPhaseId : a.phase_id ?? ctx.currentPhaseId;
     const zOpen = annotZeusOpen(a as Annot);
     const phaseBlock =
@@ -108,11 +108,48 @@ export function initAnnots(ctx: PlanCtx): void {
       phaseBlock
     );
   }
+  /** Sichtbarkeit/Phasen im Bearbeiten-Dialog (.mk-edit): gleiche data-Attribute, Felder als .mke-f. */
+  function annotVisMke(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until">, mb: boolean): string {
+    const pid = mb ? ctx.currentPhaseId : a.phase_id ?? ctx.currentPhaseId;
+    const zOpen = annotZeusOpen(a as Annot);
+    const phaseBlock =
+      `<div class="mke-stack" data-avphase ${mb && isMB && projectId ? "hidden" : ""}>` +
+      `<div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>` +
+      `<select data-aphase aria-label="${t("phase.assign")}">${selectablePhases()
+        .map(
+          (ph) =>
+            `<option value="${esc(ph.id)}" ${ph.id === pid ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+        )
+        .join("")}</select></div>` +
+      `<div class="mke-f"><label>${t("phase.extra")}</label>` +
+      `<div data-ax>${phaseMultiHtml("data-xphases", samePlanePhases(pid), mb ? [] : a.extra_phase_ids ?? [], pid, true)}</div></div>` +
+      `</div>`;
+    if (!(isMB && projectId)) return phaseBlock;
+    return (
+      `<div class="mke-f"><label>${t("annot.visibleFor")}</label>` +
+      `<div class="segmented mke-seg" data-avis role="group" aria-label="${t("annot.visibleFor")}">` +
+      `<button type="button" class="seg-btn ${mb ? "" : "active"}" data-v="all" title="${t("tip.annot.visAll")}">${t("annot.visAll")}</button>` +
+      `<button type="button" class="seg-btn vis-mb ${mb ? "active" : ""}" data-v="mb" title="${t("annot.visMbHint")}">${t("annot.visMb")}</button>` +
+      `</div></div>` +
+      `<div class="mke-stack" data-avmb ${mb ? "" : "hidden"}>` +
+      `<p class="mke-hint">${t("annot.visMbHint")}</p>` +
+      `<div class="mke-f" title="${t("tip.annot.zeus")}"><label>${t("zeus.release")}</label>` +
+      `<select data-azeus aria-label="${t("zeus.release")}">` +
+      `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
+      `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
+        a.zeus_until ? ` (${t("zeus.until")} ${fmtInput(new Date(parseUtc(a.zeus_until)))})` : ""
+      }</option>` +
+      `<option value="${ZEUS_DEFAULT_H}">${ZEUS_DEFAULT_H} h</option>` +
+      `<option value="unl">${t("zeus.unlimited")}</option>` +
+      `</select></div></div>` +
+      phaseBlock
+    );
+  }
   function wireAnnotVis(host: HTMLElement): void {
     const asel = host.querySelector<HTMLSelectElement>("[data-aphase]");
     asel?.addEventListener("change", () => {
       host.querySelector<HTMLElement>("[data-ax]")!.innerHTML = phaseMultiHtml(
-        "data-xphases", samePlanePhases(asel.value), readPhaseMulti(host, "data-xphases"), asel.value,
+        "data-xphases", samePlanePhases(asel.value), readPhaseMulti(host, "data-xphases"), asel.value, !!host.querySelector(".mk-edit"),
       );
     });
     host.querySelectorAll<HTMLButtonElement>("[data-avis] [data-v]").forEach((b) =>
@@ -153,6 +190,11 @@ export function initAnnots(ctx: PlanCtx): void {
       <input type="color" data-scol value="${cur || "#ffc21a"}" data-set="${cur ? "1" : ""}" aria-label="${t("star.color")}" title="${t("tip.star.color")}" />
       <button type="button" data-scol-reset title="${t("tip.star.colorReset")}">${t("star.colorReset")}</button></div>`;
   }
+  function starColorMke(cur: string): string {
+    return `<div class="mke-f" data-starcolor><label>${t("star.color")}</label><div class="mke-color">
+      <input type="color" data-scol value="${cur || "#ffc21a"}" data-set="${cur ? "1" : ""}" aria-label="${t("star.color")}" title="${t("tip.star.color")}" />
+      <button type="button" data-scol-reset title="${t("tip.star.colorReset")}">${t("star.colorReset")}</button></div></div>`;
+  }
   function wireStarColor(host: HTMLElement): void {
     const inp = host.querySelector<HTMLInputElement>("[data-scol]");
     if (!inp) return;
@@ -172,36 +214,91 @@ export function initAnnots(ctx: PlanCtx): void {
     if (!a || !canEdit) return;
     const back = document.createElement("div");
     back.className = "edit-modal";
-    back.innerHTML = `<div class="card" style="width:min(34rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("annot.title")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <textarea class="notes-edit annot-edit" rows="6" placeholder="${t("annot.hint")}"></textarea>
-      ${isStarText(a.text) ? starColorHtml(a.color || "") : ""}
-      ${annotVisHtml(a)}
-      <label class="ph-op" style="margin-top:.4rem">${t("annot.width")}
-        <input type="range" min="140" max="480" step="10" value="${a.width}" data-w /></label>
-      <label class="chk" style="margin-top:.3rem"><input type="checkbox" data-fix ${a.scale_fixed ? "checked" : ""}/> <span>${t("annot.scaleWithMap")}</span></label>
-      <p class="muted" style="margin:.2rem 0 0;font-size:.75rem">${t("annot.resizeHint")}</p>
-      <div class="notes-view annot-prev"></div>
-      <div class="row" style="margin-top:.6rem">
-        <button class="primary" data-save style="flex:1">${t("common.save")}</button>
-        <button class="danger" data-del>${icon("trash", 14)} ${t("common.delete")}</button>
+    const star = isStarText(a.text);
+    const title = t("annot.short");
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette ann-edit" role="dialog" aria-label="${esc(title)}">
+      <div class="mke-head">
+        <span class="mke-ic">${icon(star ? "star" : "textbox", 20)}</span>
+        <strong>${esc(title)}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      ${editTabsHtml("ane", esc(title), [["gen", t("mke.tab.general")], ["asg", t("mke.sec.assign")]])}
+      <div class="mke-panes">
+      ${editPaneOpen("ane", "gen", true)}
+      <section class="mke-sec">
+        <div class="ann-box">
+          <div class="ann-tools">
+            <span class="grow"></span>
+            <button type="button" class="ann-tool ann-prevbtn" data-aprev aria-pressed="false">${icon("eye", 16)}<span>${t("notes.preview")}</span></button>
+          </div>
+          <textarea class="annot-edit" rows="7" placeholder="${t("annot.hint")}" aria-label="${t("mke.sec.text")}"></textarea>
+          <div class="notes-view annot-prev" hidden></div>
+        </div>
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        ${star ? starColorMke(a.color || "") : ""}
+        <div class="mke-f"><label>${t("annot.width")}</label>
+          <div class="mke-range"><input type="range" min="140" max="480" step="10" value="${a.width}" data-w aria-label="${t("annot.width")}" /><span data-wv>${a.width} px</span></div></div>
+        <label class="chk mke-lock"><input type="checkbox" class="sw" role="switch" data-fix ${a.scale_fixed ? "checked" : ""}/> <span>${t("annot.scaleWithMap")}</span></label>
+        <p class="mke-hint">${t("annot.resizeHint")}</p>
+      </section>
+      </div>
+      ${editPaneOpen("ane", "asg", false)}
+      <section class="mke-sec">${annotVisHtml(a, true)}</section>
+      </div>
+      </div>
+      <div class="mke-foot">
+        <button type="button" class="icon-btn mke-del" data-del title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("trash", 16)}</button>
+        <span class="grow"></span>
+        <button type="button" class="primary" data-save>${t("common.save")}</button>
       </div>
     </div>`;
     document.body.appendChild(back);
     const ta = back.querySelector<HTMLTextAreaElement>(".annot-edit")!;
     attachMdToolbar(ta, { projectId: projectId ?? undefined, isBuilder: isMB });
+    // Formatier-Umschalter in die Werkzeugzeile des Rahmens (wie Phasen-Notizen)
+    const tools = back.querySelector<HTMLElement>(".ann-tools")!;
+    const tg = back.querySelector<HTMLElement>(".mdtb-toggle");
+    if (tg) {
+      tg.classList.remove("icon-btn");
+      tg.classList.add("ann-tool", "ann-icon");
+      tg.innerHTML = icon("keyboard", 18);
+      tg.setAttribute("aria-label", t("notes.format"));
+      tg.title = t("notes.format");
+      tools.prepend(tg);
+    }
     ta.value = a.text;
     const prev = back.querySelector<HTMLDivElement>(".annot-prev")!;
+    const prevBtn = back.querySelector<HTMLButtonElement>("[data-aprev]")!;
+    const mdWrap = back.querySelector<HTMLElement>(".mdtb");
     const wIn = back.querySelector<HTMLInputElement>("[data-w]")!;
+    const wOut = back.querySelector<HTMLElement>("[data-wv]")!;
     const fixIn = back.querySelector<HTMLInputElement>("[data-fix]")!;
+    const paintW = () => {
+      wOut.textContent = `${wIn.value} px`;
+      wIn.style.setProperty("--rb-fill", `${((Number(wIn.value) - 140) / (480 - 140)) * 100}%`);
+    };
+    wIn.addEventListener("input", paintW);
+    paintW();
     wireAnnotVis(back);
     wireStarColor(back);
+    wireEditTabs(back);
     const upd = () => {
-      prev.innerHTML = renderMarkdown(ta.value);
+      prev.innerHTML = ta.value.trim() ? renderMarkdown(ta.value) : `<p class="notes-empty">${t("annot.emptyView")}</p>`;
       wireRefs(prev);
     };
-    ta.addEventListener("input", upd);
-    upd();
+    // Schreiben ↔ Vorschau im selben Rahmen
+    prevBtn.addEventListener("click", () => {
+      const on = prevBtn.getAttribute("aria-pressed") !== "true";
+      prevBtn.setAttribute("aria-pressed", String(on));
+      if (on) upd();
+      prev.hidden = !on;
+      if (mdWrap) mdWrap.hidden = on;
+      else ta.hidden = on;
+      if (tg) tg.hidden = on;
+      if (!on) ta.focus();
+    });
     setTimeout(() => ta.focus(), 0);
     const removeIfEmpty = () => {
       if (isNew && !ta.value.trim()) socket.send({ type: "annotation.delete", id });
@@ -343,44 +440,38 @@ export function initAnnots(ctx: PlanCtx): void {
   function deleteStarDialog(id: string, head: string): void {
     const targets = [...head.matchAll(/\{\{(doc|task|note):([0-9a-f]{32})\}\}/g)].map((m) => ({ kind: m[1], id: m[2] }));
     const canProject = !!projectId && targets.length > 0;
-    const back = document.createElement("div");
-    back.className = "edit-modal";
-    back.setAttribute("role", "dialog");
-    back.setAttribute("aria-modal", "true");
-    back.innerHTML = `<div class="card stack" style="width:min(26rem,94vw)">
-      <h1 style="margin:0;font-size:1.05rem">${t("star.del.title")}</h1>
-      <p class="muted" style="margin:0">${t(canProject ? "star.del.msg" : "star.del.msgMap")}</p>
-      <div class="stack" style="gap:.4rem">
-        <button class="danger" data-map>${icon("trash", 16)} ${t("star.del.mapOnly")}</button>
-        ${canProject ? `<button class="danger" data-proj>${icon("trash", 16)} ${t("star.del.withProject")}</button>` : ""}
-        <button data-c>${t("common.cancel")}</button>
-      </div></div>`;
-    document.body.appendChild(back);
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") close();
-    };
-    const close = (): void => {
-      document.removeEventListener("keydown", onKey, true);
-      back.remove();
-    };
-    document.addEventListener("keydown", onKey, true);
-    back.addEventListener("mousedown", (e) => e.target === back && close());
-    back.querySelector("[data-c]")!.addEventListener("click", close);
-    back.querySelector("[data-map]")!.addEventListener("click", () => {
-      close();
-      socket.send({ type: "annotation.delete", id });
+    const { form, close } = formDialog({
+      title: t("star.del.title"),
+      okLabel: t("common.delete"),
+      okIcon: "trash",
+      danger: true,
+      body: `<p class="app-dialog-msg">${t(canProject ? "star.del.msg" : "star.del.msgMap")}</p>
+        ${
+          canProject
+            ? `<fieldset class="plan-create-options"><legend class="visually-hidden">${t("star.del.title")}</legend><div class="plan-create-list">
+                <label class="plan-create-choice"><input type="radio" name="sd" value="map" checked /><span>${t("star.del.mapOnly")}</span></label>
+                <label class="plan-create-choice"><input type="radio" name="sd" value="proj" /><span>${t("star.del.withProject")}</span></label>
+              </div></fieldset>`
+            : ""
+        }`,
     });
-    back.querySelector("[data-proj]")?.addEventListener("click", async () => {
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const withProject = form.querySelector<HTMLInputElement>("input[name=sd]:checked")?.value === "proj";
       close();
+      if (!withProject) {
+        socket.send({ type: "annotation.delete", id });
+        return;
+      }
       let failed = false;
       for (const tg of targets) {
         try {
           if (tg.kind === "doc") await api.deleteProjectDoc(projectId!, tg.id);
           else if (tg.kind === "task") await api.deleteProjectTask(projectId!, tg.id);
           else await api.deleteProjectNote(projectId!, tg.id);
-        } catch (e) {
+        } catch (err) {
           failed = true;
-          toastError(e);
+          toastError(err);
         }
       }
       if (!failed) toast(t("star.del.done"), { kind: "success" });
@@ -392,8 +483,9 @@ export function initAnnots(ctx: PlanCtx): void {
     if (!annotRefFallback) annotRefFallback = map.getZoom();
     annotsEl.innerHTML = "";
     for (const a of annots.values()) {
-      const collapsed = collapsedAnnots.has(a.id);
       const star = splitStar(a.text);
+      // Einklappen gibt es nur noch beim Stern-Pin; Textfelder bleiben immer offen
+      const collapsed = !!star && collapsedAnnots.has(a.id);
       const el = document.createElement("div");
       el.dataset.aid = a.id;
       el.style.opacity = String(annotOpacity(a));
@@ -413,18 +505,17 @@ export function initAnnots(ctx: PlanCtx): void {
           (collapsed ? "" : `<div class="annot-body">${renderMarkdown(star.head)}</div>`) +
           (star.rest && !collapsed ? `<div class="star-desc notes-view">${renderMarkdown(star.rest)}</div>` : "");
       } else {
-        el.className = "annot" + (collapsed ? " annot-collapsed" : "");
+        el.className = "annot annot-text ws-palette";
         el.style.width = `${a.width}px`;
-        if (a.height && !collapsed) el.style.height = `${a.height}px`;
-        else el.style.height = "";
-        body = collapsed
-          ? `<div class="annot-body">${esc(annotFirstLine(a.text))}</div>`
-          : `<div class="annot-body">${renderMarkdown(a.text || "")}</div>`;
+        el.style.height = a.height ? `${a.height}px` : "";
+        body = `<div class="annot-body">${renderMarkdown(a.text || "")}</div>`;
       }
       el.innerHTML =
         body +
         `<div class="annot-tools">` +
-        `<button class="icon-btn" data-acoll title="${t(collapsed ? "annot.expand" : "annot.collapse")}">${icon(collapsed ? "chevron" : "chevronDown", 14)}</button>` +
+        (star
+          ? `<button class="icon-btn" data-acoll title="${t(collapsed ? "annot.expand" : "annot.collapse")}">${icon(collapsed ? "chevron" : "chevronDown", 14)}</button>`
+          : "") +
         (canEdit && isMB && projectId && isNotesAnnot(a)
           ? `<button class="icon-btn annot-zeus ${annotZeusOpen(a) ? "on" : ""}" data-azq title="${t(annotZeusOpen(a) ? "annot.zeusTipOn" : "annot.zeusTipOff")}">${icon("eye", 14)}</button>`
           : "") +
@@ -432,8 +523,8 @@ export function initAnnots(ctx: PlanCtx): void {
           ? `<button class="icon-btn" data-aarea title="${t(a.area ? "area.edit" : "area.draw")}">${icon("line", 14)}</button>`
           : "") +
         (canEdit
-          ? `<button class="icon-btn" data-aedit title="${t("common.rename")}">${icon("edit", 14)}</button>` +
-            `<button class="icon-btn" data-adel title="${t("common.delete")}">${icon("x", 14)}</button>`
+          ? `<button class="icon-btn" data-aedit title="${t("common.edit")}" aria-label="${t("common.edit")}">${icon("edit", 14)}</button>` +
+            `<button class="icon-btn annot-del" data-adel title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon(star ? "x" : "trash", 14)}</button>`
           : "") +
         `</div>`;
       el.querySelector("[data-aarea]")?.addEventListener("click", (ev) => {
@@ -462,13 +553,16 @@ export function initAnnots(ctx: PlanCtx): void {
           void deleteStarDialog(a.id, star.head);
           return;
         }
+        // Rückfrage direkt im Textfeld: „Löschen“ bestätigt, Pfeil bricht ab
         const tools = el.querySelector<HTMLElement>(".annot-tools")!;
+        tools.classList.add("confirm");
         tools.innerHTML =
-          `<label class="annot-delok" title="${t("tip.common.delConfirm")}"><input type="checkbox" data-adok/> ${t("common.delete")}</label>` +
-          `<button class="icon-btn" data-adcancel title="${t("common.cancel")}">${icon("back", 12)}</button>`;
-        tools.querySelector("[data-adok]")!.addEventListener("change", () =>
-          socket.send({ type: "annotation.delete", id: a.id }),
-        );
+          `<button type="button" class="annot-delyes" data-adok title="${t("tip.common.delConfirm")}">${icon("trash", 13)}<span>${t("common.delete")}</span></button>` +
+          `<button type="button" class="icon-btn" data-adcancel title="${t("common.cancel")}" aria-label="${t("common.cancel")}">${icon("back", 13)}</button>`;
+        tools.querySelector("[data-adok]")!.addEventListener("click", (e) => {
+          e.stopPropagation();
+          socket.send({ type: "annotation.delete", id: a.id });
+        });
         tools.querySelector("[data-adcancel]")!.addEventListener("click", (e) => {
           e.stopPropagation();
           renderAnnots(); // Abbrechen → Werkzeuge wiederherstellen
@@ -496,6 +590,12 @@ export function initAnnots(ctx: PlanCtx): void {
   map.on("move", () => {
     if (!annotDragId && !ctx.annotResizingId) positionAnnots();
     ctx.ui.positionLineDone();
+  });
+  map.on("resize", () => {
+    if (!annotDragId && !ctx.annotResizingId) positionAnnots();
+  });
+  map.on("idle", () => {
+    if (!annotDragId && !ctx.annotResizingId) positionAnnots();
   });
   map.on("zoomend", () => ctx.ui.refreshChains());
   phaseListeners.push(() => renderAnnots());
@@ -535,6 +635,7 @@ export function initAnnots(ctx: PlanCtx): void {
     readAnnotVis,
     createAnnotAt,
     starColorHtml,
+    starColorMke,
     wireStarColor,
     readStarColor,
   });

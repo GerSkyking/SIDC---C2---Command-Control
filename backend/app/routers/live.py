@@ -167,9 +167,20 @@ def _marker_out(m: Marker, author: str | None = None) -> dict:
     }
 
 
-def _author_of(db, obj: Marker | PlanImage) -> str | None:
+def _guest_label(obj) -> str | None:
+    g = getattr(obj, "guest_name", None)
+    return f"{g} (Gast)" if g else None
+
+
+def _guest_of(uid: str | None, data: dict) -> str | None:
+    """Name eines Gasts (öffentlicher Link) für neue Objekte; angemeldete Nutzer haben keinen."""
+    g = data.get("_guest") if uid is None else None
+    return str(g)[:32] if g else None
+
+
+def _author_of(db, obj: Marker | PlanImage | Stroke | ImagePlacement) -> str | None:
     if not obj.created_by:
-        return None
+        return _guest_label(obj)
     u = db.get(User, obj.created_by)
     return u.label if u else None
 
@@ -283,6 +294,10 @@ async def _handle(
     is_builder: bool, is_zeus: bool, msg: dict,
 ) -> None:
     t = msg.get("type")
+    # Gäste öffentlicher Links haben keinen Benutzer-Datensatz: created_by/updated_by bleiben leer
+    dbuid = None if getattr(user, "is_public", False) else user.id
+    if dbuid is None and isinstance(msg.get("data"), dict):  # Gast: Name am Objekt vermerken
+        msg = {**msg, "data": {**msg["data"], "_guest": user.label}}
 
     def bo(phase_id: str | None) -> bool:
         """Bearbeiten-Gate: JEDE Builder-Phase (auch die freigegebene) ist Missionsbauern
@@ -400,8 +415,8 @@ async def _handle(
             return
 
     if t == "marker.create":
-        data = {k: msg["data"].get(k) for k in MARKER_FIELDS if k in msg.get("data", {})}
-        m = await run_in_threadpool(_create_marker, plan_id, user.id, data)
+        data = {k: msg["data"].get(k) for k in (*MARKER_FIELDS, "_guest") if k in msg.get("data", {})}
+        m = await run_in_threadpool(_create_marker, plan_id, dbuid, data)
         await hub.broadcast(
             plan_id, {"type": "marker.upsert", "cid": msg.get("cid"), "marker": m},
             **await bflags(m.get("phase_id")),
@@ -409,19 +424,19 @@ async def _handle(
 
     elif t == "marker.move":
         res = await run_in_threadpool(
-            _update_marker, plan_id, msg["id"], user.id, is_owner,
+            _update_marker, plan_id, msg["id"], dbuid, is_owner,
             {"world_x": msg["world_x"], "world_y": msg["world_y"]},
         )
         await _emit_update(ws, plan_id, msg, res)
 
     elif t == "marker.modify":
         fields = {k: v for k, v in msg.get("data", {}).items() if k in MARKER_FIELDS}
-        res = await run_in_threadpool(_update_marker, plan_id, msg["id"], user.id, is_owner, fields)
+        res = await run_in_threadpool(_update_marker, plan_id, msg["id"], dbuid, is_owner, fields)
         await _emit_update(ws, plan_id, msg, res)
 
     elif t == "marker.lock":
         res = await run_in_threadpool(
-            _update_marker, plan_id, msg["id"], user.id, is_owner, {"locked": bool(msg.get("locked"))}
+            _update_marker, plan_id, msg["id"], dbuid, is_owner, {"locked": bool(msg.get("locked"))}
         )
         await _emit_update(ws, plan_id, msg, res)
 
@@ -435,7 +450,7 @@ async def _handle(
             await _reject(ws, msg.get("cid"), "Marker gesperrt oder nicht vorhanden")
 
     elif t == "stroke.commit":
-        s = await run_in_threadpool(_create_stroke, plan_id, user.id, msg.get("data", {}))
+        s = await run_in_threadpool(_create_stroke, plan_id, dbuid, msg.get("data", {}))
         await hub.broadcast(
             plan_id, {"type": "stroke.upsert", "cid": msg.get("cid"), "stroke": s},
             **await bflags(s.get("phase_id")),
@@ -456,7 +471,7 @@ async def _handle(
         )
 
     elif t == "annotation.create":
-        a = await run_in_threadpool(_create_annotation, plan_id, user.id, msg.get("data", {}))
+        a = await run_in_threadpool(_create_annotation, plan_id, dbuid, msg.get("data", {}))
         await hub.broadcast(
             plan_id, {"type": "annotation.upsert", "cid": msg.get("cid"), "annotation": a},
             **await bflags(a.get("phase_id")),
@@ -471,7 +486,7 @@ async def _handle(
         if not is_builder:  # Einzelfreigabe für Zeus: nur Missionsbau
             fields.pop("zeus_released", None)
             fields.pop("zeus_hours", None)
-        res = await run_in_threadpool(_update_annotation, plan_id, msg["id"], user.id, fields)
+        res = await run_in_threadpool(_update_annotation, plan_id, msg["id"], dbuid, fields)
         if res is not None:
             was_open = res.pop("_was_open", False)
             await _prime_phases(plan_id, [res.get("phase_id")])
@@ -497,7 +512,7 @@ async def _handle(
 
     elif t == "image.modify":
         fields = {k: v for k, v in msg.get("data", {}).items() if k in IMAGE_UPDATE_FIELDS}
-        res = await run_in_threadpool(_update_image, plan_id, msg["id"], user.id, fields)
+        res = await run_in_threadpool(_update_image, plan_id, msg["id"], dbuid, fields)
         if res is not None:
             await hub.broadcast(
                 plan_id, {"type": "image.upsert", "image": res},
@@ -511,8 +526,8 @@ async def _handle(
         )
 
     elif t == "placement.create":
-        data = {k: msg["data"].get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id") if k in msg.get("data", {})}
-        p = await run_in_threadpool(_create_placement, plan_id, user.id, data)
+        data = {k: msg["data"].get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id", "_guest") if k in msg.get("data", {})}
+        p = await run_in_threadpool(_create_placement, plan_id, dbuid, data)
         if p is not None:
             await hub.broadcast(
                 plan_id, {"type": "placement.upsert", "cid": msg.get("cid"), "placement": p},
@@ -523,7 +538,7 @@ async def _handle(
 
     elif t in ("placement.move", "placement.modify"):
         fields = {k: v for k, v in msg.get("data", {}).items() if k in PLACEMENT_UPDATE_FIELDS}
-        res = await run_in_threadpool(_update_placement, plan_id, msg["id"], user.id, fields)
+        res = await run_in_threadpool(_update_placement, plan_id, msg["id"], dbuid, fields)
         if res is not None:
             await hub.broadcast(
                 plan_id, {"type": "placement.upsert", "placement": res},
@@ -659,10 +674,13 @@ def _plan_node(db, plan_id: str, node_id: str | None) -> str | None:
 
 def _create_marker(plan_id: str, uid: str, data: dict) -> dict:
     with SessionLocal() as db:
+        guest = _guest_of(uid, data)
+        data = {k: v for k, v in data.items() if k != "_guest"}
         data = {**data, "phase_id": _need_phase(db, plan_id, data.get("phase_id"))}
         if data.get("orbat_node_id"):
             data["orbat_node_id"] = _plan_node(db, plan_id, data["orbat_node_id"])
-        m = Marker(plan_id=plan_id, created_by=uid, updated_by=uid, **_clean_marker_fields(data))
+        m = Marker(plan_id=plan_id, created_by=uid, updated_by=uid, guest_name=guest,
+                   **_clean_marker_fields(data))
         db.add(m)
         db.commit()
         _sync_node(db, m.orbat_node_id,
@@ -782,7 +800,7 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
         if kind == STROKE_DOT and len(pts) != 1:
             raise ValueError("points")
         s = Stroke(
-            plan_id=plan_id, created_by=uid,
+            plan_id=plan_id, created_by=uid, guest_name=_guest_of(uid, data),
             phase_id=_need_phase(db, plan_id, data.get("phase_id")), layer_id=data.get("layer_id"),
             extra_phase_ids=_clean_ids(data.get("extra_phase_ids")),
             kind=kind, points=pts,
@@ -798,11 +816,12 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
         )
         db.add(s)
         db.commit()
-        return _stroke_out(s)
+        return _stroke_out(s, _author_of(db, s))
 
 
-def _stroke_out(s: Stroke) -> dict:
+def _stroke_out(s: Stroke, author: str | None = None) -> dict:
     return {
+        "author": author,
         "id": s.id, "phase_id": s.phase_id, "layer_id": s.layer_id, "kind": s.kind,
         "channel": s.channel, "points": s.points, "color": s.color, "width": s.width,
         "extra_phase_ids": list(s.extra_phase_ids or []),
@@ -880,7 +899,7 @@ def _update_stroke(plan_id: str, stroke_id: str, data: dict) -> dict | None:
         # Geschlossen nur mit mindestens 3 Punkten (auch nach Punkt-Änderung)
         s.closed = s.kind not in (STROKE_DOT, STROKE_MEASURE) and bool(s.closed) and len(s.points or []) >= 3
         db.commit()
-        return _stroke_out(s)
+        return _stroke_out(s, _author_of(db, s))
 
 
 def _delete_stroke(plan_id: str, stroke_id: str) -> str | None:
@@ -1034,7 +1053,7 @@ def _create_image(plan_id: str, uid: str | None, meta: dict, raw: bytes, sniff: 
             filename=str(meta.get("filename", ""))[:255],
             caption=str(meta.get("caption", ""))[:2000],
             content_type=ct, byte_size=len(raw), natural_w=w, natural_h=h,
-            data=raw,
+            data=raw, guest_name=_guest_of(uid, meta),
         )
         db.add(i)
         db.commit()
@@ -1077,7 +1096,7 @@ def _delete_image(plan_id: str, image_id: str) -> str | None:
 
 # ── Bild-Platzierungen (ein Bild kann mehrfach/in mehreren Phasen liegen) ──
 
-PLACEMENT_UPDATE_FIELDS = ("world_x", "world_y", "map_width", "scale_fixed", "ref_zoom", "phase_id")
+PLACEMENT_UPDATE_FIELDS = ("world_x", "world_y", "map_width", "scale_fixed", "ref_zoom", "phase_id", "extra_phase_ids")
 
 
 def _image_owner_phase(plan_id: str, image_id: str) -> tuple[bool, str | None]:
@@ -1090,11 +1109,13 @@ def _image_owner_phase(plan_id: str, image_id: str) -> tuple[bool, str | None]:
         return True, i.phase_id
 
 
-def _placement_out(p: ImagePlacement) -> dict:
+def _placement_out(p: ImagePlacement, author: str | None = None) -> dict:
     return {
+        "author": author,
         "id": p.id, "image_id": p.image_id, "plan_id": p.plan_id, "phase_id": p.phase_id,
         "world_x": p.world_x, "world_y": p.world_y, "map_width": p.map_width,
         "scale_fixed": p.scale_fixed, "ref_zoom": p.ref_zoom,
+        "extra_phase_ids": list(p.extra_phase_ids or []),
     }
 
 
@@ -1104,16 +1125,17 @@ def _create_placement(plan_id: str, uid: str | None, data: dict) -> dict | None:
         if img is None or img.plan_id != plan_id:
             return None
         p = ImagePlacement(
-            plan_id=plan_id, image_id=img.id, created_by=uid, updated_by=uid,
+            plan_id=plan_id, image_id=img.id, created_by=uid, updated_by=uid, guest_name=_guest_of(uid, data),
             phase_id=_check_phase(db, plan_id, data.get("phase_id")),
             world_x=float(data.get("world_x", 0)), world_y=float(data.get("world_y", 0)),
             map_width=float(data.get("map_width", 240)),
             scale_fixed=bool(data.get("scale_fixed", False)),
             ref_zoom=float(data.get("ref_zoom", 0)),
+            extra_phase_ids=_clean_ids(data.get("extra_phase_ids")),
         )
         db.add(p)
         db.commit()
-        return _placement_out(p)
+        return _placement_out(p, _author_of(db, p))
 
 
 def _update_placement(plan_id: str, placement_id: str, uid: str | None, fields: dict) -> dict | None:
@@ -1123,12 +1145,14 @@ def _update_placement(plan_id: str, placement_id: str, uid: str | None, fields: 
             return None
         if "phase_id" in fields:
             fields["phase_id"] = _check_phase(db, plan_id, fields["phase_id"])
+        if "extra_phase_ids" in fields:
+            fields["extra_phase_ids"] = _clean_ids(fields["extra_phase_ids"])
         for k, v in fields.items():
             setattr(p, k, v)
         p.updated_by = uid
         p.updated_at = now()
         db.commit()
-        return _placement_out(p)
+        return _placement_out(p, _author_of(db, p))
 
 
 def _delete_placement(plan_id: str, placement_id: str) -> str | None:

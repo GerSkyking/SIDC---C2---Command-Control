@@ -5,11 +5,13 @@ import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
+import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, markExplorerBranch, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 import { relTime } from "./projectUtil";
+import { hoverHint } from "./ui";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
-  onSelectFolder?: (id: string | null) => void; // gewählter Ordner = Ziel für „Neues Projekt"
+  onEditProject: (project: ProjectItem) => void;
   /** Admin oder Missionsbauer: darf Ordner anlegen */
   canCreateFolders: boolean;
   user: { id: string; isAdmin: boolean };
@@ -188,23 +190,42 @@ export function renderProjectTree(
   const projectRow = (p: ProjectItem): HTMLElement => {
     const row = document.createElement("div");
     const movable = canMoveProject(p);
-    row.className = "tree-row tree-project" + (p.archived ? " is-archived" : "");
+    row.className = "tree-row tree-leaf tree-project" + (p.archived ? " is-archived" : "");
     row.draggable = movable;
-    row.innerHTML =
-      (movable
-        ? `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>`
-        : `<span class="tree-grip tree-grip-off"></span>`) +
-      `<span class="tree-ico">${icon("compass", 16)}</span>` +
-      `<a href="#/projects/${esc(p.id)}" class="tree-name" title="${esc(t("proj.open"))}: ${esc(p.name)}">${esc(p.name)}</a>` +
-      `<span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + p.role))}</span>` +
-      (p.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : "") +
-      `<span class="tree-desc muted" title="${esc(p.description)}">${esc(p.description)}</span>` +
+    const details = `<span class="tree-project-details">` +
+      (p.description ? `<span class="tree-map muted">${esc(p.description)}</span>` : "") +
       `<span class="tree-stats">` +
       `<span title="${t("proj.stat.plans")}">${icon("map", 13)} ${p.plan_count}</span>` +
       `<span title="${t("proj.stat.open")}">${icon("check", 13)} ${p.open_tasks}</span>` +
       `<span class="${p.my_open_tasks ? "proj-mine" : ""}" title="${t("proj.stat.mine")}">${icon("users", 13)} ${p.my_open_tasks}</span>` +
       `<span class="muted tree-when">${esc(relTime(p.updated_at))}</span>` +
-      `</span>`;
+      `</span></span>`;
+    row.innerHTML = explorerLeafLabel(`#/projects/${p.id}`, p.name, "compass", details) +
+      `<span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + p.role))}</span>` +
+      (p.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : "");
+    const ownerActions = p.role === "owner"
+      ? action(t("proj.edit"), "edit", "data-edit-project") +
+        action(t(p.archived ? "proj.unarchive" : "proj.archive"), "lock", "data-archive-project") +
+        action(t("proj.delete"), "trash", "data-delete-project", true)
+      : "";
+    rowActions(row, p.name, action(t("proj.open"), "compass", "data-open-project") +
+      (movable ? action(t("plans.moveTo"), "move", "data-move-project") : "") + ownerActions);
+    row.querySelector("[data-open-project]")?.addEventListener("click", () => {
+      location.hash = `#/projects/${p.id}`;
+    });
+    row.querySelector("[data-edit-project]")?.addEventListener("click", () => opts.onEditProject(p));
+    row.querySelector("[data-move-project]")?.addEventListener("click", () => {
+      chooseExplorerDestination(host, subFolders, t("pt.root"), p.folder_id ?? null,
+        (target) => applyDrop(`project:${p.id}`, target));
+    });
+    row.querySelector("[data-archive-project]")?.addEventListener("click", () => {
+      void guard(() => api.patchProject(p.id, { archived: !p.archived }));
+    });
+    row.querySelector("[data-delete-project]")?.addEventListener("click", async () => {
+      if (await confirmDialog(t("proj.deleteConfirm"), { danger: true, trash: true })) {
+        void guard(() => api.deleteProject(p.id));
+      }
+    });
     if (movable) {
       startDrag(row, `project:${p.id}`);
       // Auf ein Projekt fallen lassen = in dessen Ordner einsortieren
@@ -215,8 +236,12 @@ export function renderProjectTree(
 
   const select = (id: string | null) => {
     setSelected(id);
-    opts.onSelectFolder?.(id);
+    host.querySelectorAll<HTMLElement>("[data-project-folder]").forEach((row) => {
+      row.classList.toggle("selected", row.dataset.projectFolder === (id ?? ""));
+    });
   };
+
+  const setDepth = (row: HTMLElement, depth: number) => row.style.setProperty("--tree-depth", String(depth));
 
   const renderChildren = (parentId: string, box: HTMLElement, depth: number) => {
     for (const f of subFolders.get(parentId) ?? []) {
@@ -224,27 +249,27 @@ export function renderProjectTree(
       const manage = canManageFolder(f);
       const fRow = document.createElement("div");
       fRow.className = "tree-row tree-folder" + (selectedProjectFolder() === f.id ? " selected" : "");
-      fRow.style.paddingLeft = `${0.6 + depth * 1.4}rem`;
+      fRow.dataset.projectFolder = f.id;
+      setDepth(fRow, depth);
       fRow.draggable = manage;
-      const toggleTitle = isOpen ? t("common.collapse") : t("common.expand");
       fRow.innerHTML =
-        (manage
-          ? `<span class="tree-grip" title="${t("folder.dragHandle")}">${icon("drag", 14)}</span>`
-          : `<span class="tree-grip tree-grip-off"></span>`) +
-        `<button class="tree-tw icon-btn" title="${toggleTitle}" aria-label="${toggleTitle}">${icon(isOpen ? "chevronDown" : "chevron", 16)}</button>` +
-        `<span class="tree-ico">${icon(isOpen ? "folderOpen" : "folder", 16)}</span><span class="tree-name">${esc(f.name)}</span>` +
-        `<span class="tree-count" title="${t("pt.count")}">${deepCount(f.id)}</span>` +
-        (manage
-          ? `<span class="tree-actions">` +
-            `<button class="icon-btn" data-newsub title="${t("pt.newSub")}" aria-label="${t("pt.newSub")}">${icon("plus", 16)}</button>` +
-            `<button class="icon-btn" data-ren title="${t("common.rename")}" aria-label="${t("common.rename")}">${icon("edit", 16)}</button>` +
-            `<button class="icon-btn" data-delf title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 16)}</button></span>`
-          : "");
+        explorerFolderLabel(f.name) +
+        `<span class="tree-count" title="${t("pt.count")}">${deepCount(f.id)}</span>`;
+      const toggle = fRow.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
+      if (manage) {
+        rowActions(fRow, f.name,
+          action(t("pt.newSub"), "plus", "data-newsub") +
+          action(t("common.rename"), "edit", "data-ren") +
+          action(t("plans.moveTo"), "move", "data-move-folder") +
+          action(t("common.delete"), "trash", "data-delf", true));
+      }
       const setOpen = (v: boolean) => {
         if (v) open.add(f.id);
         else open.delete(f.id);
         saveOpen(open);
-        paint();
+        syncExplorerFolderToggle(toggle, v);
+        kids.hidden = !v;
+        if (v) mountKids();
       };
       if (manage) startDrag(fRow, `folder:${f.id}`);
       wireDropzone(fRow, f.id, () => {
@@ -254,7 +279,7 @@ export function renderProjectTree(
       fRow.addEventListener("click", (e) => {
         if ((e.target as HTMLElement).closest(".tree-actions")) return;
         select(f.id);
-        setOpen(!isOpen);
+        setOpen(!open.has(f.id));
       });
       fRow.querySelector("[data-newsub]")?.addEventListener("click", async () => {
         const name = await promptDialog(t("pt.namePrompt"));
@@ -268,6 +293,10 @@ export function renderProjectTree(
         const name = await promptDialog(t("pt.renamePrompt"), { value: f.name });
         if (name && name.trim() && name.trim() !== f.name) void guard(() => api.renameProjectFolder(f.id, name.trim()));
       });
+      fRow.querySelector("[data-move-folder]")?.addEventListener("click", () => {
+        chooseExplorerDestination(host, subFolders, t("pt.root"), f.parent_id ?? null,
+          (target) => applyDrop(`folder:${f.id}`, target), f.id);
+      });
       fRow.querySelector("[data-delf]")?.addEventListener("click", async () => {
         if (await confirmDialog(t("pt.confirmDelete"), { danger: true, trash: true })) {
           if (selectedProjectFolder() === f.id) select(null);
@@ -276,48 +305,60 @@ export function renderProjectTree(
       });
       box.appendChild(fRow);
 
-      if (isOpen) {
-        const kids = document.createElement("div");
-        kids.className = "tree-kids";
+      const kids = document.createElement("div");
+      kids.className = "tree-kids";
+      markExplorerBranch(kids, depth);
+      const mountKids = () => {
+        if (kids.childElementCount) return;
         renderChildren(f.id, kids, depth + 1);
         for (const p of folderProjects.get(f.id) ?? []) {
           const pr = projectRow(p);
-          pr.style.paddingLeft = `${0.6 + (depth + 1) * 1.4}rem`;
+          setDepth(pr, depth + 1);
           kids.appendChild(pr);
         }
         if (!kids.childElementCount) {
-          kids.innerHTML = `<div class="tree-empty" style="padding-left:${0.6 + (depth + 1) * 1.4}rem">${t("pt.empty")}</div>`;
+          kids.innerHTML = `<div class="tree-empty">${t("pt.empty")}</div>`;
+          setDepth(kids.firstElementChild as HTMLElement, depth + 1);
         }
-        box.appendChild(kids);
-      }
+      };
+      kids.hidden = !isOpen;
+      syncExplorerFolderToggle(toggle, isOpen);
+      box.appendChild(kids);
+      if (isOpen) mountKids();
     }
   };
 
   const paint = () => {
     window.clearTimeout(hoverTimer);
     host.innerHTML = "";
-    const isRootOpen = rootOpen();
+    let isRootOpen = rootOpen();
     const rootHead = document.createElement("div");
     rootHead.className = "tree-row tree-root" + (selectedProjectFolder() === null ? " selected" : "");
-    const rootToggle = isRootOpen ? t("common.collapse") : t("common.expand");
+    rootHead.dataset.projectFolder = "";
     rootHead.innerHTML =
-      `<button class="tree-tw icon-btn" title="${rootToggle}" aria-label="${rootToggle}">${icon(isRootOpen ? "chevronDown" : "chevron", 16)}</button>` +
-      `<span class="tree-ico">${icon(isRootOpen ? "folderOpen" : "folder", 16)}</span><span class="tree-name">${t("pt.root")}</span>` +
+      explorerFolderLabel(t("pt.root")) +
       `<span class="tree-count" title="${t("pt.count")}">${projects.length}</span>` +
       (opts.canCreateFolders || opts.user.isAdmin
         ? `<span class="tree-actions"><button id="ptree-newfolder" title="${t("pt.newHint")}">${icon("plus", 14)} ${t("pt.new")}</button></span>`
         : "");
-    wireDropzone(rootHead, null, () => {
-      if (!rootOpen()) {
-        setRootOpen(true);
-        paint();
-      }
-    });
+    if ((opts.canCreateFolders || opts.user.isAdmin) && (folders.length || projects.length)) {
+      const hint = hoverHint(t("pt.dropHint"));
+      hint.classList.add("tree-actions");
+      rootHead.querySelector(".tree-count")!.before(hint);
+    }
+    const toggle = rootHead.querySelector<HTMLButtonElement>(".tree-folder-toggle")!;
+    const setExpanded = (expanded: boolean) => {
+      isRootOpen = expanded;
+      setRootOpen(expanded);
+      syncExplorerFolderToggle(toggle, expanded);
+      body.hidden = !expanded;
+      if (expanded) mountBody();
+    };
+    wireDropzone(rootHead, null, () => { if (!isRootOpen) setExpanded(true); });
     rootHead.addEventListener("click", (e) => {
       if ((e.target as HTMLElement).closest(".tree-actions")) return;
       select(null);
-      setRootOpen(!isRootOpen);
-      paint();
+      setExpanded(!isRootOpen);
     });
     host.appendChild(rootHead);
     rootHead.querySelector("#ptree-newfolder")?.addEventListener("click", async () => {
@@ -325,25 +366,23 @@ export function renderProjectTree(
       if (name && name.trim()) void guard(() => api.createProjectFolder(name.trim(), null));
     });
 
-    if (!isRootOpen) return;
     const body = document.createElement("div");
     body.className = "tree-body";
     wireDropzone(body, null); // freie Fläche im Baum = oberste Ebene
-    renderChildren("", body, 1);
-    for (const p of folderProjects.get("") ?? []) {
-      const pr = projectRow(p);
-      pr.style.paddingLeft = `${0.6 + 1.4}rem`;
-      body.appendChild(pr);
-    }
-    if (!body.childElementCount) {
-      body.innerHTML = `<div class="tree-empty">${t("pt.emptyRoot")}</div>`;
-    } else if (folders.length || projects.length > 1) {
-      const hint = document.createElement("div");
-      hint.className = "tree-hint";
-      hint.textContent = t("pt.dropHint");
-      body.appendChild(hint);
-    }
+    const mountBody = () => {
+      if (body.childElementCount) return;
+      renderChildren("", body, 1);
+      for (const p of folderProjects.get("") ?? []) {
+        const pr = projectRow(p);
+        setDepth(pr, 1);
+        body.appendChild(pr);
+      }
+      if (!body.childElementCount) body.innerHTML = `<div class="tree-empty">${t("pt.emptyRoot")}</div>`;
+    };
+    body.hidden = !isRootOpen;
+    syncExplorerFolderToggle(toggle, isRootOpen);
     host.appendChild(body);
+    if (isRootOpen) mountBody();
   };
 
   paint();

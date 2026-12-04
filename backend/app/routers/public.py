@@ -18,7 +18,7 @@ from ..deps import DbDep
 from ..models import Annotation, ImagePlacement, Layer, Map, Marker, Phase, Plan, PlanImage, PublicShare, Stroke
 from ..services.maps_import import map_dir
 from ..services.realtime import hub
-from .live import _marker_out
+from .live import _author_of, _marker_out
 from .plans import _builder_phase_ids, _image_dict, _placement_dict, _stroke_dict, released_markers
 from ..ratelimit import hit_limit
 from .tiles import ENFUSION_LAYERS, build_style, read_tile
@@ -100,7 +100,7 @@ def public_snapshot(token: str, db: DbDep) -> dict:
         return pid in allow
 
     markers = [
-        _marker_out(m)
+        _marker_out(m, _author_of(db, m))
         for m in db.scalars(select(Marker).where(Marker.plan_id == plan.id))
         if ok(m.phase_id)
     ]
@@ -119,8 +119,9 @@ def public_snapshot(token: str, db: DbDep) -> dict:
             "h_hour": plan.h_hour.isoformat() if plan.h_hour else None,
         },
         "map_meta": (mp.meta if mp else {}),
-        "readonly": not (sh.can_edit or sh.can_move),
-        "rights": {"point": sh.can_point, "edit": sh.can_edit, "move": sh.can_move},
+        "readonly": not sh.can_edit,
+        # Rechte eines Links: Lesen < Bearbeiten (inkl. Zeigen/Verschieben) < Missionsbau
+        "rights": {"edit": bool(sh.can_edit), "builder": bool(sh.can_edit and sh.include_builder)},
         "include_builder": incl,
         "phases": [
             {"id": p.id, "name": p.name, "ordering": p.ordering,
@@ -138,7 +139,7 @@ def public_snapshot(token: str, db: DbDep) -> dict:
         ],
         "markers": markers,
         "strokes": [
-            _stroke_dict(s)
+            {**_stroke_dict(s), "author": _author_of(db, s)}
             for s in db.scalars(select(Stroke).where(Stroke.plan_id == plan.id))
             if ok(s.phase_id)
         ],
@@ -150,15 +151,76 @@ def public_snapshot(token: str, db: DbDep) -> dict:
             if ok(a.phase_id)
         ],
         "images": [
-            _image_dict(i)
+            {**_image_dict(i), "author": _author_of(db, i)}
             for i in visible_images
         ],
         "image_placements": [
-            _placement_dict(p)
+            {**_placement_dict(p), "author": _author_of(db, p), "extra_phase_ids": [x for x in (p.extra_phase_ids or []) if ok(x)]}
             for p in db.scalars(select(ImagePlacement).where(ImagePlacement.plan_id == plan.id))
             if ok(p.phase_id) and p.image_id in visible_image_ids
         ],
     }
+
+
+@router.get("/{token}/catalog/{name}")
+def public_catalog(token: str, name: str, db: DbDep) -> JSONResponse:
+    """Marker-/Linien-Kataloge für die Bearbeiten-Ansicht eines Links (gleiche Daten wie /catalog/{name})."""
+    from .catalog import CATALOGS, read_catalog
+
+    _resolve_share(token, db)
+    if name not in CATALOGS:
+        raise HTTPException(404)
+    data = read_catalog(name)
+    if data is None:
+        raise HTTPException(404)
+    return JSONResponse(data)
+
+
+@router.post("/{token}/images", status_code=201)
+async def public_upload_image(
+    token: str, request: Request, db: DbDep, phase_id: str = "", caption: str = "", w: int = 0, h: int = 0,
+) -> dict:
+    """Bild hochladen (nur Links mit Bearbeiten-Recht); gleiche Prüfungen wie beim angemeldeten Upload."""
+    from urllib.parse import unquote
+
+    from ..config import get_settings
+    from .live import _create_image
+    from .plan_images import _ALLOWED, _sniff
+
+    plan, sh = _resolve_share(token, db)
+    if not sh.can_edit:
+        raise HTTPException(403)
+    pid = phase_id or None
+    hide = set() if sh.include_builder else _builder_phase_ids(db, plan.id)
+    allow = _allowed_phases(db, plan, sh)
+    if pid in hide or (allow is not None and pid is not None and pid not in allow):
+        raise HTTPException(403, "Phase nicht freigegeben")
+    limit = get_settings().image_max_mb * 1024 * 1024
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > limit:
+        raise HTTPException(413, "Bild zu groß")
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf += chunk
+        if len(buf) > limit:
+            raise HTTPException(413, "Bild zu groß")
+    raw = bytes(buf)
+    if not raw:
+        raise HTTPException(400, "Leerer Upload")
+    sniff = _sniff(raw)
+    if sniff is None or sniff[0] not in _ALLOWED:
+        raise HTTPException(400, "Nur PNG, JPEG, GIF oder WebP")
+    ct, sw, sh_ = sniff
+    if (sw == 0 or sh_ == 0) and w > 0 and h > 0:
+        sniff = (ct, max(1, min(w, 20000)), max(1, min(h, 20000)))
+    fname = unquote(request.headers.get("x-filename", ""))[:255]
+    gname = " ".join(unquote(request.headers.get("x-guest-name", "")).split())[:24] or "Gast"
+    try:
+        out = await run_in_threadpool(_create_image, plan.id, None, {"phase_id": pid, "caption": caption, "filename": fname, "_guest": gname}, raw, sniff)
+    except ValueError:
+        raise HTTPException(400, "Ungültige Phase")
+    await hub.broadcast(plan.id, {"type": "image.upsert", "image": out})
+    return out
 
 
 @router.get("/{token}/images/{image_id}/raw")
@@ -255,12 +317,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
         await websocket.close(code=4403)
         return
 
-    from .live import (
-        IMAGE_UPDATE_FIELDS, MARKER_FIELDS, _num, PLACEMENT_UPDATE_FIELDS, _create_annotation, _create_marker,
-        _create_placement, _create_stroke, _delete_annotation, _delete_image, _delete_marker,
-        _delete_placement, _delete_stroke, _existing_phases, _image_owner_phase, _update_annotation, _update_image,
-        _update_marker, _update_placement,
-    )
+    from .live import _arrow, _existing_phases, _handle, _num
 
     def _init_share():
         with SessionLocal() as db:
@@ -270,7 +327,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 return None
             incl = bool(sh.include_builder)
             return (
-                plan.id, sh.can_point, sh.can_edit, sh.can_move, incl,
+                plan.id, True, bool(sh.can_edit), bool(sh.can_edit), incl,  # Zeigen (Mauszeiger) dürfen auch Leser
                 set() if incl else _builder_phase_ids(db, plan.id), _allowed_phases(db, plan, sh),
             )
 
@@ -287,14 +344,12 @@ async def public_live(websocket: WebSocket, token: str) -> None:
 
     def visible(msg: dict) -> dict | None:
         """Live-Updates wie der Snapshot filtern: Objekte außerhalb der Freigabe-Phasen
-        nicht ausliefern, interne Nutzernamen (author) entfernen."""
+        nicht ausliefern."""
         for key in ("marker", "stroke", "annotation", "image", "placement"):
             obj = msg.get(key)
             if isinstance(obj, dict):
                 if not phase_ok(obj.get("phase_id")):
                     return None
-                if "author" in obj:
-                    return {**msg, key: {k: v for k, v in obj.items() if k != "author"}}
         return msg
 
     async def watch_share() -> None:
@@ -305,7 +360,7 @@ async def public_live(websocket: WebSocket, token: str) -> None:
             with SessionLocal() as db2:
                 plan2, sh2 = _resolve_share(token, db2)
                 hide2 = set() if sh2.include_builder else _builder_phase_ids(db2, plan2.id)
-                return sh2.can_point, sh2.can_edit, sh2.can_move, hide2, _allowed_phases(db2, plan2, sh2)
+                return True, bool(sh2.can_edit), bool(sh2.can_edit), hide2, _allowed_phases(db2, plan2, sh2)
 
         while True:
             await asyncio.sleep(_SHARE_RECHECK_SECONDS)
@@ -318,10 +373,22 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 log.exception("Share-Neuprüfung fehlgeschlagen (plan=%s)", plan_id)
 
     uid = "pub-" + secrets.token_hex(6)
+    from types import SimpleNamespace
+
+    gname = " ".join(str(websocket.query_params.get("name") or "").split())[:24] or "Gast"
+    guest = SimpleNamespace(id=uid, label=gname, is_public=True)
     watcher: asyncio.Task | None = None
     try:
         await websocket.accept()
-        await hub.join(plan_id, websocket, visible=visible)
+        await hub.join(plan_id, websocket, visible=visible, is_builder=bool(incl and can_edit))
+        hub.set_who(websocket, uid, guest.label)
+        await websocket.send_json({
+            "type": "hello", "level": "viewer",
+            "caps": {"place": can_edit, "move": can_edit or can_move, "delete": can_edit, "draw": can_edit},
+            "mission_builder": bool(incl and can_edit), "zeus": False,
+            "peers": [p for p in hub.who(plan_id) if p["uid"] != uid],
+        })
+        await hub.broadcast(plan_id, {"type": "presence.join", "user": guest.label, "uid": uid})
         watcher = asyncio.create_task(watch_share())
         last_cursor = 0.0
         win_start, win_count = time.monotonic(), 0
@@ -351,8 +418,9 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 if typ == "presence.cursor" and can_point:
                     await hub.broadcast(plan_id, {
                         "type": "presence.cursor", "uid": uid,
-                        "user": str(msg.get("user") or "Gast")[:24],
+                        "user": guest.label,
                         "lng": _num(msg.get("lng")), "lat": _num(msg.get("lat")),
+                        "hl": bool(msg.get("hl")), "arrow": _arrow(msg.get("arrow")),
                     })
                     continue
 
@@ -363,78 +431,14 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                     existing = await run_in_threadpool(_existing_phases, plan_id, typ, msg["id"])
                     if not all(phase_ok(x) for x in existing):
                         continue
-                if typ == "marker.create" and can_edit:
-                    if not phase_ok(data.get("phase_id")):
-                        continue
-                    d = {k: data.get(k) for k in MARKER_FIELDS if k in data}
-                    m = await run_in_threadpool(_create_marker, plan_id, None, d)
-                    await hub.broadcast(plan_id, {"type": "marker.upsert", "cid": msg.get("cid"), "marker": m})
-                elif typ == "marker.move" and (can_move or can_edit):
-                    res = await run_in_threadpool(
-                        _update_marker, plan_id, msg["id"], None, False,
-                        {"world_x": msg["world_x"], "world_y": msg["world_y"]},
-                    )
-                    if res and phase_ok(res.get("phase_id")):
-                        await hub.broadcast(plan_id, {"type": "marker.upsert", "marker": res})
-                elif typ == "marker.modify" and can_edit:
-                    fields = {k: v for k, v in data.items() if k in MARKER_FIELDS}
-                    res = await run_in_threadpool(_update_marker, plan_id, msg["id"], None, False, fields)
-                    if res and phase_ok(res.get("phase_id")):
-                        await hub.broadcast(plan_id, {"type": "marker.upsert", "marker": res})
-                elif typ == "marker.delete" and can_edit:
-                    pid = await run_in_threadpool(_delete_marker, plan_id, msg["id"], False)
-                    if pid is not False:
-                        await hub.broadcast(plan_id, {"type": "marker.delete", "id": msg["id"]})
-                elif typ == "stroke.commit" and can_edit:
-                    if not phase_ok(data.get("phase_id")):
-                        continue
-                    s = await run_in_threadpool(_create_stroke, plan_id, None, data)
-                    await hub.broadcast(plan_id, {"type": "stroke.upsert", "cid": msg.get("cid"), "stroke": s})
-                elif typ == "stroke.delete" and can_edit:
-                    await run_in_threadpool(_delete_stroke, plan_id, msg["id"])
-                    await hub.broadcast(plan_id, {"type": "stroke.delete", "id": msg["id"]})
-                elif typ == "annotation.create" and can_edit:
-                    if not phase_ok(data.get("phase_id")):
-                        continue
-                    a = await run_in_threadpool(_create_annotation, plan_id, None, data)
-                    await hub.broadcast(plan_id, {"type": "annotation.upsert", "cid": msg.get("cid"), "annotation": a})
-                elif typ in ("annotation.move", "annotation.modify") and (can_edit or can_move):
-                    fields = {
-                        k: v for k, v in data.items()
-                        if k in ("world_x", "world_y", "text", "width", "height", "phase_id", "scale_fixed", "ref_zoom")
-                    }
-                    res = await run_in_threadpool(_update_annotation, plan_id, msg["id"], None, fields)
-                    if res:
-                        await hub.broadcast(plan_id, {"type": "annotation.upsert", "annotation": res})
-                elif typ == "annotation.delete" and can_edit:
-                    await run_in_threadpool(_delete_annotation, plan_id, msg["id"])
-                    await hub.broadcast(plan_id, {"type": "annotation.delete", "id": msg["id"]})
-                elif typ == "image.modify" and can_edit:
-                    fields = {k: v for k, v in data.items() if k in IMAGE_UPDATE_FIELDS}
-                    res = await run_in_threadpool(_update_image, plan_id, msg["id"], None, fields)
-                    if res and phase_ok(res.get("phase_id")):
-                        res.pop("author", None)  # interner Nutzername gehört nicht in den öffentlichen Link
-                        await hub.broadcast(plan_id, {"type": "image.upsert", "image": res})
-                elif typ == "image.delete" and can_edit:
-                    await run_in_threadpool(_delete_image, plan_id, msg["id"])
-                    await hub.broadcast(plan_id, {"type": "image.delete", "id": msg["id"]})
-                elif typ == "placement.create" and (can_edit or can_move):
-                    image_id = data.get("image_id")
-                    found, img_phase = await run_in_threadpool(_image_owner_phase, plan_id, image_id)
-                    if not found or not phase_ok(img_phase) or not phase_ok(data.get("phase_id")):
-                        continue
-                    pdata = {k: data.get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id") if k in data}
-                    p = await run_in_threadpool(_create_placement, plan_id, None, pdata)
-                    if p is not None:
-                        await hub.broadcast(plan_id, {"type": "placement.upsert", "cid": msg.get("cid"), "placement": p})
-                elif typ in ("placement.move", "placement.modify") and (can_edit or can_move):
-                    fields = {k: v for k, v in data.items() if k in PLACEMENT_UPDATE_FIELDS}
-                    res = await run_in_threadpool(_update_placement, plan_id, msg["id"], None, fields)
-                    if res and phase_ok(res.get("phase_id")):
-                        await hub.broadcast(plan_id, {"type": "placement.upsert", "placement": res})
-                elif typ == "placement.delete" and can_edit:
-                    await run_in_threadpool(_delete_placement, plan_id, msg["id"])
-                    await hub.broadcast(plan_id, {"type": "placement.delete", "id": msg["id"]})
+                # Alles Weitere läuft über denselben Handler wie im Plan; die Rechte des Links bilden die Caps.
+                if typ == "presence.cursor" or typ is None:
+                    continue
+                payload_phases = [data.get("phase_id"), *(data.get("extra_phase_ids") or [])] if isinstance(data, dict) else []
+                if not all(phase_ok(x) for x in payload_phases if isinstance(x, str) or x is None):
+                    continue
+                caps = {"place": can_edit, "move": can_edit or can_move, "delete": can_edit, "draw": can_edit}
+                await _handle(websocket, plan_id, guest, caps, False, bool(incl and can_edit), False, msg)
             except WebSocketDisconnect:
                 raise
             except Exception as exc:  # noqa: BLE001  fehlerhafte Nachricht beendet die Verbindung nicht

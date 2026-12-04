@@ -3,21 +3,24 @@
 import * as maplibregl from "maplibre-gl";
 import { api, type ImagePlacement, type PlanImage } from "../api";
 import { esc } from "../esc";
+import { confirmDialog } from "../notify";
 import { t } from "../i18n";
 import { icon } from "../icons";
-import { mountImageRail, IMAGE_DND_TYPE } from "../imagerail";
-import { renderPlacementSettings } from "../imagePanel";
+import { mountImageRail, IMAGE_DND_TYPE, IMAGE_MAX_MB } from "../imagerail";
+import { openImageEdit } from "./imageEdit";
 import { openLightbox } from "../lightbox";
+import { appendTipRows } from "./tipRows";
 import type { PlanCtx } from "./ctx";
 
 export function initImages(ctx: PlanCtx): void {
   const { map, socket, root, planId, images, placements, phases, isMB, canEdit, sig, phaseListeners } = ctx;
-  const { phaseOpacityOf, phaseNameOf } = ctx.model;
+  const { phaseNameOf } = ctx.model;
   let imageRail: { refresh: () => void } | null = null;
   let imgClickSuppressed = false;
   // ── Bilder auf der Karte (platzierbar, wie Annotationen) ─────────────
   const imagesEl = root.querySelector<HTMLDivElement>("#plan-images")!;
   let imgDragId: string | null = null;
+  let selImgId: string | null = null; // ausgewähltes Kartenbild (Menü wie bei Markern)
   let imgRefFallback = 0;
   const imageScale = (p: ImagePlacement): number => {
     if (!p.scale_fixed) return 1;
@@ -32,100 +35,95 @@ export function initImages(ctx: PlanCtx): void {
       const pp = map.project([p.world_x, p.world_y]);
       el.style.transform = `translate(${pp.x}px, ${pp.y}px) scale(${imageScale(p)})`;
     }
-    positionImgPopover();
+    const sel = selImgId ? placements.get(selImgId) : undefined;
+    if (sel) imgHoverPopup.setOffset([(sel.map_width * imageScale(sel)) / 2, -10]);
   }
 
-  // ── Zahnrad-Popover direkt am Kartenbild (Name/Notiz/Phase/Skalieren/…) ──
-  // Zielt auf eine PLATZIERUNG (nicht das Bild selbst) — dasselbe Bild kann
-  // mehrfach/in mehreren Phasen platziert sein, jede Platzierung hat ihr eigenes
-  // Popover mit eigener Phase/Skalierung.
-  let imgPopoverId: string | null = null;
-  let imgPopoverEl: HTMLElement | null = null;
-  function closeImgPopover(): void {
-    imgPopoverEl?.remove();
-    imgPopoverEl = null;
-    imgPopoverId = null;
-  }
-  function positionImgPopover(): void {
-    if (!imgPopoverEl || !imgPopoverId) return;
-    const p = placements.get(imgPopoverId);
-    if (!p) {
-      closeImgPopover();
-      return;
-    }
-    const pp = map.project([p.world_x, p.world_y]);
-    const w = p.map_width * imageScale(p);
-    const mr = map.getContainer().getBoundingClientRect();
-    const rr = root.getBoundingClientRect();
-    const ox = mr.left - rr.left;
-    const oy = mr.top - rr.top;
-    const popW = imgPopoverEl.offsetWidth || 304;
-    let left = ox + pp.x + w / 2 + 10;
-    left = Math.max(8, Math.min(left, rr.width - popW - 8));
-    const top = Math.max(8, oy + pp.y - 10);
-    imgPopoverEl.style.left = `${left}px`;
-    imgPopoverEl.style.top = `${top}px`;
-  }
-  function toggleImgPopover(placementId: string): void {
-    if (imgPopoverId === placementId) {
-      closeImgPopover();
-      return;
-    }
+  // Zahnrad am Kartenbild: Dialog „Bild bearbeiten“ für diese PLATZIERUNG (dasselbe Bild kann mehrfach/in
+  // mehreren Phasen platziert sein, jede Platzierung hat ihre eigene Phase und Skalierung).
+  function openImageDialog(placementId: string): void {
     const p = placements.get(placementId);
     const img = p ? images.get(p.image_id) : undefined;
     if (!p || !img) return;
-    closeImgPopover();
-    imgPopoverId = placementId;
-    const el = document.createElement("div");
-    el.className = "img-popover";
-    el.innerHTML = `
-      <div class="img-popover-head">
-        <input data-ip-cap value="${esc(img.caption)}" placeholder="${t("img.caption")}" title="${t("img.captionHint")}" />
-        <button class="icon-btn" data-ip-close title="${t("lightbox.close")}">${icon("x", 14)}</button>
-      </div>
-      <div data-ip-body></div>`;
-    root.appendChild(el);
-    imgPopoverEl = el;
-    el.querySelector<HTMLInputElement>("[data-ip-cap]")!.addEventListener("change", (e) => {
-      const v = (e.target as HTMLInputElement).value;
-      const curImg = images.get(img.id);
-      if (curImg) curImg.caption = v;
-      socket.send({ type: "image.modify", id: img.id, data: { caption: v, phase_id: curImg?.phase_id ?? null } });
-      renderMapImages();
-    });
-    el.querySelector("[data-ip-close]")!.addEventListener("click", () => closeImgPopover());
-    renderPlacementSettings(el.querySelector<HTMLElement>("[data-ip-body]")!, p, {
-      isMB,
-      phases,
+    openImageEdit(p, img, {
+      selectablePhases: () => ctx.model.selectablePhases(),
+      samePlanePhases: (pid) => ctx.model.samePlanePhases(pid),
       send: (m) => socket.send(m),
       getMapZoom: () => map.getZoom(),
       onChanged: () => {
         renderMapImages();
         imageRail?.refresh();
       },
-      onDeleted: () => closeImgPopover(),
     });
-    positionImgPopover();
   }
-  // Hover: Name / Notiz / Ersteller / Phase des Kartenbilds (analog Marker-Hover).
-  const imgHoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, anchor: "bottom" });
-  const showImgHover = (p: ImagePlacement, i: PlanImage) => {
+  // Menü des ausgewählten Kartenbilds (analog Marker): Info (Karte beim Hover auf „i“) · Ansehen · Bearbeiten · Entfernen.
+  const imgHoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 14, anchor: "bottom", className: "mk-popup ws-palette" });
+  const showImgHover = (p: ImagePlacement, i: PlanImage, withActs = true) => {
     const tip = document.createElement("div");
     tip.className = "mk-tip";
     const b = document.createElement("b");
     b.textContent = i.caption || i.filename;
-    tip.append(b, document.createElement("br"));
-    for (const [k, v] of [
-      [t("marker.author"), i.author || "—"],
-      [t("phase.assign"), phaseNameOf(p.phase_id)],
-    ] as [string, string][]) {
-      tip.append(`${k}: ${v}`, document.createElement("br"));
-    }
+    b.className = "mk-tip-title";
+    const card = document.createElement("div");
+    card.className = "mk-tip-card";
+    card.append(b);
+    tip.append(card);
+    appendTipRows(card, [
+      { ic: "user", label: t("marker.author"), value: p.author || i.author || "—" },
+      { ic: "clock", label: t("phase.assign"), value: phaseNameOf(p.phase_id) },
+    ]);
     if (i.note) {
       const d = document.createElement("div");
       d.className = "mk-tip-info";
       d.textContent = i.note;
-      tip.append(d);
+      card.append(d);
+    }
+    if (withActs) {
+      // Runde Knöpfe wie am ausgewählten Marker: Ansehen · Bearbeiten · Von der Karte nehmen
+      tip.classList.add("mk-tip-compact");
+      const acts = document.createElement("div");
+      acts.className = "mk-acts";
+      const mkBtn = (ic: string, title: string, cls = ""): HTMLButtonElement => {
+        const bt = document.createElement("button");
+        bt.type = "button";
+        bt.className = `icon-btn ${cls}`.trim();
+        bt.title = title;
+        bt.setAttribute("aria-label", title);
+        bt.innerHTML = icon(ic, 16);
+        return bt;
+      };
+      const view = mkBtn("eye", t("img.view"));
+      const edit = mkBtn("settings", t("common.edit"));
+      const del = mkBtn("trash", t("img.removePlacement"), "mk-act-del");
+      view.addEventListener("click", () => {
+        selectImage(null);
+        openLightbox([{ url: api.planImageUrl(planId, i.id), caption: i.caption || i.filename, note: i.note }]);
+      });
+      edit.addEventListener("click", () => {
+        selectImage(null);
+        openImageDialog(p.id);
+      });
+      del.addEventListener("click", async () => {
+        selectImage(null);
+        if (!(await confirmDialog(t("img.removePlacementConfirm"), { danger: true, trash: true, okLabel: t("common.delete") }))) return;
+        placements.delete(p.id);
+        socket.send({ type: "placement.delete", id: p.id });
+        renderMapImages();
+        imageRail?.refresh();
+      });
+      // Info: Karte nur beim Hover auf „i“ (wie am Marker)
+      const inf = mkBtn("info", t("common.info"), "mk-act-info");
+      inf.setAttribute("aria-expanded", "false");
+      const setInfo = (on: boolean) => {
+        tip.classList.toggle("info-on", on);
+        inf.setAttribute("aria-expanded", String(on));
+      };
+      inf.addEventListener("mouseenter", () => setInfo(true));
+      inf.addEventListener("mouseleave", () => setInfo(false));
+      inf.addEventListener("focus", () => setInfo(true));
+      inf.addEventListener("blur", () => setInfo(false));
+      acts.append(inf, view, edit, del);
+      tip.append(acts);
     }
     // world_x/world_y ist die linke obere Ecke des Bilds (siehe positionImages) —
     // Popup horizontal auf die Bildmitte verschieben und über die obere Kante
@@ -134,11 +132,21 @@ export function initImages(ctx: PlanCtx): void {
     const w = p.map_width * imageScale(p);
     imgHoverPopup
       .setLngLat([p.world_x, p.world_y])
-      .setOffset([w / 2, 0])
+      .setOffset([w / 2, -10])
       .setDOMContent(tip)
       .addTo(map);
   };
   const hideImgHover = () => imgHoverPopup.remove();
+  function selectImage(id: string | null): void {
+    selImgId = id;
+    const p = id ? placements.get(id) : undefined;
+    const i = p ? images.get(p.image_id) : undefined;
+    if (p && i) showImgHover(p, i, true);
+    else {
+      selImgId = null;
+      hideImgHover();
+    }
+  }
 
   function renderMapImages(): void {
     if (ctx.imgResizingId) return;
@@ -147,7 +155,7 @@ export function initImages(ctx: PlanCtx): void {
     for (const p of placements.values()) {
       const i = images.get(p.image_id);
       if (!i) continue; // Bild noch nicht geladen/bereits gelöscht
-      const op = phaseOpacityOf(p.phase_id);
+      const op = ctx.model.multiPhaseOpacity(p.phase_id, p.extra_phase_ids);
       if (op <= 0.001) continue; // fremde/versteckte Phase
       const el = document.createElement("div");
       el.className = "pimg";
@@ -157,18 +165,8 @@ export function initImages(ctx: PlanCtx): void {
       const tip = i.caption || i.filename;
       el.innerHTML =
         `<img src="${esc(api.planImageUrl(planId, i.id))}" alt="${esc(tip)}" draggable="false" />` +
-        (canEdit
-          ? `<button class="pimg-gear" data-imggear title="${t("settings.title")}">${icon("settings", 12)}</button>` +
-            `<button class="pimg-x" data-imgx title="${t("img.removeFromMap")}">${icon("x", 12)}</button>` +
-            `<div class="pimg-rz"></div>`
-          : "");
+        (canEdit ? `<div class="pimg-rz"></div>` : "");
       el.addEventListener("mousedown", (ev) => onImageDown(ev, p.id));
-      el.addEventListener("mouseenter", () => {
-        const curP = placements.get(p.id);
-        const curI = curP ? images.get(curP.image_id) : undefined;
-        if (curP && curI) showImgHover(curP, curI);
-      });
-      el.addEventListener("mouseleave", hideImgHover);
       // Klick ohne vorherigen Drag/Resize -> groß anzeigen (Beschriftung als Notiz darunter).
       // Wird bei einer echten Verschiebung/Größenänderung von onImageDown unterdrückt.
       el.addEventListener("click", () => {
@@ -176,35 +174,22 @@ export function initImages(ctx: PlanCtx): void {
           imgClickSuppressed = false;
           return;
         }
+        if (canEdit && (ctx.mode === "move" || ctx.mode === "markermove")) {
+          selectImage(p.id); // Menü mit Ansehen · Bearbeiten · Entfernen (wie bei Markern)
+          return;
+        }
         openLightbox([
           {
             url: api.planImageUrl(planId, i.id),
             caption: i.caption || i.filename,
             note: i.note,
-            onNoteSave: canEdit
-              ? (v) => {
-                  const cur = images.get(i.id);
-                  if (cur) cur.note = v;
-                  socket.send({ type: "image.modify", id: i.id, data: { note: v, phase_id: cur?.phase_id ?? null } });
-                }
-              : undefined,
           },
         ]);
-      });
-      el.querySelector("[data-imggear]")?.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        toggleImgPopover(p.id);
-      });
-      el.querySelector("[data-imgx]")?.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        placements.delete(p.id);
-        socket.send({ type: "placement.delete", id: p.id });
-        renderMapImages();
-        imageRail?.refresh();
       });
       imagesEl.appendChild(el);
     }
     positionImages();
+    if (selImgId) selectImage(placements.has(selImgId) ? selImgId : null);
   }
   function onImageDown(ev: MouseEvent, placementId: string): void {
     if (!canEdit || (ctx.mode !== "move" && ctx.mode !== "markermove")) return;
@@ -240,6 +225,7 @@ export function initImages(ctx: PlanCtx): void {
     }
     ev.stopPropagation();
     ev.preventDefault();
+    selectImage(null);
     imgDragId = placementId;
     el0.classList.add("dragging");
     if (ctx.mode === "move") map.dragPan.disable();
@@ -278,28 +264,26 @@ export function initImages(ctx: PlanCtx): void {
     document.addEventListener("mousemove", onMove, { signal: sig });
     document.addEventListener("mouseup", onUp, { signal: sig });
   }
+  // „move“ allein reicht nicht: Größen-/Kameraänderungen beim Aufbau (Topbar, Initialansicht) melden
+  // teils kein move → Bilder blieben bis zum ersten Zoomen an alter Stelle. „idle“ ist das Sicherheitsnetz.
   map.on("move", () => {
     if (!imgDragId && !ctx.imgResizingId) positionImages();
   });
+  map.on("resize", () => {
+    if (!imgDragId && !ctx.imgResizingId) positionImages();
+  });
+  map.on("idle", () => {
+    if (!imgDragId && !ctx.imgResizingId) positionImages();
+  });
   phaseListeners.push(() => {
-    closeImgPopover();
+    document.querySelector(".img-edit-dlg")?.remove();
+    selectImage(null);
     renderMapImages();
   });
-  document.addEventListener(
-    "mousedown",
-    (e) => {
-      const t2 = e.target as HTMLElement;
-      if (imgPopoverEl && !imgPopoverEl.contains(t2) && !t2.closest("[data-imggear]")) closeImgPopover();
-    },
-    { signal: sig },
-  );
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape" && imgPopoverEl) closeImgPopover();
-    },
-    { signal: sig },
-  );
+  map.on("click", () => selectImage(null));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && selImgId) selectImage(null);
+  }, { signal: sig });
   renderMapImages();
 
   // Drag&Drop aus der Bild-Sidebar auf die Karte -> neue Platzierung anlegen
@@ -338,8 +322,8 @@ export function initImages(ctx: PlanCtx): void {
     placements,
     phases,
     isMB,
-    canEdit,
-    imageMaxMb: 10,
+    canEdit: canEdit && (!ctx.pub || ctx.caps.place), // Links ohne Bearbeiten-Recht: Leiste nur zum Ansehen
+    imageMaxMb: IMAGE_MAX_MB,
     getCurrentPhaseId: () => ctx.currentPhaseId,
     send: (m) => socket.send(m),
     map,

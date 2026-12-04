@@ -2,27 +2,41 @@
 // Tastenkürzel und Freischaltung der Werkzeuge nach Server-Rechten (applyCaps).
 import { t } from "../i18n";
 import { makeMovable } from "../movable";
+import { anchorToolPanel } from "./toolPanels";
+import { registerViewPanel } from "./panelView";
 import { toast } from "../notify";
-import { actionForKey, openSettings } from "../settings";
+import { actionForKey } from "../settings";
 import type { MarkerTemplate } from "../sidc/wizard";
-import type { Marker, Mode, PlanCtx } from "./ctx";
+import { markerChain, type Marker, type Mode, type PlanCtx } from "./ctx";
 import { openMarkerInfo } from "./markerInfo";
 
 export function initToolbar(ctx: PlanCtx): void {
   const { map, socket, root, planId, markers, canEdit, caps, projectId, sig } = ctx;
   // ── Werkzeugleiste ────────────────────────────────────────────────────
   const toolbar = root.querySelector<HTMLDivElement>("#toolbar")!;
-  makeMovable(toolbar, { plan: planId, key: "toolbar" });
+  // Rang -1: oben mittig liegt die Leiste vor der Koordinatenanzeige (die sich darunter setzt)
+  // Standard (ohne gespeicherte Position und nach Doppelklick auf den Griff): links eingerastet
+  registerViewPanel(
+    "toolbar",
+    toolbar,
+    makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
+  );
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
-  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", pinnable: true });
+  // Werkzeug-Panels fest am Knopf (nicht verschiebbar), öffnen mit Zoom aus dem Knopf (toolPanels.ts)
+  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", noDrag: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
   const dotStylePanel = root.querySelector<HTMLDivElement>("#dotStyle")!;
-  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", pinnable: true });
-  // Messen-Menü: Phase + taktischer Layer für neue Messlinien (Standard: aktuelle Phase)
-  const measureStylePanel = root.querySelector<HTMLDivElement>("#measureStyle")!;
-  const mvMeasure = makeMovable(measureStylePanel, { plan: planId, key: "measurestyle", pinnable: true });
+  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", noDrag: true });
   const eraserPanel = root.querySelector<HTMLDivElement>("#eraserPanel")!;
-  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", pinnable: true });
+  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", noDrag: true });
+  for (const [panel, mode] of [
+    [lineStylePanel, "line"],
+    [dotStylePanel, "dot"],
+    [eraserPanel, "erase"],
+  ] as const) {
+    const btn = toolbar.querySelector<HTMLElement>(`[data-mode="${mode}"]`);
+    if (btn) anchorToolPanel(panel, btn, toolbar);
+  }
   const eraserRing = root.querySelector<HTMLDivElement>("#eraserRing")!;
   const modeCursor = (m: Mode = ctx.mode): string =>
     m === "place" || m === "line" || m === "dot" || m === "point" || m === "measure" || m === "text" || m === "ref" || m === "area"
@@ -89,20 +103,9 @@ export function initToolbar(ctx: PlanCtx): void {
     lineStylePanel.hidden = mvLine.isPinned() ? false : m !== "line";
     dotStylePanel.hidden = mvDot.isPinned() ? false : m !== "dot";
     if (m === "dot") ctx.ui.syncDotPanel();
-    if (measureStylePanel) {
-      measureStylePanel.hidden = mvMeasure.isPinned() ? false : m !== "measure";
-      if (m === "measure") {
-        ctx.measurePhaseId = ctx.currentPhaseId || null;
-        const mp = root.querySelector<HTMLSelectElement>("#mPhase");
-        if (mp) mp.value = ctx.measurePhaseId ?? "";
-        ctx.ui.renderMeasureX();
-      }
-    }
+    if (m === "measure") ctx.measurePhaseId = ctx.currentPhaseId || null;
     if (m === "line") {
       ctx.linePhaseId = ctx.currentPhaseId || null;
-      const lp = root.querySelector<HTMLSelectElement>("#lPhase");
-      if (lp) lp.value = ctx.linePhaseId ?? "";
-      ctx.ui.renderLineX();
     }
     if (m !== "line") {
       ctx.linePts = [];
@@ -126,8 +129,21 @@ export function initToolbar(ctx: PlanCtx): void {
     }
     ctx.ui.positionLineDone(); // nach dem Zurücksetzen der Kette: Haken ausblenden
   };
+  // Erneuter Klick auf das aktive Werkzeug blendet nur dessen Panel aus/ein (ersetzt das frühere ✕);
+  // das Werkzeug bleibt aktiv. Beim Werkzeugwechsel erscheint das Panel wieder.
+  const toolPanelOf: Partial<Record<Mode, HTMLElement>> = { line: lineStylePanel, dot: dotStylePanel, erase: eraserPanel };
   toolbar.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) =>
-    b.addEventListener("click", () => setMode(b.dataset.mode as Mode)),
+    b.addEventListener("click", () => {
+      const m = b.dataset.mode as Mode;
+      const panel = toolPanelOf[m];
+      if (m === ctx.mode && panel) {
+        panel.hidden = !panel.hidden;
+        b.setAttribute("aria-expanded", String(!panel.hidden));
+        return;
+      }
+      setMode(m);
+      if (panel) b.setAttribute("aria-expanded", "true");
+    }),
   );
   // „Ort markieren": erst auf die Karte klicken (Stern erscheint), dann sagen, was dort ist/passieren soll; Esc bricht ab.
   toolbar.querySelector("#tool-ref")?.addEventListener("click", () => {
@@ -136,8 +152,11 @@ export function initToolbar(ctx: PlanCtx): void {
     toast(t("tool.refPlace"), { kind: "info", timeout: 3500 });
   });
   {
-    const cb = root.querySelector<HTMLInputElement>("#rotLock")!;
-    cb.checked = rotLocked;
+    const button = root.querySelector<HTMLButtonElement>("#rotLock")!;
+    const paint = () => {
+      button.classList.toggle("active", rotLocked);
+      button.setAttribute("aria-pressed", String(rotLocked));
+    };
     const apply = () => {
       if (rotLocked) {
         map.easeTo({ bearing: 0, duration: 300 });
@@ -149,19 +168,19 @@ export function initToolbar(ctx: PlanCtx): void {
         map.keyboard.enableRotation();
       }
     };
-    cb.addEventListener("change", () => {
-      rotLocked = cb.checked;
+    button.addEventListener("click", () => {
+      rotLocked = !rotLocked;
       try {
         localStorage.setItem("sidc_rotlock", rotLocked ? "1" : "0");
       } catch {
         /* ignore */
       }
+      paint();
       apply();
     });
+    paint();
     if (rotLocked) apply();
   }
-  root.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
-
   // Tastenkürzel (pro Nutzer, im Einstellungs-Menü umbelegbar).
   let clipboardMarker: MarkerTemplate | null = null;
   const markerToTpl = (m: Marker): MarkerTemplate => ({
@@ -180,7 +199,7 @@ export function initToolbar(ctx: PlanCtx): void {
     tint: m.tint || "",
   });
   const onHotkey = (ev: KeyboardEvent) => {
-    if (document.querySelector(".edit-modal, .wiz-backdrop")) return; // Dialog offen
+    if (document.querySelector(".edit-modal, .wiz-backdrop, dialog[open]")) return; // Dialog offen
     const a = actionForKey(ev);
     if (!a) return;
     const tb = (id: string) => toolbar.querySelector<HTMLButtonElement>(id);
@@ -228,8 +247,12 @@ export function initToolbar(ctx: PlanCtx): void {
         const m = markers.get(ctx.hoverMarkerId);
         if (!m || m.released) return;
         clipboardMarker = markerToTpl(m);
-        toast(t("hot.copy"), { kind: "success", timeout: 1200 });
-        if (a === "cut" && caps.delete && !m.locked) socket.send({ type: "marker.delete", id: m.id });
+        // Ausschneiden nur mit Löschrecht und ohne Sperre, sonst bleibt es beim Kopieren
+        const cut = a === "cut" && caps.delete && !m.locked;
+        const msg = cut ? "hot.cutDone" : a === "cut" ? "hot.cutLocked" : "hot.copyDone";
+        toast(t(msg), { kind: a === "cut" && !cut ? "info" : "success", timeout: a === "cut" && !cut ? 2500 : 1200 });
+        // Marker-Linie (Phase Line): Ausschneiden entfernt alle Punkte
+        if (cut) for (const x of markerChain(markers, m)) if (!x.locked) socket.send({ type: "marker.delete", id: x.id });
         break;
       }
       case "paste": {

@@ -5,17 +5,23 @@
 // die Feature-Module unter plan/ in fester Reihenfolge (die Reihenfolge bestimmt, in welcher Reihenfolge
 // Karten-/Dokument-Listener registriert werden — siehe Kommentare bei den init-Aufrufen).
 import * as maplibregl from "maplibre-gl";
+import { openAclEditor } from "./acl";
 import { api, type ImagePlacement, type Me, type PlanImage } from "./api";
 import { loadAllMarkers, loadModifiers, loadPhaseLineStyle, loadTranslations, translate } from "./sidc/catalog";
 import type { Calibration } from "./sidc/sidc";
-import { openAclEditor } from "./acl";
 import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { iconBtn, logoutAndReload, themeSwitch, wireTopbarMenu } from "./ui";
+import { promptDialog, toastError } from "./notify";
+import { hoverHint, iconBtn, themeSwitch, userMenu, wireThemeSwitch, wireUserMenu } from "./ui";
+import { mapAssetUrl, pubMode } from "./pubmode";
+import { mountScaleBar } from "./scalebar";
+import { autoRangeFill } from "./rangeFill";
 import { PlanSocket } from "./ws";
 import { esc } from "./esc";
+import { logoSvg } from "./logo";
 import { shotOptsMarkup } from "./screenshot";
+import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon } from "./ribbon";
 import {
   createUi,
   IS_MOBILE,
@@ -41,6 +47,8 @@ import { initTactical } from "./plan/tactical";
 import { initOrbatPanel } from "./plan/orbatPanel";
 import { initGrid } from "./plan/grid";
 import { initToolbar } from "./plan/toolbar";
+import { initLayerPick } from "./plan/layerPick";
+import { wirePanelView } from "./plan/panelView";
 import { initStrokes } from "./plan/strokes";
 import { initDots } from "./plan/dots";
 import { initEraser } from "./plan/eraser";
@@ -52,8 +60,30 @@ import { initAnnots } from "./plan/annots";
 import { initImages } from "./plan/images";
 import { initStarDialog } from "./plan/starDialog";
 import { initSearch } from "./plan/search";
-export async function openPlanView(root: HTMLElement, planId: string, me: Me): Promise<void> {
-  const snap = await api.snapshot(planId);
+/** Öffentlicher Link: dieselbe Ansicht wie im Plan, Rechte und Daten kommen vom Link statt von der Anmeldung. */
+export interface PubOpen {
+  token: string;
+  snap: any;
+  name?: string;
+}
+const GUEST: Me = {
+  id: "pub-guest",
+  username: "gast",
+  display_name: "Gast",
+  role: "user",
+  can_create_plans_effective: false,
+  is_mission_builder_effective: false,
+};
+export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen): Promise<void> {
+  const me: Me = meArg ?? (pub?.name ? { ...GUEST, display_name: pub.name } : GUEST);
+  if (pub) {
+    pubMode.token = pub.token;
+    pubMode.name = pub.name ?? "";
+    pubMode.rights = { edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder };
+    window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
+  }
+  const snap = pub ? pub.snap : await api.snapshot(planIdArg);
+  const planId: string = pub ? (snap.plan.id as string) : planIdArg;
   const mapId: string = snap.plan.map_id;
   const cal: Calibration | null = snap.map_meta?.calibration ?? null;
   const markers = new Map<string, Marker>(snap.markers.map((m: Marker) => [m.id, m]));
@@ -77,10 +107,15 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   // zu Chips (siehe model.wireRefs); sonst bleiben sie inaktiv.
   const projectId: string | null = snap.plan.project_id ?? null;
   // `/plans` listet nur Pläne ohne Projekt; Projekt-Pläne stehen in `/plans/in-projects`.
-  const myPlan = projectId
-    ? (await api.plansInProjects()).find((p) => p.id === planId)
-    : (await api.plans()).find((p) => p.id === planId);
-  const canEdit = myPlan?.level === "editor" || myPlan?.level === "owner";
+  const myPlan = pub
+    ? undefined
+    : projectId
+      ? (await api.plansInProjects()).find((p) => p.id === planId)
+      : (await api.plans()).find((p) => p.id === planId);
+  // Öffentliche Links: die Rechte des Links (Zeigen / Verschieben / Bearbeiten) bestimmen, welche Werkzeuge es gibt;
+  // die Oberfläche ist dieselbe wie im Plan, der Server setzt die Rechte durch.
+  const pr = pubMode.rights;
+  const canEdit = pub ? pr.edit : myPlan?.level === "editor" || myPlan?.level === "owner";
   const lineStyle = await loadPhaseLineStyle();
   const modCat = await loadModifiers();
   // SIDC (Symbolset + Entity) → subCategory, um die Modifikatoren eines
@@ -103,9 +138,11 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   ];
   const lineWidths = lineStyle?.widths ?? [{ width: 2, isDefault: true }, { width: 4, isDefault: false }];
   const peers = new Map<string, Peer>();
-  const caps = { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
+  const caps = pub
+    ? { place: pr.edit, move: pr.edit, delete: pr.edit, draw: pr.edit }
+    : { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
 
-  const isMB: boolean = !!me.is_mission_builder_effective;
+  const isMB: boolean = pub ? pr.builder : !!me.is_mission_builder_effective;
   const phases: PhaseT[] = [...(snap.phases ?? [])].sort(
     (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),
   );
@@ -161,7 +198,8 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     langKeyBySidc,
     sig,
     map: null as unknown as maplibregl.Map, // wird direkt nach dem Seitenaufbau gesetzt
-    socket: new PlanSocket(planId),
+    socket: pub ? new PlanSocket(planId, `/public/plans/${pub.token}/live?name=${encodeURIComponent(pub.name ?? "")}`) : new PlanSocket(planId),
+    pub: pub ? { token: pub.token, rights: pubMode.rights } : null,
     peers,
     phaseListeners,
     layerListeners,
@@ -200,6 +238,7 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     // Großer Beschreibungsblock im Marker-Hover — standardmäßig aus.
     showMarkerInfo: localStorage.getItem("sidc_markerinfo") === "1",
     tacLayers: ((snap.layers ?? []) as TacLayer[]).filter((l) => !l.is_default),
+    activeLayerId: null, // gemeinsame Auswahl „Taktischer Layer“ für neue Elemente (layerPick.ts)
     planOrbatCache: [],
     hoverLngLat: null,
     hoverMarkerId: null,
@@ -227,53 +266,90 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
   ctx.model = createModel(ctx);
   const { playerPhases, selectablePhases, hk } = ctx.model;
   ctx.currentPhaseId = playerPhases()[0]?.id ?? phases[0]?.id ?? "";
+  try {
+    const saved = sessionStorage.getItem(`sidc_active_phase_${planId}`);
+    if (saved && selectablePhases().some((p) => p.id === saved && (p.plane !== "builder" ||
+      ctx.actAs === "builder" || (ctx.actAs === "zeus" && ctx.model.zeusOpen(p.id))))) {
+      ctx.currentPhaseId = saved;
+    }
+  } catch {
+    // Session storage may be unavailable.
+  }
 
   root.innerHTML = `
-    <div class="topbar">
-      <a href="#/" title="${t("nav.back")}">${icon("back")}</a>
-      <strong>${esc(snap.plan.name)}</strong>
-      <span class="badge" title="${t("plan.yourRole")}">${esc(myPlan?.level ?? "?")}</span>
-      <button id="t3d" title="${t("map.threeD")}">3D</button>
-      ${iconBtn("north", { id: "compass", cls: "compass", title: t("map.compass") + hk("north") })}
-      <label class="chk" title="${t("map.lockRotHint")}"><input type="checkbox" id="rotLock" /> ${t("map.lockRot")}</label>
-      ${
-        canEdit
-          ? iconBtn("undo", { id: "undo", title: t("edit.undo") + hk("undo") }) +
-            iconBtn("redo", { id: "redo", title: t("edit.redo") + hk("redo") })
-          : ""
-      }
-      <input type="datetime-local" id="dtg" title="${t("map.dtg")}" />
-      <span class="shot-wrap">${iconBtn("camera", { id: "shot", title: t("map.screenshot") })}${shotOptsMarkup()}</span>
-      ${iconBtn("pdf", { id: "briefing", title: t("briefing.export") })}
+    <div class="topbar plan-topbar ws-palette">
+      <div class="pt-header-band">
+        <div class="pt-head">
+          <div class="pt-nav">
+            <a href="#/" class="pt-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back")}</a>
+          </div>
+          <div class="pt-identity">
+            ${logoSvg(22)}
+            <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
+            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(pr.builder ? "plan.publicBuilder" : pr.edit ? "plan.publicEdit" : "plan.public") : esc(myPlan?.level ?? "?")}</span>
+          </div>
+          <div class="pt-controls">
+            <span class="presence" id="presence" ${pub ? "hidden" : ""}></span>
+            ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
+            ${iconBtn("help", { id: "help", title: t("help.open") })}
+            ${pub ? `<button type="button" class="user-menu-btn" id="pubName" title="${esc(t("pub.nameChange"))}" aria-label="${esc(t("pub.nameChange"))}: ${esc(me.display_name || "")}">${icon("users", 16)}<span class="user-menu-name">${esc(me.display_name || "")}</span>${icon("edit", 14)}</button>` + themeSwitch() : userMenu(me)}
+          </div>
+        </div>
+      </div>
+      ${rbTabs(["start", "view", "output"])}
+      <div class="rb-strip">
+      <div class="pt-ribbon" id="rb-start" role="tabpanel" data-rb="start">
+        ${canEdit ? rbGroup("rb.g.edit", rbBig("undo", t("edit.undo"), { id: "undo", title: t("edit.undo") + hk("undo") }) + rbBig("redo", t("edit.redo"), { id: "redo", title: t("edit.redo") + hk("redo") })) : ""}
+        ${rbGroup("rb.g.plane", `<div id="rb-plane"></div>`, "rb-plane-grp")}
+        ${rbGroup("rb.g.phases", `<div class="rb-row" id="rb-phases-ctl"></div>`)}
+        ${rbGroup("rb.g.display", `<div class="rb-row" id="rb-opacity"></div>`)}
+        ${pub ? "" : rbGroup("rb.g.versions", rbBig("versions", t("rb.versions"), { id: "versions", title: t("versions.open") }))}
+        ${rbGroup("rb.g.settings", rbBig("map", t("rb.mapSettings"), { attrs: 'data-open-settings="map"', title: t("tip.rb.mapSettings") }))}
+      </div>
+      <div class="pt-ribbon" id="rb-view" role="tabpanel" data-rb="view" hidden>
+        ${rbGroup("rb.g.map",
+          rbBig("layers", "3D", { id: "t3d", title: t("map.threeD") }) +
+          rbBig("north", t("rb.north"), { id: "compass", cls: "compass", title: t("map.compass") + hk("north") }) +
+          rbBig("lock", t("rb.lockRot"), { id: "rotLock", title: t("map.lockRotHint") }))}
+        ${rbGroup("rb.g.lang", `<select id="maplang" title="${t("map.lang")}" aria-label="${t("map.lang")}"></select>`)}
+        ${rbGroup("rb.g.panels",
+          rbBig("pan", t("rb.vp.toolbar"), { id: "vp-toolbar", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("point", t("rb.vp.hud"), { id: "vp-hud", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("zoomIn", t("rb.vp.scale"), { id: "vp-scale", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("tactical", t("rb.vp.layer"), { id: "vp-layer", cls: "vp-toggle", pressed: true, title: t("rb.vp.toggleHint") }) +
+          rbBig("undo", t("rb.vp.reset"), { id: "vp-reset", title: t("rb.vp.resetHint") }))}
+        ${rbGroup("rb.g.present", rbBig("present", t("rb.present"), { id: "present", title: t("present.start") }))}
+      </div>
+      <div class="pt-ribbon" id="rb-output" role="tabpanel" data-rb="output" hidden>
+        ${rbGroup("rb.g.export",
+          rbBig("pdf", t("rb.pdf"), { id: "briefing", title: t("briefing.export") }) +
+          `<div class="rb-stack"><input type="datetime-local" id="dtg" title="${t("map.dtg")}" aria-label="${t("map.dtg")}" /></div>`)}
+        ${rbGroup("rb.screenshot",
+          rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
+          `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
+        ${myPlan?.level === "owner" ? rbGroup("rb.g.sharing",
+          rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) +
+          rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })) : ""}
+      </div>
+      ${rbScrollButtons()}
+      </div>
       <div id="timeline" class="timeline"></div>
-      <select id="maplang" title="${t("map.lang")}"></select>
-      <span class="grow"></span>
-      ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
-      <span class="presence" id="presence"></span>
-      ${iconBtn("present", { id: "present", title: t("present.start") })}
-      ${iconBtn("versions", { id: "versions", title: t("versions.open") })}
-      ${iconBtn("help", { id: "help", title: t("help.open") })}
-      ${iconBtn("settings", { id: "settingsBtn", title: t("settings.open") })}
-      ${myPlan?.level === "owner" ? `<button id="acl" title="${t("plans.sharesHint")}">${t("plans.shares")}</button>` : ""}
-      ${themeSwitch()}
-      ${iconBtn("logout", { id: "logoutBtn", title: t("auth.logout") })}
-      ${iconBtn("menu", { id: "tbMore", title: t("topbar.more") })}
     </div>
     <div id="map"></div>
     <div id="annots" class="annots"></div>
     <div id="plan-images" class="plan-images"></div>
-    <div class="toolbar" id="toolbar">
+    <div class="toolbar ws-palette" id="toolbar">
       ${
-        canEdit
+        canEdit || pub
           ? iconBtn("pan", { data: { mode: "move" }, active: true, title: t("tool.move") + hk("mapMove") }) +
-            (IS_MOBILE ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
+            (IS_MOBILE && canEdit ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
             iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") }) +
-            iconBtn("line", { data: { mode: "line" }, title: t("tool.line") + hk("line") }) +
-            iconBtn("dot", { data: { mode: "dot" }, title: t("tool.dot") + hk("dot") }) +
-            iconBtn("ruler", { data: { mode: "measure" }, title: t("tool.measure") + hk("measure") }) +
-            iconBtn("eraser", { data: { mode: "erase" }, title: t("tool.erase") + hk("erase") }) +
-            iconBtn("textbox", { data: { mode: "text" }, title: t("tool.text") + hk("text") }) +
-            iconBtn("marker", { id: "tool-marker", title: t("tool.marker") + hk("place") }) +
+            (caps.draw ? iconBtn("line", { data: { mode: "line" }, title: t("tool.line") + hk("line") }) : "") +
+            (caps.draw ? iconBtn("dot", { data: { mode: "dot" }, title: t("tool.dot") + hk("dot") }) : "") +
+            (caps.delete ? iconBtn("eraser", { data: { mode: "erase" }, title: t("tool.erase") + hk("erase") }) : "") +
+            (caps.draw ? iconBtn("ruler", { data: { mode: "measure" }, title: t("tool.measure") + hk("measure") }) : "") +
+            (caps.place ? iconBtn("textbox", { data: { mode: "text" }, title: t("tool.text") + hk("text") }) : "") +
+            (caps.place ? iconBtn("marker", { id: "tool-marker", title: t("tool.marker") + hk("place") }) : "") +
             // Verweise setzen braucht nur der Missionsbau, daher eigene Gruppe; ohne Projekt gesperrt
             (isMB
               ? `<span class="tb-sep"></span>` +
@@ -284,68 +360,36 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       }
       ${iconBtn("layers", { id: "layersBtn", title: t("tool.layers") })}
       ${iconBtn("tactical", { id: "tacBtn", title: t("tool.tactical") })}
-      ${iconBtn("groups", { id: "orbatBtn", title: t("orbat.inPlan") })}
-      ${canEdit ? iconBtn("star", { id: "tool-fav", title: t("tool.fav") + hk("fav") }) : ""}
+      ${pub ? "" : iconBtn("groups", { id: "orbatBtn", title: t("orbat.inPlan") })}
+      ${canEdit && !pub ? iconBtn("star", { id: "tool-fav", title: t("tool.fav") + hk("fav") }) : ""}
     </div>
     ${
-      canEdit
-        ? `<div class="fav-panel" id="favPanel" hidden></div>
-           <div class="line-style" id="lineStyle" hidden>
-             <div class="fav-head">${t("line.heading")}</div>
+      canEdit || pub
+        ? `<div class="fav-panel ws-palette" id="favPanel" hidden></div>
+           <div class="line-style ws-palette" id="lineStyle" hidden>
+             <div class="fav-head ls-head">${t("line.heading")}<span data-ls-hint="${esc(`${t("line.rmbHint")}\n${t("line.closeHint")}`)}"></span></div>
              <label>${t("line.color")}</label>
              <div id="lc" class="line-colors"></div>
              <label>${t("line.width")}</label>
-             <select id="lw" aria-label="${t("line.width")}">${lineWidths
-               .map((w) => `<option value="${w.width}" ${w.width === ctx.lineWidth ? "selected" : ""}>${w.width}</option>`)
-               .join("")}</select>
-             <label>${t("phase.assign")}</label>
-             <select id="lPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">
-               ${selectablePhases()
-                 .map((ph) => `<option value="${esc(ph.id)}">${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`)
-                 .join("")}
-             </select>
-             <label>${t("phase.extra")}</label>
-             <div id="lXph"></div>
-             <label>${t("wiz.layer")}</label>
-             <select id="lLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
-             <button class="primary" id="lineFinish">${t("line.finish")}</button>
-             <p class="muted" style="margin:.35rem 0 0;font-size:.72rem">${t("line.rmbHint")}</p>
-          <p class="muted" style="margin:.2rem 0 0;font-size:.72rem">${t("line.closeHint")}</p>
+             <div class="ls-range"><input type="range" id="lw" min="0" max="0" step="1" aria-label="${t("line.width")}" /><span id="lw-v"></span></div>
            </div>
-           <div class="line-style" id="dotStyle" hidden>
-             <div class="fav-head">${t("dot.heading")}</div>
+           <div class="line-style ws-palette" id="dotStyle" hidden>
+             <div class="fav-head ls-head">${t("dot.heading")}<span data-ls-hint="${esc(t("dot.hint"))}"></span></div>
              <label>${t("line.color")}</label>
              <div id="dc" class="line-colors" title="${t("tip.dot.color")}"></div>
              <label>${t("dot.size")}</label>
-             <select id="dSize" aria-label="${t("dot.size")}" title="${t("tip.dot.size")}"></select>
+             <div class="ls-range ls-range-word" title="${t("tip.dot.size")}"><input type="range" id="dSize" min="0" max="0" step="1" aria-label="${t("dot.size")}" /><span id="dSize-v"></span></div>
              <label>${t("dot.text")}</label>
              <input type="text" id="dText" maxlength="128" placeholder="${t("dot.textPh")}" aria-label="${t("dot.text")}" title="${t("tip.dot.text")}" />
-             <label>${t("phase.assign")}</label>
-             <select id="dPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}"></select>
-             <label>${t("phase.extra")}</label>
-             <div id="dXph"></div>
-             <label>${t("wiz.layer")}</label>
-             <select id="dLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
-             <p class="muted" style="margin:.35rem 0 0;font-size:.72rem">${t("dot.hint")}</p>
            </div>
-           <div class="line-style" id="measureStyle" hidden>
-             <div class="fav-head">${t("tool.measure").split(" – ")[0]}</div>
-             <label>${t("phase.assign")}</label>
-             <select id="mPhase" aria-label="${t("phase.assign")}" title="${t("tip.draw.phase")}">
-               ${selectablePhases()
-                 .map((ph) => `<option value="${esc(ph.id)}">${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`)
-                 .join("")}
-             </select>
-             <label>${t("phase.extra")}</label>
-             <div id="mXph"></div>
-             <label>${t("wiz.layer")}</label>
-             <select id="mLayer" aria-label="${t("wiz.layer")}" title="${t("tip.draw.layer")}"></select>
+           <div class="layer-pick ws-palette" id="layerPick" hidden>
+             <label for="layerPickSel">${t("layerPick.label")}</label>
+             <select id="layerPickSel" title="${t("tip.layerPick")}"></select>
            </div>`
         : ""
     }
-    <div class="hud" id="hud">X: –  Y: –  H: –</div>
-    <div class="mk-scale" id="mkScale">
-      <button type="button" class="mk-scale-head" title="${t("scale.toggle")}"><span>${t("scale.title")}</span><span class="chev">▾</span></button>
+    <div class="hud ws-palette" id="hud"><div class="hud-vals"><span class="hud-k">X</span><span class="hud-v" data-hud="x">–</span><span class="hud-k">Y</span><span class="hud-v" data-hud="y">–</span><span class="hud-k">H</span><span class="hud-v hud-h" data-hud="h">–</span></div></div>
+    <div class="mk-scale ws-palette" id="mkScale" role="group" aria-label="${t("scale.title")}">
       <div class="mk-scale-row" title="${t("marker.scaleLocal")}">
         ${icon("marker", 13)}
         <input type="range" id="mkScaleIn" min="25" max="300" step="5" value="${Math.round(ctx.personalScale * 100)}" aria-label="${t("marker.scaleLocal")}" />
@@ -357,25 +401,24 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
         <span id="mkTextScaleV">${Math.round(ctx.textScale * 100)}%</span>
       </div>
     </div>
-    <button class="line-done" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
-    <button class="line-done line-gear" id="strokeGear" title="${t("line.edit")}" hidden>${icon("settings", 16)}</button>
-    <button class="line-done line-gear line-del" id="strokeDel" title="${t("line.delete")}" hidden>${icon("trash", 16)}</button>
+    <button class="line-done ws-palette" id="lineDone" title="${t("line.finish")}" hidden>${icon("check", 18)}</button>
+    <button class="line-done line-gear ws-palette" id="strokeGear" title="${t("line.edit")}" hidden>${icon("settings", 16)}</button>
+    <button class="line-done line-gear line-del ws-palette" id="strokeDel" title="${t("line.delete")}" hidden>${icon("trash", 16)}</button>
     <div class="eraser-ring" id="eraserRing" hidden></div>
-    <div class="eraser-panel" id="eraserPanel" hidden>
-      <div class="fav-head">${t("tool.erase").split(" – ")[0]}</div>
-      <label>${t("erase.size")}</label>
-      <input type="range" id="eraserSize" min="8" max="150" step="1" aria-label="${t("erase.size")}" title="${t("tip.erase.size")}" />
-      <div class="muted" id="eraserInfo" style="font-size:.75rem"></div>
+    <div class="eraser-panel line-style ws-palette" id="eraserPanel" hidden>
+      <div class="fav-head ls-head">${t("tool.erase").split(" – ")[0]}<span data-ls-hint="${esc(t("tip.erase.size"))}"></span></div>
+      <label for="eraserSize">${t("erase.diameter")}</label>
+      <div class="ls-range ls-range-word"><input type="range" id="eraserSize" min="8" max="150" step="1" /><span id="eraserInfo"></span></div>
     </div>
     <div class="navcube" id="navcube" hidden></div>
-    <div class="layers-panel" id="layersPanel" hidden></div>
-    <div class="layers-panel" id="tacPanel" hidden></div>
-    <div class="layers-panel orbat-panel" id="orbatPanel" hidden></div>
+    <div class="layers-panel ws-palette" id="layersPanel" hidden></div>
+    <div class="layers-panel ws-palette" id="tacPanel" hidden></div>
+    <div class="layers-panel orbat-panel ws-palette" id="orbatPanel" hidden></div>
     <canvas class="grid-canvas" id="gridCanvas"></canvas>`;
 
   const map = (ctx.map = new maplibregl.Map({
     container: "map",
-    style: `/api/maps/${mapId}/style.json`,
+    style: mapAssetUrl(mapId, "style.json"),
     maxPitch: 0, // 2D: nur Drehen, kein Kippen — der 3D-Schalter hebt das an
     canvasContextAttributes: { preserveDrawingBuffer: true }, // für Screenshots (toDataURL)
     attributionControl: false, // kein MapLibre-Logo / Attribution-Box
@@ -383,10 +426,17 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
       url.startsWith("/") || url.startsWith(location.origin) ? { url, credentials: "include" } : { url },
   }));
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
-  map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+  mountScaleBar(map, map.getContainer()); // eigener Maßstab unten rechts (scalebar.ts)
 
   // Topbar bricht je nach Fensterbreite/Zeitleiste auf mehrere Zeilen um — die
   // Karte darunter richtet sich nach der tatsächlichen Topbar-Höhe (CSS-Variable).
+  // Bedienhinweise der Zeichen-Panels als Fragezeichen mit Hover-Text neben der Überschrift
+  root.querySelectorAll<HTMLElement>("[data-ls-hint]").forEach((slot) => slot.replaceWith(hoverHint(slot.dataset.lsHint!)));
+  // Regler in den Panels „Karte“ und „Layer“ wie im Band füllen
+  for (const id of ["layersPanel", "tacPanel"]) {
+    const el = root.querySelector<HTMLElement>(`#${id}`);
+    if (el) autoRangeFill(el);
+  }
   const topbarEl = root.querySelector<HTMLElement>(".topbar")!;
   const syncTopbarH = () => {
     if (topbarEl.classList.contains("tb-open")) return; // aufgeklapptes Mobil-Menü überdeckt die Karte nur
@@ -394,14 +444,42 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
     map.resize();
   };
   syncTopbarH();
-  wireTopbarMenu(topbarEl);
+  const stopRibbon = wireRibbon(topbarEl);
+  if (pub) {
+    wireThemeSwitch(root);
+    root.querySelector("#pubName")?.addEventListener("click", async () => {
+      const v = await promptDialog(t("pub.nameAsk"), { title: t("pub.nameTitle"), value: me.display_name ?? "", okLabel: t("common.save"), required: true });
+      const name = (v ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
+      if (!name || name === me.display_name) return;
+      try { sessionStorage.setItem("pubname:" + pub.token, name); } catch { /* ignore */ }
+      location.reload(); // Name gilt für Zeiger und neue Objekte: Verbindung mit neuem Namen aufbauen
+    });
+  }
+  else wireUserMenu(topbarEl);
+  const wireAccessButton = (id: string, mode: "permissions" | "sharing") => {
+    const button = topbarEl.querySelector<HTMLButtonElement>(`#${id}`);
+    button?.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await openAclEditor(planId, snap.plan.name, mode, () => button.focus(), isMB);
+      } catch (error) {
+        toastError(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  };
+  wireAccessButton("plan-permissions", "permissions");
+  wireAccessButton("plan-sharing", "sharing");
   const topbarRO = new ResizeObserver(syncTopbarH);
   topbarRO.observe(topbarEl);
+  topbarRO.observe(root.querySelector("#timeline")!);
   window.addEventListener("resize", syncTopbarH);
   window.addEventListener(
     "hashchange",
     () => {
       topbarRO.disconnect();
+      stopRibbon();
       window.removeEventListener("resize", syncTopbarH);
       root.style.removeProperty("--topbar-h");
       life.abort();
@@ -453,28 +531,37 @@ export async function openPlanView(root: HTMLElement, planId: string, me: Me): P
 
   initExport(ctx);
 
-  root.querySelector("#acl")?.addEventListener("click", () => openAclEditor(planId, snap.plan.name, undefined, isMB));
   root.querySelector("#help")!.addEventListener("click", openHelp);
-  root.querySelector("#logoutBtn")!.addEventListener("click", logoutAndReload);
   root.querySelector("#present")!.addEventListener("click", () => ctx.ui.startPresent());
 
 
   initTimeline(ctx);
+  syncTopbarH();
   initPhaseNotes(ctx);
 
   await initLayers(ctx);
   initTactical(ctx);
-  initOrbatPanel(ctx);
+  if (!pub) initOrbatPanel(ctx);
   initGrid(ctx);
   initSearch(ctx); // auch für Nur-Lesen-Zugriff
 
-  if (!canEdit) return;
+  if (!canEdit) {
+    if (pub) {
+      // Link mit Lesen: Werkzeugleiste, Zeigen und Rechtsklick-Menü wie im Plan
+      initToolbar(ctx);
+      initContextMenu(ctx);
+    }
+    wirePanelView(root); // Ansicht → Bedienelemente (ohne Werkzeugleiste/Layer)
+    return;
+  }
 
   initToolbar(ctx);
+  initLayerPick(ctx);
+  wirePanelView(root);
   initStrokes(ctx);
   initDots(ctx);
   initEraser(ctx);
-  await initFavorites(ctx);
+  if (!pub) await initFavorites(ctx);
   initMarkers(ctx);
   initContextMenu(ctx);
   initAreas(ctx);

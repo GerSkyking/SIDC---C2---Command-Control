@@ -1,11 +1,13 @@
+import { isPublic } from "./pubmode";
 // Einstellungs-Menü: Theme + Tastenkürzel. Keybinds werden PRO NUTZER auf dem
 // Server gespeichert (me.ui_settings.keybinds); localStorage dient nur als Cache.
 import { initUiStore } from "./uiStore";
 import { api, type Me } from "./api";
 import { mountNotifySettings } from "./notifySettings";
-import { t } from "./i18n";
+import { getLang, setLang, t, type Lang } from "./i18n";
+import { mountAccountLinks } from "./bridgeUi";
 import { icon } from "./icons";
-import { themeSwitch, wireThemeSwitch } from "./ui";
+import { hoverHint, themeSwitch, wireThemeSwitch } from "./ui";
 import { a11yModal, confirmDialog, promptDialog, toast, toastError } from "./notify";
 import { esc } from "./esc";
 
@@ -229,7 +231,7 @@ function hotLabels(): Record<HotAction, string> {
     dot: t("tool.dot"),
     markermove: t("tool.markermove"),
     measure: t("tool.measure"),
-    erase: t("tool.erase"),
+    erase: t("hot.erase"),
     text: t("tool.text"),
     fav: t("tool.fav"),
     place: t("tool.marker"),
@@ -252,63 +254,153 @@ export function hotkeyRows(): { label: string; key: string }[] {
   return HOT_ORDER.map((a) => ({ label: L[a], key: keyLabel(binds[a]) }));
 }
 
-export function openSettings(): void {
+// Gruppen für die Anzeige der Tastenkürzel (Reihenfolge wie HOT_ORDER)
+const HOT_GROUPS: { key: string; actions: HotAction[] }[] = [
+  { key: "settings.kbTools", actions: ["mapMove", "point", "line", "dot", "markermove", "erase", "measure", "text", "fav", "place"] },
+  { key: "settings.kbEdit", actions: ["undo", "redo", "cut", "copy", "paste"] },
+  { key: "settings.kbPhases", actions: ["phasePrev", "phaseNext", "notes"] },
+  { key: "settings.kbMap", actions: ["north", "info"] },
+];
+const KEY_DETAILS: Partial<Record<HotAction, string>> = {
+  point: "tool.point", line: "tool.line", dot: "tool.dot", markermove: "tool.markermove",
+  measure: "tool.measure", text: "tool.text", erase: "tool.erase",
+};
+
+export type SettingsTab = "account" | "display" | "keys" | "notify" | "map";
+const TABS: { id: SettingsTab; icon: string; label: string }[] = [
+  { id: "account", icon: "users", label: "settings.tabAccount" },
+  { id: "display", icon: "monitor", label: "settings.tabDisplay" },
+  { id: "keys", icon: "keyboard", label: "settings.keybinds" },
+  { id: "notify", icon: "bell", label: "ntf.title" },
+  { id: "map", icon: "map", label: "settings.map" },
+];
+
+document.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement | null)?.closest?.("[data-open-account], [data-open-settings]");
+  if (!el) return;
+  // data-open-settings="map" usw. öffnet direkt diesen Reiter, ohne Wert „Darstellung“
+  const want = el.getAttribute("data-open-settings") as SettingsTab | null;
+  const ok: SettingsTab[] = ["account", "display", "keys", "notify", "map"];
+  openSettings(el.hasAttribute("data-open-account") ? "account" : want && ok.includes(want) ? want : "display");
+});
+
+export function openSettings(tab: SettingsTab): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
+  // Öffentlicher Link (ohne Konto): nur die Karteneinstellungen
+  const tabs = TABS.filter((x) => (isPublic() ? x.id === "map" : x.id !== "map" || sections.size > 0));
+  const active = tabs.find((x) => x.id === tab)?.id ?? tabs[0]?.id ?? "display";
 
   const LABEL = hotLabels();
+  // Tastenkürzel: eine Gruppe zur Zeit (Untertabs), Zeilen zweispaltig – so passt jede Gruppe ohne Scrollen.
+  let kbGroup = 0;
   const rows = () =>
-    HOT_ORDER.map(
-      (a) => `<div class="set-row">
-        <span>${LABEL[a]}</span>
+    HOT_GROUPS[kbGroup].actions
+      .map(
+        (a) => `<div class="set-row">
+        <span class="kb-action">${esc(KEY_DETAILS[a] && a !== "erase" ? t("hot.short." + a) : LABEL[a])}</span>
+        ${KEY_DETAILS[a] ? `<div class="kb-hint" data-kb-hint="${a}"></div>` : ""}
         <button class="kb-key" data-kb="${a}" title="${t("tip.set.kbKey")}">${keyLabel(binds[a])}</button>
       </div>`,
-    ).join("");
+      )
+      .join("");
 
-  back.innerHTML = `<div class="card set-card">
-    <div class="row"><h1 style="flex:1">${icon("settings")} ${t("settings.title")}</h1>
+  const lang = getLang();
+  back.innerHTML = `<div class="card set-card ws-palette">
+    <div class="row set-head"><h1 style="flex:1">${icon("settings")} ${t("settings.title")}</h1>
       <button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-    <h4>${t("settings.displayName")}</h4>
-    <input id="set-dname" maxlength="64" value="${esc(currentMe?.display_name ?? "")}"
-      placeholder="${esc(currentMe?.username ?? "")}" style="width:100%" ${currentMe?.name_locked ? 'disabled title="' + t("settings.displayNameLocked") + '"' : ""} />
-    <p class="muted" style="font-size:.78rem;margin:.2rem 0 0">${t("settings.displayNameHint")}</p>
-    <h4>${t("theme.label")}</h4>
-    ${themeSwitch()}
-    <h4>${t("settings.topbarScale")}</h4>
-    <div class="row"><input type="range" id="set-tb" min="70" max="160" step="5" value="${Math.round(getTopbarScale() * 100)}" style="flex:1" title="${t("tip.set.topbar")}" aria-label="${t("settings.topbarScale")}" />
-      <span id="set-tbv" class="muted">${Math.round(getTopbarScale() * 100)}%</span></div>
-    <div id="setExtra"></div>
-    <h4>${t("settings.keybinds")}</h4>
-    <p class="muted">${t("settings.keybindsHint")}</p>
-    <div id="kbRows">${rows()}</div>
-    <div class="row" style="margin-top:.8rem">
-      <button data-reset title="${t("tip.set.kbReset")}">${t("settings.reset")}</button>
-    </div>
-    <h4>${t("ntf.title")}</h4>
-    <div id="notifyBox"></div>
-    <h4>${t("tok.title")}</h4>
-    <p class="muted" style="font-size:.78rem;margin:.2rem 0">${t("tok.hint")}</p>
-    <div id="tokBox"></div>
-    <div class="row" style="gap:.4rem;margin-top:.4rem">
-      <input id="tok-name" maxlength="64" placeholder="${esc(t("tok.name"))}" style="flex:1" />
-      <select id="tok-days" title="${t("tip.set.tokDays")}" aria-label="${t("tip.set.tokDays")}">
-        <option value="">${t("tok.never")}</option>
-        <option value="30">30 ${t("tok.days")}</option>
-        <option value="90">90 ${t("tok.days")}</option>
-        <option value="365">365 ${t("tok.days")}</option>
-      </select>
-      <button id="tok-create">${t("tok.create")}</button>
-    </div>
-    <h4>${t("settings.myData")}</h4>
-    <div class="row" style="gap:.5rem">
-      <button data-export title="${t("tip.set.export")}">${icon("download", 16)} ${t("settings.exportData")}</button>
-      <button class="danger" data-delacc>${t("settings.deleteAccount")}</button>
-    </div>
-    <div class="row" style="margin-top:.6rem;gap:.8rem">
-      <a href="#/impressum">${t("legal.imprint")}</a>
-      <a href="#/datenschutz">${t("legal.privacy")}</a>
+    <div class="set-layout${tabs.length < 2 ? " set-single" : ""}">
+      <div class="set-tabs" role="tablist" aria-label="${t("settings.title")}">
+        ${tabs.map((x) => `<button type="button" class="set-tab" role="tab" id="set-tab-${x.id}" data-tab="${x.id}" aria-controls="set-panel-${x.id}">${icon(x.icon, 16)}<span data-label="${t(x.label)}">${t(x.label)}</span></button>`).join("")}
+      </div>
+      <div class="set-panels">
+        <section class="set-panel" role="tabpanel" id="set-panel-account" aria-labelledby="set-tab-account">
+          <h4><label for="set-dname">${t("settings.displayName")}</label></h4>
+          <input id="set-dname" maxlength="64" value="${esc(currentMe?.display_name ?? "")}"
+            placeholder="${esc(currentMe?.username ?? "")}" style="width:100%" ${currentMe?.name_locked ? 'disabled title="' + t("settings.displayNameLocked") + '"' : ""} />
+          <p class="muted set-hint">${t("settings.displayNameHint")}</p>
+          <div id="set-links"></div>
+          <h4>${t("tok.title")}</h4>
+          <p class="muted set-hint">${t("tok.hint")}</p>
+          <div id="tokBox"></div>
+          <div class="row set-tok-new">
+            <input id="tok-name" maxlength="64" placeholder="${esc(t("tok.name"))}" aria-label="${esc(t("tok.name"))}" />
+            <select id="tok-days" title="${t("tip.set.tokDays")}" aria-label="${t("tip.set.tokDays")}">
+              <option value="">${t("tok.never")}</option>
+              <option value="30">30 ${t("tok.days")}</option>
+              <option value="90">90 ${t("tok.days")}</option>
+              <option value="365">365 ${t("tok.days")}</option>
+            </select>
+            <button id="tok-create">${t("tok.create")}</button>
+          </div>
+          <div class="set-danger">
+            <h4>${t("settings.myData")}</h4>
+            <div class="row" style="gap:.5rem;flex-wrap:wrap">
+              <button data-export title="${t("tip.set.export")}">${icon("download", 16)} ${t("settings.exportData")}</button>
+              <button class="danger" data-delacc>${t("settings.deleteAccount")}</button>
+            </div>
+          </div>
+        </section>
+        <section class="set-panel" role="tabpanel" id="set-panel-display" aria-labelledby="set-tab-display">
+          <h4><label for="set-tb">${t("settings.topbarScale")}</label></h4>
+          <div class="row"><input type="range" id="set-tb" min="70" max="160" step="5" value="${Math.round(getTopbarScale() * 100)}" style="flex:1" title="${t("tip.set.topbar")}" />
+            <span id="set-tbv" class="muted">${Math.round(getTopbarScale() * 100)}%</span></div>
+          <h4>${t("theme.label")}</h4>
+          ${themeSwitch()}
+          <h4><label for="set-lang">${t("settings.language")}</label></h4>
+          <select id="set-lang">
+            <option value="de" ${lang === "de" ? "selected" : ""}>Deutsch</option>
+            <option value="en" ${lang === "en" ? "selected" : ""}>English</option>
+          </select>
+          <p class="muted set-hint">${t("settings.languageHint")}</p>
+        </section>
+        <section class="set-panel" role="tabpanel" id="set-panel-keys" aria-labelledby="set-tab-keys">
+          <p class="muted set-hint set-kb-hint">${t("settings.keybindsHint")}</p>
+          <div class="set-kb-head">
+            <div class="proj-tabs kb-subtabs" role="tablist" aria-label="${t("settings.keybinds")}">
+              ${HOT_GROUPS.map((g, i) => `<button type="button" class="proj-tab${i === 0 ? " active" : ""}" role="tab" data-kbg="${i}" aria-selected="${i === 0}" aria-controls="kbRows" tabindex="${i === 0 ? 0 : -1}">${t(g.key)}</button>`).join("")}
+            </div>
+            <button data-reset title="${t("tip.set.kbReset")}">${t("settings.reset")}</button></div>
+          <div id="kbRows" class="set-kb-list" role="tabpanel">${rows()}</div>
+        </section>
+        <section class="set-panel" role="tabpanel" id="set-panel-notify" aria-labelledby="set-tab-notify">
+          <div id="notifyBox"></div>
+        </section>
+        ${sections.size ? `<section class="set-panel" role="tabpanel" id="set-panel-map" aria-labelledby="set-tab-map"><div id="setExtra"></div></section>` : ""}
+      </div>
     </div>
   </div>`;
+
+  const tabBtns = [...back.querySelectorAll<HTMLButtonElement>(".set-tab")];
+  const panels = back.querySelector<HTMLElement>(".set-panels")!;
+  const select = (id: SettingsTab, focus = false) => {
+    for (const b of tabBtns) {
+      const on = b.dataset.tab === id;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+      if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" }); // mobil: Reiterleiste mitscrollen
+    }
+    back.querySelectorAll<HTMLElement>(".set-panel").forEach((p) => (p.hidden = p.id !== `set-panel-${id}`));
+    panels.scrollTop = 0;
+  };
+  tabBtns.forEach((b, i) => {
+    b.addEventListener("click", () => select(b.dataset.tab as SettingsTab));
+    b.addEventListener("keydown", (e) => {
+      const n = tabBtns.length;
+      const j = ["ArrowDown", "ArrowRight"].includes(e.key) ? (i + 1) % n
+        : ["ArrowUp", "ArrowLeft"].includes(e.key) ? (i - 1 + n) % n
+        : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      select(tabBtns[j].dataset.tab as SettingsTab, true);
+    });
+  });
+  select(active);
+  back.querySelector<HTMLSelectElement>("#set-lang")!.addEventListener("change", (e) =>
+    setLang((e.target as HTMLSelectElement).value as Lang));
+  mountAccountLinks(back.querySelector<HTMLElement>("#set-links")!);
 
   const close = () => {
     cancelGrab?.();
@@ -326,7 +418,6 @@ export function openSettings(): void {
     if (e.target === back && !capturing) close();
   });
   back.querySelector("[data-x]")!.addEventListener("click", close);
-  back.querySelectorAll<HTMLAnchorElement>('a[href^="#/"]').forEach((a) => a.addEventListener("click", close));
   wireThemeSwitch(back);
 
   const tb = back.querySelector<HTMLInputElement>("#set-tb")!;
@@ -345,8 +436,8 @@ export function openSettings(): void {
     if (currentMe) (currentMe.ui_settings ??= {}).topbar_scale = v;
     void api.saveSettings({ topbar_scale: v }).catch(() => {});
   });
-  const extra = back.querySelector<HTMLElement>("#setExtra")!;
-  for (const fn of sections.values()) fn(extra);
+  const extra = back.querySelector<HTMLElement>("#setExtra");
+  if (extra) for (const fn of sections.values()) fn(extra);
 
   const dn = back.querySelector<HTMLInputElement>("#set-dname")!;
   dn.addEventListener("change", async () => {
@@ -362,6 +453,9 @@ export function openSettings(): void {
   });
 
   const wireKb = () => {
+    back.querySelectorAll<HTMLElement>("[data-kb-hint]").forEach((host) => {
+      host.append(hoverHint(t(KEY_DETAILS[host.dataset.kbHint as HotAction]!)));
+    });
     back.querySelectorAll<HTMLButtonElement>("[data-kb]").forEach((b) =>
       b.addEventListener("click", () => {
         cancelGrab?.();
@@ -399,6 +493,30 @@ export function openSettings(): void {
     );
   };
   wireKb();
+
+  const kbTabs = [...back.querySelectorAll<HTMLButtonElement>("[data-kbg]")];
+  const selectKb = (i: number, focus = false) => {
+    cancelGrab?.();
+    kbGroup = i;
+    kbTabs.forEach((b, k) => {
+      b.classList.toggle("active", k === i);
+      b.setAttribute("aria-selected", String(k === i));
+      b.tabIndex = k === i ? 0 : -1;
+      if (k === i && focus) b.focus();
+    });
+    back.querySelector("#kbRows")!.innerHTML = rows();
+    wireKb();
+  };
+  kbTabs.forEach((b, i) => {
+    b.addEventListener("click", () => selectKb(i));
+    b.addEventListener("keydown", (e) => {
+      const n = kbTabs.length;
+      const j = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+      if (j < 0) return;
+      e.preventDefault();
+      selectKb(j, true);
+    });
+  });
 
   back.querySelector("[data-reset]")!.addEventListener("click", () => {
     binds = { ...DEFAULTS };

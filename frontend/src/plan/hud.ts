@@ -1,10 +1,11 @@
 // HUD und Kartensteuerung: Cursor-Koordinaten/Höhe (DEM-Kacheln bzw. Terrain), „Zeigen“ (Hervorhebung/Pfeil
 // für andere), 2D/3D + Navigations-Würfel, Kompass sowie die persönlichen Marker-/Textgrößen-Regler.
+import { mapAssetUrl } from "../pubmode";
 import { makeMovable } from "../movable";
+import { registerViewPanel } from "./panelView";
 import { initNavCube } from "../navcube";
 import { wireScaleBox } from "../scalebox";
 import { lngLatToWorld } from "../sidc/sidc";
-import { wireThemeSwitch } from "../ui";
 import type { PlanCtx } from "./ctx";
 
 export function initHud(ctx: PlanCtx): void {
@@ -13,6 +14,7 @@ export function initHud(ctx: PlanCtx): void {
   // ── Höhe aus den DEM-Kacheln lesen (terrarium-Encoding) ───────────────
   // Funktioniert auch ohne aktives Terrain-Mesh — so bleibt 2D ressourcenschonend.
   let demZoom = 0;
+  let demTpl = ""; // Kachel-URL aus der style.json (…/tiles/terrain/{z}/{x}/{y}.png)
   const demImg = new Map<string, ImageData | null>();
   const demBusy = new Set<string>();
   const DEM_MAX = 48; // ~48 Kacheln (je ~256 KB) im Speicher, älteste fliegen raus
@@ -26,13 +28,14 @@ export function initHud(ctx: PlanCtx): void {
       const ts = (() => {
         try {
           return map.getStyle()?.sources?.["terrain-dem"] as
-            | { minzoom?: number; maxzoom?: number }
+            | { minzoom?: number; maxzoom?: number; tiles?: string[] }
             | undefined;
         } catch {
           return undefined;
         }
       })();
       if (!ts) return null;
+      demTpl = ts.tiles?.[0] ?? mapAssetUrl(mapId, "tiles/terrain/{z}/{x}/{y}.png");
       demZoom = Math.min(ts.maxzoom ?? 12, Math.max(ts.minzoom ?? 0, 12));
     }
     const n = 2 ** demZoom;
@@ -66,7 +69,7 @@ export function initHud(ctx: PlanCtx): void {
           demSet(key, null);
           demBusy.delete(key);
         };
-        im.src = `/api/maps/${mapId}/terrain/${demZoom}/${tx}/${ty}.png`;
+        im.src = demTpl.replace("{z}", String(demZoom)).replace("{x}", String(tx)).replace("{y}", String(ty));
       }
       return null;
     }
@@ -81,8 +84,33 @@ export function initHud(ctx: PlanCtx): void {
 
   // ── HUD (Cursor X/Y/Höhe) ──────────────────────────────────────────────
   const hud = root.querySelector<HTMLDivElement>("#hud")!;
-  makeMovable(hud, { plan: planId, key: "hud" });
-  makeMovable(root.querySelector<HTMLDivElement>("#mkScale")!, { plan: planId, key: "mkscale" });
+  // Einrastflächen: Koordinaten unten mittig; Anzeigegröße unten links (gleiche Unterkante) oder oben links
+  // (Abstand unter dem Band wie die obere Fläche der Werkzeugleiste), links bündig mit ihr (48 px, siehe toolbar.ts)
+  const DOCK_BOTTOM = 36;
+  // Koordinaten: unten oder oben mittig (oben nur, wenn die Werkzeugleiste nicht oben eingerastet ist) oder links direkt in der
+  // Ecke; die Anzeigegröße (Rang 1) und das Layer-Panel (Rang 2) stapeln sich dann weiter zur Mitte
+  const mvHud = makeMovable(hud, {
+    plan: planId,
+    key: "hud",
+    docks: { bottom: DOCK_BOTTOM, top: 28, bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
+    defaultDock: "bottom", // Standard: unten mittig
+    dockStack: 0,
+    topExclusive: true, // oben mittig nicht unter der Werkzeugleiste (deren Panels öffnen dort)
+  });
+  // Werte in festen Feldern aktualisieren (Breite bleibt gleich, Griffleiste bleibt erhalten)
+  const hudX = hud.querySelector<HTMLElement>('[data-hud="x"]')!;
+  const hudY = hud.querySelector<HTMLElement>('[data-hud="y"]')!;
+  const hudH = hud.querySelector<HTMLElement>('[data-hud="h"]')!;
+  const mkScaleEl = root.querySelector<HTMLDivElement>("#mkScale")!;
+  const mvScale = makeMovable(mkScaleEl, {
+    plan: planId,
+    key: "mkscale",
+    docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
+    defaultDock: "bottomLeft", // Standard: unten links
+    dockStack: 1, // über bzw. unter den links eingerasteten Koordinaten
+  });
+  registerViewPanel("hud", hud, mvHud);
+  registerViewPanel("scale", mkScaleEl, mvScale);
   let lastCursorSent = 0;
   map.on("mousemove", (e) => {
     ctx.hoverLngLat = { lng: e.lngLat.lng, lat: e.lngLat.lat };
@@ -96,7 +124,9 @@ export function initHud(ctx: PlanCtx): void {
     } catch {
       /* keine Höhendaten */
     }
-    hud.textContent = `X: ${wx.toFixed(0)}  Y: ${wy.toFixed(0)}  H: ${h}`;
+    hudX.textContent = wx.toFixed(0);
+    hudY.textContent = wy.toFixed(0);
+    hudH.textContent = h;
     trackCursor(e.lngLat.lng, e.lngLat.lat);
   });
   // Vorschau-Linie / Messlinie / Zeiger folgen dem Zeiger bzw. dem Finger
@@ -169,9 +199,12 @@ export function initHud(ctx: PlanCtx): void {
   initNavCube(map, navcube); // immer sichtbar (2D + 3D)
   navcube.hidden = false;
 
-  root.querySelector("#t3d")!.addEventListener("click", () => {
+  const threeDButton = root.querySelector<HTMLButtonElement>("#t3d")!;
+  threeDButton.setAttribute("aria-pressed", String(ctx.is3D));
+  threeDButton.addEventListener("click", () => {
     ctx.is3D = !ctx.is3D;
-    root.querySelector("#t3d")!.classList.toggle("active", ctx.is3D);
+    threeDButton.classList.toggle("active", ctx.is3D);
+    threeDButton.setAttribute("aria-pressed", String(ctx.is3D));
     const hasDem = !!map.getSource("terrain-dem");
     if (ctx.is3D) {
       if (hasDem) map.setTerrain({ source: "terrain-dem", exaggeration: 1.5 });
@@ -190,7 +223,6 @@ export function initHud(ctx: PlanCtx): void {
   });
 
   // ── Kompass + Nach-Norden-Button ──────────────────────────────────────
-  wireThemeSwitch(root);
   const compass = root.querySelector<HTMLButtonElement>("#compass")!;
   const syncCompass = () => {
     compass.style.setProperty("--rot", `${-map.getBearing()}deg`);

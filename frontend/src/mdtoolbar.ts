@@ -304,10 +304,9 @@ export function attachMdToolbar(
   toggle.addEventListener("click", () => {
     const open = bar.hidden;
     saveOpen(open);
-    document.querySelectorAll<HTMLElement>(".mdtb").forEach((w) => {
-      w.querySelector<HTMLElement>(".mdtb-bar")!.hidden = !open;
-      w.querySelector(".mdtb-toggle")!.classList.toggle("on", open);
-    });
+    // alle Editoren der Seite gleich schalten; der Umschalter kann außerhalb des Wrappers sitzen (Phasen-Notizen)
+    document.querySelectorAll<HTMLElement>(".mdtb-bar").forEach((b) => (b.hidden = !open));
+    document.querySelectorAll<HTMLElement>(".mdtb-toggle").forEach((b) => b.classList.toggle("on", open));
   });
 
   const head = document.createElement("div");

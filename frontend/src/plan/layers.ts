@@ -1,3 +1,4 @@
+import { mapAssetUrl } from "../pubmode";
 // Ebenen: Basiskarte-Layer (Sat/Grid/…), Höhenlinien/Höhenpunkte, Enfusion-Vektor-Layer, Orte (Map-Locations)
 // mit Sprache, Ebenen-Panel und der Abschnitt „Karte“ im Einstellungs-Menü (Sat-Anpassung, Straßenfarben, Orte-Gruppen).
 import type { GeoJSONSource } from "maplibre-gl";
@@ -12,7 +13,7 @@ import {
   type RoadColors,
 } from "../enfusionLayers";
 import { esc } from "../esc";
-import { t } from "../i18n";
+import { getLang, t } from "../i18n";
 import { makeMovable } from "../movable";
 import { getMapPrefs, registerSettingsSection, saveMapPrefs } from "../settings";
 import type { PlaceInfo, PlanCtx } from "./ctx";
@@ -246,7 +247,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   map.on("load", async () => {
     // Map-Locations  (Topo/Straßen-Overlay ist derzeit deaktiviert)
     try {
-      const r = await fetch(`/api/maps/${mapId}/locations.json`, { credentials: "include" });
+      const r = await fetch(mapAssetUrl(mapId, "locations.json"), { credentials: "include" });
       if (r.ok) {
         locData = await r.json();
         mapLang =
@@ -308,12 +309,12 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   async function addTerrainOverlays(): Promise<void> {
     const beforeId = map.getLayer("strokes") ? "strokes" : undefined;
     try {
-      enfusionPresent = await addEnfusionLayers(map, (k) => `/api/maps/${mapId}/${k}.geojson`, beforeId);
+      enfusionPresent = await addEnfusionLayers(map, (k) => mapAssetUrl(mapId, `${k}.geojson`), beforeId);
     } catch (err) {
       console.warn("Enfusion-Layer fehlgeschlagen:", err);
     }
     try {
-      const r = await fetch(`/api/maps/${mapId}/contours.geojson`, { credentials: "include" });
+      const r = await fetch(mapAssetUrl(mapId, "contours.geojson"), { credentials: "include" });
       if (r.ok) {
         map.addSource("contours", { type: "geojson", data: await r.json() });
         map.addLayer(
@@ -355,7 +356,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       /* keine Hoehenlinien */
     }
     try {
-      const r = await fetch(`/api/maps/${mapId}/peaks.geojson`, { credentials: "include" });
+      const r = await fetch(mapAssetUrl(mapId, "peaks.geojson"), { credentials: "include" });
       if (r.ok) {
         map.addSource("peaks", { type: "geojson", data: await r.json() });
         map.addLayer(
@@ -433,7 +434,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
         ? `<input type="range" min="0" max="100" step="5" value="${Math.round(opac(name) * 100)}" data-op="${esc(name)}" title="${t("layers.opacityHint")}"/>`
         : "";
       rows.push(
-        `<div class="layer-row"><label${BASE_TIPS[name] ? ` title="${t(BASE_TIPS[name])}"` : ""}><input type="checkbox" data-base="${esc(name)}" ${on ? "checked" : ""}/> ${label}</label>${slider}</div>`,
+        `<div class="layer-row"><label${BASE_TIPS[name] ? ` title="${t(BASE_TIPS[name])}"` : ""}><input type="checkbox" class="sw" role="switch" data-base="${esc(name)}" ${on ? "checked" : ""}/> ${label}</label>${slider}</div>`,
       );
     }
     layersPanel.innerHTML = rows.join("");
@@ -460,8 +461,8 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     const disp = document.createElement("div");
     disp.innerHTML =
       `<div class="fav-head">${t("map.display")}</div>` +
-      `<div class="layer-row"><label class="chk" title="${t("map.labelsToggle")}"><input type="checkbox" data-lbl ${ctx.showUnitAiLabels ? "checked" : ""}/> ${t("map.labels")}</label></div>` +
-      `<div class="layer-row"><label class="chk" title="${t("map.infoToggle")}"><input type="checkbox" data-info ${ctx.showMarkerInfo ? "checked" : ""}/> ${t("map.info")}</label></div>`;
+      `<div class="layer-row"><label class="chk" title="${t("map.labelsToggle")}"><input type="checkbox" class="sw" role="switch" data-lbl ${ctx.showUnitAiLabels ? "checked" : ""}/> ${t("map.labels")}</label></div>` +
+      `<div class="layer-row"><label class="chk" title="${t("map.infoToggle")}"><input type="checkbox" class="sw" role="switch" data-info ${ctx.showMarkerInfo ? "checked" : ""}/> ${t("map.info")}</label></div>`;
     host.appendChild(disp);
     disp.querySelector<HTMLInputElement>("[data-lbl]")!.addEventListener("change", (e) => {
       ctx.showUnitAiLabels = (e.target as HTMLInputElement).checked;
@@ -498,7 +499,9 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       }
       if (enfusionPresent.includes("roads")) {
         const cp = (k: keyof RoadColors, label: string) =>
-          `<div class="layer-row" title="${t("tip.layers.perUser")}"><label>${label}</label><input type="color" value="${esc(String(roadColors[k]))}" data-road="${k}" aria-label="${label}"/></div>`;
+          `<div class="layer-row road-row" title="${t("tip.layers.perUser")}"><label for="road-${k}">${label}</label>` +
+          `<span class="road-pick"><input type="color" id="road-${k}" class="road-color" value="${esc(String(roadColors[k]))}" data-road="${k}"/>` +
+          `<span class="road-hex" data-road-hex="${k}">${esc(String(roadColors[k]).toUpperCase())}</span></span></div>`;
         rows.push(
           `<div class="fav-head">${t("layers.roadColors")}</div>`,
           cp("main", t("layers.roadMain")),
@@ -511,7 +514,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
         rows.push(`<div class="fav-head">${t("layers.places")}</div>`);
         for (const g of locData.groups)
           rows.push(
-            `<label class="chk" title="${t("tip.layers.placeGroup")}"><input type="checkbox" data-group="${esc(g.key)}" ${groupVisible.get(g.key) !== false ? "checked" : ""}/> ${esc(g.label)} <span class="muted">${g.items.length}</span></label>`,
+            `<label class="chk" title="${t("tip.layers.placeGroup")}"><input type="checkbox" class="sw" role="switch" data-group="${esc(g.key)}" ${groupVisible.get(g.key) !== false ? "checked" : ""}/> ${esc(g.label)} <span class="muted">${g.items.length}</span></label>`,
           );
       }
       box.innerHTML = rows.length ? `<h4>${t("settings.map")}</h4>${rows.join("")}` : "";
@@ -533,6 +536,8 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
           const k = inp.dataset.road as keyof RoadColors;
           roadColors[k] = inp.value;
           roadOverrides[k] = inp.value;
+          const hex = box.querySelector<HTMLElement>(`[data-road-hex="${k}"]`);
+          if (hex) hex.textContent = inp.value.toUpperCase();
           saveMapPrefs(mapPrefs);
           setRoadColors(map, roadColors);
         }),
@@ -562,7 +567,20 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       sel.hidden = true;
       return;
     }
-    sel.innerHTML = locData.langs.map((l) => `<option value="${esc(l)}" ${l === mapLang ? "selected" : ""}>${esc(l)}</option>`).join("");
+    const names = new Intl.DisplayNames([getLang()], { type: "language", fallback: "none" });
+    const tags = locData.langs.map((code) => code.replaceAll("_", "-"));
+    const languages = tags.map((tag) => tag.split("-")[0].toLowerCase());
+    sel.innerHTML = locData.langs.map((code, index) => {
+      const language = languages[index];
+      const tag = languages.indexOf(language) === languages.lastIndexOf(language) ? language : tags[index];
+      let label = code;
+      try {
+        label = names.of(tag) ?? code;
+      } catch {
+        // Map packages can use custom language identifiers.
+      }
+      return `<option value="${esc(code)}" ${code === mapLang ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("");
     sel.addEventListener("change", () => {
       mapLang = sel.value;
       refreshLoc();

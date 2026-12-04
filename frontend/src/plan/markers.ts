@@ -7,14 +7,17 @@ import { t } from "../i18n";
 import { icon } from "../icons";
 import { confirmDialog, promptDialog, toastError } from "../notify";
 import { layerSelectHtml, phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
-import { isTextMarker, withModifiers, type SidcModifiers } from "../sidc/sidc";
-import { iconSrc } from "../sidc/symbol";
+import { isForceSymbol, isTextMarker, markerLabelCategory } from "../sidc/sidc";
+import { iconSrc, tintedPngSrc } from "../sidc/symbol";
 import { openWizard, type MarkerTemplate } from "../sidc/wizard";
 import { cid } from "../ws";
-import type { Marker, PlanCtx } from "./ctx";
+import { afterDraw, appendTipRows } from "./tipRows";
+import { hexToPacked, packedToHex } from "./geo";
+import { wireEditTabs } from "./editTabs";
+import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
-  const { map, socket, root, markers, caps, isMB, sig, modCat, subCatBySidc } = ctx;
+  const { map, socket, root, markers, caps, isMB, sig } = ctx;
   const { zeusBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
     if (zeusBlocked()) return;
@@ -27,7 +30,7 @@ export function initMarkers(ctx: PlanCtx): void {
       locked: tpl.locked,
       timestamp_visible: tpl.timestamp_visible,
       rotation_degrees: tpl.rotation_degrees,
-      phase_id: ctx.currentPhaseId || null,
+      phase_id: tpl.phase_id || ctx.currentPhaseId || null,
     };
     if (tpl.layer_id) data.layer_id = tpl.layer_id;
     if (tpl.extra_phase_ids?.length) data.extra_phase_ids = tpl.extra_phase_ids;
@@ -51,7 +54,36 @@ export function initMarkers(ctx: PlanCtx): void {
     socket.send({ type: "marker.create", cid: createCid, data });
     if (ctx.chainGroup != null) ctx.ui.positionLineDone(); // Haken/Papierkorb am letzten Kettenpunkt
   }
-  root.querySelector("#tool-marker")!.addEventListener("click", () => {
+  /** Geklonte Marker-Linie (Phase Line) als Ganzes setzen: neue Gruppe, alle Punkte um den Klickpunkt. */
+  function placeChainClone(pos: [number, number], tpl: MarkerTemplate): void {
+    const cc = tpl.clone_chain;
+    if (!cc || zeusBlocked()) return;
+    const group = Math.floor(Math.random() * 1e9);
+    cc.points.forEach((pt, i) => {
+      const data: Record<string, unknown> = {
+        sidc: tpl.sidc,
+        world_x: pos[0] + pt.dx,
+        world_y: pos[1] + pt.dy,
+        unit_text: tpl.unit_text,
+        ai_text: tpl.ai_text,
+        locked: tpl.locked,
+        timestamp_visible: tpl.timestamp_visible,
+        rotation_degrees: tpl.rotation_degrees,
+        icon_rotation: pt.icon_rotation,
+        scale: cc.scale,
+        phase_id: tpl.phase_id || ctx.currentPhaseId || null,
+        linked_group_id: group,
+        point_index: i,
+        line_color: cc.line_color,
+        line_width: cc.line_width,
+      };
+      if (tpl.layer_id) data.layer_id = tpl.layer_id;
+      if (tpl.extra_phase_ids?.length) data.extra_phase_ids = tpl.extra_phase_ids;
+      if (tpl.tint) data.tint = tpl.tint;
+      socket.send({ type: "marker.create", cid: cid(), data });
+    });
+  }
+  root.querySelector("#tool-marker")?.addEventListener("click", () => {
     ctx.pending = null;
     ctx.pendingPos = null;
     ctx.ui.setMode("place"); // Karte fixiert, Fadenkreuz — jetzt Position klicken
@@ -59,104 +91,58 @@ export function initMarkers(ctx: PlanCtx): void {
   });
   // ── Karten-Interaktion ────────────────────────────────────────────────
   let suppressClick = false;
-  // Touch: ein Tipp auf einen Marker zeigt nur die Hover-Info (mit den Aktions-Icons), öffnet nicht das Bearbeiten
+  // Touch: ein Tipp auf einen Marker wählt ihn in jedem Modus aus (Menü mit den runden Knöpfen)
   let lastTouchAt = 0;
   map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true });
   const isTouchTap = () => Date.now() - lastTouchAt < 1000;
+  // Anklickbare Teile eines Markers: unsichtbare Trefferfläche, Symbol, Punkt, Nur-Text und die
+  // Beschriftungen (bei der Phase Line z. B. „PL“ und „A“). Liegen mehrere übereinander, feuert
+  // MapLibre je Layer — onePerEvent sorgt dafür, dass ein Ereignis nur einmal behandelt wird.
+  const HIT_LAYERS = ["marker-hit", "marker-icon", "marker-dot", "marker-textmark", "marker-unittext", "marker-aitext", "chains-hit"];
+  // Die Verbindungslinie einer Phase Line wählt nur aus — Ziehen und Drehen bleiben an den Punkten
+  const onLineOnly = (e: maplibregl.MapLayerMouseEvent) => e.features?.[0]?.layer?.id === "chains-hit";
+  const onePerEvent = (fn: (e: maplibregl.MapLayerMouseEvent) => void) => {
+    const seen = new WeakSet<Event>();
+    return (e: maplibregl.MapLayerMouseEvent) => {
+      if (seen.has(e.originalEvent)) return;
+      seen.add(e.originalEvent);
+      fn(e);
+    };
+  };
+  const hitMarkerAt = (pt: maplibregl.PointLike): Marker | undefined => {
+    for (const f of map.queryRenderedFeatures(pt, { layers: HIT_LAYERS })) {
+      const m = markers.get(f.properties?.id as string);
+      if (m && phaseOpacity(m) > 0) return m;
+    }
+    return undefined;
+  };
+  // Klick auf einen Marker wählt ihn aus und zeigt sein Menü (runde Knöpfe). Bearbeiten nur noch über das Zahnrad.
   const onMarkerClick = (e: maplibregl.MapLayerMouseEvent) => {
     if (ctx.dragId || suppressClick) return; // gerade verschoben
     const id = e.features?.[0]?.properties?.id as string;
     const m = markers.get(id);
     if (!m) return; // z. B. Flächen-Symbol (nur Anzeige): Klick geht an die Karte durch
+    if (phaseOpacity(m) <= 0) return;
+    if (ctx.mode !== "move" && ctx.mode !== "markermove" && !isTouchTap()) return;
     e.preventDefault();
-    if (isTouchTap()) {
-      showHover(e);
-      return;
-    }
-    if (m.released) return; // freigegebene Feind-Marker sind nur Anzeige
-    if (ctx.mode === "move" || ctx.mode === "markermove") {
-      openEditPanel(m);
-    }
+    selectMarker(m.id);
   };
-  map.on("click", "marker-icon", onMarkerClick);
-  map.on("click", "marker-dot", onMarkerClick); // Marker ohne PNG-Icon klickbar halten
-  map.on("click", "marker-textmark", onMarkerClick); // Nur-Text-Marker
+  {
+    const h = onePerEvent(onMarkerClick);
+    for (const ly of HIT_LAYERS) map.on("click", ly, h);
+  }
 
-  // Marker ziehen (siehe unten) — früh deklariert, weil der Hover-Handler prüft.
+  // Klick ins Leere hebt die Auswahl auf
   map.on("click", (e) => {
-    if (!isTouchTap()) return;
-    if (!map.queryRenderedFeatures(e.point, { layers: ["marker-icon", "marker-dot", "marker-textmark"] }).length) hideHoverNow();
+    if (!selId) return;
+    if (!hitMarkerAt(e.point)) selectMarker(null);
   });
 
-  // Hover: Channel / Ersteller / Phase des Markers
+  // Menü des ausgewählten Markers: Infokarte hinter „i“ und runde Aktionsknöpfe
   // maxWidth: Der Standard (240px) schneidet lange Titel ab; das Fenster darf mit dem Titel wachsen
-  const hoverPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "min(36rem, 92vw)" });
-  let hoverHideTimer = 0;
-  // Marker per Aktions-Icon verschieben: folgt der Maus (Dokument-Listener, weil das Popup
-  // mit dem Marker wandert und unter dem Zeiger liegt), loslassen setzt ihn ab.
-  const startIconDrag = (id: string, ev: MouseEvent) => {
-    const m = markers.get(id);
-    if (!m || m.locked || !caps.move) return;
-    ev.preventDefault();
-    const fromX = m.world_x;
-    const fromY = m.world_y;
-    ctx.dragId = id;
-    map.dragPan.disable();
-    hoverPopup.remove();
-    map.getCanvas().style.cursor = "grabbing";
-    const toLL = (e: MouseEvent) => {
-      const r = map.getCanvas().getBoundingClientRect();
-      return map.unproject([e.clientX - r.left, e.clientY - r.top]);
-    };
-    const onMove = (e: MouseEvent) => {
-      const ll = toLL(e);
-      ctx.ui.shiftMarkerArea(m, ll.lng, ll.lat);
-      m.world_x = ll.lng;
-      m.world_y = ll.lat;
-      ctx.ui.redrawMarkersOnly();
-    };
-    // Erst der nächste Klick setzt den Marker ab (Escape bricht ab); dieser Klick selbst gehört nicht der Karte.
-    const finish = () => {
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("click", onClick, true);
-      document.removeEventListener("keydown", onKey, true);
-      ctx.dragId = null;
-      if (ctx.mode === "move") map.dragPan.enable();
-      map.getCanvas().style.cursor = ctx.ui.modeCursor();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      finish();
-      ctx.ui.shiftMarkerArea(m, fromX, fromY);
-      m.world_x = fromX;
-      m.world_y = fromY;
-      ctx.ui.redrawMarkersOnly();
-    };
-    const onClick = (e: MouseEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
-      finish();
-      const ll = toLL(e);
-      socket.send({ type: "marker.move", id, world_x: ll.lng, world_y: ll.lat });
-      ctx.ui.pushCmd({
-        undo: () => socket.send({ type: "marker.move", id, world_x: fromX, world_y: fromY }),
-        redo: () => socket.send({ type: "marker.move", id, world_x: ll.lng, world_y: ll.lat }),
-      });
-    };
-    document.addEventListener("mousemove", onMove, { signal: sig });
-    document.addEventListener("keydown", onKey, { capture: true, signal: sig });
-    setTimeout(() => document.addEventListener("click", onClick, { capture: true, signal: sig }), 0);
-  };
-  const showHover = (e: maplibregl.MapLayerMouseEvent) => {
-    if (ctx.dragId) return;
-    const id = e.features?.[0]?.properties?.id as string | undefined;
-    const m = id ? markers.get(id) : undefined;
-    // Komplett ausgeblendete Marker (Opacity 0 — fremde Phase/Ebene/Channel) zeigen
-    // keine Hover-Info, auch wenn ihre Trefferfläche noch da ist.
-    if (!m || phaseOpacity(m) <= 0) return;
-    window.clearTimeout(hoverHideTimer);
-    ctx.hoverMarkerId = m.id;
-    map.getCanvas().style.cursor = "pointer";
+  const selPopup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, focusAfterOpen: false, offset: 21, maxWidth: "min(36rem, 92vw)", className: "mk-popup ws-palette" });
+  let selId: string | null = null;
+  const buildMenu = (m: Marker): HTMLElement => {
     const info = ctx.showMarkerInfo ? markerInfoText(m.sidc) : "";
     // setDOMContent statt setHTML: keine HTML-Zeichenkette -> kein Sanitizer-Pfad,
     // Werte landen ausschließlich als textContent.
@@ -164,78 +150,147 @@ export function initMarkers(ctx: PlanCtx): void {
     tip.className = "mk-tip";
     const b = document.createElement("b");
     b.textContent = markerLabel(m) || "—";
-    tip.append(b, document.createElement("br"));
+    b.className = "mk-tip-title";
+    // Infokarte; die Aktionen schweben als runde Knöpfe daneben (wie bei Punkten und Linien)
+    const card = document.createElement("div");
+    card.className = "mk-tip-card";
+    card.append(b);
+    tip.append(card);
     const lyName = ctx.tacLayers.find((l) => l.id === m.layer_id)?.name;
-    for (const [k, v] of [
-      ...(lyName ? [[t("wiz.layer"), lyName]] : []),
-      [t("marker.author"), m.author || "—"],
-      [t("phase.assign"), phaseNameOf(m.phase_id)],
-    ] as [string, string][]) {
-      tip.append(`${k}: ${v}`, document.createElement("br"));
-    }
+    appendTipRows(card, [
+      ...(lyName ? [{ ic: "layers", label: t("wiz.layer"), value: lyName }] : []),
+      { ic: "user", label: t("marker.author"), value: m.author || "—" },
+      { ic: "clock", label: t("phase.assign"), value: phaseNameOf(m.phase_id) },
+    ]);
     if (info) {
       const d = document.createElement("div");
       d.className = "mk-tip-info";
       d.textContent = info;
-      tip.append(d);
+      card.append(d);
     }
-    // Aktions-Icons: Löschen · Verschieben · Bearbeiten
+    // Runde Knöpfe am ausgewählten Marker: Info (Karte nur beim Hover auf „i“) · Bearbeiten · Löschen; verschoben wird durch Ziehen
+    tip.classList.add("mk-tip-compact");
+    const acts = document.createElement("div");
+    acts.className = "mk-acts";
+    const mkBtn = (ic: string, title: string, ok: boolean, cls = ""): HTMLButtonElement => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `icon-btn ${cls}`.trim();
+      b.title = title;
+      b.disabled = !ok;
+      b.innerHTML = icon(ic, 16);
+      return b;
+    };
+    const inf = mkBtn("info", t("common.info"), true, "mk-act-info");
+    inf.setAttribute("aria-expanded", "false");
+    const setInfo = (on: boolean) => {
+      tip.classList.toggle("info-on", on);
+      inf.setAttribute("aria-expanded", String(on));
+    };
+    inf.addEventListener("mouseenter", () => setInfo(true));
+    inf.addEventListener("mouseleave", () => setInfo(false));
+    inf.addEventListener("focus", () => setInfo(true));
+    inf.addEventListener("blur", () => setInfo(false));
+    acts.append(inf);
+    tip.append(acts);
     if (!m.released) {
-      const acts = document.createElement("div");
-      acts.className = "mk-acts";
-      const mkBtn = (ic: string, title: string, ok: boolean, cls = ""): HTMLButtonElement => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = `icon-btn ${cls}`.trim();
-        b.title = title;
-        b.disabled = !ok;
-        b.innerHTML = icon(ic, 16);
-        return b;
-      };
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
-      const mv = mkBtn("markerMove", t("tool.markermove"), caps.move && !m.locked);
-      const ed = mkBtn("edit", t("common.rename"), caps.move);
+      const ed = mkBtn("settings", t("common.edit"), caps.move);
       del.addEventListener("click", async () => {
-        hideHoverNow();
+        selectMarker(null);
         if (!(await confirmDialog(t("marker.confirmDelete"), { danger: true, trash: true }))) return;
-        socket.send({ type: "marker.delete", id: m.id });
+        for (const x of chainOf(m)) socket.send({ type: "marker.delete", id: x.id });
       });
-      mv.addEventListener("click", (ev) => startIconDrag(m.id, ev));
       ed.addEventListener("click", () => {
-        hideHoverNow();
+        selectMarker(null);
         void openEditPanel(m);
       });
-      acts.append(del, mv, ed);
-      tip.append(acts);
+      acts.append(ed, del);
     }
-    tip.addEventListener("mouseenter", () => window.clearTimeout(hoverHideTimer));
-    tip.addEventListener("mouseleave", () => hideHover());
-    window.clearTimeout(hoverHideTimer);
-    hoverPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(tip).addTo(map);
+    return tip;
   };
-  const hideHoverNow = () => {
-    window.clearTimeout(hoverHideTimer);
-    ctx.hoverMarkerId = null;
-    map.getCanvas().style.cursor = ctx.ui.modeCursor(); // nicht hart auf Default zurück
-    hoverPopup.remove();
+  // Auswahlrahmen: dezente goldene Umrandung um das Symbol (ohne Text), Größe und Drehung wie das Symbol
+  const ringEl = document.createElement("div");
+  ringEl.className = "mk-sel-ring ws-palette"; // Gold der Arbeitsfläche
+  const selRing = new maplibregl.Marker({ element: ringEl, rotationAlignment: "viewport", pitchAlignment: "viewport" });
+  const placeRing = (m: Marker): void => {
+    const f = map.querySourceFeatures("markers", { filter: ["==", ["get", "id"], m.id] })[0];
+    const pr = f?.properties ?? {};
+    const img = pr.icon && !pr.dot && !pr.istext ? map.getImage(String(pr.icon)) : null;
+    const k = 0.8 * Number(pr.scale ?? 1);
+    // Symbolgröße in CSS-Pixeln; ohne Bild (Punkt-/Text-Marker) ein kleiner Kreis
+    const w = img ? (img.data.width / img.pixelRatio) * k : 18;
+    const h = img ? (img.data.height / img.pixelRatio) * k : 18;
+    ringEl.style.width = `${Math.round(w + 4)}px`;
+    ringEl.style.height = `${Math.round(h + 4)}px`;
+    ringEl.classList.toggle("round", !img);
+    selRing.setLngLat([m.world_x, m.world_y]).setRotation(Number(pr.rot ?? 0)).addTo(map);
   };
-  // verzögert, damit der Zeiger vom Marker aufs Popup (mit den Icons) wandern kann
-  const hideHover = () => {
-    window.clearTimeout(hoverHideTimer);
-    hoverHideTimer = window.setTimeout(hideHoverNow, 350);
-  };
-  for (const ly of ["marker-icon", "marker-dot", "marker-textmark"]) {
-    map.on("mouseenter", ly, showHover);
-    map.on("mouseleave", ly, hideHover);
+  function selectMarker(id: string | null): void {
+    const m = id ? markers.get(id) : undefined;
+    selId = m ? m.id : null;
+    if (!m) {
+      selPopup.remove();
+      selRing.remove();
+      return;
+    }
+    // Immer nur ein ausgewähltes Element: Punkt/Linie/Fläche abwählen (der Marker-Klick erreicht den Karten-Klick nicht)
+    if (ctx.editStrokeId) ctx.ui.setEditStroke(null);
+    if (ctx.editAreaId) ctx.ui.setEditArea(null);
+    selPopup.setLngLat([m.world_x, m.world_y]).setDOMContent(buildMenu(m)).addTo(map);
+    placeRing(m);
+  }
+  // Marker verschoben (auch von anderen), gelöscht oder ausgeblendet: Menü nachführen
+  map.on("sourcedata", (e) => {
+    if (!selId || e.sourceId !== "markers" || ctx.dragId) return;
+    const m = markers.get(selId);
+    if (!m || phaseOpacity(m) <= 0) selectMarker(null);
+    else {
+      selPopup.setLngLat([m.world_x, m.world_y]);
+      placeRing(m);
+    }
+  });
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !selId) return;
+      const tg = e.target;
+      if (tg instanceof Element && tg.closest("input, textarea, select, [contenteditable]")) return;
+      selectMarker(null);
+    },
+    { signal: sig },
+  );
+  // Hover: nur Zeiger und Ziel für Tastenkürzel (Kopieren, Info …), kein Menü
+  for (const ly of HIT_LAYERS) {
+    map.on("mouseenter", ly, (e: maplibregl.MapLayerMouseEvent) => {
+      if (ctx.dragId) return;
+      const id = e.features?.[0]?.properties?.id as string | undefined;
+      const m = id ? markers.get(id) : undefined;
+      if (!m || phaseOpacity(m) <= 0) return;
+      ctx.hoverMarkerId = m.id;
+      map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", ly, (e: maplibregl.MapLayerMouseEvent) => {
+      // Beim Wechsel zwischen überlappenden Teilen (Fläche → Beschriftung) bleibt der Marker aktiv
+      const still = hitMarkerAt(e.point);
+      if (still) {
+        ctx.hoverMarkerId = still.id;
+        return;
+      }
+      ctx.hoverMarkerId = null;
+      if (!ctx.dragId) map.getCanvas().style.cursor = ctx.ui.modeCursor();
+    });
   }
 
   // Marker ziehen: im Modus "markermove" (linke Taste) ODER im Karten-Modus mit
   // gehaltener mittlerer Maustaste.
   const onMarkerMouseDown = (e: maplibregl.MapLayerMouseEvent) => {
+    if (onLineOnly(e)) return;
     const midBtn = e.originalEvent.button === 1;
-    const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && midBtn));
-    if (!wantDrag) return;
     const id = e.features?.[0]?.properties?.id as string;
+    const leftOnSel = e.originalEvent.button === 0 && !!id && id === selId;
+    const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && (midBtn || leftOnSel)));
+    if (!wantDrag) return;
     const m = id ? markers.get(id) : undefined;
     if (!m || m.locked) return;
     e.preventDefault();
@@ -245,9 +300,17 @@ export function initMarkers(ctx: PlanCtx): void {
     ctx.dragId = id;
     map.dragPan.disable();
     map.getCanvas().style.cursor = "grabbing";
+    let moved = false;
     const onMove = (ev: maplibregl.MapMouseEvent) => {
       const mm = markers.get(ctx.dragId!);
       if (!mm) return;
+      if (!moved) {
+        moved = true;
+        if (selId === mm.id) {
+          selPopup.remove();
+          selRing.remove();
+        }
+      }
       ctx.ui.shiftMarkerArea(mm, ev.lngLat.lng, ev.lngLat.lat);
       mm.world_x = ev.lngLat.lng;
       mm.world_y = ev.lngLat.lat;
@@ -261,7 +324,12 @@ export function initMarkers(ctx: PlanCtx): void {
       setTimeout(() => (suppressClick = false), 0);
       if (ctx.mode === "move") map.dragPan.enable();
       map.getCanvas().style.cursor = ctx.ui.modeCursor();
-      if (finished) {
+      // Menü und Rahmen erst wieder zeigen, wenn die Karte den Marker an der neuen Lage gezeichnet hat
+      if (finished && selId === finished) {
+        if (moved) afterDraw(map, () => selId === finished && !ctx.dragId && selectMarker(finished));
+        else selectMarker(finished);
+      }
+      if (finished && moved) {
         const cr = map.getCanvas().getBoundingClientRect();
         const ll = map.unproject([ev.clientX - cr.left, ev.clientY - cr.top]);
         const ax = ll.lng;
@@ -277,13 +345,14 @@ export function initMarkers(ctx: PlanCtx): void {
     // document statt map: Loslassen außerhalb der Karte darf dragId nicht hängen lassen
     document.addEventListener("mouseup", onUp, { once: true, signal: sig });
   };
-  map.on("mousedown", "marker-icon", onMarkerMouseDown);
-  map.on("mousedown", "marker-dot", onMarkerMouseDown);
-  map.on("mousedown", "marker-textmark", onMarkerMouseDown);
+  {
+    const h = onePerEvent(onMarkerMouseDown);
+    for (const ly of HIT_LAYERS) map.on("mousedown", ly, h);
+  }
   // Rechte Taste auf einem Marker halten und die Maus bewegen: Marker dreht sich um sich selbst
   // (ein eventueller Bereich bleibt stehen). Funktioniert für alle Marker, auch Text-Marker.
   const onMarkerRotateDown = (e: maplibregl.MapLayerMouseEvent) => {
-    if (e.originalEvent.button !== 2 || !caps.move || ctx.mode !== "move") return;
+    if (e.originalEvent.button !== 2 || !caps.move || ctx.mode !== "move" || onLineOnly(e)) return;
     const id = e.features?.[0]?.properties?.id as string;
     const m = id ? markers.get(id) : undefined;
     if (!m || m.locked) return;
@@ -301,7 +370,6 @@ export function initMarkers(ctx: PlanCtx): void {
     map.dragRotate.disable();
     map.dragPan.disable();
     map.getCanvas().style.cursor = "alias";
-    hoverPopup.remove();
     const onMove = (ev: MouseEvent) => {
       if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
       moved = true;
@@ -329,7 +397,10 @@ export function initMarkers(ctx: PlanCtx): void {
     document.addEventListener("mouseup", onUp, { once: true, signal: sig });
   };
   let suppressCtx = false;
-  for (const ly of ["marker-icon", "marker-dot", "marker-textmark"]) map.on("mousedown", ly, onMarkerRotateDown);
+  {
+    const h = onePerEvent(onMarkerRotateDown);
+    for (const ly of HIT_LAYERS) map.on("mousedown", ly, h);
+  }
   map.getCanvas().addEventListener("contextmenu", (ev) => suppressCtx && ev.preventDefault());
   // Mittelklick auf dem Canvas nie als Browser-Autoscroll interpretieren
   map.getCanvas().addEventListener("mousedown", (ev) => {
@@ -373,12 +444,19 @@ export function initMarkers(ctx: PlanCtx): void {
     });
   }
   // ── Marker-Edit-Panel (zentriertes Fenster, Klick außerhalb schließt) ──
+  const chainOf = (m: Marker): Marker[] => markerChain(markers, m);
+  /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
+   * Position und Icon-Drehung bleiben je Punkt. */
+  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
+
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
     if (isMB) await ctx.ui.ensureOrbatCache();
     root.querySelector("#editModal")?.remove(); // Doppelklick: zweiter Aufruf ist während des await dazugekommen
     const m0 = { ...m }; // Stand beim Öffnen des Formulars
-    const orbatNodeOpts = isMB
+    // ORBAT-Verknüpfung nur bei Einheiten-/Gerätesymbolen; bestehende Verknüpfung bleibt lösbar
+    const showOrbat = isMB && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
+    const orbatNodeOpts = showOrbat
       ? ctx.planOrbatCache
           .flatMap((o) => (o.nodes ?? []).map((n) => ({ id: n.id, label: `${o.name} · ${n.name}` })))
       : [];
@@ -388,127 +466,187 @@ export function initMarkers(ctx: PlanCtx): void {
     const p = document.createElement("div");
     p.className = "edit-panel";
 
-    // Advanced: Modifikatoren des Markers aus dem SIDC lesen + bearbeiten
-    const subCat = subCatBySidc.get(m.sidc.slice(4, 6) + m.sidc.slice(10, 16));
-    const modDefs = subCat && modCat ? modCat[subCat] : null;
-    const MOD_KEY: Record<string, keyof SidcModifiers> = { modifier1: "m1", modifier2: "m2", modifier3: "m3", modifier4: "m4" };
-    const MOD_LBL: Record<string, string> = {
-      modifier1: t("wiz.modifier1"), modifier2: t("wiz.modifier2"), modifier3: t("wiz.modifier3"), modifier4: t("wiz.modifier4"),
-    };
-    const curMods: SidcModifiers = {
-      m4: Number(m.sidc[6]) || 0,
-      m3: Number(m.sidc[7]) || 0,
-      m1: Number(m.sidc.slice(16, 18)) || 0,
-      m2: Number(m.sidc.slice(18, 20)) || 0,
-    };
-    const advHtml =
-      modDefs && ["modifier1", "modifier2", "modifier3", "modifier4"].some((g) => (modDefs[g] ?? []).length)
-        ? `<details class="edit-adv"><summary title="${t("tip.mk.mods")}">${t("wiz.advanced")}</summary>` +
-          ["modifier1", "modifier2", "modifier3", "modifier4"]
-            .filter((g) => (modDefs[g] ?? []).length)
-            .map((g) => {
-              const key = MOD_KEY[g];
-              const cur = curMods[key] ?? 0;
-              return `<label>${MOD_LBL[g]}</label><select data-mod="${key}" aria-label="${MOD_LBL[g]}"><option value="0">—</option>${modDefs[g]
-                .map((o) => `<option value="${o.code}" ${o.code === cur ? "selected" : ""}>${esc(o.description)}</option>`)
-                .join("")}</select>`;
-            })
-            .join("") +
-          `</details>`
-        : "";
+    // Symbol, Modifikatoren, Größenordnung, Richtung: im Baukasten (Marker-Ansicht von „Marker setzen“)
+    const advHtml = isTextMarker(m.sidc)
+      ? ""
+      : `<section class="mke-sec"><h3>${t("wz.tab.symbol")}</h3><button type="button" class="mke-builder" data-tobuilder title="${t("tip.mk.toBuilder")}">${icon("edit", 14)}<span>${t("mke.toBuilder")}</span>${icon("chevron", 14)}</button></section>`;
 
+    const chain = chainOf(m);
+    // Linienhafte Führungszeichen (Phase Line …): Farbe = Linienfarbe (Strich am Symbol + Verbindungslinie)
+    const isLineCm = markerLabelCategory(m.sidc) === "line";
+    const chainLineColor = chain[0]?.line_color ?? -1;
+    const tintDefault = isTextMarker(m.sidc)
+      ? "#e6e9ee"
+      : isLineCm
+        ? chainLineColor === -1 ? "#000000" : packedToHex(chainLineColor)
+        : "#000000";
+    const tintLbl = isTextMarker(m.sidc) ? t("marker.textColor") : isLineCm ? t("marker.lineColor") : t("marker.color");
+    const scalePct = Math.round((m.scale ?? 1) * 100);
+    p.classList.add("mk-edit", "ws-palette");
+    p.setAttribute("role", "dialog");
+    p.setAttribute("aria-label", t("marker.heading"));
     p.innerHTML = `
-      <div class="fav-head"><img class="edit-ico" src="${esc(iconSrc(m.sidc))}" width="26" height="26" data-hide-on-error/> ${t("marker.heading")}</div>
-      <label>${t("marker.unitText")}</label><input data-unit value="${esc(m.unit_text)}" aria-label="${t("marker.unitText")}" title="${t("tip.mk.unit")}" />
-      <label>${t("marker.aiText")}</label><input data-ai value="${esc(m.ai_text)}" aria-label="${t("marker.aiText")}" title="${t("tip.mk.ai")}" />
-      <label>${t("marker.iconRot")}</label><input data-rot type="number" value="${m.icon_rotation || 0}" aria-label="${t("marker.iconRot")}" title="${t("tip.mk.rot")}" />
-      <label>${isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color")}</label>
-      <div class="row"><input type="color" data-tint value="${esc(m.tint || (isTextMarker(m.sidc) ? "#e6e9ee" : "#000000"))}" aria-label="${isTextMarker(m.sidc) ? t("marker.textColor") : t("marker.color")}" />
-        <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div>
-      <label class="ph-op" title="${t("tip.mk.scale")}">${t("marker.scale")}
-        <input type="range" min="25" max="300" step="5" data-mscale value="${Math.round((m.scale ?? 1) * 100)}" />
-        <span data-mscalev>${Math.round((m.scale ?? 1) * 100)}%</span></label>
-      <label>${t("phase.assign")}</label>
-      <select data-phase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">
-        ${selectablePhases()
-          .map(
-            (ph) =>
-              `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-          )
-          .join("")}
-      </select>
-      <label>${t("phase.extra")}</label>
-      ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id)}
-      <label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.tacLayers, m.layer_id)}
-      <label class="chk" title="${t("tip.mk.lock")}"><input type="checkbox" data-lock ${m.locked ? "checked" : ""}/> <span>${t("marker.locked")}</span></label>
-      ${
-        isMB
-          ? `<label>${t("orbat.nodeLink")}</label>
-             <select data-onode title="${t("tip.mk.onode")}" aria-label="${t("orbat.nodeLink")}">
-               <option value="">${t("orbat.nodeNone")}</option>
-               ${orbatNodeOpts
-                 .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
-                 .join("")}
-             </select>
-             <label>${t("orbat.markerStrength")}</label>
-             <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" title="${t("tip.mk.ostr")}" />`
-          : ""
-      }
+      <div class="mke-head">
+        <img class="edit-ico" src="${esc(iconSrc(m.sidc))}" width="28" height="28" alt="" data-hide-on-error/>
+        <strong>${t("marker.heading")}</strong>
+        <button type="button" class="icon-btn mke-x" data-close title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
+      </div>
+      <div class="mke-tabs" role="tablist" aria-label="${t("marker.heading")}">
+        <button type="button" role="tab" id="mke-tab-gen" aria-controls="mke-pane-gen" aria-selected="true" data-mtab="gen">${t("mke.tab.general")}</button>
+        <button type="button" role="tab" id="mke-tab-asg" aria-controls="mke-pane-asg" aria-selected="false" tabindex="-1" data-mtab="asg">${t("mke.sec.assign")}</button>
+      </div>
+      <div class="mke-panes">
+      <div class="mke-pane" role="tabpanel" id="mke-pane-gen" aria-labelledby="mke-tab-gen" data-mpane="gen">
+      ${chain.length > 1 ? `<p class="mke-note">${icon("line", 14)} ${t("marker.chainNote").replace("{n}", String(chain.length))}</p>` : ""}
+      <section class="mke-sec">
+        <h3>${t("mke.sec.label")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f"><label>${t("marker.unitText")}</label><input data-unit value="${esc(m.unit_text)}" aria-label="${t("marker.unitText")}" title="${t("tip.mk.unit")}" /></div>
+          <div class="mke-f"><label>${t("marker.aiText")}</label><input data-ai value="${esc(m.ai_text)}" aria-label="${t("marker.aiText")}" title="${t("tip.mk.ai")}" /></div>
+        </div>
+      </section>
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-grid">
+          <div class="mke-f"><label>${tintLbl}</label>
+            <div class="mke-color"><input type="color" data-tint value="${esc(m.tint || tintDefault)}" aria-label="${tintLbl}" />
+              <button type="button" data-tint-reset title="${t("tip.mk.colorReset")}">${t("marker.colorReset")}</button></div></div>
+          <div class="mke-f"><label>${t("marker.iconRot")}</label>
+            <div class="mke-unit"><input data-rot type="number" value="${m.icon_rotation || 0}" aria-label="${t("marker.iconRot")}" title="${t("tip.mk.rot")}" /><span>°</span></div></div>
+        </div>
+        <div class="mke-f" title="${t("tip.mk.scale")}"><label>${t("marker.scale")}</label>
+          <div class="mke-range"><input type="range" min="25" max="300" step="5" data-mscale value="${scalePct}" aria-label="${t("marker.scale")}" />
+            <span data-mscalev>${scalePct}%</span></div></div>
+        <label class="chk mke-lock" title="${t("tip.mk.lock")}"><input type="checkbox" class="sw" role="switch" data-lock ${m.locked ? "checked" : ""}/> <span>${icon("lock", 14)} ${t("marker.locked")}</span></label>
+        ${isTextMarker(m.sidc) ? "" : `<label class="chk mke-lock" title="${t("tip.wiz.ts")}"><input type="checkbox" class="sw" role="switch" data-ts ${m.timestamp_visible !== false ? "checked" : ""}/> <span>${icon("clock", 14)} ${t("wiz.timestamp")}</span></label>`}
+      </section>
       ${advHtml}
+      </div>
+      <div class="mke-pane" role="tabpanel" id="mke-pane-asg" aria-labelledby="mke-tab-asg" data-mpane="asg" hidden>
+      <section class="mke-sec">
+        <div class="mke-grid">
+          <div class="mke-f"><label>${t("phase.assign")}</label>
+            <select data-phase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">
+              ${selectablePhases()
+                .map(
+                  (ph) =>
+                    `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                )
+                .join("")}
+            </select></div>
+          <div class="mke-f"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-layer", ctx.tacLayers, m.layer_id)}</div>
+        </div>
+        <div class="mke-f"><label>${t("phase.extra")}</label>
+          ${phaseMultiHtml("data-xphases", samePlanePhases(m.phase_id), m.extra_phase_ids ?? [], m.phase_id, true)}</div>
+        ${
+          showOrbat
+            ? `<div class="mke-grid mke-grid-orbat">
+                 <div class="mke-f"><label>${t("orbat.nodeLink")}</label>
+                   <select data-onode title="${t("tip.mk.onode")}" aria-label="${t("orbat.nodeLink")}">
+                     <option value="">${t("orbat.nodeNone")}</option>
+                     ${orbatNodeOpts
+                       .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
+                       .join("")}
+                   </select></div>
+                 <div class="mke-f" data-ostr-f ${m.orbat_node_id ? "" : "hidden"}><label>${t("orbat.markerStrength")}</label>
+                   <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" aria-describedby="mke-ostr-hint" title="${t("tip.mk.ostr")}" /></div>
+               </div>
+               <p class="mke-hint" id="mke-ostr-hint" data-ostr-hint ${m.orbat_node_id ? "" : "hidden"}>${t("orbat.strengthHint")}</p>`
+            : ""
+        }
+      </section>
       ${
         ctx.ui.canEditArea(m)
-          ? `<button type="button" data-area title="${t("area.markerHint")}">${icon("line", 14)} ${t(m.area ? "area.edit" : "area.draw")}</button>`
+          ? `<button type="button" class="mke-area" data-area title="${t("area.markerHint")}">${icon("line", 14)} ${t(m.area ? "area.edit" : "area.draw")}</button>`
           : ""
       }
-      <div class="row">
-        <button class="primary" data-apply>${t("common.apply")}</button>
-        <button data-fav title="${t("tip.mk.fav")}">${t("fav.add")}</button>
-        <button data-clone title="${t("tip.mk.clone")}">${t("marker.clone")}</button>
-        <button class="danger" data-del>${icon("trash", 14)} ${t("common.delete")}</button>
+      </div>
+      </div>
+      <div class="mke-foot">
+        <button type="button" class="icon-btn mke-del" data-del title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("trash", 16)}</button>
+        <span class="grow"></span>
+        <button type="button" data-fav title="${t("tip.mk.fav")}">${t("fav.add")}</button>
+        <button type="button" data-clone title="${t("tip.mk.clone")}">${t("marker.clone")}</button>
+        <button type="button" class="primary" data-apply>${t("common.apply")}</button>
       </div>`;
     back.appendChild(p);
 
-    const readModSel = (): SidcModifiers => {
-      const s: SidcModifiers = {};
-      p.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) => {
-        // 0 = "kein Modifikator" muss die SIDC-Stelle aktiv zurücksetzen, nicht ignorieren
-        s[sel.dataset.mod as keyof SidcModifiers] = Number(sel.value) || 0;
-      });
-      return s;
-    };
-    const nextSidc = () => withModifiers(m.sidc, readModSel());
+    // Ergebnis aus dem Baukasten: wird erst mit „Übernehmen“ gespeichert
+    let pendingSidc: string | null = null;
+    let pendingDir: number | null = null;
+    const nextSidc = () => pendingSidc ?? m.sidc;
     let tint = m.tint || "";
     const tintIn = p.querySelector<HTMLInputElement>("[data-tint]")!;
     const refreshIco = () => {
-      p.querySelector<HTMLImageElement>(".edit-ico")!.src = iconSrc(nextSidc(), 28, tint || undefined);
+      const ico = p.querySelector<HTMLImageElement>(".edit-ico")!;
+      const sidc = nextSidc();
+      const want = tint;
+      delete ico.dataset.msFallback; // neues Symbol: milsymbol-Ersatz darf wieder greifen
+      ico.src = iconSrc(sidc, 28, want || undefined);
+      // milsymbol kennt nicht jedes Zeichen (z. B. Phase Line) → dann das PNG selbst einfärben
+      if (want && !ico.src.startsWith("data:"))
+        void tintedPngSrc(sidc, want).then((src) => {
+          if (src && tint === want) ico.src = src;
+        });
     };
     tintIn.addEventListener("input", () => {
       tint = tintIn.value;
       refreshIco();
     });
     p.querySelector("[data-tint-reset]")!.addEventListener("click", () => {
-      tint = "";
-      tintIn.value = isTextMarker(m.sidc) ? "#e6e9ee" : "#000000";
+      // Linien-Zeichen: Standard = schwarz (Strich und Verbindungslinie), sonst eigene Farbe entfernen
+      tint = isLineCm ? "#000000" : "";
+      tintIn.value = isLineCm ? "#000000" : tintDefault;
       refreshIco();
     });
-    p.querySelectorAll<HTMLSelectElement>("[data-mod]").forEach((sel) =>
-      sel.addEventListener("change", refreshIco),
-    );
-    if (tint) refreshIco();
+    p.querySelector("[data-tobuilder]")?.addEventListener("click", () => {
+      const unitIn = p.querySelector<HTMLInputElement>("[data-unit]")!;
+      const aiIn = p.querySelector<HTMLInputElement>("[data-ai]")!;
+      void openWizard(
+        root,
+        (tpl) => {
+          pendingSidc = tpl.sidc;
+          pendingDir = tpl.rotation_degrees;
+          unitIn.value = tpl.unit_text;
+          aiIn.value = tpl.ai_text;
+          refreshIco();
+        },
+        { edit: { sidc: nextSidc(), unit_text: unitIn.value, ai_text: aiIn.value, rotation_degrees: pendingDir ?? m.rotation_degrees ?? -1 } },
+        t("common.apply"),
+      );
+    });
+    refreshIco();
     root.appendChild(back);
+    {
+      wireEditTabs(p); // Allgemein | Zuordnung, Höhe bleibt beim Wechsel gleich
+    }
+    {
+      // Stärke erst zeigen, wenn ein ORBAT-Knoten gewählt ist
+      const on = p.querySelector<HTMLSelectElement>("[data-onode]");
+      on?.addEventListener("change", () => {
+        const off = !on.value;
+        p.querySelector<HTMLElement>("[data-ostr-f]")!.hidden = off;
+        p.querySelector<HTMLElement>("[data-ostr-hint]")!.hidden = off;
+      });
+    }
     {
       const phSel = p.querySelector<HTMLSelectElement>("[data-phase]")!;
       phSel.addEventListener("change", () => {
         const host = p.querySelector<HTMLElement>("[data-xphases]");
         if (!host) return;
         const cur = readPhaseMulti(p, "data-xphases");
-        host.outerHTML = phaseMultiHtml("data-xphases", samePlanePhases(phSel.value || null), cur, phSel.value || null);
+        host.outerHTML = phaseMultiHtml("data-xphases", samePlanePhases(phSel.value || null), cur, phSel.value || null, true);
       });
     }
     {
       const ms = p.querySelector<HTMLInputElement>("[data-mscale]")!;
       const mv = p.querySelector<HTMLSpanElement>("[data-mscalev]")!;
-      ms.addEventListener("input", () => (mv.textContent = `${ms.value}%`));
+      const fill = () => {
+        mv.textContent = `${ms.value}%`;
+        ms.style.setProperty("--rb-fill", `${((Number(ms.value) - 25) / (300 - 25)) * 100}%`);
+      };
+      ms.addEventListener("input", fill);
+      fill();
     }
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
@@ -520,6 +658,7 @@ export function initMarkers(ctx: PlanCtx): void {
     back.addEventListener("mousedown", (e) => {
       if (e.target === back) close();
     });
+    p.querySelector("[data-close]")?.addEventListener("click", () => close());
     document.addEventListener("keydown", onEsc, { signal: sig });
     p.querySelector("[data-apply]")!.addEventListener("click", () => {
       const data: Record<string, unknown> = {
@@ -533,8 +672,12 @@ export function initMarkers(ctx: PlanCtx): void {
         extra_phase_ids: readPhaseMulti(p, "data-xphases"),
         scale: Math.max(0.25, Math.min(3, Number(p.querySelector<HTMLInputElement>("[data-mscale]")!.value) / 100 || 1)),
         tint,
-        ...(modDefs ? { sidc: nextSidc() } : {}),
-        ...(isMB
+        ...(p.querySelector("[data-ts]") ? { timestamp_visible: p.querySelector<HTMLInputElement>("[data-ts]")!.checked } : {}),
+        // Linienfarbe gilt auch für die Verbindungslinie; ohne eigene Farbe bleibt die beim Zeichnen gewählte
+        ...(isLineCm ? { line_color: tint ? hexToPacked(tint) : chainLineColor } : {}),
+        ...(pendingSidc ? { sidc: pendingSidc } : {}),
+        ...(pendingDir !== null ? { rotation_degrees: pendingDir } : {}),
+        ...(showOrbat
           ? {
               orbat_node_id: p.querySelector<HTMLSelectElement>("[data-onode]")!.value || null,
               orbat_strength: Math.max(1, Number(p.querySelector<HTMLInputElement>("[data-ostr]")!.value) || 1),
@@ -542,34 +685,40 @@ export function initMarkers(ctx: PlanCtx): void {
           : {}),
       };
       const wantLock = p.querySelector<HTMLInputElement>("[data-lock]")!.checked;
-      const mid = m.id;
       // Nur Felder senden, die im Formular tatsächlich geändert wurden (m0 = Stand beim Öffnen) —
       // sonst überschreibt "Übernehmen" zwischenzeitliche Änderungen anderer Spieler mit dem alten Stand.
       const norm = (v: unknown): string => JSON.stringify(v === "" || v === undefined ? null : v);
       const m0r = m0 as unknown as Record<string, unknown>;
-      for (const k of Object.keys(data)) if (norm(data[k]) === norm(m0r[k])) delete data[k];
+      const changed = Object.keys(data).filter((k) => norm(data[k]) !== norm(m0r[k]));
       const lockChanged = wantLock !== !!m0.locked;
-      if (!Object.keys(data).length && !lockChanged) {
+      // Marker-Linie (Phase Line): gemeinsame Felder an ALLE Punkte, damit Beschriftung,
+      // Phase usw. nie auseinanderlaufen — auch bisher abweichende Punkte werden angeglichen.
+      type Step = { id: string; data: Record<string, unknown>; before: Record<string, unknown>; lock?: [boolean, boolean] };
+      const steps: Step[] = [];
+      for (const x of chain) {
+        const cur = (markers.get(x.id) ?? x) as unknown as Record<string, unknown>;
+        const d: Record<string, unknown> = {};
+        if (x.id === m.id) for (const k of changed) d[k] = data[k];
+        else for (const k of CHAIN_SHARED) if (k in data && norm(data[k]) !== norm(cur[k])) d[k] = data[k];
+        const before: Record<string, unknown> = {};
+        for (const k of Object.keys(d)) before[k] = cur[k];
+        const lk: [boolean, boolean] | undefined =
+          lockChanged || (chain.length > 1 && !!cur.locked !== wantLock) ? [!!cur.locked, wantLock] : undefined;
+        if (Object.keys(d).length || lk) steps.push({ id: x.id, data: d, before, lock: lk });
+      }
+      if (!steps.length) {
         close();
         return;
       }
-      // Undo-Basis = aktueller Stand (nicht der beim Öffnen gemerkte)
-      const curM = (markers.get(mid) ?? m) as unknown as Record<string, unknown>;
-      const beforeData: Record<string, unknown> = {};
-      for (const k of Object.keys(data)) beforeData[k] = curM[k];
-      const beforeLock = !!curM.locked;
-      if (Object.keys(data).length) socket.send({ type: "marker.modify", id: mid, data });
-      if (lockChanged) socket.send({ type: "marker.lock", id: mid, locked: wantLock });
-      ctx.ui.pushCmd({
-        undo: () => {
-          if (Object.keys(beforeData).length) socket.send({ type: "marker.modify", id: mid, data: beforeData });
-          if (lockChanged) socket.send({ type: "marker.lock", id: mid, locked: beforeLock });
-        },
-        redo: () => {
-          if (Object.keys(data).length) socket.send({ type: "marker.modify", id: mid, data });
-          if (lockChanged) socket.send({ type: "marker.lock", id: mid, locked: wantLock });
-        },
-      });
+      const run = (undo: boolean) => {
+        for (const st of steps) {
+          const d = undo ? st.before : st.data;
+          if (Object.keys(d).length) socket.send({ type: "marker.modify", id: st.id, data: d });
+          if (st.lock) socket.send({ type: "marker.lock", id: st.id, locked: undo ? st.lock[0] : st.lock[1] });
+        }
+      };
+      run(false);
+      ctx.ui.pushCmd({ undo: () => run(true), redo: () => run(false) });
       close();
     });
     p.querySelector("[data-area]")?.addEventListener("click", () => {
@@ -578,11 +727,21 @@ export function initMarkers(ctx: PlanCtx): void {
       else ctx.ui.startAreaDraw(m.id);
     });
     p.querySelector("[data-del]")!.addEventListener("click", () => {
-      socket.send({ type: "marker.delete", id: m.id });
+      for (const x of chain) socket.send({ type: "marker.delete", id: x.id });
       close();
     });
     p.querySelector("[data-clone]")!.addEventListener("click", () => {
       ctx.chainGroup = null;
+      // Marker-Linie: ganze Linie klonen — der Klick setzt den geöffneten Punkt, die übrigen folgen im gleichen Abstand
+      const cloneChain =
+        chain.length > 1
+          ? {
+              points: chain.map((x) => ({ dx: x.world_x - m.world_x, dy: x.world_y - m.world_y, icon_rotation: x.icon_rotation || 0 })),
+              line_color: chain[0].line_color,
+              line_width: chain[0].line_width,
+              scale: m.scale ?? 1,
+            }
+          : undefined;
       ctx.ui.setMode("place");
       ctx.awaitingPos = false;
       ctx.pending = {
@@ -597,6 +756,7 @@ export function initMarkers(ctx: PlanCtx): void {
         tint: m.tint || "",
         is_multipoint: false,
         max_line_points: 0,
+        clone_chain: cloneChain,
       };
       close();
     });
@@ -626,6 +786,11 @@ export function initMarkers(ctx: PlanCtx): void {
       const pos: [number, number] = [e.lngLat.lng, e.lngLat.lat];
       if (ctx.awaitingPos) {
         startPlaceAt(pos);
+        return;
+      }
+      if (ctx.pending?.clone_chain) {
+        placeChainClone(pos, ctx.pending);
+        ctx.ui.setMode("move");
         return;
       }
       if (ctx.pending) {

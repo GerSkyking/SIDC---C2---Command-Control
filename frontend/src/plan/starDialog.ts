@@ -7,6 +7,8 @@ import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
 import { attachMdToolbar } from "../mdtoolbar";
+import { hoverHint } from "../ui";
+import { editTabsHtml, editPaneOpen, wireEditTabs } from "./editTabs";
 import { renderMarkdown } from "../md";
 import { toast, toastError } from "../notify";
 import { DOC_TYPE_ICON, type DocType, templateContent } from "../projectTemplates";
@@ -47,8 +49,6 @@ export function initStarDialog(ctx: PlanCtx): void {
     let linkCode = "";
     const back = document.createElement("div");
     back.className = "edit-modal";
-    back.setAttribute("role", "dialog");
-    back.setAttribute("aria-modal", "true");
     const lockAttr = (ok: boolean): string => (ok ? "" : `disabled title="${esc(whyNot)}"`);
     const kindBtn = (k: Kind, ic: string, ok: boolean): string =>
       `<button type="button" class="seg-btn" data-k="${k}" ${ok ? `title="${t("tip.star." + k)}"` : lockAttr(ok)}>${icon(ic, 14)} ${t("star.kind." + k)}</button>`;
@@ -56,40 +56,61 @@ export function initStarDialog(ctx: PlanCtx): void {
       `<button type="button" class="seg-btn" data-k="doc" data-dt="${ty}" ${canProj ? `title="${t("tip.star.doc")}"` : lockAttr(canProj)}>${icon(ty ? DOC_TYPE_ICON[ty] : "notes", 14)} ${
         ty ? t("dt." + ty) : t("star.dt.other")
       }</button>`;
-    back.innerHTML = `<div class="card star-dlg" style="width:min(38rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("star.title")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <p class="muted" style="margin:.2rem 0 .5rem">${t("star.intro")}</p>
-      <div class="star-sec">${t("star.secExisting")}</div>
-      <div class="segmented star-kinds">${kindBtn("link", "link", !!proj)}</div>
-      <div class="star-sec">${t("star.secDir")}</div>
-      <div class="segmented star-kinds">${DIR_KINDS.map(dirBtn).join("")}</div>
-      <div class="star-sec">${t("star.secMore")}</div>
-      <div class="segmented star-kinds">${kindBtn("task", "check", canProj)}${kindBtn("note", "textbox", canProj)}${kindBtn("text", "edit", true)}</div>
-      ${canProj ? "" : `<p class="star-why">${icon("lock", 13)} ${esc(whyNot)}</p>`}
-      <p data-kdoc hidden class="muted" style="margin:.4rem 0 0;font-size:.78rem">${t(docSpace === "builder" ? "star.docBuilder" : "star.docPublic")}</p>
-      <div data-klink hidden>
-        <div class="row" style="margin-top:.5rem;gap:.4rem"><button type="button" data-pick>${icon("link", 14)} ${t("star.pickTarget")}</button><span data-picked class="muted">${t("star.nothingPicked")}</span></div>
+    const title0 = t("star.title");
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette star-edit" role="dialog" aria-modal="true" aria-label="${esc(title0)}">
+      <div class="mke-head">
+        <span class="mke-ic">${icon("star", 20)}</span>
+        <strong>${esc(title0)}</strong>
+        <span data-intro></span>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <label style="margin-top:.5rem" data-ltitle>${t("star.what")}</label>
-      <input data-stitle maxlength="200" placeholder="${t("star.whatPh")}"/>
-      <label style="margin-top:.5rem" data-ldesc>${t("star.happens")}</label>
-      <textarea data-sdesc rows="4" placeholder="${t("star.happensPh")}"></textarea>
-      <div data-ktask class="row" style="gap:.5rem;margin-top:.5rem;flex-wrap:wrap">
-        <label style="flex:1 1 10rem">${t("star.assignee")}<select data-sas><option value="">—</option>${assignees
-          .map((u) => `<option value="${esc(u.user_id)}">${esc(u.label)}</option>`)
-          .join("")}</select></label>
-        <label style="flex:0 1 9rem">${t("star.due")}<input type="date" data-sdue/></label>
-        <label style="flex:0 1 8rem">${t("star.prio")}<select data-sprio><option value="low">${t("star.prio.low")}</option><option value="normal" selected>${t("star.prio.normal")}</option><option value="high">${t("star.prio.high")}</option></select></label>
+      ${editTabsHtml("ste", esc(title0), [["gen", t("mke.tab.general")], ["look", t("mke.sec.look")]])}
+      <div class="mke-panes">
+      ${editPaneOpen("ste", "gen", true)}
+        <section class="mke-sec">
+          <div class="mke-f"><label>${t("star.secExisting")}</label>
+            <div class="segmented mke-seg star-kinds">${kindBtn("link", "link", !!proj)}</div></div>
+          <div class="mke-f"><label>${t("star.secDir")}</label>
+            <div class="segmented mke-seg star-kinds">${DIR_KINDS.map(dirBtn).join("")}</div></div>
+          <div class="mke-f"><label>${t("star.secMore")}</label>
+            <div class="segmented mke-seg star-kinds">${kindBtn("task", "check", canProj)}${kindBtn("note", "textbox", canProj)}${kindBtn("text", "edit", true)}</div></div>
+          ${canProj ? "" : `<p class="star-why">${icon("lock", 13)} ${esc(whyNot)}</p>`}
+        </section>
+        <section class="mke-sec">
+          <div data-klink hidden class="mke-f">
+            <div class="star-pickrow"><button type="button" data-pick>${icon("link", 14)} ${t("star.pickTarget")}</button><span data-picked class="muted">${t("star.nothingPicked")}</span></div>
+          </div>
+          <div class="mke-f"><label class="star-lbl"><span data-ltitle>${t("star.what")}</span><span data-kdoc hidden></span></label>
+            <input data-stitle maxlength="200" placeholder="${t("star.whatPh")}"/></div>
+          <div class="mke-f"><label data-ldesc>${t("star.happens")}</label>
+            <textarea data-sdesc rows="4" placeholder="${t("star.happensPh")}"></textarea></div>
+          <div data-ktask class="mke-grid star-task">
+            <div class="mke-f"><label>${t("star.assignee")}</label><select data-sas><option value="">—</option>${assignees
+              .map((u) => `<option value="${esc(u.user_id)}">${esc(u.label)}</option>`)
+              .join("")}</select></div>
+            <div class="mke-f"><label>${t("star.due")}</label><input type="date" data-sdue/></div>
+            <div class="mke-f"><label>${t("star.prio")}</label><select data-sprio><option value="low">${t("star.prio.low")}</option><option value="normal" selected>${t("star.prio.normal")}</option><option value="high">${t("star.prio.high")}</option></select></div>
+          </div>
+        </section>
       </div>
-      <label class="chk star-area-chk"><input type="checkbox" data-sarea/> ${t("area.afterCreate")}</label>
-      ${ctx.ui.starColorHtml("")}
-      ${ctx.ui.annotVisHtml({ phase_id: ctx.currentPhaseId || null, extra_phase_ids: [], zeus_released: false, zeus_until: null, mb: mbDefault })}
-      <div class="row" style="margin-top:.8rem">
-        <button class="primary" data-save style="flex:1">${t("star.create")}</button>
-        <button data-cancel>${t("common.cancel")}</button>
+      ${editPaneOpen("ste", "look", false)}
+        <section class="mke-sec">
+          ${ctx.ui.starColorMke("")}
+          <label class="chk mke-lock"><input type="checkbox" class="sw" role="switch" data-sarea/> <span>${t("area.afterCreate")}</span></label>
+        </section>
+        <section class="mke-sec">${ctx.ui.annotVisHtml({ phase_id: ctx.currentPhaseId || null, extra_phase_ids: [], zeus_released: false, zeus_until: null, mb: mbDefault }, true)}</section>
+      </div>
+      </div>
+      <div class="mke-foot">
+        <button type="button" data-cancel>${t("common.cancel")}</button>
+        <span class="grow"></span>
+        <button type="button" class="primary" data-save>${t("star.create")}</button>
       </div>
     </div>`;
     document.body.appendChild(back);
+    back.querySelector("[data-intro]")!.replaceWith(hoverHint(t("star.intro")));
+    back.querySelector("[data-kdoc]")!.replaceWith(hoverHint(t(docSpace === "builder" ? "star.docBuilder" : "star.docPublic")));
+    wireEditTabs(back);
     const titleIn = back.querySelector<HTMLInputElement>("[data-stitle]")!;
     const descIn = back.querySelector<HTMLTextAreaElement>("[data-sdesc]")!;
     attachMdToolbar(descIn, { projectId: pid, isBuilder: isMB });
@@ -113,7 +134,7 @@ export function initStarDialog(ctx: PlanCtx): void {
         .forEach((b) => b.classList.toggle("active", b.dataset.k === kind && (kind !== "doc" || b.dataset.dt === docType)));
       back.querySelector<HTMLElement>("[data-ktask]")!.hidden = kind !== "task";
       back.querySelector<HTMLElement>("[data-klink]")!.hidden = kind !== "link";
-      back.querySelector<HTMLElement>("[data-kdoc]")!.hidden = kind !== "doc";
+      back.querySelectorAll<HTMLElement>(".star-lbl > .ui-hint").forEach((h) => (h.style.display = kind === "doc" ? "" : "none"));
       back.querySelector<HTMLElement>("[data-ltitle]")!.textContent = t(
         kind === "link" ? "star.whatOptional" : kind === "doc" ? "star.name" : "star.what",
       );

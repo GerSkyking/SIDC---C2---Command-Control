@@ -5,6 +5,7 @@ import { icon } from "./icons";
 import { t } from "./i18n";
 import { projectLink, refApi, type TimelineEntry } from "./projectRefs";
 import type { ProjCtx } from "./projectUtil";
+import { hoverHint } from "./ui";
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
@@ -17,14 +18,16 @@ function clock(min: number | null | undefined): string {
 export function mountTimeline(host: HTMLElement, ctx: ProjCtx): void {
   host.innerHTML = `
     <div class="tl">
-      <div class="tl-bar">
-        <p class="muted tl-intro">${t("tl.intro")}</p>
-        <button type="button" id="tlReload" title="${esc(t("proj.img.reload"))}">${icon("versions", 14)} ${t("proj.img.reload")}</button>
+      <div class="ptl-bar">
+        <details class="tl-syntax" hidden><summary>${t("tl.syntax")}</summary>${syntaxHtml()}</details>
+        <span class="grow"></span>
+        <button type="button" id="tlReload" title="${esc(t("proj.img.reload"))}">${icon("undo", 14)} ${t("proj.img.reload")}</button>
       </div>
-      <details class="tl-syntax"><summary>${t("tl.syntax")}</summary>${syntaxHtml()}</details>
-      <div id="tlBody"><p class="muted">${t("common.loading")}</p></div>
+      <div id="tlBody"><p class="muted" data-delayed-loading>${t("common.loading")}</p></div>
     </div>`;
   const body = host.querySelector<HTMLElement>("#tlBody")!;
+  const syntax = host.querySelector<HTMLDetailsElement>(".tl-syntax")!;
+  syntax.before(hoverHint(t("tl.intro")));
 
   const entryHtml = (e: TimelineEntry, rel: boolean): string => {
     const space = e.space === "builder" && ctx.isBuilder ? "builder" : "public";
@@ -40,6 +43,7 @@ export function mountTimeline(host: HTMLElement, ctx: ProjCtx): void {
   };
 
   const paint = (list: TimelineEntry[]) => {
+    syntax.hidden = !list.length; // Leerzustand zeigt die Schreibweise selbst
     if (!list.length) {
       body.innerHTML = `<div class="tl-empty muted">${icon("clock", 36)}<h3>${t("tl.empty")}</h3><p>${t("tl.emptyHint")}</p>${syntaxHtml()}</div>`;
       return;

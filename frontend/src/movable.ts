@@ -16,9 +16,94 @@ export interface Movable {
 const KEEP_X = 140;
 const KEEP_Y = 70;
 
+// Belegte Ecken links: Oberkanten der unten links und Unterkanten der oben links eingerasteten Panels.
+// Die links eingerastete Leiste zentriert sich im freien Raum dazwischen.
+// Änderungen melden sich per Ereignis „sidc-dock“ an alle verschiebbaren Panels.
+// Panels mit höherem Stapelrang (opts.dockStack) setzen sich an die Panels mit niedrigerem Rang statt in die Ecke.
+const bottomLeftTops = new Map<HTMLElement, number>();
+const topLeftBottoms = new Map<HTMLElement, number>();
+const cornerStack = new Map<HTMLElement, number>();
+// Unterkanten der oben mittig eingerasteten Panels (gleiche Stapelregel)
+const topCenterBottoms = new Map<HTMLElement, number>();
+// Rechte Kanten der links eingerasteten Eck-Panels und Oberkanten oben links (für die Flächen „rechts daneben“)
+const bottomLeftRights = new Map<HTMLElement, number>();
+const topLeftRights = new Map<HTMLElement, number>();
+const topLeftTops = new Map<HTMLElement, number>();
+const setCorner = (
+  el: HTMLElement,
+  bl: number | null,
+  tl: number | null,
+  tc: number | null = null,
+  blr: number | null = null,
+  tlr: number | null = null,
+  tlt: number | null = null,
+): void => {
+  const same =
+    (bottomLeftTops.get(el) ?? null) === bl &&
+    (topLeftBottoms.get(el) ?? null) === tl &&
+    (topCenterBottoms.get(el) ?? null) === tc &&
+    (bottomLeftRights.get(el) ?? null) === blr &&
+    (topLeftRights.get(el) ?? null) === tlr &&
+    (topLeftTops.get(el) ?? null) === tlt;
+  if (same) return;
+  for (const [m, v] of [
+    [bottomLeftRights, blr],
+    [topLeftRights, tlr],
+    [topLeftTops, tlt],
+  ] as const) {
+    if (v === null) m.delete(el);
+    else m.set(el, v);
+  }
+  for (const [m, v] of [
+    [bottomLeftTops, bl],
+    [topLeftBottoms, tl],
+    [topCenterBottoms, tc],
+  ] as const) {
+    if (v === null) m.delete(el);
+    else m.set(el, v);
+  }
+  document.dispatchEvent(new Event("sidc-dock"));
+};
+
+/** Panel sichtbar? (nicht verborgen, nicht per Ansicht → Bedienelemente ausgeblendet = display:none) */
+const shown = (e: HTMLElement): boolean => e.isConnected && !e.hidden && e.getClientRects().length > 0;
+
 export function makeMovable(
   el: HTMLElement,
-  opts: { plan: string; key: string; pinnable?: boolean; onClose?: () => void; resizable?: boolean },
+  opts: {
+    plan: string;
+    key: string;
+    pinnable?: boolean;
+    onClose?: () => void;
+    resizable?: boolean;
+    /** Einrastflächen. left: Abstand vom linken Rand in px, senkrecht und vertikal mittig unter der Topbar.
+     *  top: Abstand unter der Topbar in px, horizontal mittig; setzt die Klasse mv-horizontal (CSS je Panel).
+     *  bottom: Abstand vom unteren Fensterrand in px, horizontal mittig (Ausrichtung bleibt).
+     *  bottomLeft: Ecke unten links, Abstände vom linken und unteren Fensterrand in px.
+     *  topLeft: Ecke oben links, Abstand vom linken Rand und unter der Topbar in px.
+     *  bottomLeftSide: rechts neben dem untersten unten links eingerasteten Panel (8 px Abstand), gleiche Unterkante;
+     *  ohne solches Panel ab ``left`` px vom linken Rand.
+     *  topLeftSide: entsprechend rechts neben dem obersten oben links eingerasteten Panel, gleiche Oberkante. */
+    docks?: {
+      left?: number;
+      top?: number;
+      bottom?: number;
+      bottomLeft?: { left: number; bottom: number };
+      topLeft?: { left: number; top: number };
+      bottomLeftSide?: { left: number; bottom: number };
+      topLeftSide?: { left: number; top: number };
+    };
+    /** Einrastfläche, die ohne gespeicherte Position (und nach dem Zurücksetzen) gilt. */
+    defaultDock?: "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide" | "topLeftSide";
+    /** Fest verankertes Panel: kein Griff, nicht verschiebbar, keine gespeicherte Position (Pin/Schließen bleiben).
+     *  Die Position setzt der Aufrufer (z. B. neben dem Werkzeugknopf, toolPanels.ts). */
+    noDrag?: boolean;
+    /** Stapelrang in den Ecken links (Standard 0): höherer Rang stapelt sich über bzw. unter Panels mit niedrigerem. */
+    dockStack?: number;
+    /** Fläche oben mittig nur, wenn dort kein Panel mit niedrigerem Rang (z. B. die Werkzeugleiste) eingerastet ist —
+     *  deren Werkzeug-Panels öffnen darunter. Sonst wird sie nicht angeboten bzw. das Panel weicht auf defaultDock aus. */
+    topExclusive?: boolean;
+  },
 ): Movable {
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
   // Alte plan-spezifische Werte dienen als Rückfall, bis neu gespeichert wird.
@@ -31,7 +116,7 @@ export function makeMovable(
   const bar = document.createElement("div");
   bar.className = "mv-bar";
   bar.innerHTML =
-    `<span class="mv-grip" title="${t("ui.dragHint")}">${icon("drag", 14)}</span>` +
+    (opts.noDrag ? "" : `<span class="mv-grip" title="${t("ui.dragHint")}">${icon("drag", 14)}</span>`) +
     `<span class="mv-sp"></span>` +
     (opts.pinnable
       ? `<button type="button" class="mv-pin" title="${t("ui.pin")}">${icon("pin", 14)}</button>`
@@ -41,6 +126,8 @@ export function makeMovable(
       : "");
   el.prepend(bar);
   el.classList.add("mv");
+  // Fest verankert ohne Anheften/Schließen: Leiste wäre leer → ausblenden
+  if (opts.noDrag && !opts.pinnable && !opts.onClose) bar.hidden = true;
 
   const resizeHandle = opts.resizable ? document.createElement("div") : null;
   if (resizeHandle) {
@@ -111,7 +198,8 @@ export function makeMovable(
       return false;
     }
   };
-  let pinned = readPin();
+  // Ohne Anheften-Knopf nie angeheftet (alte gespeicherte Werte ließen sich sonst nicht mehr lösen)
+  let pinned = opts.pinnable ? readPin() : false;
   const applyPin = () => {
     el.classList.toggle("mv-pinned", pinned);
     bar.querySelector(".mv-pin")?.classList.toggle("on", pinned);
@@ -166,15 +254,213 @@ export function makeMovable(
     }
   };
 
+  // ── Einrastflächen ─────────────────────────────────────────────────────
+  // Beim Ziehen erscheinen gestrichelte Flächen (links senkrecht, oben waagerecht). Wird das
+  // Panel mit dem Griff in ihrer Nähe losgelassen, rastet es ein und bleibt bei Fenster- oder
+  // Topbar-Änderungen mittig. Loslassen außerhalb speichert wie bisher x/y.
+  type Dock = "left" | "top" | "bottom" | "bottomLeft" | "topLeft" | "bottomLeftSide" | "topLeftSide";
+  const dockIds = (Object.keys(opts.docks ?? {}) as Dock[]).filter((k) => opts.docks?.[k] !== undefined);
+  let docked: Dock | null = null;
+  const setHorizontal = (on: boolean) => el.classList.toggle("mv-horizontal", on);
+  // Natürliche Größe in der jeweiligen Ausrichtung, ohne die Begrenzung aus fit() (Flex-Kinder stauchen sonst mit)
+  const measure = (horizontal: boolean) => {
+    const was = el.classList.contains("mv-horizontal");
+    const mh = el.style.maxHeight;
+    setHorizontal(horizontal);
+    el.style.maxHeight = "";
+    const size = { w: el.offsetWidth, h: el.offsetHeight };
+    el.style.maxHeight = mh;
+    setHorizontal(was);
+    return size;
+  };
+  const dockRect = (d: Dock) => {
+    const guard = topGuard();
+    // Panels mit niedrigerem Stapelrang, die schon an derselben Stelle eingerastet sind, schieben dieses weiter zur Mitte
+    const below = (other: HTMLElement) =>
+      other !== el && shown(other) && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0);
+    if (d === "bottomLeftSide") {
+      const { w, h } = measure(false);
+      const c = opts.docks?.bottomLeftSide ?? { left: 0, bottom: 0 };
+      // rechts neben dem untersten Panel der Ecke unten links
+      let left = c.left;
+      let lowest = -Infinity;
+      bottomLeftTops.forEach((t, other) => {
+        if (other === el || !shown(other) || t <= lowest) return;
+        lowest = t;
+        left = Math.max(c.left, (bottomLeftRights.get(other) ?? c.left - 8) + 8);
+      });
+      return { left, top: Math.max(guard, window.innerHeight - h - c.bottom), width: w, height: h };
+    }
+    if (d === "topLeftSide") {
+      const { w, h } = measure(false);
+      const c = opts.docks?.topLeftSide ?? { left: 0, top: 0 };
+      // rechts neben dem obersten Panel der Ecke oben links, gleiche Oberkante
+      let left = c.left;
+      let top = guard - 6 + c.top;
+      let highest = Infinity;
+      topLeftTops.forEach((t, other) => {
+        if (other === el || !shown(other) || t >= highest) return;
+        highest = t;
+        top = t;
+        left = Math.max(c.left, (topLeftRights.get(other) ?? c.left - 8) + 8);
+      });
+      return { left, top, width: w, height: h };
+    }
+    if (d === "topLeft") {
+      const { w, h } = measure(false);
+      const c = opts.docks?.topLeft ?? { left: 0, top: 0 };
+      let top = guard - 6 + c.top;
+      topLeftBottoms.forEach((b, other) => {
+        if (below(other)) top = Math.max(top, b + 8);
+      });
+      return { left: c.left, top, width: w, height: h };
+    }
+    if (d === "bottomLeft") {
+      const { w, h } = measure(false);
+      const c = opts.docks?.bottomLeft ?? { left: 0, bottom: 0 };
+      let bottom = window.innerHeight - c.bottom;
+      bottomLeftTops.forEach((t, other) => {
+        if (below(other)) bottom = Math.min(bottom, t - 8);
+      });
+      return { left: c.left, top: Math.max(guard, bottom - h), width: w, height: h };
+    }
+    if (d === "bottom") {
+      const { w, h } = measure(false);
+      const top = Math.max(guard, window.innerHeight - h - (opts.docks?.bottom ?? 0));
+      return { left: Math.max(4, (window.innerWidth - w) / 2), top, width: Math.min(w, window.innerWidth - 8), height: h };
+    }
+    if (d === "top") {
+      const { w, h } = measure(true);
+      let top = guard - 6 + (opts.docks?.top ?? 0);
+      topCenterBottoms.forEach((b, other) => {
+        if (below(other)) top = Math.max(top, b + 8);
+      });
+      return { left: Math.max(4, (window.innerWidth - w) / 2), top, width: Math.min(w, window.innerWidth - 8), height: h };
+    }
+    const { w, h } = measure(false);
+    let bottom = window.innerHeight - 8;
+    let start = guard;
+    bottomLeftTops.forEach((t, other) => {
+      if (other !== el && shown(other)) bottom = Math.min(bottom, t - 8);
+    });
+    topLeftBottoms.forEach((b, other) => {
+      if (other !== el && shown(other)) start = Math.max(start, b + 8);
+    });
+    const avail = Math.max(120, bottom - start);
+    const top = start + Math.max(0, (avail - h) / 2);
+    return { left: opts.docks?.left ?? 0, top, width: w, height: Math.min(h, avail) };
+  };
+  const dockAllowed = () => dockIds.length > 0 && !window.matchMedia("(max-width: 760px)").matches;
+  // Fläche oben mittig belegt durch ein Panel mit niedrigerem Rang (topExclusive)?
+  const topTaken = (): boolean => {
+    if (!opts.topExclusive) return false;
+    let taken = false;
+    topCenterBottoms.forEach((_b, other) => {
+      if (other !== el && shown(other) && (cornerStack.get(other) ?? 0) < (opts.dockStack ?? 0)) taken = true;
+    });
+    return taken;
+  };
+  // Angezeigte Fläche: bei belegter Fläche oben mittig vorübergehend die Standardfläche (gespeichert bleibt „oben“)
+  const effectiveDock = (d: Dock): Dock =>
+    d === "top" && topTaken() && opts.defaultDock && opts.defaultDock !== "top" ? opts.defaultDock : d;
+  const applyDock = () => {
+    if (!shown(el)) return;
+    if (!docked || !dockAllowed()) {
+      if (el.classList.contains("mv-horizontal")) setHorizontal(false);
+      return;
+    }
+    const eff = effectiveDock(docked);
+    const d = dockRect(eff);
+    setHorizontal(eff === "top");
+    el.style.left = `${Math.round(d.left)}px`;
+    el.style.top = `${Math.round(d.top)}px`;
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+    fit();
+    if (eff === "left" && d.height < el.offsetHeight) {
+      // Zu hoch für den Raum über einem Panel unten links: begrenzen und scrollen
+      el.style.maxHeight = `${Math.floor(d.height)}px`;
+      el.style.overflowY = "auto";
+    }
+    // „Daneben“-Flächen ohne Nachbar landen selbst in der Ecke: dann belegen sie die Ecke wie bottomLeft/topLeft
+    // (sonst rechnet z. B. die links eingerastete Leiste sie beim Zentrieren nicht ein)
+    const inCornerBL = eff === "bottomLeftSide" && Math.round(d.left) <= (opts.docks?.bottomLeftSide?.left ?? 0);
+    const inCornerTL = eff === "topLeftSide" && Math.round(d.left) <= (opts.docks?.topLeftSide?.left ?? 0);
+    setCorner(
+      el,
+      eff === "bottomLeft" || inCornerBL ? Math.round(d.top) : null,
+      eff === "topLeft" || inCornerTL ? Math.round(d.top + el.offsetHeight) : null,
+      eff === "top" ? Math.round(d.top + el.offsetHeight) : null,
+      eff === "bottomLeft" ? Math.round(d.left + el.offsetWidth) : null,
+      eff === "topLeft" ? Math.round(d.left + el.offsetWidth) : null,
+      eff === "topLeft" ? Math.round(d.top) : null,
+    );
+  };
+  const zones = new Map<Dock, HTMLElement>();
+  const showZones = () => {
+    if (!dockAllowed()) return;
+    const seen = new Set<string>();
+    for (const id of dockIds) {
+      if (id === "top" && topTaken()) continue; // oben mittig belegt (Werkzeugleiste) → nicht anbieten
+      const d = dockRect(id);
+      // Flächen an derselben Stelle (z. B. „daneben“ ohne Bezugs-Panel = Ecke) nur einmal anbieten
+      const key = `${Math.round(d.left)}/${Math.round(d.top)}`;
+      if (seen.has(key)) {
+        zones.get(id)?.remove();
+        zones.delete(id);
+        continue;
+      }
+      seen.add(key);
+      const z = zones.get(id) ?? document.createElement("div");
+      zones.set(id, z);
+      z.className = "mv-dock-zone ws-palette";
+      z.setAttribute("aria-hidden", "true");
+      Object.assign(z.style, { left: `${d.left}px`, top: `${d.top}px`, width: `${d.width}px`, height: `${d.height}px` });
+      if (!z.isConnected) document.body.appendChild(z);
+    }
+  };
+  const hideZones = () => zones.forEach((z) => z.remove());
+  // Nächste Fläche zum Griff (Mauszeiger), höchstens 60 px entfernt
+  const nearestDock = (x: number, y: number): Dock | null => {
+    let best: Dock | null = null;
+    let bestDist = 60;
+    zones.forEach((z, id) => {
+      if (!z.isConnected) return;
+      const r = z.getBoundingClientRect();
+      const dist = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = id;
+      }
+    });
+    return best;
+  };
+  if (dockIds.length) {
+    window.addEventListener("resize", applyDock);
+    // Topbar-Höhe (Band ein-/ausgeklappt) steht als Variable am Elternelement
+    if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
+    new ResizeObserver(() => applyDock()).observe(el);
+    cornerStack.set(el, opts.dockStack ?? 0);
+    if (dockIds.some((d) => d !== "bottom")) document.addEventListener("sidc-dock", applyDock);
+  }
+
   const applyPos = () => {
     try {
       const p = JSON.parse(rd(posKey) || "null");
-      if (p && typeof p.x === "number") place(p.x, p.y);
+      const d: Dock | null = ["top", "bottom", "bottomLeft", "topLeft", "bottomLeftSide", "topLeftSide"].includes(p?.dock) ? p.dock : p?.dock ? "left" : null; // früher {dock: 1} = links
+      if (d && dockIds.includes(d)) {
+        docked = d;
+        applyDock();
+      } else if (p && typeof p.x === "number") place(p.x, p.y);
+      else if (opts.defaultDock && dockIds.includes(opts.defaultDock)) {
+        docked = opts.defaultDock;
+        applyDock();
+      }
     } catch {
       /* ignore */
     }
   };
-  applyPos();
+  if (!opts.noDrag) applyPos();
 
   // Rechte Bilder-Leiste offen: verschobene Fenster weichen nach links aus (nur Anzeige, gespeicherte Position bleibt)
   const avoidRail = () => {
@@ -224,23 +510,43 @@ export function makeMovable(
     opts.onClose?.();
   });
 
-  const grip = bar.querySelector<HTMLElement>(".mv-grip")!;
+  // Fest verankerte Panels (noDrag) haben keinen Griff: Ziehen/Zurücksetzen entfallen
+  const grip = bar.querySelector<HTMLElement>(".mv-grip") ?? document.createElement("span");
   grip.addEventListener("mousedown", (e) => {
     e.preventDefault();
     const r = el.getBoundingClientRect();
     const dx = e.clientX - r.left;
     const dy = e.clientY - r.top;
+    docked = null;
+    setCorner(el, null, null);
+    if (el.classList.contains("mv-horizontal")) setHorizontal(false); // beim Herausziehen wieder senkrecht
+    showZones();
     const onMove = (ev: MouseEvent) => {
       el.style.left = `${ev.clientX - dx}px`;
       el.style.top = `${ev.clientY - dy}px`;
       el.style.right = "auto";
       el.style.bottom = "auto";
       fit();
+      const near = nearestDock(ev.clientX, ev.clientY);
+      zones.forEach((z, id) => z.classList.toggle("near", id === near));
     };
-    const onUp = () => {
+    const onUp = (ev: MouseEvent) => {
       document.removeEventListener("mousemove", onMove);
       document.removeEventListener("mouseup", onUp);
-      place(parseInt(el.style.left) || 0, parseInt(el.style.top) || 0, true);
+      const snap = nearestDock(ev.clientX, ev.clientY);
+      hideZones();
+      if (snap) {
+        docked = snap;
+        delete el.dataset.mvOrigLeft;
+        el.classList.add("mv-snapping");
+        applyDock();
+        setTimeout(() => el.classList.remove("mv-snapping"), 200);
+        try {
+          uiSet(posKey, JSON.stringify({ dock: snap }));
+        } catch {
+          /* ignore */
+        }
+      } else place(parseInt(el.style.left) || 0, parseInt(el.style.top) || 0, true);
     };
     document.addEventListener("mousemove", onMove);
     document.addEventListener("mouseup", onUp);
@@ -253,6 +559,9 @@ export function makeMovable(
   });
 
   const reset = () => {
+    docked = null;
+    setCorner(el, null, null);
+    setHorizontal(false);
     try {
       for (const k of [posKey, ...(resizeHandle ? [sizeKey] : [])]) {
         uiRemove(k);
@@ -269,6 +578,10 @@ export function makeMovable(
     }
     el.style.maxHeight = "";
     el.style.overflowY = "";
+    if (opts.defaultDock && dockIds.includes(opts.defaultDock)) {
+      docked = opts.defaultDock;
+      applyDock();
+    }
   };
 
   return {

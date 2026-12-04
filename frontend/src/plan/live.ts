@@ -149,7 +149,7 @@ export function initLive(ctx: PlanCtx): void {
   let resyncSeq = 0;
   const resync = async (): Promise<void> => {
     const seq = ++resyncSeq;
-    const sn = await api.snapshot(planId);
+    const sn = ctx.pub ? await api.publicSnapshot(ctx.pub.token) : await api.snapshot(planId);
     if (seq !== resyncSeq) return; // neuere Anfrage läuft/ist durch → diese (ältere) Antwort verwerfen
     const sorted = [...(sn.phases ?? [])].sort(
       (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),

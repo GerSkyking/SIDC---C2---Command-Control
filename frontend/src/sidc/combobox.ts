@@ -62,14 +62,42 @@ export function combobox(
       )
       .join("");
   };
+  // Schwebt fest über allem (sonst schneidet ein scrollender Dialogbereich die Liste ab);
+  // klappt nach oben auf, wenn unter dem Feld zu wenig Platz ist.
+  const placePop = () => {
+    const r = trigger.getBoundingClientRect();
+    const vh = window.innerHeight;
+    const vw = window.innerWidth;
+    const below = vh - r.bottom - 10;
+    const above = r.top - 10;
+    const up = below < 240 && above > below;
+    const room = Math.min(320, up ? above : below);
+    const w = Math.min(Math.max(r.width, 224), vw - 16);
+    pop.style.position = "fixed";
+    pop.style.left = `${Math.max(8, Math.min(r.left, vw - w - 8))}px`;
+    pop.style.right = "auto";
+    pop.style.width = `${w}px`;
+    pop.style.top = up ? "auto" : `${r.bottom + 2}px`;
+    pop.style.bottom = up ? `${vh - r.top + 2}px` : "auto";
+    pop.classList.toggle("up", up);
+    ul.style.maxHeight = `${Math.max(96, room - search.offsetHeight - 20)}px`;
+  };
+  const onScroll = (e: Event) => {
+    if (!pop.contains(e.target as Node)) placePop();
+  };
   const open = () => {
     pop.hidden = false;
     search.value = "";
     paintList();
+    placePop();
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", placePop);
     search.focus();
   };
   const closePop = () => {
     pop.hidden = true;
+    window.removeEventListener("scroll", onScroll, true);
+    window.removeEventListener("resize", placePop);
   };
 
   trigger.addEventListener("click", () => (pop.hidden ? open() : closePop()));

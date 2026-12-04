@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class LoginIn(BaseModel):
@@ -53,6 +53,11 @@ class MapOut(BaseModel):
     meta: dict = {}
     imported_at: datetime | None = None  # ändert sich bei jedem (Re-)Import -> Cache-Version
 
+    @field_validator("meta", mode="before")
+    @classmethod
+    def public_meta(cls, meta: dict) -> dict:
+        return {key: value for key, value in meta.items() if key not in ("upload_filename", "upload_timestamp")}
+
 
 class MapSourceIn(BaseModel):
     url: str                       # z. B. https://git.jensr.de/root/ReforgerMapData
@@ -99,6 +104,7 @@ class PlanCreateIn(BaseModel):
     map_id: str
     folder_id: str | None = None
     project_id: str | None = None
+    acl: list[ACLEntryIn] = Field(default_factory=list)
 
 
 class PlanProjectIn(BaseModel):

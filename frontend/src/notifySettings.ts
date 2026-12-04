@@ -3,7 +3,6 @@
 import { type NotifyChannel, type NotifyKind, type NotifyType, api } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
-import { mountAccountLinks } from "./bridgeUi";
 import { confirmDialog, toast, toastError } from "./notify";
 
 const KINDS: NotifyKind[] = ["task_mention", "chat_mention", "assigned", "plan_shared", "project_added"];
@@ -71,7 +70,7 @@ export function mountNotifySettings(host: HTMLElement): void {
                 (c) => `<div class="ntf-i" data-id="${esc(c.id)}">
                   <div class="ntf-h"><strong>${esc(c.name)}</strong> <span class="muted">${esc(typeLabel(c.type))}</span>
                     <span class="grow"></span>
-                    <label class="ntf-k" title="${t("tip.ntf.enabled")}"><input type="checkbox" data-en ${c.enabled ? "checked" : ""} /> ${t("ntf.enabled")}</label></div>
+                    <label class="ntf-k" title="${t("tip.ntf.enabled")}"><input type="checkbox" class="sw" role="switch" data-en ${c.enabled ? "checked" : ""} /> ${t("ntf.enabled")}</label></div>
                   <div class="ntf-kinds">${kindBoxes(c.kinds, "k" + c.id)}</div>
                   ${c.last_error ? `<div class="error" style="font-size:.78rem">${esc(c.last_error)}</div>` : c.last_ok_at ? `<div class="muted" style="font-size:.75rem">${t("ntf.lastOk")}</div>` : ""}
                   <div class="row" style="gap:.4rem"><button data-test title="${t("tip.ntf.test")}">${t("ntf.test")}</button><button data-save title="${t("tip.ntf.save")}">${t("common.save")}</button><button class="danger" data-del>${t("common.delete")}</button></div>
@@ -80,14 +79,12 @@ export function mountNotifySettings(host: HTMLElement): void {
               .join("")
           : `<p class="muted" style="font-size:.82rem">${t("ntf.none")}</p>`
       }</div>
-      <div class="row" style="gap:.4rem;margin-top:.5rem;flex-wrap:wrap">
+      <div class="ntf-actions">
         ${pushSupported() ? `<button data-push title="${t("tip.ntf.push")}">${t("ntf.addPush")}</button>` : `<span class="muted" style="font-size:.78rem">${t("ntf.pushUnsupported")}</span>`}
         <select id="ntf-type" title="${t("tip.ntf.type")}" aria-label="${t("tip.ntf.type")}">${formTypes.map((x) => `<option value="${esc(x.type)}" ${x.available ? "" : "disabled"}>${esc(x.label)}${x.available ? "" : " – " + t("ntf.unavailable")}</option>`).join("")}</select>
         <button data-add>${t("ntf.add")}</button>
       </div>
-      <div id="ntf-form"></div>
-      <div id="ntf-links"></div>`;
-    mountAccountLinks(host.querySelector<HTMLElement>("#ntf-links")!);
+      <div id="ntf-form"></div>`;
     wire();
   };
 

@@ -1,20 +1,21 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
-import { api, ApiError, type Me, type PlanFolder, type ProjectPlanItem } from "./api";
+import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
-import { renderAdmin } from "./admin";
-import { openAclEditor } from "./acl";
-import { renderPlanTree, selectedFolder } from "./planTree";
+import { renderAdmin, type AdminSection } from "./admin";
+import { renderPlanTree } from "./planTree";
+import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
 import { langSelect, t, wireLangSelect } from "./i18n";
-import { confirmDialog, toastError } from "./notify";
-import { initSettings, openSettings } from "./settings";
+import { confirmDialog } from "./notify";
+import { initSettings } from "./settings";
 import { renderLegal } from "./legal";
 import { esc } from "./esc";
 import { icon } from "./icons";
+import { LOGO_ANIMATION_MS, logoSvg, prefersReducedMotion } from "./logo";
 import { initTheme } from "./theme";
 import { installIconFallback } from "./sidc/symbol";
-import { LOGGED_OUT_KEY, navAdmin, setLastProject, sidebar, themeSwitch, wireSidebar, wireThemeSwitch } from "./ui";
+import { LOGGED_OUT_KEY, navAdmin, sidebar, themeSwitch, wireSidebar, userMenu, wireThemeSwitch } from "./ui";
 
 initTheme();
 installIconFallback();
@@ -30,6 +31,18 @@ document.addEventListener(
     if (el instanceof HTMLImageElement && el.dataset.hideOnError !== undefined) {
       if (el.dataset.hideOnError === "none") el.style.display = "none";
       else el.style.visibility = "hidden";
+    }
+  },
+  true,
+);
+// Lädt danach ein Ersatzbild (z. B. das milsymbol-Fallback für fehlende APP-6-Icons), wieder einblenden.
+document.addEventListener(
+  "load",
+  (e) => {
+    const el = e.target;
+    if (el instanceof HTMLImageElement && el.dataset.hideOnError !== undefined) {
+      el.style.removeProperty("visibility");
+      el.style.removeProperty("display");
     }
   },
   true,
@@ -69,24 +82,28 @@ async function route(): Promise<void> {
     me = null;
   }
 
+  // Rückkehr vom Anmeldedienst: erst das Logo mit Namen zeigen, dann die Startseite
+  if (takeOidcPending() && me) await showWelcome();
   if (!me) return renderLogin();
   initSettings(me);
-  setLastProject(me.ui_settings?.last_project);
 
   const planMatch = location.hash.match(/^#\/plans\/([0-9a-f]{32})(?:\?[^#]*)?$/);
   if (planMatch) {
     try {
       return await openPlanView(app, planMatch[1], me);
     } catch (e) {
-      app.innerHTML = `<div class="center"><div class="card stack">
+      app.innerHTML = `<div class="err-page ws-palette"><main class="err-card" role="alert">
         <h1>${t("plan.loadFailed")}</h1>
-        <p class="error">${e instanceof Error ? e.message : String(e)}</p>
-        <a href="#/">${t("nav.back")}</a></div></div>`;
+        <p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>
+        <a href="#/">${t("nav.back")}</a></main></div>`;
       console.error(e);
       return;
     }
   }
-  if (location.hash === "#/trash") return renderTrash();
+  if (location.hash === "#/trash") {
+    const { renderTrash } = await import("./trash");
+    return renderTrash(app, me);
+  }
   const projMatch = location.hash.match(/^#\/projects(?:\/([0-9a-f]{32})(?:\/([a-z]+))?)?(?:\?[^#]*)?$/); // optionaler Deep-Link (?doc=, ?task=, ?note=, ?img=) – liest der jeweilige Tab selbst
   if (projMatch) {
     const { renderProjects } = await import("./projects");
@@ -104,13 +121,51 @@ async function route(): Promise<void> {
   }
 
   const adminMatch = location.hash.match(/^#\/admin(?:\/(users|log|config|storage))?$/);
-  if (adminMatch && (me.is_staff || me.role === "admin" || me.can_manage_maps_effective)) {
-    return renderAdmin(app, (adminMatch[1] as "users" | "log" | "config" | "storage") || "users");
+  const configMatch = location.hash.match(/^#\/admin\/config\/(catalogs|system)$/);
+  if ((adminMatch || configMatch) && (me.is_staff || me.role === "admin" || me.can_manage_maps_effective)) {
+    if (configMatch) return renderAdmin(app, "config", configMatch[1] === "system" ? "system" : "catalogs");
+    return renderAdmin(app, (adminMatch?.[1] as AdminSection) || "users");
   }
   return renderPlanList();
 }
 
 // ─── Login ────────────────────────────────────────────────────────────────
+
+/** sessionStorage-Merker: Anmeldung beim Anmeldedienst gestartet (der Server leitet danach ohne Kennzeichen auf / zurück). */
+const OIDC_PENDING_KEY = "sidc_oidc_pending";
+
+function markOidcPending(): void {
+  try {
+    sessionStorage.setItem(OIDC_PENDING_KEY, "1");
+  } catch {
+    /* sessionStorage gesperrt: dann ohne Begrüßung */
+  }
+}
+
+/** Liest und löscht den Merker (auch bei abgebrochener Anmeldung, damit er nicht hängen bleibt). */
+function takeOidcPending(): boolean {
+  try {
+    const pending = sessionStorage.getItem(OIDC_PENDING_KEY) === "1";
+    sessionStorage.removeItem(OIDC_PENDING_KEY);
+    return pending;
+  } catch {
+    return false;
+  }
+}
+
+/** Begrüßung nach der Anmeldung über den Anmeldedienst: Logo animiert mittig mit Namen, danach kurze Pause. */
+async function showWelcome(): Promise<void> {
+  app.innerHTML = `
+    <div class="workspace-shell login-page welcome-page" role="status" aria-label="SIDC – C2">
+      <main class="login-main">
+        <div class="login-brand welcome-brand">
+          ${logoSvg(120, { animate: true })}
+          <div><p class="login-name">SIDC – C2</p><p class="login-sub">Command &amp; Control</p></div>
+        </div>
+      </main>
+    </div>`;
+  await new Promise((resolve) => setTimeout(resolve, prefersReducedMotion() ? 600 : LOGO_ANIMATION_MS + 450));
+}
 
 /**
  * Platzhalter für einen Text, der den Anmeldedienst nennen kann (AUTH-R-001). Der Text selbst
@@ -173,53 +228,78 @@ async function renderLogin(): Promise<void> {
   const showLocal = !emergencyOnly || params.has("local");
   const localForm = `
       ${emergencyOnly ? providerText("auth.emergencyHint", "p", 'class="muted"') : ""}
-      <input id="u" placeholder="${t("auth.username")}" autocomplete="username" />
-      <input id="p" type="password" placeholder="${t("auth.password")}" autocomplete="current-password" />
-      <button class="primary" id="go">${t("auth.login")}</button>`;
+      <form class="login-form" id="loginForm" novalidate>
+        <div class="field"><label for="u">${t("auth.username")}</label>
+          <input id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required /></div>
+        <div class="field"><label for="p">${t("auth.password")}</label>
+          <input id="p" name="password" type="password" autocomplete="current-password" required /></div>
+        <p class="error login-error" id="err" role="alert"></p>
+        <button class="primary" type="submit" id="go">${t("auth.login")}</button>
+      </form>`;
   const oidcLink = emergencyOnly
     ? showLocal
-      ? `<a href="/">${t("auth.backToOidc")}</a>`
-      : providerText("auth.oidc", "button", 'class="primary" id="oidcGo"')
+      ? `<a class="login-back" href="/">${t("auth.backToOidc")}</a>`
+      : providerText("auth.oidc", "button", 'type="button" class="primary login-oidc" id="oidcGo"')
     : oidc
-      ? providerText("auth.oidc", "a", 'href="/auth/oidc/login"')
+      ? `${showLocal ? `<div class="login-or"><span>${t("auth.or")}</span></div>` : ""}${providerText("auth.oidc", "a", 'class="login-oidc" href="/auth/oidc/login"')}`
       : "";
   app.innerHTML = `
-    <div class="center"><div class="card stack">
-      <div class="row"><h1 style="flex:1">${t("app.title")}</h1>${themeSwitch()}${langSelect()}</div>
-      ${loginNotice(oidc)}
-      ${showLocal ? localForm : ""}
-      ${oidcLink}
-      <div class="error" id="err"></div>
-      <div class="sb-legal" style="justify-content:center">
+    <div class="workspace-shell login-page">
+      <header class="login-tools">${themeSwitch()}${langSelect()}</header>
+      <main class="login-main">
+        <div class="login-brand">
+          ${logoSvg(88, { animate: true })}
+          <div><p class="login-name">SIDC – C2</p><p class="login-sub">Command &amp; Control</p></div>
+        </div>
+        <section class="login-card" aria-labelledby="loginTitle">
+          <h1 id="loginTitle">${t("auth.login")}</h1>
+          ${loginNotice(oidc)}
+          ${showLocal ? localForm : ""}
+          ${oidcLink}
+        </section>
+      </main>
+      <footer class="login-legal sb-legal">
         <a href="#/impressum">${t("legal.imprint")}</a>
         <a href="#/datenschutz">${t("legal.privacy")}</a>
-      </div>
-    </div></div>`;
+      </footer>
+    </div>`;
   fillProviderTexts(app, providerName);
   wireLangSelect(app);
   wireThemeSwitch(app);
 
-  const err = app.querySelector<HTMLDivElement>("#err")!;
-  const submit = async () => {
+  const err = app.querySelector<HTMLElement>("#err");
+  const go = app.querySelector<HTMLButtonElement>("#go");
+  app.querySelector("#loginForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!err || !go || go.disabled) return;
+    const user = app.querySelector<HTMLInputElement>("#u")!;
+    const pass = app.querySelector<HTMLInputElement>("#p")!;
     err.textContent = "";
+    const empty = !user.value.trim() ? user : !pass.value ? pass : null;
+    if (empty) {
+      err.textContent = t(empty === user ? "auth.needUsername" : "auth.needPassword");
+      empty.focus();
+      return;
+    }
+    go.disabled = true;
     try {
-      await api.login(
-        app.querySelector<HTMLInputElement>("#u")!.value,
-        app.querySelector<HTMLInputElement>("#p")!.value,
-      );
+      await api.login(user.value.trim(), pass.value);
       location.hash = "#/";
       route();
     } catch (e) {
       err.textContent = e instanceof ApiError ? e.message : t("auth.error");
+      pass.select();
+      pass.focus();
+    } finally {
+      go.disabled = false;
     }
-  };
+  });
   app.querySelector("#oidcGo")?.addEventListener("click", () => {
+    markOidcPending();
     location.href = "/auth/oidc/login";
   });
-  app.querySelector("#go")?.addEventListener("click", submit);
-  app.querySelector("#p")?.addEventListener("keydown", (e) => {
-    if ((e as KeyboardEvent).key === "Enter") submit();
-  });
+  app.querySelector("a.login-oidc")?.addEventListener("click", markOidcPending);
+  if (showLocal) app.querySelector<HTMLInputElement>("#u")?.focus();
 }
 
 // ─── Konto mit dem Anmeldedienst verbinden (AUTH-R-014) ───────────────────
@@ -240,22 +320,38 @@ async function renderLink(code: string): Promise<void> {
   }
   const account = `<strong>${esc(info?.account ?? "")}</strong>`;
   let body: string;
-  if (!info) body = `<div class="error" role="alert">${esc(failure)}</div>`;
-  else if (!info.valid) body = `<div class="error" role="alert">${t("auth.linkFailedText")}</div><a href="/">${t("nav.back")}</a>`;
+  if (!info) body = `<p class="error login-error" role="alert">${esc(failure)}</p><a class="login-back" href="/">${t("nav.back")}</a>`;
+  else if (!info.valid) body = `<p class="error login-error" role="alert">${t("auth.linkFailedText")}</p><a class="login-back" href="/">${t("nav.back")}</a>`;
   else if (!info.owner_session)
     body = `<p>${t("auth.linkAccount").replace("{name}", account)}</p>
-      <div class="error" role="alert">${t("auth.linkLoginFirst")}</div>
-      <a href="/?local=1" target="_blank" rel="noopener">${t("auth.linkLocalLogin")}</a>
-      <button id="linkRetry">${t("auth.linkRetry")}</button>`;
+      <p class="error login-error" role="alert">${t("auth.linkLoginFirst")}</p>
+      <div class="link-actions">
+        <a class="login-oidc" href="/?local=1" target="_blank" rel="noopener">${t("auth.linkLocalLogin")}</a>
+        <button type="button" class="primary" id="linkRetry">${t("auth.linkRetry")}</button>
+      </div>`;
   else
     body = `<p>${t("auth.linkAccount").replace("{name}", account)}</p>
-      ${providerText("auth.linkText", "p")}
-      ${providerText("auth.linkGo", "button", 'class="primary" id="linkGo"')}`;
+      ${providerText("auth.linkText", "p", 'class="muted"')}
+      <div class="link-actions">${providerText("auth.linkGo", "button", 'type="button" class="primary" id="linkGo"')}</div>`;
+  // Gleicher Rahmen wie die Anmeldeseite (Logo ohne Animation)
   app.innerHTML = `
-    <div class="center"><div class="card stack">
-      <div class="row"><h1 style="flex:1">${t("auth.linkTitle")}</h1>${themeSwitch()}${langSelect()}</div>
-      ${body}
-    </div></div>`;
+    <div class="workspace-shell login-page link-page">
+      <header class="login-tools">${themeSwitch()}${langSelect()}</header>
+      <main class="login-main">
+        <div class="login-brand">
+          ${logoSvg(88)}
+          <div><p class="login-name">SIDC – C2</p><p class="login-sub">Command &amp; Control</p></div>
+        </div>
+        <section class="login-card" aria-labelledby="linkTitle">
+          <h1 id="linkTitle">${t("auth.linkTitle")}</h1>
+          ${body}
+        </section>
+      </main>
+      <footer class="login-legal sb-legal">
+        <a href="#/impressum">${t("legal.imprint")}</a>
+        <a href="#/datenschutz">${t("legal.privacy")}</a>
+      </footer>
+    </div>`;
   fillProviderTexts(app, providerName);
   wireLangSelect(app);
   wireThemeSwitch(app);
@@ -263,6 +359,7 @@ async function renderLink(code: string): Promise<void> {
   app.querySelector("#linkGo")?.addEventListener("click", () => {
     // Code aus der Adresse nehmen, bevor es zum Anmeldedienst geht
     history.replaceState(null, "", "/");
+    markOidcPending();
     location.href = "/auth/oidc/login";
   });
 }
@@ -277,190 +374,50 @@ async function renderPlanList(): Promise<void> {
     api.plansInProjects().catch((): ProjectPlanItem[] => []),
   ]);
   const canCreate = me!.can_create_plans_effective && maps.some((m) => m.status === "ready");
-  const folderById = new Map(folders.map((f) => [f.id, f]));
-  const folderPath = (f: PlanFolder): string => {
-    const parts = [f.name];
-    for (let cur = f.parent_id ? folderById.get(f.parent_id) : undefined, n = 0; cur && n < 20; n++) {
-      parts.unshift(cur.name);
-      cur = cur.parent_id ? folderById.get(cur.parent_id) : undefined;
-    }
-    return parts.join(" / ");
-  };
-  const sel = selectedFolder();
-  const folderOpts =
-    `<option value="">${t("folder.root")}</option>` +
-    folders
-      .map((f) => ({ f, path: folderPath(f) }))
-      .sort((a, b) => a.path.localeCompare(b.path))
-      .map(({ f, path }) => `<option value="${f.id}"${f.id === sel ? " selected" : ""}>${esc(path)}</option>`)
-      .join("");
-
   app.innerHTML = `
-   <div class="shell">
+   <div class="shell workspace-shell">
     ${sidebar("plans", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
     <div class="shell-main">
     <div class="topbar">
       <strong>${t("plans.heading")}</strong>
       <span class="grow"></span>
-      ${themeSwitch()}
-      ${langSelect()}
-      <button class="icon-btn" id="settingsBtn" title="${t("settings.open")}" aria-label="${t("settings.open")}">${icon("settings")}</button>
-      <span class="muted">${esc(me!.display_name || me!.username)} (${esc(me!.role)})</span>
+      ${userMenu(me!)}
     </div>
-    <div class="list stack">
+    <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
+      <header class="plan-workspace-heading">
+        <h1 id="planWorkspaceTitle">${t("common.overview")}</h1>
+        ${canCreate ? `<button type="button" class="primary plan-create-open" id="planCreateOpen">${icon("plus", 16)} ${t("plans.new")}</button>` : ""}
+      </header>
       ${
-        canCreate
-          ? `<section class="create-card">
-               <h2>${t("plans.createTitle")}</h2>
-               <p class="muted">${t("plans.createHint")}</p>
-               <div class="create-grid">
-                 <div class="field">
-                   <label for="pn">${t("plans.nameLabel")}</label>
-                   <input id="pn" placeholder="${t("plans.planName")}" autocomplete="off" />
-                   <small class="muted">${t("plans.nameHint")}</small>
-                 </div>
-                 <div class="field">
-                   <label for="pm">${t("plans.mapLabel")}</label>
-                   <select id="pm"><option value="" selected>${t("plans.mapPh")}</option>${maps
-                     .filter((m) => m.status === "ready")
-                     .map((m) => `<option value="${m.id}">${esc(m.name)}</option>`)
-                     .join("")}</select>
-                   <small class="muted">${t("plans.mapHint")}</small>
-                 </div>
-                 <div class="field">
-                   <label for="pf">${t("plans.folderLabel")}</label>
-                   <select id="pf">${folderOpts}</select>
-                   <small class="muted">${t("plans.folderHint")}</small>
-                 </div>
-               </div>
-               <div class="create-actions">
-                 <button class="primary" id="pc" title="${t("plans.createHint2")}">${icon("plus", 14)} ${t("plans.create")}</button>
-                 <button id="pcs" title="${t("plans.createAccessHint")}">${t("plans.newWithAccess")}</button>
-                 <span class="create-msg" id="cmsg" role="status"></span>
-               </div>
-             </section>`
-          : `<div class="muted">${
-              me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")
-            }</div>`
+        canCreate ? "" : `<p class="plan-workspace-notice muted">${me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")}</p>`
       }
-      <h2 class="plans-title">${t("plans.listTitle")}</h2>
       <div class="plan-tree" id="planTree"></div>
-    </div>
+    </main>
     </div>
    </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
   wireSidebar(app);
-  app.querySelector("#settingsBtn")!.addEventListener("click", openSettings);
 
   renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans_effective, {
     user: { id: me!.id, isAdmin: me!.role === "admin" },
     projectPlans,
+    emptyRootText: t(canCreate ? "folder.emptyRoot" : "plans.emptyList"),
     mapName: (id) => maps.find((m) => m.id === id)?.name ?? id,
     onChanged: () => renderPlanList(),
-    onSelectFolder: (id) => {
-      const pf = app.querySelector<HTMLSelectElement>("#pf");
-      if (pf) pf.value = id ?? "";
-    },
     onDeletePlan: async (p) => {
       if (await confirmDialog(t("plans.confirmDelete"), { danger: true, trash: true })) {
         await api.deletePlan(p.id);
         renderPlanList();
       }
     },
-    onOpenShares: (p) => openAclEditor(p.id, p.name),
+    isMissionBuilder: me!.is_mission_builder_effective,
   });
 
-  const doCreate = async (withAccess: boolean) => {
-    const name = app.querySelector<HTMLInputElement>("#pn")!.value.trim();
-    const mapId = app.querySelector<HTMLSelectElement>("#pm")!.value;
-    const folderId = app.querySelector<HTMLSelectElement>("#pf")?.value || null;
-    if (!name || !mapId) {
-      showMissing(true);
-      return;
-    }
-    try {
-      const p = await api.createPlan(name, mapId, folderId);
-      if (withAccess) {
-        openAclEditor(p.id, name, () => {
-          location.hash = `#/plans/${p.id}`; // hashchange ruft route() — nicht doppelt aufrufen (zwei parallele Karten = schwarzer Bildschirm)
-        });
-      } else {
-        location.hash = `#/plans/${p.id}`;
-      }
-    } catch (e) {
-      toastError(e);
-    }
-  };
-  // Erstellen erst möglich, wenn Name + Karte gesetzt sind; Hinweis sagt, was noch fehlt.
-  const nameEl = app.querySelector<HTMLInputElement>("#pn");
-  const mapEl = app.querySelector<HTMLSelectElement>("#pm");
-  const msgEl = app.querySelector<HTMLElement>("#cmsg");
-  function showMissing(force = false): void {
-    if (!nameEl || !mapEl || !msgEl) return;
-    const missing = !nameEl.value.trim() ? t("plans.needName") : !mapEl.value ? t("plans.needMap") : "";
-    app.querySelectorAll<HTMLButtonElement>("#pc, #pcs").forEach((b) => b.classList.toggle("is-off", !!missing));
-    msgEl.textContent = force || msgEl.dataset.touched ? missing : "";
-    nameEl.classList.toggle("invalid", force && !nameEl.value.trim());
-    mapEl.classList.toggle("invalid", force && !!nameEl.value.trim() && !mapEl.value);
-  }
-  nameEl?.addEventListener("input", () => { msgEl!.dataset.touched = "1"; showMissing(); });
-  mapEl?.addEventListener("change", () => { msgEl!.dataset.touched = "1"; showMissing(); });
-  nameEl?.addEventListener("keydown", (e) => { if (e.key === "Enter") void doCreate(false); });
-  showMissing();
-  app.querySelector("#pc")?.addEventListener("click", () => doCreate(false));
-  app.querySelector("#pcs")?.addEventListener("click", () => doCreate(true));
-}
-
-async function renderTrash(): Promise<void> {
-  const items = await api.trash().catch(() => []);
-  app.innerHTML = `
-   <div class="shell">
-    ${sidebar("trash", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
-    <div class="shell-main">
-    <div class="topbar"><strong>${t("nav.trash")}</strong><span class="grow"></span>${themeSwitch()}${langSelect()}</div>
-    <div class="list stack">
-      <p class="muted">${t("trash.hint")}</p>
-      ${
-        items.length
-          ? `<table><tbody>${items
-              .map(
-                (p) => `<tr data-p="${p.id}">
-                  <td>${esc(p.name)}</td>
-                  <td><button data-restore title="${t("tip.trash.restore")}">${t("trash.restore")}</button>
-                      <button class="danger" data-purge title="${t("tip.trash.purge")}">${t("trash.purge")}</button></td>
-                </tr>`,
-              )
-              .join("")}</tbody></table>`
-          : `<div class="muted">${t("trash.empty")}</div>`
-      }
-    </div>
-    </div>
-   </div>`;
-  wireLangSelect(app);
-  wireThemeSwitch(app);
-  wireSidebar(app);
-  app.querySelectorAll<HTMLElement>("[data-p]").forEach((row) => {
-    const id = row.dataset.p!;
-    row.querySelector("[data-restore]")!.addEventListener("click", async () => {
-      try {
-        await api.undeletePlan(id);
-        renderTrash();
-      } catch (e) {
-        toastError(e);
-      }
-    });
-    row.querySelector("[data-purge]")!.addEventListener("click", async () => {
-      if (!(await confirmDialog(t("trash.purgeConfirm"), { danger: true, trash: true }))) return;
-      try {
-        await api.purgePlan(id);
-        renderTrash();
-      } catch (e) {
-        toastError(e);
-      }
-    });
+  const create = app.querySelector<HTMLButtonElement>("#planCreateOpen");
+  create?.addEventListener("click", () => {
+    openPlanCreate(create.closest<HTMLElement>(".workspace-shell")!, maps, folders, me!.id);
   });
 }
+
 window.addEventListener("hashchange", route);
 route();
 

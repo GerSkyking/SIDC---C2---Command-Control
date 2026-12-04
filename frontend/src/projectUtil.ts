@@ -83,7 +83,7 @@ export function startPolling(host: HTMLElement, fn: () => Promise<void> | void, 
 
 /** Laufende Dialoge (promptDialog/confirmDialog/Modal) zählen als „beschäftigt". */
 export function modalOpen(): boolean {
-  return !!document.querySelector(".edit-modal, .wiz-backdrop");
+  return !!document.querySelector(".edit-modal, .wiz-backdrop, dialog[open]");
 }
 
 /** Gemeinsame Pointer-Ziehhilfe: ruft move/up mit Pointer-Capture auf dem Element auf. */

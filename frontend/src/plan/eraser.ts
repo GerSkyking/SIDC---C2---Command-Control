@@ -1,8 +1,7 @@
 // Radierer: Kreis mit einstellbarem Radius (Bildschirm-Pixel) — löscht beim Klicken/Ziehen alles im Kreis:
 // Marker, Phasenlinien, Messlinien.
-import { t } from "../i18n";
 import { lngLatToWorld } from "../sidc/sidc";
-import type { PlanCtx } from "./ctx";
+import { markerChain, type PlanCtx } from "./ctx";
 import { fmtDist, polyHit } from "./geo";
 import { ringOf } from "../mapAreas";
 import { isStrokeArea } from "./render";
@@ -21,16 +20,20 @@ export function initEraser(ctx: PlanCtx): void {
   let erasing = false;
   let eraseDownAt = 0;
   const eraserSizeIn = root.querySelector<HTMLInputElement>("#eraserSize")!;
-  const eraserInfo = root.querySelector<HTMLDivElement>("#eraserInfo")!;
+  const eraserInfo = root.querySelector<HTMLElement>("#eraserInfo")!;
+  const eraserPanelEl = root.querySelector<HTMLElement>("#eraserPanel")!;
   const updateEraserUi = () => {
     eraserSizeIn.value = String(eraserR);
+    eraserSizeIn.style.setProperty("--rb-fill", `${((eraserR - 8) / (150 - 8)) * 100}%`);
     eraserRing.style.width = eraserRing.style.height = `${eraserR * 2}px`;
     // Durchmesser des Kreises in Kartenmetern (an der Kartenmitte)
     const c = map.project(map.getCenter());
     const q = map.unproject([c.x + eraserR * 2, c.y]);
     const a = lngLatToWorld(cal, map.getCenter().lng, map.getCenter().lat);
     const b = lngLatToWorld(cal, q.lng, q.lat);
-    eraserInfo.textContent = `${t("erase.diameter")}: ${fmtDist(Math.hypot(b[0] - a[0], b[1] - a[1]))}`;
+    const dist = fmtDist(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    eraserInfo.textContent = dist;
+    eraserSizeIn.setAttribute("aria-valuetext", dist);
   };
   updateEraserUi();
   eraserSizeIn.addEventListener("input", () => {
@@ -42,7 +45,15 @@ export function initEraser(ctx: PlanCtx): void {
     }
     updateEraserUi();
   });
-  map.on("zoom", () => ctx.mode === "erase" && updateEraserUi());
+  // Durchmesser in Metern hängt von der Kartenansicht ab: bei jeder Bewegung (auch der Startansicht nach dem Laden)
+  // und beim Öffnen des Panels neu berechnen. Vorher nur beim Zoomen im Radierer-Modus, sodass der Wert aus der
+  // noch nicht positionierten Karte (Mitte 0/0, weit herausgezoomt) stehen blieb, z. B. „1523 km“.
+  map.on("move", () => {
+    if (!eraserPanelEl.hidden) updateEraserUi();
+  });
+  new MutationObserver(() => {
+    if (!eraserPanelEl.hidden) updateEraserUi();
+  }).observe(eraserPanelEl, { attributes: true, attributeFilter: ["hidden"] });
   const erasedIds = new Set<string>(); // schon gesendet, Server-Antwort steht noch aus
   const eraseAt = (px: number, py: number) => {
     const once = (id: string): boolean => {
@@ -64,7 +75,9 @@ export function initEraser(ctx: PlanCtx): void {
       for (const m of markers.values()) {
         if (m.released || m.locked || phaseOpacity(m) <= 0) continue;
         const p = map.project([m.world_x, m.world_y]);
-        if (Math.hypot(p.x - px, p.y - py) <= eraserR + 8 && once(m.id)) socket.send({ type: "marker.delete", id: m.id });
+        if (Math.hypot(p.x - px, p.y - py) > eraserR + 8) continue;
+        // Marker-Linie (Phase Line): alle Punkte zusammen entfernen
+        for (const x of markerChain(markers, m)) if (!x.locked && once(x.id)) socket.send({ type: "marker.delete", id: x.id });
       }
   };
   map.on("mousedown", (e) => {

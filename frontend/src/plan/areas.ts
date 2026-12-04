@@ -4,6 +4,7 @@
 // öffentlichen Ansicht). Die Größe (Fläche bzw. Länge) steht klein unter dem Stern (updateAreaSizes).
 import type * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
+import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
 import { toast } from "../notify";
@@ -28,7 +29,7 @@ export function initAreas(ctx: PlanCtx): void {
   // Zeichnen: Linksklicks setzen Ecken, Klick auf den Startpunkt schließt die Fläche, ✓ / Enter / Rechtsklick
   // übernimmt eine offene Linie, Esc bricht ab. Bestehende Ecken: Bereich anklicken → Ecken ziehen.
   const areaBar = document.createElement("div");
-  areaBar.className = "area-bar";
+  areaBar.className = "area-bar ws-palette";
   areaBar.hidden = true;
   root.appendChild(areaBar);
   // Schraffur-Muster aus mapAreas.ts (dieselbe Implementierung wie für benannte Flächen und die öffentliche Ansicht)
@@ -60,7 +61,8 @@ export function initAreas(ctx: PlanCtx): void {
           paint: {
             "line-color": ["get", "color"],
             "line-width": ["+", ["coalesce", ["get", "w"], 2.5], ["case", ["get", "sel"], 1, 0]],
-            "line-opacity": ["*", 0.5, ["get", "op"]],
+            // Marker-Bereich deckend wie eine normale Linie (lo = 1), Stern/Notiz halb durchsichtig
+            "line-opacity": ["*", ["coalesce", ["get", "lo"], 0.5], ["get", "op"]],
           },
         },
         before,
@@ -104,12 +106,17 @@ export function initAreas(ctx: PlanCtx): void {
     }
   }
   // Farbe: eigene Bereichsfarbe, sonst Sternfarbe, sonst gelb (pink bei Missionsbau-Notizen)
-  const areaColorOf = (o: Annot | Marker | undefined): string => {
-    if (!o) return AREA_COL.all;
-    if (o.area?.color) return o.area.color;
-    if ("text" in o) return o.color || (isNotesAnnot(o) ? AREA_COL.mb : AREA_COL.all);
-    return AREA_COL.all;
+  // Marker: Standard wie Linie und Punkt (Standardfarbe des Farbkatalogs, Schwarz);
+  // Stern/Notiz: Farbe des Sterns, sonst Gelb bzw. Pink für Missionsbau-Notizen
+  const lineDefaultHex = packedToHex((ctx.lineColors.find((c) => c.isDefault) ?? ctx.lineColors[0]).packedColor);
+  const areaDefaultColor = (o: Annot | Marker | undefined): string => {
+    if (o && "text" in o) return o.color || (isNotesAnnot(o) ? AREA_COL.mb : AREA_COL.all);
+    return o ? lineDefaultHex : AREA_COL.all;
   };
+  const areaColorOf = (o: Annot | Marker | undefined): string => o?.area?.color || areaDefaultColor(o);
+  // Stärke: Marker wie Linie (Standardstärke des Farbkatalogs), Stern/Notiz 2.5
+  const lineDefaultWidth = (ctx.lineWidths.find((w) => w.isDefault) ?? ctx.lineWidths[0])?.width ?? 5;
+  const areaWidthOf = (o: Annot | Marker | undefined): number => o?.area?.width ?? (o && "text" in o ? 2.5 : lineDefaultWidth);
   const ownerOpacity = (o: Annot | Marker): number => ("text" in o ? annotOpacity(o) : phaseOpacity(o));
 
   function areaFC(): GeoJSON.FeatureCollection {
@@ -129,7 +136,8 @@ export function initAreas(ctx: PlanCtx): void {
         color: col,
         pat: ensureHatch(map, col, pk),
         fo: normStrength(ar.strength ?? DEFAULT_FILL_STRENGTH) / 100,
-        w: ar.width ?? 2.5,
+        w: areaWidthOf(a),
+        lo: "text" in a ? 0.5 : 1,
       };
       if (ar.closed && ar.pts.length >= 3) {
         if (ar.fill !== false) feats.push({ type: "Feature", geometry: { type: "Polygon", coordinates: [ringOf(ar.pts)] }, properties: props });
@@ -223,8 +231,9 @@ export function initAreas(ctx: PlanCtx): void {
     const mr = map.getContainer().getBoundingClientRect();
     const rr = root.getBoundingClientRect();
     areaBar.hidden = false;
-    areaBar.style.left = `${mr.left - rr.left + p.x + 14}px`;
-    areaBar.style.top = `${mr.top - rr.top + p.y - 14}px`;
+    // wie bei Linien: Knopfgruppe mittig 50 px über dem Ankerpunkt
+    areaBar.style.left = `${Math.round(mr.left - rr.left + p.x - areaBar.offsetWidth / 2)}px`;
+    areaBar.style.top = `${Math.round(mr.top - rr.top + p.y - 50)}px`;
   }
   map.on("move", () => {
     if (ctx.areaDraft || ctx.editAreaId) positionAreaBar();
@@ -232,11 +241,12 @@ export function initAreas(ctx: PlanCtx): void {
   function renderAreaBar(): void {
     if (ctx.areaDraft) {
       areaBar.innerHTML =
-        `<button class="area-ok" data-area-ok title="${t("area.finishOpen")}">${icon("check", 16)}</button>` +
-        `<button data-area-cancel title="${t("common.cancel")}">${icon("x", 16)}</button>`;
+        // Erstes Zeichnen wie eine Linie: ✓ übernehmen, Papierkorb verwirft
+        `<button class="area-ok" data-area-ok title="${t("area.finishOpen")}">${icon("check", 18)}</button>` +
+        `<button class="area-del" data-area-cancel title="${t("area.discard")}">${icon("trash", 16)}</button>`;
     } else if (ctx.editAreaId) {
       areaBar.innerHTML =
-        `<button class="area-ok" data-area-done title="${t("area.done")}">${icon("check", 16)}</button>` +
+        // Bearbeiten: kein ✓ – Klick daneben beendet (wie bei Linien)
         `<button data-area-style title="${t("area.style")}">${icon("settings", 16)}</button>` +
         `<button data-area-redraw title="${t("area.redraw")}">${icon("line", 16)}</button>` +
         `<button class="area-del" data-area-del title="${t("area.remove")}">${icon("trash", 16)}</button>`;
@@ -270,31 +280,73 @@ export function initAreas(ctx: PlanCtx): void {
     const closed0 = before.closed && canClose;
     const strength0 = normStrength(before.strength ?? DEFAULT_FILL_STRENGTH);
     const widths = ctx.lineWidths.map((w) => w.width);
-    if (!widths.includes(before.width ?? 2.5)) widths.push(before.width ?? 2.5);
+    const width0 = areaWidthOf(o);
+    if (!widths.includes(width0)) widths.push(width0);
     widths.sort((x, y) => x - y);
     const back = document.createElement("div");
     back.className = "edit-modal area-settings-dlg";
-    back.innerHTML = `<div class="card" style="width:min(24rem,96vw)">
-      <div class="row"><h1 style="flex:1;margin:0">${t("area.settings")}</h1><button class="icon-btn" data-x title="${t("common.close")}">${icon("x")}</button></div>
-      <div class="chk-lbl">${t("area.color")}<div class="line-colors" data-as-colorbox></div></div>
-      <label class="chk-lbl">${t("line.width")}<select data-as-width>${widths
-        .map((w) => `<option value="${w}" ${w === (before.width ?? 2.5) ? "selected" : ""}>${w}</option>`)
-        .join("")}</select></label>
-      <label class="chk" style="margin-top:.5rem" title="${t("areaName.closedHint")}"><input type="checkbox" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
-      <div data-as-fillblock ${closed0 ? "" : "hidden"}>
-        <label class="chk" style="margin-top:.4rem" title="${t("tip.area.fill")}"><input type="checkbox" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
-        <div data-as-fillopts ${before.fill === false ? "hidden" : ""}>
-          <div class="chk-lbl">${t("areaName.pattern")}${patternPickerHtml(before.pattern, "data-as-pattern")}</div>
-          <label class="chk-lbl ph-op" title="${t("tip.area.strength")}">${t("areaName.strength")}
-            <input type="range" min="5" max="100" step="5" data-as-strength value="${strength0}" /> <span data-as-strengthv>${strength0}%</span></label>
-        </div>
+    const wIdx0 = Math.max(0, widths.indexOf(width0));
+    // Marker: gleicher Dialog wie eine normale Linie (Titel „Linie“, Hinweis aufs Anheften)
+    const onMarker = !("text" in o);
+    back.innerHTML = `<div class="edit-panel mk-edit ws-palette" role="dialog" aria-modal="true" aria-labelledby="as-title">
+      <div class="mke-head">
+        <span class="mke-ic">${icon("line", 20)}</span>
+        <strong id="as-title">${t(onMarker ? "line.title" : "area.settings")}</strong>
+        <button type="button" class="icon-btn mke-x" data-x title="${t("common.close")}" aria-label="${t("common.close")}">${icon("x", 16)}</button>
       </div>
-      <div class="row" style="margin-top:.6rem"><button class="primary" data-as-save style="flex:1">${t("common.save")}</button></div>
+      <div class="mke-panes">
+      ${onMarker ? `<p class="mke-note">${icon("marker", 14)} ${t("area.onMarkerNote")}</p>` : ""}
+      <section class="mke-sec">
+        <h3>${t("mke.sec.look")}</h3>
+        <div class="mke-f"><label>${t(onMarker ? "line.color" : "area.color")}</label>
+          <div class="mke-colors as-colors">
+            ${"text" in o ? `<button type="button" class="as-def" data-as-default style="background:${esc(areaDefaultColor(o))}" title="${t("area.colorDefault")}" aria-label="${t("area.colorDefault")}"></button>` : ""}
+            <div class="line-colors" data-as-colorbox></div>
+          </div></div>
+        <div class="mke-f"><label>${t("line.width")}</label>
+          <div class="mke-range"><input type="range" data-as-width min="0" max="${widths.length - 1}" step="1" value="${wIdx0}" aria-label="${t("line.width")}" aria-valuetext="${widths[wIdx0]}" />
+            <span data-as-widthv>${widths[wIdx0]}</span></div></div>
+        <label class="chk mke-lock" title="${t("areaName.closedHint")}"><input type="checkbox" class="sw" role="switch" data-as-closed ${closed0 ? "checked" : ""} ${canClose ? "" : "disabled"}/> <span>${t("areaName.closed")}</span></label>
+        <div class="mke-stack" data-as-fillblock ${closed0 ? "" : "hidden"}>
+        <label class="chk mke-lock" title="${t("tip.area.fill")}"><input type="checkbox" class="sw" role="switch" data-as-fill ${before.fill === false ? "" : "checked"}/> <span>${t("areaName.fill")}</span></label>
+        <div class="mke-stack" data-as-fillopts ${before.fill === false ? "hidden" : ""}>
+          <div class="mke-f"><label>${t("areaName.pattern")}</label>${patternPickerHtml(before.pattern, "data-as-pattern")}</div>
+          <div class="mke-f" title="${t("tip.area.strength")}"><label>${t("areaName.strength")}</label>
+            <div class="mke-range"><input type="range" min="5" max="100" step="5" data-as-strength value="${strength0}" aria-label="${t("areaName.strength")}" />
+              <span data-as-strengthv>${strength0}%</span></div></div>
+        </div>
+        </div>
+      </section>
+      </div>
+      <div class="mke-foot"><span class="grow"></span><button type="button" class="primary" data-as-save>${t("common.save")}</button></div>
     </div>`;
     document.body.appendChild(back);
     const q = <T extends HTMLElement>(sel: string): T | null => back.querySelector<T>(sel);
     let pickedColor = hexToPacked(areaColorOf(o));
-    wireColorBox(q("[data-as-colorbox]")!, ctx.lineColors, () => pickedColor, (c) => (pickedColor = c));
+    // Standardfarbe = keine eigene Farbe am Bereich (folgt Stern-/Notizfarbe)
+    // Nur Stern/Notiz haben ein eigenes Standardfeld (Farbe folgt dem Stern); beim Marker liegt Schwarz in der Farbreihe
+    const defBtn = q<HTMLButtonElement>("[data-as-default]");
+    let useDefault = !!defBtn && !before.color;
+    const colorBox = q("[data-as-colorbox]")!;
+    const paintDefault = (): void => {
+      if (!defBtn) return;
+      defBtn.classList.toggle("active", useDefault);
+      defBtn.setAttribute("aria-pressed", String(useDefault));
+      if (useDefault) colorBox.querySelectorAll(".active").forEach((x) => x.classList.remove("active"));
+    };
+    wireColorBox(colorBox, ctx.lineColors, () => pickedColor, (c) => {
+      pickedColor = c;
+      useDefault = false;
+      paintDefault();
+    });
+    defBtn?.addEventListener("click", () => {
+      useDefault = true;
+      pickedColor = hexToPacked(areaDefaultColor(o));
+      const free = colorBox.querySelector<HTMLInputElement>("[data-dfree]");
+      if (free) free.value = areaDefaultColor(o);
+      paintDefault();
+    });
+    paintDefault();
     const readPattern = wirePatternPicker(back, "data-as-pattern");
     const closedIn = q<HTMLInputElement>("[data-as-closed]")!;
     const fillIn = q<HTMLInputElement>("[data-as-fill]")!;
@@ -304,10 +356,28 @@ export function initAreas(ctx: PlanCtx): void {
     };
     closedIn.addEventListener("change", sync);
     fillIn.addEventListener("change", sync);
-    q<HTMLInputElement>("[data-as-strength]")!.addEventListener("input", (e) => {
-      q("[data-as-strengthv]")!.textContent = `${(e.target as HTMLInputElement).value}%`;
-    });
-    const close = (): void => back.remove();
+    // Regler: Füllstand wie überall (--rb-fill), Wert rechts daneben
+    const wr = q<HTMLInputElement>("[data-as-width]")!;
+    const sr = q<HTMLInputElement>("[data-as-strength]")!;
+    const paintRanges = (): void => {
+      const w = widths[Number(wr.value)] ?? width0;
+      q("[data-as-widthv]")!.textContent = String(w);
+      wr.setAttribute("aria-valuetext", String(w));
+      wr.style.setProperty("--rb-fill", `${widths.length > 1 ? (Number(wr.value) / (widths.length - 1)) * 100 : 100}%`);
+      q("[data-as-strengthv]")!.textContent = `${sr.value}%`;
+      sr.style.setProperty("--rb-fill", `${((Number(sr.value) - 5) / 95) * 100}%`);
+    };
+    wr.addEventListener("input", paintRanges);
+    sr.addEventListener("input", paintRanges);
+    paintRanges();
+    const onEsc = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onEsc);
+    const close = (): void => {
+      document.removeEventListener("keydown", onEsc);
+      back.remove();
+    };
     back.addEventListener("mousedown", (e) => e.target === back && close());
     q("[data-x]")!.addEventListener("click", close);
     q("[data-as-save]")!.addEventListener("click", () => {
@@ -316,8 +386,8 @@ export function initAreas(ctx: PlanCtx): void {
       const after: AnnotArea = {
         pts: cur.area.pts,
         closed: closedIn.checked && canClose,
-        color: packedToHex(pickedColor),
-        width: Number(q<HTMLSelectElement>("[data-as-width]")!.value) || 2.5,
+        ...(useDefault ? {} : { color: packedToHex(pickedColor) }),
+        width: widths[Number(wr.value)] ?? width0,
         pattern: readPattern(),
         strength: normStrength(q<HTMLInputElement>("[data-as-strength]")!.value),
         ...(fillIn.checked ? {} : { fill: false }),
