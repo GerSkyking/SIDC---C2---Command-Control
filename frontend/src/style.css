@@ -1692,7 +1692,6 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   gap: .5rem;
 }
 html:has(.workspace-shell) { scrollbar-gutter: stable; }
-.tree-row.selected { box-shadow: inset 3px 0 0 var(--accent); }
 .tree-row:hover { background: var(--accent-weak); }
 .tree-root .tree-actions button { display: inline-flex; align-items: center; gap: .25rem; }
 .tree-grip { display: inline-flex; opacity: .35; cursor: grab; }
