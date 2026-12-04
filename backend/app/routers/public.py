@@ -154,7 +154,7 @@ def public_snapshot(token: str, db: DbDep) -> dict:
             for i in visible_images
         ],
         "image_placements": [
-            _placement_dict(p)
+            {**_placement_dict(p), "extra_phase_ids": [x for x in (p.extra_phase_ids or []) if ok(x)]}
             for p in db.scalars(select(ImagePlacement).where(ImagePlacement.plan_id == plan.id))
             if ok(p.phase_id) and p.image_id in visible_image_ids
         ],

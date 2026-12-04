@@ -13,7 +13,7 @@ import type { PlanCtx } from "./ctx";
 
 export function initImages(ctx: PlanCtx): void {
   const { map, socket, root, planId, images, placements, phases, isMB, canEdit, sig, phaseListeners } = ctx;
-  const { phaseOpacityOf, phaseNameOf } = ctx.model;
+  const { phaseNameOf } = ctx.model;
   let imageRail: { refresh: () => void } | null = null;
   let imgClickSuppressed = false;
   // ── Bilder auf der Karte (platzierbar, wie Annotationen) ─────────────
@@ -42,8 +42,8 @@ export function initImages(ctx: PlanCtx): void {
     const img = p ? images.get(p.image_id) : undefined;
     if (!p || !img) return;
     openImageEdit(p, img, {
-      isMB,
-      phases,
+      selectablePhases: () => ctx.model.selectablePhases(),
+      samePlanePhases: (pid) => ctx.model.samePlanePhases(pid),
       send: (m) => socket.send(m),
       getMapZoom: () => map.getZoom(),
       onChanged: () => {
@@ -94,7 +94,7 @@ export function initImages(ctx: PlanCtx): void {
     for (const p of placements.values()) {
       const i = images.get(p.image_id);
       if (!i) continue; // Bild noch nicht geladen/bereits gelöscht
-      const op = phaseOpacityOf(p.phase_id);
+      const op = ctx.model.multiPhaseOpacity(p.phase_id, p.extra_phase_ids);
       if (op <= 0.001) continue; // fremde/versteckte Phase
       const el = document.createElement("div");
       el.className = "pimg";

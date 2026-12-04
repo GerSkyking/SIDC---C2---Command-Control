@@ -162,12 +162,16 @@ def _snapshot(
     if not include_builder:  # verborgene Zusatz-Phasen nicht verraten
         for d in mdicts + sdicts + adicts:
             d["extra_phase_ids"] = [x for x in d["extra_phase_ids"] if x not in hide]
+    pdicts = [_placement_dict(p) for p in placements]
+    if not include_builder:
+        for d in pdicts:
+            d["extra_phase_ids"] = [x for x in d["extra_phase_ids"] if x not in hide]
     return {
         "markers": mdicts,
         "strokes": sdicts,
         "annotations": adicts,
         "images": [_image_dict(i) for i in imgs],
-        "image_placements": [_placement_dict(p) for p in placements],
+        "image_placements": pdicts,
     }
 
 
@@ -233,6 +237,7 @@ def _placement_dict(p: ImagePlacement) -> dict:
         "id": p.id, "image_id": p.image_id, "phase_id": p.phase_id,
         "world_x": p.world_x, "world_y": p.world_y, "map_width": p.map_width,
         "scale_fixed": p.scale_fixed, "ref_zoom": p.ref_zoom,
+        "extra_phase_ids": list(p.extra_phase_ids or []),
     }
 
 

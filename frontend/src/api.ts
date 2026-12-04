@@ -182,6 +182,8 @@ export interface ImagePlacement {
   map_width: number;
   scale_fixed: boolean;
   ref_zoom: number;
+  /** weitere Phasen (gleiche Ebene), in denen die Platzierung ebenfalls sichtbar ist */
+  extra_phase_ids?: string[];
 }
 // ─── Missionsbau-Projekte (docs/PROJEKTE.md) ──────────────────────────────
 export type ProjectRole = "viewer" | "editor" | "owner";

@@ -1078,7 +1078,7 @@ def _delete_image(plan_id: str, image_id: str) -> str | None:
 
 # ── Bild-Platzierungen (ein Bild kann mehrfach/in mehreren Phasen liegen) ──
 
-PLACEMENT_UPDATE_FIELDS = ("world_x", "world_y", "map_width", "scale_fixed", "ref_zoom", "phase_id")
+PLACEMENT_UPDATE_FIELDS = ("world_x", "world_y", "map_width", "scale_fixed", "ref_zoom", "phase_id", "extra_phase_ids")
 
 
 def _image_owner_phase(plan_id: str, image_id: str) -> tuple[bool, str | None]:
@@ -1096,6 +1096,7 @@ def _placement_out(p: ImagePlacement) -> dict:
         "id": p.id, "image_id": p.image_id, "plan_id": p.plan_id, "phase_id": p.phase_id,
         "world_x": p.world_x, "world_y": p.world_y, "map_width": p.map_width,
         "scale_fixed": p.scale_fixed, "ref_zoom": p.ref_zoom,
+        "extra_phase_ids": list(p.extra_phase_ids or []),
     }
 
 
@@ -1111,6 +1112,7 @@ def _create_placement(plan_id: str, uid: str | None, data: dict) -> dict | None:
             map_width=float(data.get("map_width", 240)),
             scale_fixed=bool(data.get("scale_fixed", False)),
             ref_zoom=float(data.get("ref_zoom", 0)),
+            extra_phase_ids=_clean_ids(data.get("extra_phase_ids")),
         )
         db.add(p)
         db.commit()
@@ -1124,6 +1126,8 @@ def _update_placement(plan_id: str, placement_id: str, uid: str | None, fields: 
             return None
         if "phase_id" in fields:
             fields["phase_id"] = _check_phase(db, plan_id, fields["phase_id"])
+        if "extra_phase_ids" in fields:
+            fields["extra_phase_ids"] = _clean_ids(fields["extra_phase_ids"])
         for k, v in fields.items():
             setattr(p, k, v)
         p.updated_by = uid

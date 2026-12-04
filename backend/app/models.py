@@ -410,6 +410,7 @@ class ImagePlacement(Base):
     map_width: Mapped[float] = mapped_column(Float, default=240)
     scale_fixed: Mapped[bool] = mapped_column(Boolean, default=False)
     ref_zoom: Mapped[float] = mapped_column(Float, default=0)
+    extra_phase_ids: Mapped[list | None] = mapped_column(JSON, default=list)  # weitere Phasen (gleiche Ebene)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

@@ -603,11 +603,11 @@ export async function renderPublicView(root: HTMLElement, token: string): Promis
   const imagesEl = root.querySelector<HTMLDivElement>("#plan-images")!;
   const renderMapImages = () => {
     imagesEl.innerHTML = placements
-      .filter((p) => phaseOpacityOf(p.phase_id) > 0.001 && images.some((i) => i.id === p.image_id))
+      .filter((p) => opacityOf(p) > 0.001 && images.some((i) => i.id === p.image_id))
       .map((p) => {
         const i = images.find((x) => x.id === p.image_id)!;
         return (
-          `<div class="pimg" data-pid="${p.id}" style="width:${p.map_width}px;opacity:${phaseOpacityOf(p.phase_id)}">` +
+          `<div class="pimg" data-pid="${p.id}" style="width:${p.map_width}px;opacity:${opacityOf(p)}">` +
           `<img src="${api.publicImageUrl(token, i.id)}" alt="" draggable="false" /></div>`
         );
       })
