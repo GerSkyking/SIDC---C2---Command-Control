@@ -329,10 +329,12 @@ export function initTimeline(ctx: PlanCtx): void {
     const laneH = (n: number) => Math.max(32, n * 26 + 6);
 
     const ticks: string[] = [];
+    const gridLines: string[] = [];
     for (let t = Math.ceil(dom0 / stepMs) * stepMs; t <= dom1; t += stepMs) {
       ticks.push(
         `<div class="tl-tick" style="left:${xOf(t)}px"><span>${fmtTick(new Date(t), step)}</span></div>`,
       );
+      gridLines.push(`<div class="tl-gridline" style="left:${xOf(t)}px"></div>`);
     }
     const bar = (id: string, plane: "player" | "builder", row: number): string => {
       const sp = spans.get(id)!;
@@ -416,18 +418,19 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     const lowerLayer = ctx.actAs === "zeus" ? "zeus" : "builder";
     const showLowerLane = isMB || ctx.actAs === "zeus";
     const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number) =>
-      `<span class="tl-layer-label tl-layer-${position}" style="height:${height}px" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
+      `<span class="tl-layer-label tl-layer-${position}" data-layer="${layer}" style="height:${height}px" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
     timelineEl.innerHTML =
       `<div class="tl">` +
       laneLabel("player", "upper", playerHeight) +
       (showLowerLane ? laneLabel(lowerLayer, "lower", builderHeight) : "") +
       `<div class="tl-scroll" tabindex="0" role="region" aria-label="${t("rb.g.timeline")}"><div class="tl-canvas" style="width:${W}px">` +
-      `<div class="tl-lane tl-player" style="height:${playerHeight}px">` +
+      `<div class="tl-grid" aria-hidden="true">${gridLines.join("")}</div>` +
+      `<div class="tl-lane tl-player" data-layer="player" style="height:${playerHeight}px">` +
       players.map((id) => bar(id, "player", rowP.get(id) ?? 0)).join("") +
       `</div>` +
       `<div class="tl-ruler">${ticks.join("")}</div>` +
       (showLowerLane
-        ? `<div class="tl-lane tl-builder" style="height:${builderHeight}px">` +
+        ? `<div class="tl-lane tl-builder" data-layer="${lowerLayer}" style="height:${builderHeight}px">` +
           builders.map((id) => bar(id, "builder", rowB.get(id) ?? 0)).join("") +
           `</div>`
         : "") +
