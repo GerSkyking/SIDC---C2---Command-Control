@@ -31,29 +31,36 @@
   --panel: var(--surface-2);
   --primary-bg: var(--accent);
   --primary-border: #d3a92f;
+  --timeline-bg: var(--surface);
+  --timeline-ruler: var(--surface-2);
 
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
 }
 :root[data-theme="light"] {
-  --bg: #f7faf7;
-  --surface: #f9fcf9;
-  --surface-2: #f2f6f2;
-  --elevated: #e7ede8;
-  --border: #c0c9c2;
-  --muted: #48564e;
-  --fg: #18201c;
+  /* Kühle Schiefer-Neutrale statt Grüngrau: Kopfleiste/Band weiß, Arbeitsflächen und Zeitstrahl eine Stufe dunkler,
+     Rahmen und Beschriftungen kräftiger (hohe Umgebungshelligkeit). Akzent bleibt das Petrol. */
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --elevated: #e2e8f0;
+  --panel: var(--surface);
+  --border: #cbd5e1;
+  --muted: #475569;
+  --fg: #0f172a;
   --accent: #2f6f5f;
   --accent-fg: #fff;
-  --accent-weak: var(--elevated);
+  --accent-weak: #e1efea;
   --primary-border: var(--accent);
   --danger: #95374a;
   --ok: #2f9e51;
   --badge-success-text: #265940;
   --warn: #765600;
   --focus: var(--accent);
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --timeline-bg: #f1f5f9;
+  --timeline-ruler: #e2e8f0;
 }
 
 * { box-sizing: border-box; }
@@ -3031,8 +3038,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-head > .icon-btn .ic { width: 16px; height: 16px; }
 .plan-topbar .pt-tabs { background: var(--surface); }
 .plan-topbar .pt-ribbon { background: var(--surface-2); }
-#app > .plan-topbar > .timeline { background: var(--surface); }
-.plan-topbar .tl-ruler { background: var(--surface-2); }
+#app > .plan-topbar > .timeline { background: var(--timeline-bg); }
+.plan-topbar .tl-ruler { background: var(--timeline-ruler); }
 .plan-topbar .pt-ribbon select { padding-block: 0; line-height: 1; align-items: center; }
 .rb-grp:has(#maplang:empty) { display: none; }
 .plan-topbar .pt-ribbon #maplang { min-inline-size: 8.5rem; max-inline-size: 14rem; block-size: 2.15rem; padding-inline: .65rem; padding-block-start: 2px; background: var(--surface); }
