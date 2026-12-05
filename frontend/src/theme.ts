@@ -1,4 +1,4 @@
-// Theme-Umschaltung: Dunkel (Standard) / Hell / System.
+// Theme-Umschaltung: System (Standard) / Dunkel / Hell.
 // Gespeichert pro Browser in localStorage["sidc_theme"]. Die Palette des hellen Designs
 // (Farbname nach Akzent) liegt in localStorage["sidc_palette"] und wirkt nur bei hellem Design.
 
@@ -9,7 +9,7 @@ export type Palette = (typeof PALETTES)[number];
 
 const KEY = "sidc_theme";
 const PALETTE_KEY = "sidc_palette";
-let choice: ThemeChoice = "dark";
+let choice: ThemeChoice = "system";
 let palette: Palette = "ochre";
 const mql = window.matchMedia("(prefers-color-scheme: light)");
 const listeners = new Set<(c: ThemeChoice) => void>();
