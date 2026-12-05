@@ -3121,10 +3121,10 @@ a.login-oidc:hover { background: var(--elevated); }
 #timeline .tl-bar { align-items: center; justify-content: flex-start; gap: 0; margin-top: 4px; }
 #timeline .tl-bar-name { line-height: 20px; }
 #timeline .tl-bar.tl-foreign {
-  background: color-mix(in srgb, var(--panel), var(--accent) calc(var(--tl-foreign-opacity, 0%) * .3));
+  background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-foreign-opacity, 0%) * .3));
 }
 #timeline.tl-show-foreign .tl-bar.tl-foreign {
-  border-color: var(--accent);
+  border-color: var(--layer, var(--accent));
   opacity: 1;
 }
 #timeline .tl-player .tl-bar { margin-top: 6px; }
