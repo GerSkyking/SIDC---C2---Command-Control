@@ -61,6 +61,9 @@
   --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
   --timeline-bg: #eaeaea;
   --timeline-ruler: #dddddb;
+  /* Griff/Anheften der verschiebbaren Panels: auf hellen Flächen im Ruhezustand voll deckend (sonst kaum zu sehen) */
+  --mv-bar-rest: 1;
+  --mv-grip-dot: 3;
 }
 :root[data-theme="light"][data-palette="teal"], .pal-btn[data-palette="teal"] {
   --bg: #f1f5f9;
@@ -415,10 +418,11 @@ h4.palette-row { display: flex; align-items: center; gap: .4rem; }
 .mk-scale input[type="range"] { width: 6.5rem; }
 /* Verschiebbare Panels */
 .mv-bar { display: flex; align-items: center; gap: 0.3rem;
-  margin: -0.2rem -0.2rem 0.2rem; padding: 0.1rem 0.15rem; opacity: 0.55; }
+  margin: -0.2rem -0.2rem 0.2rem; padding: 0.1rem 0.15rem; opacity: var(--mv-bar-rest, 0.55); }
 .mv-bar:hover { opacity: 1; }
 .mv-sp { flex: 1; }
 .mv-grip { cursor: move; display: inline-flex; }
+.mv-grip .ic path { stroke-width: var(--mv-grip-dot, 1.75); }
 .mv-pin, .mv-x { background: transparent; border: none; padding: 0.1rem; border-radius: var(--r-sm);
   display: inline-flex; color: var(--muted); cursor: pointer; }
 .mv-pin:hover, .mv-x:hover { color: var(--fg); background: var(--elevated); }
