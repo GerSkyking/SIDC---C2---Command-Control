@@ -1655,6 +1655,8 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   text-align: start;
 }
 .tree-folder-toggle span { overflow-wrap: anywhere; }
+/* Hover liegt auf der ganzen Zeile (.tree-row:hover); der Knopf darf keine eigene, abweichende Fläche zeigen */
+.tree-folder-toggle:hover:not(:disabled) { background: transparent; }
 .tree-folder-icons {
   display: inline-flex;
   flex: none;
