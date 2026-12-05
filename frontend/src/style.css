@@ -746,7 +746,7 @@ h4.palette-row { display: flex; align-items: center; gap: .4rem; }
 .sidebar.collapsed .sb-home .app-logo { width: 32px; height: 32px; }
 /* App-Logo (logo.ts): Bernstein auf Dunkel, Grün des hellen Designs auf Hell */
 .app-logo { flex: none; display: block; color: #ffd34f; }
-:root[data-theme="light"] .app-logo { color: #2f6f5f; }
+:root[data-theme="light"] .app-logo { color: var(--accent); }
 .app-logo-anim .app-logo-m { transform-box: view-box; transform-origin: 32px 32px; animation: logo-mid .35s ease-out both; }
 .app-logo-anim .app-logo-l { transform-box: view-box; transform-origin: 22.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
 .app-logo-anim .app-logo-r { transform-box: view-box; transform-origin: 41.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
