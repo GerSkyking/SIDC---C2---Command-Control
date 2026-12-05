@@ -31,29 +31,103 @@
   --panel: var(--surface-2);
   --primary-bg: var(--accent);
   --primary-border: #d3a92f;
+  --timeline-bg: var(--surface);
+  --timeline-ruler: var(--surface-2);
 
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
 }
-:root[data-theme="light"] {
-  --bg: #f7faf7;
-  --surface: #f9fcf9;
-  --surface-2: #f2f6f2;
-  --elevated: #e7ede8;
-  --border: #c0c9c2;
-  --muted: #48564e;
-  --fg: #18201c;
-  --accent: #2f6f5f;
+:root[data-theme="light"], .pal-btn[data-palette="ochre"] {
+  /* Helle Paletten: Basis = „Ocker“ (Standard: Alabaster-Flächen, Gold-Ocker-Akzent, kräftige Rahmen und Beschriftungen). Die weiteren Paletten überschreiben unten nur Flächen und Akzent. Auswahl: data-palette auf <html>
+     (theme.ts); die Farbfelder im Palettenschalter (.pal-btn) tragen denselben Selektor und zeigen so ihre eigene Palette. */
+  --bg: #f9f9f8;
+  --surface: #f9f9f8;
+  --surface-2: #f9f9f8;
+  --elevated: #eaeaea;
+  --panel: var(--surface);
+  --border: #d4d4d2;
+  --muted: #52525b;
+  --fg: #18181b;
+  --accent: #b45309;
   --accent-fg: #fff;
-  --accent-weak: var(--elevated);
+  --accent-weak: #fbf1e8;
   --primary-border: var(--accent);
   --danger: #95374a;
   --ok: #2f9e51;
   --badge-success-text: #265940;
   --warn: #765600;
   --focus: var(--accent);
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --timeline-bg: #eaeaea;
+  --timeline-ruler: #dddddb;
+  /* Griff/Anheften der verschiebbaren Panels: auf hellen Flächen im Ruhezustand voll deckend (sonst kaum zu sehen) */
+  --mv-bar-rest: 1;
+  --mv-grip-dot: 3;
+}
+:root[data-theme="light"][data-palette="teal"], .pal-btn[data-palette="teal"] {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --elevated: #e2e8f0;
+  --border: #cbd5e1;
+  --muted: #475569;
+  --fg: #0f172a;
+  --accent: #2f6f5f;
+  --accent-weak: #e1efea;
+  --timeline-bg: #f1f5f9;
+  --timeline-ruler: #e2e8f0;
+}
+:root[data-theme="light"][data-palette="blue"], .pal-btn[data-palette="blue"] {
+  --bg: #f8fafc;
+  --accent: #2563eb;
+  --accent-weak: #e8f0fe;
+}
+:root[data-theme="light"][data-palette="steel"], .pal-btn[data-palette="steel"] {
+  --bg: #f8fafc;
+  --fg: #0b1120;
+  --accent: #0369a1;
+  --accent-weak: #d9ecf7;
+}
+:root[data-theme="light"][data-palette="olive"], .pal-btn[data-palette="olive"] {
+  --accent: #4d5d36;
+  --accent-weak: #e4e9da;
+}
+:root[data-theme="light"][data-palette="terracotta"], .pal-btn[data-palette="terracotta"] {
+  --bg: #faf8f6;
+  --surface: #faf8f6;
+  --surface-2: #faf8f6;
+  --elevated: #efece6;
+  --border: #d6d0c4;
+  --muted: #57534e;
+  --fg: #292524;
+  --accent: #c2410c;
+  --accent-weak: #fcefe7;
+  --timeline-bg: #efece6;
+  --timeline-ruler: #e6e1d8;
+}
+:root[data-theme="light"][data-palette="coyote"], .pal-btn[data-palette="coyote"] {
+  --bg: #f7f5f0;
+  --surface: #eae6dc;
+  --surface-2: #eae6dc;
+  --elevated: #ddd8cb;
+  --border: #cfc9b8;
+  --muted: #57534e;
+  --fg: #1c1917;
+  --accent: #854d0e;
+  --accent-weak: #efe0c4;
+  --timeline-bg: #f7f5f0;
+  --timeline-ruler: #eae6dc;
+}
+:root[data-theme="light"][data-palette="turquoise"], .pal-btn[data-palette="turquoise"] {
+  --bg: #f0f9ff;
+  --elevated: #e0eff8;
+  --border: #c3d5e3;
+  --fg: #1e293b;
+  --accent: #0f766e;
+  --accent-weak: #d6f1ee;
+  --timeline-bg: #e5f1f9;
+  --timeline-ruler: #d3e6f2;
 }
 
 * { box-sizing: border-box; }
@@ -184,6 +258,16 @@ select:disabled { cursor: default; opacity: .55; }
 /* Fokus-/Auswahlrahmen nach innen statt nach außen */
 .segmented .seg-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 .theme-switch { flex: none; }
+/* Palettenschalter (nur im hellen Design): jedes Feld trägt die Tokens seiner Palette und zeigt Akzent/Hintergrund direkt */
+.palette-row { display: grid; gap: .4rem; }
+h4.palette-row { display: flex; align-items: center; gap: .4rem; }
+:root:not([data-theme="light"]) .palette-row { display: none; }
+.palette-switch { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pal-btn { display: inline-flex; align-items: center; gap: .5rem; padding: .3rem .65rem .3rem .35rem; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: var(--r-sm); font-size: .85rem; }
+.pal-btn:hover:not(:disabled) { background: var(--elevated); }
+.pal-btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.pal-sw { flex: none; inline-size: 1.4rem; block-size: 1.4rem; border: 1px solid rgb(0 0 0 / .18); border-radius: 4px; background: linear-gradient(135deg, var(--accent) 50%, var(--surface) 50%); }
+
 
 .center { min-height: 100vh; display: grid; place-items: center; padding: 2rem; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1.5rem; width: min(24rem, 92vw); }
@@ -334,10 +418,11 @@ select:disabled { cursor: default; opacity: .55; }
 .mk-scale input[type="range"] { width: 6.5rem; }
 /* Verschiebbare Panels */
 .mv-bar { display: flex; align-items: center; gap: 0.3rem;
-  margin: -0.2rem -0.2rem 0.2rem; padding: 0.1rem 0.15rem; opacity: 0.55; }
+  margin: -0.2rem -0.2rem 0.2rem; padding: 0.1rem 0.15rem; opacity: var(--mv-bar-rest, 0.55); }
 .mv-bar:hover { opacity: 1; }
 .mv-sp { flex: 1; }
 .mv-grip { cursor: move; display: inline-flex; }
+.mv-grip .ic path { stroke-width: var(--mv-grip-dot, 1.75); }
 .mv-pin, .mv-x { background: transparent; border: none; padding: 0.1rem; border-radius: var(--r-sm);
   display: inline-flex; color: var(--muted); cursor: pointer; }
 .mv-pin:hover, .mv-x:hover { color: var(--fg); background: var(--elevated); }
@@ -664,7 +749,7 @@ select:disabled { cursor: default; opacity: .55; }
 .sidebar.collapsed .sb-home .app-logo { width: 32px; height: 32px; }
 /* App-Logo (logo.ts): Bernstein auf Dunkel, Grün des hellen Designs auf Hell */
 .app-logo { flex: none; display: block; color: #ffd34f; }
-:root[data-theme="light"] .app-logo { color: #2f6f5f; }
+:root[data-theme="light"] .app-logo { color: var(--accent); }
 .app-logo-anim .app-logo-m { transform-box: view-box; transform-origin: 32px 32px; animation: logo-mid .35s ease-out both; }
 .app-logo-anim .app-logo-l { transform-box: view-box; transform-origin: 22.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
 .app-logo-anim .app-logo-r { transform-box: view-box; transform-origin: 41.5px 32px; animation: logo-unfold .55s .25s cubic-bezier(.3, 1.35, .5, 1) both; }
@@ -1573,6 +1658,8 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
   text-align: start;
 }
 .tree-folder-toggle span { overflow-wrap: anywhere; }
+/* Hover liegt auf der ganzen Zeile (.tree-row:hover); der Knopf darf keine eigene, abweichende Fläche zeigen */
+.tree-folder-toggle:hover:not(:disabled) { background: transparent; }
 .tree-folder-icons {
   display: inline-flex;
   flex: none;
@@ -3031,8 +3118,8 @@ a.login-oidc:hover { background: var(--elevated); }
 .plan-topbar .pt-head > .icon-btn .ic { width: 16px; height: 16px; }
 .plan-topbar .pt-tabs { background: var(--surface); }
 .plan-topbar .pt-ribbon { background: var(--surface-2); }
-#app > .plan-topbar > .timeline { background: var(--surface); }
-.plan-topbar .tl-ruler { background: var(--surface-2); }
+#app > .plan-topbar > .timeline { background: var(--timeline-bg); }
+.plan-topbar .tl-ruler { background: var(--timeline-ruler); }
 .plan-topbar .pt-ribbon select { padding-block: 0; line-height: 1; align-items: center; }
 .rb-grp:has(#maplang:empty) { display: none; }
 .plan-topbar .pt-ribbon #maplang { min-inline-size: 8.5rem; max-inline-size: 14rem; block-size: 2.15rem; padding-inline: .65rem; padding-block-start: 2px; background: var(--surface); }
