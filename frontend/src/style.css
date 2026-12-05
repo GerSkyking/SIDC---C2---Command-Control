@@ -3678,7 +3678,8 @@ label:has(> input.sw) { cursor: pointer; }
 .notes-win .nr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notes-win .nr-time { font-size: .74rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .notes-win .nr-dot { width: .5rem; height: .5rem; border-radius: 50%; box-sizing: border-box; border: 1.5px solid color-mix(in srgb, var(--muted) 70%, transparent); }
-.notes-win .nr-dot.on { border-color: var(--accent); background: var(--accent); }
+/* „Notiz vorhanden“ neutral gefüllt; die Akzentfarbe gehört der gewählten Phase (Ring am Punkt und markierte Zeile) */
+.notes-win .nr-dot.on { border-color: var(--muted); background: var(--muted); }
 
 /* Kopf der gewählten Phase */
 .notes-win .notes-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
