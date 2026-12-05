@@ -36,6 +36,7 @@
   /* Ebenenfarben für Missionsbau und Zeus (Schalter, Spur-Beschriftung, aktive Balken); Spieler bleibt im Akzent */
   --layer-builder: #3b6998;
   --layer-zeus: #7c5cbf;
+  --layer-zeus-text: #9378d0; /* Beschriftung auf dunklem Grund etwas heller als die Fläche */
   --layer-fg: #fff;
   --tl-grid: #262930;
 
@@ -2896,6 +2897,7 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 :is(#timeline [data-layer="zeus"], .mb-actas [data-as="zeus"]) { --layer: var(--layer-zeus); }
 .tl-layer-label[aria-current="true"] { color: var(--accent); }
 .tl-layer-label[aria-current="true"]:is([data-layer="builder"], [data-layer="zeus"]) { color: var(--layer); }
+.tl-layer-label[aria-current="true"][data-layer="zeus"] { color: var(--layer-zeus-text, var(--layer)); }
 #timeline :is([data-layer="builder"], [data-layer="zeus"]) .tl-bar.active { background: var(--layer); border-color: var(--layer); color: var(--layer-fg); }
 .mb-actas .seg-btn.active:is([data-as="builder"], [data-as="zeus"]) { background: var(--layer); color: var(--layer-fg); }
 /* Senkrechte Hilfslinien im Zeitstrahl, im Takt der Beschriftung, über beide Spuren */
