@@ -1,7 +1,7 @@
 // Kleine UI-Helfer, damit die innerHTML-Templates nicht dupliziert werden.
 import { icon } from "./icons";
 import { logoSvg } from "./logo";
-import { getTheme, setTheme, type ThemeChoice } from "./theme";
+import { getPalette, getTheme, PALETTES, setPalette, setTheme, type Palette, type ThemeChoice } from "./theme";
 import { t } from "./i18n";
 import { esc } from "./esc";
 import { api } from "./api";
@@ -101,6 +101,24 @@ export function wireThemeSwitch(root: ParentNode): void {
       root.querySelectorAll<HTMLButtonElement>("[data-theme-set]").forEach((x) =>
         x.classList.toggle("active", x.dataset.themeSet === b.dataset.themeSet),
       );
+    }),
+  );
+}
+
+/** Palettenwahl des hellen Designs (Farbname nach Akzent). Wird via wirePaletteSwitch(root) verdrahtet; bei dunklem Design per CSS ausgeblendet. */
+export function paletteSwitch(): string {
+  const cur = getPalette();
+  return `<div class="palette-row"><div class="palette-switch" role="group" aria-label="${t("palette.label")}">${PALETTES.map(
+    (p) => `<button type="button" class="pal-btn" data-palette="${p}" aria-pressed="${cur === p}"><span class="pal-sw" aria-hidden="true"></span>${esc(t(`palette.${p}`))}</button>`,
+  ).join("")}</div></div>`;
+}
+
+export function wirePaletteSwitch(root: ParentNode): void {
+  const btns = root.querySelectorAll<HTMLButtonElement>(".pal-btn");
+  btns.forEach((b) =>
+    b.addEventListener("click", () => {
+      setPalette(b.dataset.palette as Palette);
+      btns.forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     }),
   );
 }

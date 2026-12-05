@@ -7,7 +7,7 @@ import { mountNotifySettings } from "./notifySettings";
 import { getLang, setLang, t, type Lang } from "./i18n";
 import { mountAccountLinks } from "./bridgeUi";
 import { icon } from "./icons";
-import { hoverHint, themeSwitch, wireThemeSwitch } from "./ui";
+import { hoverHint, paletteSwitch, themeSwitch, wirePaletteSwitch, wireThemeSwitch } from "./ui";
 import { a11yModal, confirmDialog, promptDialog, toast, toastError } from "./notify";
 import { esc } from "./esc";
 
@@ -347,6 +347,8 @@ export function openSettings(tab: SettingsTab): void {
             <span id="set-tbv" class="muted">${Math.round(getTopbarScale() * 100)}%</span></div>
           <h4>${t("theme.label")}</h4>
           ${themeSwitch()}
+          <h4 class="palette-row" data-pal-head>${t("palette.label")}</h4>
+          ${paletteSwitch()}
           <h4><label for="set-lang">${t("settings.language")}</label></h4>
           <select id="set-lang">
             <option value="de" ${lang === "de" ? "selected" : ""}>Deutsch</option>
@@ -419,6 +421,8 @@ export function openSettings(tab: SettingsTab): void {
   });
   back.querySelector("[data-x]")!.addEventListener("click", close);
   wireThemeSwitch(back);
+  wirePaletteSwitch(back);
+  back.querySelector("[data-pal-head]")?.append(hoverHint(t("palette.hint")));
 
   const tb = back.querySelector<HTMLInputElement>("#set-tb")!;
   tb.addEventListener("input", () => {

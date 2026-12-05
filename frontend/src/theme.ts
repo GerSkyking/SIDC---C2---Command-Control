@@ -1,10 +1,16 @@
 // Theme-Umschaltung: Dunkel (Standard) / Hell / System.
-// Gespeichert pro Browser in localStorage["sidc_theme"].
+// Gespeichert pro Browser in localStorage["sidc_theme"]. Die Palette des hellen Designs
+// (Farbname nach Akzent) liegt in localStorage["sidc_palette"] und wirkt nur bei hellem Design.
 
 export type ThemeChoice = "dark" | "light" | "system";
 
+export const PALETTES = ["teal", "turquoise", "blue", "steel", "olive", "ochre", "terracotta", "coyote"] as const;
+export type Palette = (typeof PALETTES)[number];
+
 const KEY = "sidc_theme";
+const PALETTE_KEY = "sidc_palette";
 let choice: ThemeChoice = "dark";
+let palette: Palette = "teal";
 const mql = window.matchMedia("(prefers-color-scheme: light)");
 const listeners = new Set<(c: ThemeChoice) => void>();
 
@@ -15,12 +21,15 @@ function effective(c: ThemeChoice): "dark" | "light" {
 
 function apply(): void {
   document.documentElement.dataset.theme = effective(choice);
+  document.documentElement.dataset.palette = palette;
 }
 
 export function initTheme(): void {
   try {
     const saved = localStorage.getItem(KEY) as ThemeChoice | null;
     if (saved === "dark" || saved === "light" || saved === "system") choice = saved;
+    const pal = localStorage.getItem(PALETTE_KEY) as Palette | null;
+    if (pal && (PALETTES as readonly string[]).includes(pal)) palette = pal;
   } catch {
     /* ignore */
   }
@@ -46,6 +55,20 @@ export function setTheme(c: ThemeChoice): void {
   }
   apply();
   listeners.forEach((f) => f(c));
+}
+
+export function getPalette(): Palette {
+  return palette;
+}
+
+export function setPalette(p: Palette): void {
+  palette = p;
+  try {
+    localStorage.setItem(PALETTE_KEY, p);
+  } catch {
+    /* ignore */
+  }
+  apply();
 }
 
 export function onThemeChange(fn: (c: ThemeChoice) => void): () => void {
