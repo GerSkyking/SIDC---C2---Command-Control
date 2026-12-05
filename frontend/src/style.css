@@ -36,7 +36,8 @@
   /* Ebenenfarben für Missionsbau und Zeus (Schalter, Spur-Beschriftung, aktive Balken); Spieler bleibt im Akzent */
   --layer-builder: #3b6998;
   --layer-zeus: #7c5cbf;
-  --layer-zeus-text: #9378d0; /* Beschriftung auf dunklem Grund etwas heller als die Fläche */
+  --layer-builder-text: #5b8ac0; /* Beschriftung auf dunklem Grund etwas heller als die Fläche */
+  --layer-zeus-text: #9378d0;
   --layer-fg: #fff;
   --tl-grid: #262930;
 
@@ -70,7 +71,8 @@
   /* Griff/Anheften der verschiebbaren Panels: auf hellen Flächen im Ruhezustand voll deckend (sonst kaum zu sehen) */
   --mv-bar-rest: 1;
   --tl-grid: color-mix(in srgb, var(--border) 65%, transparent);
-  --layer-zeus-text: var(--layer-zeus);
+  --layer-builder-text: var(--layer-builder);
+  --layer-zeus-text: #6d4db0;
   --mv-grip-dot: 3;
 }
 :root[data-theme="light"][data-palette="teal"], .pal-btn[data-palette="teal"] {
@@ -2898,6 +2900,7 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 :is(#timeline [data-layer="zeus"], .mb-actas [data-as="zeus"]) { --layer: var(--layer-zeus); }
 .tl-layer-label[aria-current="true"] { color: var(--accent); }
 .tl-layer-label[aria-current="true"]:is([data-layer="builder"], [data-layer="zeus"]) { color: var(--layer); }
+.tl-layer-label[aria-current="true"][data-layer="builder"] { color: var(--layer-builder-text, var(--layer)); }
 .tl-layer-label[aria-current="true"][data-layer="zeus"] { color: var(--layer-zeus-text, var(--layer)); }
 #timeline :is([data-layer="builder"], [data-layer="zeus"]) .tl-bar.active { background: var(--layer); border-color: var(--layer); color: var(--layer-fg); }
 .mb-actas .seg-btn.active:is([data-as="builder"], [data-as="zeus"]) { background: var(--layer); color: var(--layer-fg); }
