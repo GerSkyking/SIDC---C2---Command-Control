@@ -70,6 +70,7 @@
   /* Griff/Anheften der verschiebbaren Panels: auf hellen Flächen im Ruhezustand voll deckend (sonst kaum zu sehen) */
   --mv-bar-rest: 1;
   --tl-grid: color-mix(in srgb, var(--border) 65%, transparent);
+  --layer-zeus-text: var(--layer-zeus);
   --mv-grip-dot: 3;
 }
 :root[data-theme="light"][data-palette="teal"], .pal-btn[data-palette="teal"] {
