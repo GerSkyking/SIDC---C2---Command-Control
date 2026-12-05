@@ -4,13 +4,13 @@
 
 export type ThemeChoice = "dark" | "light" | "system";
 
-export const PALETTES = ["teal", "turquoise", "blue", "steel", "olive", "ochre", "terracotta", "coyote"] as const;
+export const PALETTES = ["ochre", "terracotta", "coyote", "olive", "teal", "turquoise", "blue", "steel"] as const;
 export type Palette = (typeof PALETTES)[number];
 
 const KEY = "sidc_theme";
 const PALETTE_KEY = "sidc_palette";
 let choice: ThemeChoice = "dark";
-let palette: Palette = "teal";
+let palette: Palette = "ochre";
 const mql = window.matchMedia("(prefers-color-scheme: light)");
 const listeners = new Set<(c: ThemeChoice) => void>();
 

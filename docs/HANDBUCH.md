@@ -262,7 +262,7 @@ Reglern *Sichtbarkeit fremder Phasen* und *Transparenz Spieler ↔ Missionsbau*.
 
 ## C4. Einstellungen (Zahnrad)
 
-Theme (Dunkel/Hell/System), im hellen Design zusätzlich die Farbe (Petrol, Türkis, Blau, Stahlblau, Oliv, Ocker, Terrakotta, Coyote; gilt pro Browser), Sprache, Tastenkürzel (Taste anklicken, neue Taste drücken, `Esc` bricht ab),
+Theme (Dunkel/Hell/System), im hellen Design zusätzlich die Farbe (Ocker als Standard, Terrakotta, Coyote, Oliv, Petrol, Türkis, Blau, Stahlblau; gilt pro Browser), Sprache, Tastenkürzel (Taste anklicken, neue Taste drücken, `Esc` bricht ab),
 Topbar-Größe, **Marker-Anzeige** (*Marker-Texte anzeigen*, *Ausführliche Marker-Info beim Überfahren*),
 Satellitenbild (Helligkeit/Kontrast/Sättigung), Straßenfarben, Benachrichtigungen, API-Tokens.
 

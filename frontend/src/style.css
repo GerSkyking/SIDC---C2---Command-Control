@@ -38,21 +38,20 @@
   --r-md: 10px;
   --r-lg: 14px;
 }
-:root[data-theme="light"], .pal-btn[data-palette="teal"] {
-  /* Helle Paletten: Basis = „Petrol“ (kühle Schiefer-Neutrale, Kopfleiste/Band weiß, Arbeitsflächen und Zeitstrahl eine Stufe dunkler,
-     kräftige Rahmen und Beschriftungen). Die weiteren Paletten überschreiben unten nur Flächen und Akzent. Auswahl: data-palette auf <html>
+:root[data-theme="light"], .pal-btn[data-palette="ochre"] {
+  /* Helle Paletten: Basis = „Ocker“ (Standard: Alabaster-Flächen, Gold-Ocker-Akzent, kräftige Rahmen und Beschriftungen). Die weiteren Paletten überschreiben unten nur Flächen und Akzent. Auswahl: data-palette auf <html>
      (theme.ts); die Farbfelder im Palettenschalter (.pal-btn) tragen denselben Selektor und zeigen so ihre eigene Palette. */
-  --bg: #f1f5f9;
-  --surface: #ffffff;
-  --surface-2: #ffffff;
-  --elevated: #e2e8f0;
+  --bg: #f9f9f8;
+  --surface: #f9f9f8;
+  --surface-2: #f9f9f8;
+  --elevated: #eaeaea;
   --panel: var(--surface);
-  --border: #cbd5e1;
-  --muted: #475569;
-  --fg: #0f172a;
-  --accent: #2f6f5f;
+  --border: #d4d4d2;
+  --muted: #52525b;
+  --fg: #18181b;
+  --accent: #b45309;
   --accent-fg: #fff;
-  --accent-weak: #e1efea;
+  --accent-weak: #fbf1e8;
   --primary-border: var(--accent);
   --danger: #95374a;
   --ok: #2f9e51;
@@ -60,6 +59,19 @@
   --warn: #765600;
   --focus: var(--accent);
   --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  --timeline-bg: #eaeaea;
+  --timeline-ruler: #dddddb;
+}
+:root[data-theme="light"][data-palette="teal"], .pal-btn[data-palette="teal"] {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --elevated: #e2e8f0;
+  --border: #cbd5e1;
+  --muted: #475569;
+  --fg: #0f172a;
+  --accent: #2f6f5f;
+  --accent-weak: #e1efea;
   --timeline-bg: #f1f5f9;
   --timeline-ruler: #e2e8f0;
 }
@@ -77,19 +89,6 @@
 :root[data-theme="light"][data-palette="olive"], .pal-btn[data-palette="olive"] {
   --accent: #4d5d36;
   --accent-weak: #e4e9da;
-}
-:root[data-theme="light"][data-palette="ochre"], .pal-btn[data-palette="ochre"] {
-  --bg: #f9f9f8;
-  --surface: #f9f9f8;
-  --surface-2: #f9f9f8;
-  --elevated: #eaeaea;
-  --border: #d4d4d2;
-  --muted: #52525b;
-  --fg: #18181b;
-  --accent: #b45309;
-  --accent-weak: #fbf1e8;
-  --timeline-bg: #eaeaea;
-  --timeline-ruler: #dddddb;
 }
 :root[data-theme="light"][data-palette="terracotta"], .pal-btn[data-palette="terracotta"] {
   --bg: #faf8f6;
