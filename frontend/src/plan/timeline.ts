@@ -412,12 +412,15 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     };
     const planeSlot = slot("rb-plane", planeSeg);
     planeSlot?.closest<HTMLElement>(".rb-grp")?.toggleAttribute("hidden", !planeSeg);
+    // Ein einheitlicher „Phase“-Button: legt eine Phase der aktiven Ansicht an (Spieler, sonst Missionsbau/Zeus unter der gewählten Spielerphase)
+    const playerOk = canEdit && ctx.can.createPlayerPhase;
+    const lowerOk = canEdit && canEditPlane(lowerPlane) && (lowerPlane === "zeus" ? ctx.can.viewZeus : ctx.can.viewBuilder) && !!apid;
+    const addTarget: "player" | "lower" | null =
+      ctx.actAs === "player" ? (playerOk ? "player" : lowerOk ? "lower" : null) : lowerOk ? "lower" : playerOk ? "player" : null;
     slot("rb-phases-ctl",
       `<div class="tl-mobsel">${phaseSel}</div>` +
-      (canEdit && ctx.can.createPlayerPhase ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
-      (canEdit && canEditPlane(lowerPlane) && (lowerPlane === "zeus" ? ctx.can.viewZeus : ctx.can.viewBuilder) && apid
-        ? rbBig("ph-add-lower", "plus", t(lowerPlane === "zeus" ? "rb.addZeusPhase" : "rb.addBuilderPhase"),
-          t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd"))
+      (addTarget
+        ? rbBig("ph-add", "plus", t("rb.addPhase"), addTarget === "player" ? t("phase.add") : t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd"))
         : "") +
       (ctx.isMB && !ctx.pub ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
       rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")));
@@ -609,8 +612,8 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       });
     });
 
-    root.querySelector("#ph-add")?.addEventListener("click", () => void addPlayerPhase());
-    root.querySelector("#ph-add-lower")?.addEventListener("click", () => void (lowerPlane === "zeus" ? addZeusPhase(apid) : addSubPhase(apid)));
+    root.querySelector("#ph-add")?.addEventListener("click", () =>
+      void (addTarget === "lower" ? (lowerPlane === "zeus" ? addZeusPhase(apid) : addSubPhase(apid)) : addPlayerPhase()));
     root.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
     timelineEl.querySelector("#player-add")?.addEventListener("click", () => void addPlayerPhase());
     timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void (lowerPlane === "zeus" ? addZeusPhase(apid) : addSubPhase(apid)));
