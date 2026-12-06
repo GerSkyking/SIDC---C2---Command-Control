@@ -141,7 +141,13 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   const editBox = (nEdit.closest(".mdtb") as HTMLElement | null) ?? nEdit;
   // Schreiben oder Vorschau (ohne Schreibrecht nur Vorschau)
   let mode: "edit" | "view" = canEdit ? "edit" : "view";
+  // Nur Phasen, deren Typ ich bearbeiten darf (wie der Server): z. B. die M-Planungs-Base ist für Spieler nur lesbar
+  const phaseWritable = (id: string): boolean => {
+    const x = phases.find((p) => p.id === id);
+    return canEdit && !!x && ctx.model.canEditPhase(x.plane ?? "player") && !ctx.model.isPlayerBase(x.id);
+  };
   const applyMode = () => {
+    if (!phaseWritable(notesTabId)) mode = "view";
     editBox.hidden = mode !== "edit";
     nView.hidden = mode !== "view";
     nPrev?.setAttribute("aria-pressed", String(mode === "view"));
@@ -189,7 +195,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
 
   const flushNotes = () => {
     const ph = phases.find((p) => p.id === notesTabId);
-    if (!ph || !canEdit) return;
+    if (!ph || !phaseWritable(ph.id)) return;
     if (ph.notes === nEdit.value) return;
     ph.notes = nEdit.value;
     // Timer je Phase: schneller Phasenwechsel darf die ausstehende Speicherung der vorigen nicht verwerfen
@@ -210,10 +216,13 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     setStatus("notes.saving");
   };
   const paintNotes = () => {
+    const lockedPl = phases.find((p) => p.id === notesTabId && (p.plane ?? "player") === "player" && p.locked);
+    if (lockedPl) notesTabId = phases.find((p) => p.plane === "builder" && p.parent_id === lockedPl.id && (p.sub_ordering ?? 0) === 0)?.id ?? notesTabId;
     const ph = phases.find((p) => p.id === notesTabId) ?? phases[0];
     if (!ph) return;
     notesTabId = ph.id;
-    const playerP = phases.filter((p) => (p.plane ?? "player") === "player");
+    // Die Base der Spieler ist der Spiegel der M-Planungs-Base: nur dort listen, nicht doppelt bei den Spielerphasen
+    const playerP = phases.filter((p) => (p.plane ?? "player") === "player" && !p.locked);
     const builderP = phases.filter((p) => p.plane === "builder" && !isNotesPhase(p));
     const zeusP = phases.filter((p) => p.plane === "zeus");
     const spans = ctx.ui.computeSpans();
@@ -229,7 +238,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     };
     const grp = (label: string, list: typeof phases) =>
       `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span></div><div class="nr-list">${list.map(row).join("")}</div></div>`;
-    nRail.innerHTML = grp(t("mb.player"), playerP) + (builderP.length ? grp(t("mb.builder"), builderP) : "") + (zeusP.length ? grp(t("mb.zeus"), zeusP) : "");
+    nRail.innerHTML = (playerP.length ? grp(t("mb.player"), playerP) : "") + (builderP.length ? grp(t("mb.builder"), builderP) : "") + (zeusP.length ? grp(t("mb.zeus"), zeusP) : "");
     nRail.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();
