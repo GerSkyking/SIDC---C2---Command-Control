@@ -65,6 +65,7 @@ export function initEraser(ctx: PlanCtx): void {
     if (caps.draw)
       for (const s of strokes.values()) {
         if (multiPhaseOpacity(s.phase_id, s.extra_phase_ids) * tacOpacity(null, s.layer_id) <= 0) continue;
+        if (ctx.model.elementReadonly(s.phase_id, s.extra_phase_ids)) continue;
         const r = eraserR + Math.max(2, s.width) / 2;
         // Geschlossene Fläche: auch das Schluss-Segment zum Startpunkt zählt (Umriss = Ring)
         const ring = isStrokeArea(s) ? ringOf(s.points) : s.points;
@@ -73,7 +74,7 @@ export function initEraser(ctx: PlanCtx): void {
       }
     if (caps.delete)
       for (const m of markers.values()) {
-        if (m.released || m.locked || phaseOpacity(m) <= 0) continue;
+        if (m.released || m.locked || phaseOpacity(m) <= 0 || ctx.model.elementReadonly(m.phase_id, m.extra_phase_ids)) continue;
         const p = map.project([m.world_x, m.world_y]);
         if (Math.hypot(p.x - px, p.y - py) > eraserR + 8) continue;
         // Marker-Linie (Phase Line): alle Punkte zusammen entfernen

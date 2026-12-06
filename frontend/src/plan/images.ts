@@ -174,7 +174,7 @@ export function initImages(ctx: PlanCtx): void {
           imgClickSuppressed = false;
           return;
         }
-        if (canEdit && (ctx.mode === "move" || ctx.mode === "markermove")) {
+        if (canEdit && !ctx.model.elementReadonly(p.phase_id) && (ctx.mode === "move" || ctx.mode === "markermove")) {
           selectImage(p.id); // Menü mit Ansehen · Bearbeiten · Entfernen (wie bei Markern)
           return;
         }
@@ -195,7 +195,7 @@ export function initImages(ctx: PlanCtx): void {
     if (!canEdit || (ctx.mode !== "move" && ctx.mode !== "markermove")) return;
     const el0 = imagesEl.querySelector<HTMLElement>(`[data-pid="${placementId}"]`);
     const cur = placements.get(placementId);
-    if (!el0 || !cur) return;
+    if (!el0 || !cur || ctx.model.elementReadonly(cur.phase_id)) return;
     const sc = imageScale(cur) || 1;
     const r = el0.getBoundingClientRect();
     if ((ev.clientX - r.left) / sc > el0.clientWidth - 20 && (ev.clientY - r.top) / sc > el0.clientHeight - 20) {

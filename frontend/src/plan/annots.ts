@@ -186,7 +186,7 @@ export function initAnnots(ctx: PlanCtx): void {
 
   function openAnnotEditor(id: string, isNew = false): void {
     const a = annots.get(id);
-    if (!a || !canEdit) return;
+    if (!a || !canEdit || ctx.model.elementReadonly(a.phase_id, a.extra_phase_ids)) return;
     const back = document.createElement("div");
     back.className = "edit-modal";
     const star = isStarText(a.text);
@@ -319,6 +319,8 @@ export function initAnnots(ctx: PlanCtx): void {
 
   function onAnnotDown(ev: MouseEvent, id: string): void {
     if (!canEdit || (ctx.mode !== "move" && ctx.mode !== "markermove")) return;
+    const roA = annots.get(id);
+    if (roA && ctx.model.elementReadonly(roA.phase_id, roA.extra_phase_ids)) return; // andere Ebene: nur ansehen
     if ((ev.target as HTMLElement).closest(".annot-tools, .ref-chip")) return; // Chip = Klick, kein Ziehen
     // Untere rechte Ecke = CSS-resize-Griff → Browser die Größenänderung machen
     // lassen und erst beim Loslassen synchronisieren (kein Neuaufbau währenddessen).

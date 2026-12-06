@@ -400,7 +400,7 @@ export function initAreas(ctx: PlanCtx): void {
     });
   }
   const canEditArea = (o: Annot | Marker | undefined): boolean => {
-    if (!o || !canEdit || !caps.move) return false;
+    if (!o || !canEdit || !caps.move || ctx.model.elementReadonly(o.phase_id, o.extra_phase_ids)) return false;
     if ("text" in o) return isMB || !isNotesAnnot(o);
     return !o.locked;
   };

@@ -247,3 +247,46 @@ def test_hq_copies_player_phase_but_not_builder_or_into_base(admin):
     assert ok.status_code == 200, ok.text
     assert hq.post(f"/plans/{pid}/phases/{free}/copy", json={"target_plan_id": pid, "target_phase_id": base["id"]}).status_code == 403
     assert hq.post(f"/plans/{pid}/phases/{mb['id']}/copy", json={"target_plan_id": pid, "new_phase_name": "X"}).status_code == 403
+
+
+def test_player_cannot_touch_builder_base_objects(admin):
+    """Linien/Punkte/Marker/Notizen der M-Planungs-Base (auch wenn Spieler sie sehen) bleiben für Spieler/HQ unveränderbar."""
+    from tests.conftest import free_player_phase
+    g = _groups(admin)
+    hq, uid = _user(admin)
+    admin.put(f"/api/admin/users/{uid}/groups", json=[g["HQ"]["id"]])
+    pid = _plan(admin)
+    me = admin.get("/auth/me").json()["id"]
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": me, "level": "owner"},
+        {"subject_type": "user", "subject_id": uid, "level": "editor"},
+    ])
+    free_player_phase(admin, pid)
+    bph = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "builder" and p["locked"])["id"]
+
+    def skip(ws):
+        assert ws.receive_json()["type"] == "hello"
+        assert ws.receive_json()["type"] == "presence.join"
+
+    with admin.websocket_connect(f"/plans/{pid}/live") as a:
+        skip(a)
+        a.send_json({"type": "stroke.commit", "cid": "s", "data": {"points": [[0, 0], [1, 1]], "phase_id": bph}})
+        while (m := a.receive_json())["type"] != "stroke.upsert":
+            pass
+        sid = m["stroke"]["id"]
+        a.send_json({"type": "marker.create", "cid": "m", "data": {"sidc": "1", "world_x": 1, "world_y": 1, "phase_id": bph}})
+        while (m := a.receive_json())["type"] != "marker.upsert":
+            pass
+        mid = m["marker"]["id"]
+        with hq.websocket_connect(f"/plans/{pid}/live") as ws:
+            skip(ws)
+            for msg in (
+                {"type": "stroke.modify", "id": sid, "data": {"points": [[5, 5], [6, 6]]}},
+                {"type": "stroke.delete", "id": sid},
+                {"type": "marker.move", "id": mid, "world_x": 9, "world_y": 9},
+                {"type": "marker.delete", "id": mid},
+            ):
+                ws.send_json({**msg, "cid": "x"})
+                while (r := ws.receive_json())["type"] not in ("reject", "stroke.upsert", "stroke.delete", "marker.upsert", "marker.delete"):
+                    pass
+                assert r["type"] == "reject", (msg, r)

@@ -525,14 +525,18 @@ export function initStrokes(ctx: PlanCtx): void {
   }
   // Linie zum Bearbeiten wählen (Verschieben-Modus), Stützpunkte ziehen
   // (im Zeichnen-Werkzeug nur, wenn gerade keine neue Linie läuft — sonst setzt der Klick einen Punkt)
+  const roStroke = (id: string | undefined): boolean => {
+    const s = id ? strokes.get(id) : undefined;
+    return !!s && ctx.model.elementReadonly(s.phase_id, s.extra_phase_ids); // Inhalte einer anderen Ebene nur ansehen
+  };
   map.on("click", "strokes", (e) => {
-    if (!canEdit) return;
+    if (!canEdit || roStroke(e.features?.[0]?.properties?.id as string | undefined)) return;
     if (ctx.mode !== "move" && ctx.mode !== "markermove" && !(ctx.mode === "line" && !ctx.linePts.length)) return;
     e.preventDefault();
     ctx.ui.setEditStroke((e.features?.[0]?.properties?.id as string) ?? null);
   });
   map.on("click", "measure-line", (e) => {
-    if (!canEdit) return;
+    if (!canEdit || roStroke(e.features?.[0]?.properties?.mid as string | undefined)) return;
     if (ctx.mode !== "move" && ctx.mode !== "markermove" && !(ctx.mode === "measure" && !ctx.measureActive.length)) return;
     e.preventDefault();
     const mid = e.features?.[0]?.properties?.mid as string | undefined;
