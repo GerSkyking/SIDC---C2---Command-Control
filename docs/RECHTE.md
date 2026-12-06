@@ -50,7 +50,7 @@ hat sie in Mitgliedschaften überführt).
 - `deps.require_project_access`: Router-Dependency auf `/projects…` (inkl. Werkzeuge) und `/project-folders`. Erlaubt mit
   `projects.access` oder — nur für das Projekt in der URL — als Projekt-Missionsplaner (`is_builder` am Mitglied). Reine
   Projektmitglieder (viewer/editor) werden mit 403 abgewiesen; ihre Plan-Rechte laufen weiter über `/plans…`.
-- `require_permission("orbat.access")`: Router-Dependency auf `/api/orbats…`. `/plans/{id}/orbats` bleibt mit Plan-Zugriff lesbar.
+- `require_permission("orbat.access")`: Router-Dependency auf `/api/orbats…`. Wer `orbat.access` hat, **sieht alle ORBATs** (mindestens Lesen); Bearbeiten braucht weiter die Freigabe je ORBAT (Ersteller, Editor-Freigabe, Real Admin). `/plans/{id}/orbats` bleibt mit Plan-Zugriff lesbar.
 - `plane_allowed`: REST (`plans.py`, `plan_images.py`, `projects.py`, `project_tools.py`), WebSocket (`live.py`, Gate vor jeder
   Marker-/Strich-/Annotationsaktion), öffentliche Links (`public.py`).
 - Zeusphasen sind für Nutzer ohne `zeus_phase.view` unsichtbar (Liste, Snapshot, Bilder, Klonen, Links, WS-Broadcast).

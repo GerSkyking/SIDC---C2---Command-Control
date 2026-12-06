@@ -106,7 +106,7 @@ def test_last_admin_cannot_self_delete(admin):
     assert admin.get("/auth/me").status_code == 200
 
 
-def test_audit_log_purge_old():
+def test_audit_log_purge_old(client):  # client: Schema vorhanden, unabhängig von der Testreihenfolge
     from datetime import timedelta
 
     from app.audit import purge_old

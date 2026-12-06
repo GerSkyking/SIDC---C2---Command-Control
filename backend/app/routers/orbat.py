@@ -17,7 +17,7 @@ from sqlalchemy import select
 from .. import audit
 from ..deps import CurrentUser, DbDep, require_permission
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
-from ..permissions import effective_level, effective_mission_builder, is_real_admin, rank
+from ..permissions import PERM_ORBAT, effective_level, effective_mission_builder, has_permission, is_real_admin, rank
 from ..services.realtime import broadcast_from_thread
 from ..sidc_status import sidc_with_affiliation, sidc_with_status
 
@@ -39,7 +39,8 @@ def _acl_level(db, user, orbat: Orbat) -> str | None:
     if is_real_admin(db, user) or orbat.created_by == user.id:
         return "editor"
     subs = _subjects(db, user)
-    best: str | None = None
+    # Wer ORBAT-Zugriff (orbat.access) hat, sieht alle ORBATs; Bearbeiten bleibt an die Freigabe je ORBAT gebunden.
+    best: str | None = "viewer" if has_permission(db, user, PERM_ORBAT) else None
     for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat.id)):
         if (a.subject_type, a.subject_id) in subs:
             if a.level == "editor":
@@ -55,8 +56,8 @@ def _load(orbat_id: str, db, user, need: str) -> Orbat:
     lvl = _acl_level(db, user, o)
     if lvl is None or (need == "editor" and lvl != "editor"):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
-    if need == "editor" and not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
+    if need == "editor" and not has_permission(db, user, PERM_ORBAT):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "ORBAT-Zugriff erforderlich")
     return o
 
 
@@ -137,8 +138,6 @@ def _orbat_out(db, user, o: Orbat, with_nodes: bool = False) -> dict:
 
 @router.get("")
 def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
-    if not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     out = []
     for o in db.scalars(select(Orbat).order_by(Orbat.name)):
         if _acl_level(db, user, o) is not None:
@@ -148,8 +147,6 @@ def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_orbat(body: OrbatIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    if not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     aff = body.affiliation if body.affiliation in _AFFIL else "friend"
     o = Orbat(name=body.name.strip() or "ORBAT", affiliation=aff, notes=body.notes, created_by=user.id)
     db.add(o)
@@ -283,8 +280,6 @@ def export_orbat(orbat_id: str, user: CurrentUser, db: DbDep) -> dict:
 @router.post("/import", status_code=status.HTTP_201_CREATED)
 def import_orbat(body: OrbatImportIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
     """Legt aus einer Exportdatei ein NEUES ORBAT an (neue IDs, Ersteller = importierende Person)."""
-    if not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     if body.format != EXPORT_FORMAT:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine ORBAT-Datei")
     if body.version > EXPORT_VERSION:
@@ -561,7 +556,7 @@ def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbD
         o = db.get(Orbat, oid)
         if o is None:
             continue
-        full = mb and _acl_level(db, user, o) is not None
+        full = (mb or has_permission(db, user, PERM_ORBAT)) and _acl_level(db, user, o) is not None
         # Eigene Seite (friend): Spieler sehen die ganze Struktur (nur lesen).
         # Gegner/neutral/unbekannt: nur, was der Missionsbau per Freigabe zeigt.
         own = o.affiliation == "friend"

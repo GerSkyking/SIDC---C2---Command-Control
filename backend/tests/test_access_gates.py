@@ -78,3 +78,23 @@ def test_orbat_gate(admin):
         assert c.post("/api/orbats", json={"name": "x", "affiliation": "friend"}).status_code == 403
     assert planner.get("/api/orbats").status_code == 200
     assert admin.get("/api/orbats").status_code == 200
+
+
+def test_orbat_access_sees_all_orbats_but_edits_only_shared(admin):
+    """orbat.access = alle ORBATs sehen (nicht nur eigene/freigegebene); Bearbeiten bleibt an die ORBAT-Freigabe gebunden."""
+    a, _ = _user(admin, is_mission_builder=True)
+    b, _ = _user(admin, is_mission_builder=True)
+    oid = a.post("/api/orbats", json={"name": "Alpha", "affiliation": "friend"}).json()["id"]
+    assert any(o["id"] == oid for o in b.get("/api/orbats").json())
+    got = b.get(f"/api/orbats/{oid}")
+    assert got.status_code == 200 and got.json()["level"] == "viewer"
+    assert b.patch(f"/api/orbats/{oid}", json={"name": "B"}).status_code == 403
+
+
+def test_orbat_access_alone_is_enough(admin):
+    """Ein eigenes Recht orbat.access ohne weitere Missionsplanungsrechte genügt zum Ansehen und Anlegen."""
+    g = admin.post("/api/admin/groups", json={"name": "nur-orbat", "permissions": ["orbat.access"]}).json()
+    c, uid = _user(admin, is_player=False)
+    admin.put(f"/api/admin/groups/{g['id']}/members", json=[uid])
+    assert c.post("/api/orbats", json={"name": "Solo", "affiliation": "friend"}).status_code == 201
+    assert c.get("/api/orbats").status_code == 200
