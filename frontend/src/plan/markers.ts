@@ -224,6 +224,7 @@ export function initMarkers(ctx: PlanCtx): void {
     ringEl.style.width = `${Math.round(w + 4)}px`;
     ringEl.style.height = `${Math.round(h + 4)}px`;
     ringEl.classList.toggle("round", !img);
+    ringEl.dataset.plane = ctx.model.phasePlane(m.phase_id); // Rahmenfarbe nach Herkunft: Spieler / M-Planung / Zeus
     selRing.setLngLat([m.world_x, m.world_y]).setRotation(Number(pr.rot ?? 0)).addTo(map);
   };
   function selectMarker(id: string | null): void {

@@ -3543,6 +3543,11 @@ a.login-oidc:hover { background: var(--elevated); }
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
 .mk-sel-ring.round { border-radius: 50%; }
+/* Farbe nach Herkunft (Ebene), wie Spur und Ebenen-Schalter: Spieler gold, M-Planung blau, Zeus violett */
+.mk-sel-ring[data-plane="builder"] { --ring: var(--layer-builder-text, var(--layer-builder)); }
+.mk-sel-ring[data-plane="zeus"] { --ring: var(--layer-zeus-text, var(--layer-zeus)); }
+.mk-sel-ring[data-plane] { border-color: var(--ring, var(--accent)); background: color-mix(in srgb, var(--ring, var(--accent)) 12%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring, var(--accent)) 25%, transparent), 0 0 12px color-mix(in srgb, var(--ring, var(--accent)) 40%, transparent); }
 
 /* Runde Knöpfe an Punkt/Linie im selben Stil wie das Marker-Menü */
 .line-done.ws-palette { box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
