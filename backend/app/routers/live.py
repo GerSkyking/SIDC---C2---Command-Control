@@ -96,6 +96,7 @@ _KNOWN_PHASES: dict[str, set[str]] = {}  # alle bekannten Phasen-IDs (Spieler + 
 _RELEASED_BUILDER_PHASES: dict[str, set[str]] = {}
 _LOCKED_PLAYER: dict[str, set[str]] = {}  # gesperrte Spielerphasen (Base): für alle schreibgeschützt
 _ZEUS_PHASES: dict[str, set[str]] = {}  # Phasen des Typs „zeus“ je Plan
+_NOTES_PHASES: dict[str, set[str]] = {}  # feste Phase des Layers „Missionsbau-Notizen“ je Plan
 
 
 def _refresh_builder_phases(plan_id: str) -> set[str]:
@@ -104,6 +105,7 @@ def _refresh_builder_phases(plan_id: str) -> set[str]:
             db.scalars(select(Phase).where(Phase.plan_id == plan_id, Phase.plane == "builder"))
         )
         ids = {p.id for p in rows}
+        _NOTES_PHASES[plan_id] = {p.id for p in rows if p.role == "notes"}
         _ZEUS_PHASES[plan_id] = set(
             db.scalars(select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "zeus"))
         )
@@ -137,6 +139,11 @@ def _phase_is_builder(plan_id: str, phase_id: str | None) -> bool:
     if ids is None or phase_id not in _KNOWN_PHASES.get(plan_id, ()):
         ids = _refresh_builder_phases(plan_id)
     return phase_id in ids
+
+
+def _phase_is_notes(plan_id: str, phase_id: str | None) -> bool:
+    """Phase des Layers „Missionsbau-Notizen“ (nur Missionsbau, Zeus nur per Einzelfreigabe)."""
+    return bool(phase_id) and _phase_is_builder(plan_id, phase_id) and phase_id in _NOTES_PHASES.get(plan_id, ())
 
 
 def _phase_plane(plan_id: str, phase_id: str | None) -> str:
@@ -228,7 +235,7 @@ async def live_ws(websocket: WebSocket) -> None:
     try:
         await websocket.accept()
         await hub.join(
-            plan_id, websocket, is_builder=perm["see_builder"], is_zeus=is_zeus, zeus_view=perm["zeus_view"]
+            plan_id, websocket, is_builder=perm["see_builder"], is_zeus=is_zeus, zeus_view=perm["zeus_view"], is_mb=is_builder
         )
         hub.set_who(websocket, user.id, user.label)
         await websocket.send_json(
@@ -295,7 +302,7 @@ async def _watch_auth(websocket: WebSocket, plan_id: str, st: dict) -> None:
         _u, _p, level, caps, is_builder, is_zeus, perm = auth
         if (is_builder, is_zeus, perm) != (st["is_builder"], st["is_zeus"], st["perm"]):
             hub.set_roles(  # Hub-Mitgliedschaft nachziehen
-                websocket, is_builder=perm["see_builder"], is_zeus=is_zeus, zeus_view=perm["zeus_view"]
+                websocket, is_builder=perm["see_builder"], is_zeus=is_zeus, zeus_view=perm["zeus_view"], is_mb=is_builder
             )
         st.update(caps=caps, is_owner=rank(level) >= rank("owner"), is_builder=is_builder, is_zeus=is_zeus, perm=perm)
 
@@ -345,6 +352,7 @@ async def _handle(
         return {
             "builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id),
             "zeus_plane": _phase_plane(plan_id, phase_id) == "zeus",
+            "notes_layer": _phase_is_notes(plan_id, phase_id),
         }
 
     async def blocked(phase_id: str | None) -> bool:
@@ -553,7 +561,8 @@ async def _handle(
             if was_open and not res.get("zeus_released") and not fl["zeus_ok"]:
                 # Freigabe zurückgenommen: bei Zeus ausblenden (Missionsbau behält die Notiz)
                 await hub.broadcast(
-                    plan_id, {"type": "annotation.delete", "id": msg["id"]}, builder_only=True, zeus_only=True
+                    plan_id, {"type": "annotation.delete", "id": msg["id"]}, builder_only=True, zeus_only=True,
+                    notes_layer=fl["notes_layer"],
                 )
 
     elif t == "annotation.delete":
@@ -610,6 +619,7 @@ async def _bflags(plan_id: str, phase_id: str | None) -> dict:
     return {
         "builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id),
         "zeus_plane": _phase_plane(plan_id, phase_id) == "zeus",
+        "notes_layer": _phase_is_notes(plan_id, phase_id),
     }
 
 

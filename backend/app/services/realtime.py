@@ -25,7 +25,8 @@ _SEND_TIMEOUT = 5.0  # Sekunden je Client
 class Hub:
     def __init__(self) -> None:
         self._rooms: dict[str, set[WebSocket]] = defaultdict(set)
-        self._builders: set[WebSocket] = set()  # Sockets mit Missionsbau-Rolle
+        self._builders: set[WebSocket] = set()  # Sockets mit Sicht auf alle Missionsbauphasen (Missionsbau, Zeus …)
+        self._mbs: set[WebSocket] = set()  # Sockets mit Missionsbau-Rolle (sehen auch den Layer „Missionsbau-Notizen“)
         self._zeus: set[WebSocket] = set()      # Sockets mit Zeus-Rolle
         self._zviewers: set[WebSocket] = set()  # Sockets, die Zeusphasen sehen dürfen (zeus_phase.view)
         # Pro-Socket-Filter (z. B. öffentliche Share-Links): bekommt die Nachricht als dict und
@@ -79,9 +80,11 @@ class Hub:
 
     async def join(
         self, plan_id: str, ws: WebSocket, is_builder: bool = False, is_zeus: bool = False,
-        zeus_view: bool = False, visible: Callable[[dict], dict | None] | None = None,
+        zeus_view: bool = False, visible: Callable[[dict], dict | None] | None = None, is_mb: bool = False,
     ) -> None:
         self._rooms[plan_id].add(ws)
+        if is_mb:
+            self._mbs.add(ws)
         if visible is not None:
             self._filters[ws] = visible
         if is_builder:
@@ -106,8 +109,9 @@ class Hub:
     def uid_present(self, plan_id: str, uid: str) -> bool:
         return any((self._who.get(ws) or ("",))[0] == uid for ws in self._rooms.get(plan_id, ()))
 
-    def set_roles(self, ws: WebSocket, *, is_builder: bool, is_zeus: bool, zeus_view: bool = False) -> None:
+    def set_roles(self, ws: WebSocket, *, is_builder: bool, is_zeus: bool, zeus_view: bool = False, is_mb: bool = False) -> None:
         """Builder-/Zeus-Zugehörigkeit eines bereits verbundenen Sockets ändern."""
+        (self._mbs.add if is_mb else self._mbs.discard)(ws)
         (self._builders.add if is_builder else self._builders.discard)(ws)
         (self._zeus.add if is_zeus else self._zeus.discard)(ws)
         (self._zviewers.add if zeus_view else self._zviewers.discard)(ws)
@@ -115,6 +119,7 @@ class Hub:
     def leave(self, plan_id: str, ws: WebSocket) -> None:
         self._rooms[plan_id].discard(ws)
         self._builders.discard(ws)
+        self._mbs.discard(ws)
         self._zeus.discard(ws)
         self._zviewers.discard(ws)
         self._filters.pop(ws, None)
@@ -127,8 +132,10 @@ class Hub:
 
     async def broadcast(
         self, plan_id: str, message: dict, *, builder_only: bool = False, zeus_ok: bool = False,
-        zeus_only: bool = False, zeus_plane: bool = False,
+        zeus_only: bool = False, zeus_plane: bool = False, notes_layer: bool = False,
     ) -> None:
+        if notes_layer:  # Layer „Missionsbau-Notizen“: nur echter Missionsbau, Zeus nur bei Einzelfreigabe
+            message = {**message, "_nl": True}
         if zeus_plane:  # Inhalt einer Zeusphase: nur an Sockets mit zeus_phase.view
             message = {**message, "_zp": True}
         if builder_only:
@@ -151,8 +158,9 @@ class Hub:
         zeus_ok = '"_zo": true' in payload or '"_zo":true' in payload
         zeus_only = '"_zx": true' in payload or '"_zx":true' in payload
         zeus_plane = '"_zp": true' in payload or '"_zp":true' in payload
+        notes_layer = '"_nl": true' in payload or '"_nl":true' in payload
         send_payload = payload
-        if builder_only or zeus_plane:
+        if builder_only or zeus_plane or notes_layer:
             # das interne Flag nicht an den Client durchreichen
             try:
                 obj = json.loads(payload)
@@ -160,16 +168,23 @@ class Hub:
                 obj.pop("_zo", None)
                 obj.pop("_zx", None)
                 obj.pop("_zp", None)
+                obj.pop("_nl", None)
                 send_payload = json.dumps(obj)
             except ValueError:
                 pass
         parsed: dict | None = None
         targets: list[tuple[WebSocket, str]] = []
         for ws in list(self._rooms.get(plan_id, ())):
-            if builder_only and ws not in self._builders and not (zeus_ok and ws in self._zeus):
-                continue
-            if zeus_only and ws in self._builders:
-                continue
+            if notes_layer:
+                if ws not in self._mbs and not (zeus_ok and ws in self._zeus):
+                    continue
+                if zeus_only and ws in self._mbs:
+                    continue
+            else:
+                if builder_only and ws not in self._builders and not (zeus_ok and ws in self._zeus):
+                    continue
+                if zeus_only and ws in self._builders:
+                    continue
             if zeus_plane and ws not in self._zviewers:
                 continue
             out = send_payload

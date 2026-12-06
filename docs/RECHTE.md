@@ -131,3 +131,7 @@ Eine Projekt-Mitgliedschaft kann nur **darüber hinaus** gehen (z. B. `owner`), 
 Gruppen mit diesem Recht (Standard): **Missionsplanung** und **Zeus** (Zeus bekommt `projects.access` und `orbat.access` mit Migration `0063_zeus_projects_orbat`). Wer weitere Gruppen oder Konten einbeziehen will, gibt ihnen im Admin-Bereich das Recht „Projekte“ – die Sichtbarkeit folgt automatisch.
 
 **Nicht geändert:** Projekte **anlegen** bleibt der Missionsplanung vorbehalten; Plan-ACLs bleiben getrennt (die Projektsichtbarkeit öffnet keine Pläne); Missionsbau-Dokumente brauchen weiter die Missionsbau-Rolle.
+
+### 7e. Zeus und der Layer „Missionsbau-Notizen“
+
+Zeus sieht alle Missionsbauphasen (inkl. Phasen-Notizen und Inhalten) generell (`builder_phase.view`). **Ausnahme:** Sterne/Pins auf dem Layer „Missionsbau-Notizen“ (Phase mit `role = notes`) sieht Zeus nur nach **Einzelfreigabe je Stern** (`zeus_released`, optional mit Frist `zeus_until`). Die Freigabe setzt nur der Missionsbau, im Bearbeiten-Fenster des Sterns (Reiter *Zuordnung*, „Für Zeus freigeben“: aus / 72 h / unbegrenzt). Durchgesetzt im Snapshot (`get_snapshot`) und beim Live-Broadcast (`notes_layer`: nur Sockets mit Missionsbau-Rolle, Zeus nur bei Freigabe; Rücknahme sendet `annotation.delete` an Zeus). Spieler und HQ sehen den Layer nie.

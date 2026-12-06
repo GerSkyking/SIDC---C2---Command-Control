@@ -35,7 +35,7 @@ API-Tokens bleiben gesperrt, das Protokoll vermerkt es).
 | **Base der Spieler** (gesperrt) | alle | niemand – Zeit und Inhalt kommen aus der M-Planungs-Base |
 | **Missionsbauphase** (Ebene „M-Planung“) | Missionsbau, Zeus, Missionsplanung; Spieler nur die Base und für Spieler freigegebene Phasen | Missionsbau, Missionsplanung |
 | **Zeusphase** | Zeus, Missionsplanung | Zeus, Missionsplanung |
-| **Missionsbau-Notizen & pinke Sterne** | wer Missionsbauphasen sieht | Missionsplanung |
+| **Missionsbau-Notizen & pinke Sterne** | Missionsplanung/Missionsbau; Zeus nur nach Einzelfreigabe je Stern („Für Zeus freigeben“ im Bearbeiten-Fenster, Reiter Zuordnung) | Missionsplanung, Missionsbau |
 | Gelbe Sterne / normale Notizen | alle | wie Spielerphase |
 
 Zusätzlich gilt weiter die Plan-Freigabe (*Nur ansehen* / *Mitarbeiten* / *Verwalter*): die Rolle entscheidet über den Phasentyp, die

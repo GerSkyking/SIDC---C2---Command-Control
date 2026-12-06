@@ -141,30 +141,33 @@ def _rel(c, plan, aid, released, hours=None):
     return _ws(c, plan, type="annotation.modify", id=aid, data=data)
 
 
-def test_zeus_sees_all_notes_but_changes_nothing(world):
-    """Entscheidung 2026-12-06: Zeus sieht die Missionsbau-Phasen samt Notizen generell (Einschränkung später).
-    Die Einzelfreigabe bleibt gespeichert, ändert aber weder Sicht noch Bearbeitbarkeit."""
+def test_zeus_sees_notes_layer_only_after_release_and_changes_nothing(world):
+    """Zeus sieht die Missionsbau-Phasen generell, den Layer „Missionsbau-Notizen“ (Sterne/Pins) aber nur per Einzelfreigabe.
+    Die Freigabe gibt nur der Missionsbau; Zeus ändert nie etwas."""
     w = world
     a = _ws_ann(w["builder"], w["plan"], mb_layer=True, text="geheim")
     b = _ws_ann(w["builder"], w["plan"], mb_layer=True, text="offen")
     assert a["zeus_released"] is False
-    assert _snap_ann_ids(w["zeus"], w["plan"]) >= {a["id"], b["id"]}
-    assert len(_notes(w["zeus"], w["plan"])) == 1
+    ids = _snap_ann_ids(w["zeus"], w["plan"])
+    assert a["id"] not in ids and b["id"] not in ids  # ohne Freigabe nichts
     msg = _rel(w["builder"], w["plan"], b["id"], True)
     assert msg["annotation"]["zeus_released"] is True and msg["annotation"]["zeus_until"] is None
-    # Zeus darf die Ebene nicht freigeben und nichts ändern — auch freigegebene Notizen nicht
-    notes = _notes(w["builder"], w["plan"])[0]["id"]
-    assert w["builder"].patch(f"/plans/{w['plan']}/phases/{notes}", json={"zeus_released": True}).status_code == 400
+    ids = _snap_ann_ids(w["zeus"], w["plan"])
+    assert b["id"] in ids and a["id"] not in ids
+    # Zeus darf nichts ändern oder freigeben — auch freigegebene Notizen nicht
     for nid in (a["id"], b["id"]):
         assert _ws(w["zeus"], w["plan"], type="annotation.modify", id=nid, data={"text": "x"})["type"] == "reject"
-        assert _ws(w["zeus"], w["plan"], type="annotation.modify", id=nid, data={"zeus_released": False})["type"] == "reject"
+        assert _ws(w["zeus"], w["plan"], type="annotation.modify", id=nid, data={"zeus_released": True})["type"] == "reject"
         assert _ws(w["zeus"], w["plan"], type="annotation.delete", id=nid)["type"] == "reject"
+    # Rücknahme: wieder verborgen
+    _rel(w["builder"], w["plan"], b["id"], False)
+    assert b["id"] not in _snap_ann_ids(w["zeus"], w["plan"])
     # Missionsbau sieht alle samt Zustand
     snap = {x["id"]: x for x in w["builder"].get(f"/plans/{w['plan']}/snapshot").json()["annotations"]}
-    assert snap[a["id"]]["zeus_released"] is False and snap[b["id"]]["zeus_released"] is True
+    assert snap[a["id"]]["zeus_released"] is False
 
 
-def test_zeus_live_receives_all_note_changes(world):
+def test_zeus_live_receives_note_changes_only_while_released(world):
     w = world
     a = _ws_ann(w["builder"], w["plan"], mb_layer=True, text="live")
     with w["zeus"].websocket_connect(f"/plans/{w['plan']}/live") as zws:
@@ -173,12 +176,14 @@ def test_zeus_live_receives_all_note_changes(world):
             _skip_hello(bws)
             assert zws.receive_json()["type"] == "presence.join"
             bws.send_json({"type": "annotation.modify", "id": a["id"], "data": {"text": "still"}})
+            assert bws.receive_json()["type"] == "annotation.upsert"  # unfreigegeben: Zeus bekommt nichts
+            bws.send_json({"type": "annotation.modify", "id": a["id"], "data": {"zeus_released": True}})
             assert bws.receive_json()["type"] == "annotation.upsert"
-            m = zws.receive_json()  # Zeus sieht auch unfreigegebene Änderungen
-            assert m["type"] == "annotation.upsert" and m["annotation"]["text"] == "still"
-            bws.send_json({"type": "annotation.delete", "id": a["id"]})
-            assert bws.receive_json()["type"] == "annotation.delete"
-            assert zws.receive_json() == {"type": "annotation.delete", "id": a["id"]}
+            m = zws.receive_json()  # erste Nachricht bei Zeus ist die Freigabe
+            assert m["type"] == "annotation.upsert" and m["annotation"]["zeus_released"] is True and m["annotation"]["text"] == "still"
+            bws.send_json({"type": "annotation.modify", "id": a["id"], "data": {"zeus_released": False}})
+            assert bws.receive_json()["type"] == "annotation.upsert"
+            assert zws.receive_json() == {"type": "annotation.delete", "id": a["id"]}  # Rücknahme blendet aus
 
 
 def test_players_never_see_notes(world):

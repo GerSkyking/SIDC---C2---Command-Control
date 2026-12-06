@@ -674,6 +674,14 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
             a = rel.get(d["id"])
             if a is not None:
                 d.update(_zeus_fields(a))
+        if not builder:
+            # Layer „Missionsbau-Notizen“ (Sterne/Pins): Zeus sieht die übrigen Missionsbauphasen, diesen Layer nur per Einzelfreigabe
+            notes_ids = set(db.scalars(select(Phase.id).where(Phase.plan_id == plan.id, Phase.role == NOTES_ROLE)))
+            t_now = now()
+            snap["annotations"] = [
+                d for d in snap["annotations"]
+                if d.get("phase_id") not in notes_ids or (rel.get(d["id"]) is not None and annotation_zeus_open(rel[d["id"]], t_now))
+            ]
     # Ersteller-Namen für die Marker-Anzeige (Hover) anreichern – nur hier,
     # nicht in _snapshot (dessen Output wird für Versionen/Klonen als Marker-kwargs
     # wiederverwendet).
