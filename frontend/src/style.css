@@ -3157,6 +3157,14 @@ a.login-oidc:hover { background: var(--elevated); }
   cursor: default;
   background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-cross-pct, 20%) * .3));
 }
+/* Zeus-Ansicht: Spielerphasen wie M-Planung getönt (Spielerfarbe = Akzent), Stärke über „Zeus ↔ Spieler“ */
+#timeline .tl-bar.tl-zp:not(.active) {
+  background: color-mix(in srgb, var(--panel), var(--accent) calc(var(--tl-zp-pct, 20%) * .3));
+}
+#timeline.tl-show-zp .tl-bar.tl-zp {
+  border-color: var(--accent);
+  opacity: 1;
+}
 #timeline.tl-show-cross .tl-bar.tl-cross,
 #timeline.tl-show-foreign .tl-bar.tl-foreign {
   border-color: var(--layer, var(--accent));

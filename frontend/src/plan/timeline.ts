@@ -363,13 +363,14 @@ export function initTimeline(ctx: PlanCtx): void {
       const explicit = !!(p.start_at || p.end_at);
       const fixedRole = isNotesPhase(p);
       // Nur Anzeige: Phase einer Ebene, die ich nicht bearbeiten darf; Deckkraft folgt dem Regler „M-Planung“
-      const viewOnly = !fixedRole && plane !== "player" && !ctx.model.canEditPlane(plane); // Spielerphasen sind immer wählbar (auch lesend)
+      const zeusSeesPlayer = !fixedRole && plane === "player" && ctx.actAs === "zeus"; // Zeus-Ansicht: Spielerphasen als gedimmte Anzeige
+      const viewOnly = !fixedRole && ((plane !== "player" && !ctx.model.canEditPlane(plane)) || (zeusSeesPlayer && !ctx.model.canEditPlane("player"))); // sonst wählbar (auch lesend)
       const left = xOf(sp.s);
       const w = Math.max(26, xOf(sp.e) - left);
       const dur = Math.round((sp.e - sp.s) / 60000);
       const durTxt = dur >= 1440 ? `${(dur / 1440).toFixed(1)} d` : dur >= 60 ? `${(dur / 60).toFixed(dur % 60 ? 1 : 0)} h` : `${dur} min`;
       return (
-        `<div class="tl-bar ${viewOnly ? "tl-viewonly" : id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""} ${viewOnly || (plane === "builder" && ctx.actAs !== "builder" && !fixedRole) ? "tl-cross" : ""}" ` +
+        `<div class="tl-bar ${viewOnly ? "tl-viewonly" : id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""} ${viewOnly || (plane === "builder" && ctx.actAs !== "builder" && !fixedRole) ? "tl-cross" : ""} ${zeusSeesPlayer ? "tl-zp" : ""}" ` +
         `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
 ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
@@ -580,6 +581,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       // Phasen einer Ebene, die ich nicht bearbeiten darf (z. B. M-Planung als Spieler/HQ), sind nur Anzeige: nicht wählbar
       const ph = phases.find((x) => x.id === id);
       if (ph && !isNotesPhase(ph) && ph.plane && ph.plane !== "player" && !ctx.model.canEditPlane(ph.plane)) return;
+      if (ph && !isNotesPhase(ph) && (ph.plane ?? "player") === "player" && ctx.actAs === "zeus" && !ctx.model.canEditPlane("player")) return;
       const previous = lastPhaseClick;
       const doubleClick = previous?.id === id && e.timeStamp - previous.time <= 500 &&
         Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 5;
@@ -666,7 +668,8 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
         slider.style.setProperty("--rb-fill", percent);
         output.textContent = percent;
         if (key === "outOpacity") timelineEl.style.setProperty("--tl-foreign-opacity", percent);
-        else if (key !== "zeusPlayerOpacity") timelineEl.style.setProperty("--tl-cross-pct", percent);
+        else if (key === "zeusPlayerOpacity") timelineEl.style.setProperty("--tl-zp-pct", percent);
+        else timelineEl.style.setProperty("--tl-cross-pct", percent);
       };
       sync();
       slider.addEventListener("input", () => {
@@ -674,7 +677,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
         sync();
         {
           // Kurz die betroffenen Balken hervorheben: Andere Phasen → fremde Phasen, M-Planung → Balken der anderen Ebene
-          const cls = key === "outOpacity" ? "tl-show-foreign" : "tl-show-cross";
+          const cls = key === "outOpacity" ? "tl-show-foreign" : key === "zeusPlayerOpacity" ? "tl-show-zp" : "tl-show-cross";
           timelineEl.classList.add(cls);
           window.clearTimeout(foreignPhaseHintTimer);
           foreignPhaseHintTimer = window.setTimeout(() => timelineEl.classList.remove(cls), 900);
