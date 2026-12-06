@@ -765,6 +765,9 @@ export function initRender(ctx: PlanCtx): void {
     (map.getSource("strokeverts") as GeoJSONSource)?.setData({ type: "FeatureCollection", features: feats });
   };
   const setEditStroke = (id: string | null) => {
+    const sel = id ? ctx.strokes.get(id) : undefined;
+    // Inhalte einer anderen Ebene (z. B. M-Planungs-Base in der Spieler-Ansicht) sind nur ansehbar: keine Bearbeiten-Auswahl
+    if (sel && ctx.model.elementReadonly(sel.phase_id, sel.extra_phase_ids)) id = null;
     ctx.editStrokeId = id;
     refreshStrokeVerts();
     ctx.ui.positionLineDone();
