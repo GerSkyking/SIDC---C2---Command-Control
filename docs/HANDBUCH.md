@@ -31,7 +31,7 @@ API-Tokens bleiben gesperrt, das Protokoll vermerkt es).
 
 | Phasentyp | Sehen | Bearbeiten |
 |---|---|---|
-| **Spielerphase** | Spieler, HQ, Missionsbau, Zeus, Missionsplanung | Inhalte: Spieler, HQ, Missionsplanung; Phasen anlegen/ändern/löschen: nur HQ und Real Admin |
+| **Spielerphase** | Spieler, HQ, Missionsbau, Zeus, Missionsplanung | Inhalte: HQ, Missionsplanung (Spieler nur lesen und Zeigen); Phasen anlegen/ändern/löschen: nur HQ und Real Admin |
 | **Base der Spieler** (gesperrt) | alle | niemand – Zeit und Inhalt kommen aus der M-Planungs-Base |
 | **Missionsbauphase** (Ebene „M-Planung“) | Missionsbau, Zeus, Missionsplanung; Spieler nur die Base und für Spieler freigegebene Phasen | Missionsbau, Missionsplanung |
 | **Zeusphase** | Zeus, Missionsplanung | Zeus, Missionsplanung |

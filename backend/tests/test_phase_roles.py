@@ -85,7 +85,7 @@ def test_builder_role_sees_and_edits_builder_phases(admin):
 def test_acl_does_not_bypass_role_on_ws(admin):
     """Owner-ACL ohne Spielerrolle darf auf der Spielerebene nichts setzen; mit Spielerrolle schon."""
     nop, nu = _user(admin, is_player=False)
-    pl, pu = _user(admin)
+    pl, pu = _user(admin, is_hq=True)
     pid = _plan(admin, [nu, pu], level="owner")
     with nop.websocket_connect(f"/plans/{pid}/live") as ws:
         _skip_hello(ws)
@@ -113,7 +113,7 @@ def test_zeus_cannot_edit_player_phase_by_zeus_role_alone(admin):
 
 def test_zeus_plane_content_not_leaked_to_players(admin):
     zeus, zu = _user(admin, is_player=False, is_zeus=True)
-    pl, pu = _user(admin)
+    pl, pu = _user(admin, is_hq=True)
     pid = _plan(admin, [zu, pu])
     base = admin.get(f"/plans/{pid}/phases").json()[0]["id"]
     zid = zeus.post(f"/plans/{pid}/phases", json={"name": "Z", "plane": "zeus", "parent_id": base}).json()["id"]

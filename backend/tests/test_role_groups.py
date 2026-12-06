@@ -39,7 +39,7 @@ def test_system_groups_exist_with_defaults(admin):
     assert {"Spieler", "HQ", "Missionsbau", "Zeus", "Missionsplanung", "Admin", "Techniker"} <= set(g)
     assert "Planersteller" not in g and "Kartenverwalter" not in g  # Einzelrechte, keine Gruppen
     assert g["Spieler"]["system_key"] == "player"
-    assert set(g["Spieler"]["permissions"]) == {"player_phase.view", "player_phase.edit"}
+    assert set(g["Spieler"]["permissions"]) == {"player_phase.view"}
     cat = admin.get("/api/admin/permission-catalog").json()
     assert {p["key"] for p in cat["permissions"]} >= {"plans.create", "maps.manage", "zeus_phase.edit"}
 
@@ -225,7 +225,7 @@ def test_plan_acl_group_owner_needs_plans_create(admin):
     assert ok.status_code == 200
     cands = {c["name"]: c for c in admin.get(f"/plans/{pid}/acl/candidates").json() if c["subject_type"] == "group"}
     assert cands["Gruppe: Spieler"]["can_own"] is False and cands["Gruppe: Missionsplanung"]["can_own"] is True
-    assert "player_phase.edit" in cands["Gruppe: Spieler"]["permissions"]
+    assert "player_phase.view" in cands["Gruppe: Spieler"]["permissions"]
 
 
 
@@ -294,9 +294,9 @@ def test_player_cannot_touch_builder_base_objects(admin):
 
 
 def test_player_writes_phase_notes_but_not_phase_structure(admin):
-    """Notizen einer Spielerphase darf jeder Spieler schreiben; Name/Zeit/Löschen bleiben beim Recht „Spielerphasen anlegen“."""
+    """Notizen schreibt, wer die Phasen der Ebene bearbeiten darf (HQ); die Base bleibt schreibgeschützt. Ein reiner Spieler liest nur."""
     from tests.conftest import free_player_phase
-    pl, uid = _user(admin)
+    pl, uid = _user(admin, is_hq=True)
     pid = _plan(admin)
     admin.put(f"/plans/{pid}/acl", json=[
         {"subject_type": "user", "subject_id": admin.get("/auth/me").json()["id"], "level": "owner"},
@@ -306,5 +306,18 @@ def test_player_writes_phase_notes_but_not_phase_structure(admin):
     phases = admin.get(f"/plans/{pid}/phases").json()
     base = next(p for p in phases if p["plane"] == "player" and p["locked"])["id"]
     assert pl.patch(f"/plans/{pid}/phases/{free}", json={"notes": "# Plan"}).status_code == 200
-    assert pl.patch(f"/plans/{pid}/phases/{free}", json={"name": "X"}).status_code == 403
     assert pl.patch(f"/plans/{pid}/phases/{base}", json={"notes": "x"}).status_code == 403
+
+
+def test_plain_player_reads_but_cannot_edit_content(admin):
+    """Spieler-Standard: Plan lesen, aber keine Inhalte/Notizen der Spielerphasen ändern (das ist HQ vorbehalten)."""
+    from tests.conftest import free_player_phase
+    pl, uid = _user(admin)
+    pid = _plan(admin)
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": admin.get("/auth/me").json()["id"], "level": "owner"},
+        {"subject_type": "user", "subject_id": uid, "level": "editor"},
+    ])
+    free = free_player_phase(admin, pid)
+    assert pl.get(f"/plans/{pid}/snapshot").status_code == 200
+    assert pl.patch(f"/plans/{pid}/phases/{free}", json={"notes": "x"}).status_code == 403

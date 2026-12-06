@@ -18,7 +18,7 @@ def world(admin):
     """builder (Missionsbauer, Plan-Owner), ed (Projekt-Editor), vw (Viewer)."""
     k = next(_n)
     builder, bid = _user(admin, f"pr{k}a", is_mission_builder=True, can_create_plans=True)
-    ed, eid = _user(admin, f"pr{k}b")
+    ed, eid = _user(admin, f"pr{k}b", is_hq=True)
     vw, vid = _user(admin, f"pr{k}c")
     pid = builder.post("/projects", json={"name": "Op Refs"}).json()["id"]
     r = builder.put(f"/projects/{pid}/members", json=[

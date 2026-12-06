@@ -16,7 +16,7 @@ _n = itertools.count(1)  # eigener Präfix "sd" (Benutzernamen kollidieren sonst
 @pytest.fixture
 def world(admin):
     k = next(_n)
-    ed, _ = _user(admin, f"sd{k}a", can_create_plans=True)
+    ed, _ = _user(admin, f"sd{k}a", is_hq=True, can_create_plans=True)
     _map(admin)
     plan = ed.post("/plans", json={"name": "Punkte", "map_id": "m1"}).json()["id"]
     free_player_phase(admin, plan)  # die Base der Spieler ist schreibgeschützt

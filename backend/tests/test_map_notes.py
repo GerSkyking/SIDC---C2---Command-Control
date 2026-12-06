@@ -21,7 +21,7 @@ def world(admin):
     k = next(_n)
     builder, bid = _user(admin, f"mn{k}a", is_mission_builder=True, can_create_plans=True)
     zeus, zid = _user(admin, f"mn{k}b", is_zeus=True)
-    ed, eid = _user(admin, f"mn{k}c")
+    ed, eid = _user(admin, f"mn{k}c", is_hq=True)
     vw, vid = _user(admin, f"mn{k}d")
     out, oid = _user(admin, f"mn{k}e", is_mission_builder=True)
     pid = builder.post("/projects", json={"name": "Op Notes"}).json()["id"]

@@ -22,7 +22,7 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 | Recht | Spieler | HQ | Missionsbau | Zeus | Missionsplanung | Admin | Real Admin |
 |---|---|---|---|---|---|---|---|
 | `player_phase.view` | ✔ | ✔ | – | ✔ | ✔ | – | ✔ |
-| `player_phase.edit` | ✔ | ✔ | – | – | ✔ | – | ✔ |
+| `player_phase.edit` | – | ✔ | – | – | ✔ | – | ✔ |
 | `player_phase.create` | – | ✔ | – | – | – | – | ✔ |
 | `builder_phase.view` | – | – | ✔ | ✔ | ✔ | – | ✔ |
 | `builder_phase.edit` | – | – | ✔ | – | ✔ | – | ✔ |
@@ -109,3 +109,7 @@ dann unten eine Leiste mit „Beenden“. Gesperrt bleiben in dieser Sitzung Pro
 (`deps._IMP_BLOCKED`); verschachteltes Impersonate ist nicht möglich. Audit: `impersonate.start`/`impersonate.stop`; Einträge, die
 in der Sitzung entstehen, tragen `impersonated_by`. Aktionen laufen als Zielnutzer (Pläne, Marker, Chat) und sind echte Änderungen.
 
+
+### 7c. Spieler = nur lesen (Migration 0062)
+
+Die Systemgruppe **Spieler** hat nur noch `player_phase.view`: Plan ansehen und Zeigen. Inhalte der Spielerphasen (Marker, Striche, Notizen …) bearbeitet das **HQ** (`player_phase.edit`). `0062_player_read_only` entfernt das Recht aus bestehenden Datenbanken.

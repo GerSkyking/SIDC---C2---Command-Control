@@ -21,7 +21,7 @@ SIDC30 = "130325000011010000000000000000"
 @pytest.fixture
 def world(admin):
     k = next(_n)
-    ed, _ = _user(admin, f"sa{k}a", can_create_plans=True)
+    ed, _ = _user(admin, f"sa{k}a", is_hq=True, can_create_plans=True)
     _map(admin)
     plan = ed.post("/plans", json={"name": "Flächen", "map_id": "m1"}).json()["id"]
     free_player_phase(admin, plan)  # die Base der Spieler ist schreibgeschützt

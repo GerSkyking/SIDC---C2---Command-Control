@@ -266,11 +266,13 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
 # gehören die Rechte dem Admin (Verwaltung > Gruppen), „Auf Standard zurücksetzen“ nimmt diese Werte.
 # „Real Admin“ (lokaler Admin) ist keine Gruppe: er hat immer ALL_PERMISSIONS (siehe ``permissions_of``).
 # Entscheidungen: Missionsplanung ohne player_phase.create (HQ-Recht) und ohne opord.generate, Missionsbau ohne projects.access.
-_PLAYER = frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT})
+# Spieler: nur lesen (und Zeigen); Phaseninhalte bearbeiten bleibt HQ und Planung vorbehalten.
+_PLAYER = frozenset({PERM_PLAYER_VIEW})
+_HQ = _PLAYER | {PERM_PLAYER_EDIT, PERM_PLAYER_CREATE, PERM_OPORD, PERM_ORBAT, PERM_SHARE_PLAYER}
 SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[str]]] = {
-    "player": ("Spieler", "Spielerphasen ansehen und bearbeiten", _PLAYER),
-    "hq": ("HQ", "Wie Spieler, dazu Spielerphasen anlegen, OPORD erzeugen, ORBAT und Freigabelinks für Spieler",
-           _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD, PERM_ORBAT, PERM_SHARE_PLAYER}),
+    "player": ("Spieler", "Plan nur ansehen und zeigen; Inhalte bearbeitet das HQ", _PLAYER),
+    "hq": ("HQ", "Spielerphasen bearbeiten und anlegen, OPORD erzeugen, ORBAT und Freigabelinks für Spieler",
+           _HQ),
     "builder_viewer": ("Missionsbau", "Missionsbauphasen ansehen und bearbeiten",
                        frozenset({PERM_BUILDER_VIEW, PERM_BUILDER_EDIT})),
     "zeus": ("Zeus", "Eigene Zeusphasen bearbeiten; Spieler- und Missionsbauphasen nur ansehen",
