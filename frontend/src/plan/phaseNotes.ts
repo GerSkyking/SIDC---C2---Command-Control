@@ -140,11 +140,12 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   const nPrev = notesWin.querySelector<HTMLButtonElement>(".np-preview");
   const editBox = (nEdit.closest(".mdtb") as HTMLElement | null) ?? nEdit;
   // Schreiben oder Vorschau (ohne Schreibrecht nur Vorschau)
+  let notesTabId = ctx.currentPhaseId;
   let mode: "edit" | "view" = canEdit ? "edit" : "view";
   // Nur Phasen, deren Typ ich bearbeiten darf (wie der Server): z. B. die M-Planungs-Base ist für Spieler nur lesbar
   const phaseWritable = (id: string): boolean => {
     const x = phases.find((p) => p.id === id);
-    return canEdit && !!x && ctx.model.canEditPhase(x.plane ?? "player") && !ctx.model.isPlayerBase(x.id);
+    return canEdit && !!x && ctx.model.canEditPlane(x.plane ?? "player") && !ctx.model.isPlayerBase(x.id);
   };
   const applyMode = () => {
     if (!phaseWritable(notesTabId)) mode = "view";
@@ -166,7 +167,6 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     nStatus.dataset.state = key === "notes.saving" ? "saving" : key === "notes.saved" ? "saved" : key === "notes.saveFailed" ? "error" : "idle";
   };
   const timeOf = (x: number | undefined) => (x == null ? "" : new Date(x).toLocaleTimeString(undefined, { timeStyle: "short" }));
-  let notesTabId = ctx.currentPhaseId;
   const saveTimers = new Map<string, number>();
 
   // Kopf der Notiz: Name und Kurzangaben der Phase (Bearbeiten über den Stift im Zeitstrahl)

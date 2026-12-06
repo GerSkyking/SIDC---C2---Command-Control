@@ -887,6 +887,16 @@ def _require_phase_edit(db: Session, user, plan: Plan, p: Phase) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Keine Berechtigung: {plane}-Phasen")
 
 
+def _require_notes_edit(db: Session, user, plan: Plan, p: Phase) -> None:
+    """Phasen-Notizen: Rolle des Phasentyps (Inhalte bearbeiten); die Base der Spieler bleibt schreibgeschützt."""
+    plane = p.plane or "player"
+    if plane == "player" and p.locked:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Die Notizen der Base stehen in der Missionsbau-Base")
+    ok = effective_mission_builder(db, user, plan.project_id) if plane == "builder" else plane_allowed(db, user, plan.project_id, plane, "edit")
+    if not ok:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Keine Berechtigung: {plane}-Phasen")
+
+
 @router.get("/{plan_id}/phases")
 def list_phases(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
     builder = effective_mission_builder(db, user, plan.project_id)
@@ -962,7 +972,11 @@ def patch_phase(phase_id: str, body: PhaseBody, plan: EditorPlan, user: CurrentU
     p = db.get(Phase, phase_id)
     if p is None or p.plan_id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    _require_phase_edit(db, user, plan, p)
+    if body.model_fields_set == {"notes"}:
+        # Notizen schreiben darf, wer Inhalte dieses Phasentyps bearbeiten darf (unabhängig vom Recht, Phasen anzulegen/zu ändern)
+        _require_notes_edit(db, user, plan, p)
+    else:
+        _require_phase_edit(db, user, plan, p)
     if body.name is not None and body.name.strip():
         p.name = body.name.strip()
     if body.ordering is not None:

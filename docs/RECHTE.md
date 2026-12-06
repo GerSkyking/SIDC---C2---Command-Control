@@ -87,7 +87,7 @@ bestehende braucht es eine Migration.
 - **Spieler-Base** (Spielerphase mit `locked`) ist für alle schreibgeschützt (WS-Gate in `live.py`, `PATCH/DELETE` 403 in `plans.py`); Zeit
   und Inhalt stammen von der gepaarten M-Planungs-Base (`sub_ordering 0`), die allen sichtbar ist. Weitere M-Planungsphasen sind nur mit
   `player_released` für Spieler sichtbar (wirkt wie Base, nur lesbar).
-- Spielerphasen anlegen/ändern/löschen: `player_phase.create`; Inhalte darin: `player_phase.edit`.
+- Spielerphasen anlegen/ändern/löschen: `player_phase.create`; Inhalte darin: `player_phase.edit`. **Phasen-Notizen** schreibt, wer Inhalte des Phasentyps bearbeiten darf (`PATCH` mit nur `notes`, `_require_notes_edit`), nicht erst mit `player_phase.create`.
 - **Phase kopieren** (`POST /plans/{id}/phases/{pid}/copy`): Quelle sichtbar, Ziel nach Rolle×Phasentyp bearbeitbar, nie Spieler-Base.
 - **Ebenen-Regel** (nur Frontend, `model.elementReadonly`): Objekte einer M-Planungsphase sind in Spieler-/Zeus-Ansicht schreibgeschützt;
   der Server prüft Rolle × Phasentyp, nicht die Ansicht.

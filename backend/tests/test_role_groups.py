@@ -1,5 +1,6 @@
 """Rollen als Gruppen: vordefinierte Gruppen mit änderbaren Rechten, Verschachtelung Konto -> Gruppe -> Systemgruppe."""
 import itertools
+import uuid
 
 from fastapi.testclient import TestClient
 
@@ -10,7 +11,7 @@ _n = itertools.count(1)
 
 
 def _user(admin, **flags):
-    name = f"rg{next(_n)}x"
+    name = f"rg{next(_n)}x{uuid.uuid4().hex[:6]}"  # eindeutig auch über parallele Testprozesse
     r = admin.post("/api/admin/users", json={"username": name, "password": PW, **flags})
     assert r.status_code == 201, r.text
     c = TestClient(app)
@@ -290,3 +291,20 @@ def test_player_cannot_touch_builder_base_objects(admin):
                 while (r := ws.receive_json())["type"] not in ("reject", "stroke.upsert", "stroke.delete", "marker.upsert", "marker.delete"):
                     pass
                 assert r["type"] == "reject", (msg, r)
+
+
+def test_player_writes_phase_notes_but_not_phase_structure(admin):
+    """Notizen einer Spielerphase darf jeder Spieler schreiben; Name/Zeit/Löschen bleiben beim Recht „Spielerphasen anlegen“."""
+    from tests.conftest import free_player_phase
+    pl, uid = _user(admin)
+    pid = _plan(admin)
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": admin.get("/auth/me").json()["id"], "level": "owner"},
+        {"subject_type": "user", "subject_id": uid, "level": "editor"},
+    ])
+    free = free_player_phase(admin, pid)
+    phases = admin.get(f"/plans/{pid}/phases").json()
+    base = next(p for p in phases if p["plane"] == "player" and p["locked"])["id"]
+    assert pl.patch(f"/plans/{pid}/phases/{free}", json={"notes": "# Plan"}).status_code == 200
+    assert pl.patch(f"/plans/{pid}/phases/{free}", json={"name": "X"}).status_code == 403
+    assert pl.patch(f"/plans/{pid}/phases/{base}", json={"notes": "x"}).status_code == 403
