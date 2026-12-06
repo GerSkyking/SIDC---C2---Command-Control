@@ -53,7 +53,7 @@ export function initTactical(ctx: PlanCtx): void {
       TAC_AUTO.map((k) => row("auto:" + k, auto[k], false)).join("") +
       (ctx.tacLayers.length || canEdit ? `<div class="tac-sep">${t("tac.custom")}</div>` : "") +
       ctx.tacLayers.map((l) => row(l.id, l.name, canEdit)).join("") +
-      (isMB && projectId ? `<div class="tac-sep">${t("mb.builder")}</div>` + row("mbnotes", t("tac.mbNotes"), false) : "") +
+      ((isMB || ctx.can.viewBuilder) && projectId ? `<div class="tac-sep">${t("mb.builder")}</div>` + row("mbnotes", t("tac.mbNotes"), false) : "") +
       (canEdit
         ? `<div class="tac-new"><input id="tacNewName" maxlength="40" placeholder="${t("tac.new")}"/><button id="tacNewBtn" title="${t("tip.tac.add")}">${t("tac.add")}</button></div>`
         : "");
