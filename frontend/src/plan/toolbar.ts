@@ -283,7 +283,7 @@ export function initToolbar(ctx: PlanCtx): void {
 
   // Ebene ohne Bearbeitungsrecht (Rolle × Phasentyp, z. B. Zeus in der Missionsbau-Ebene): Bearbeiten-Werkzeuge sperren,
   // statt erst beim Klick eine Fehlermeldung zu zeigen. Der Server setzt dieselbe Regel durch.
-  const EDIT_SEL = '[data-mode]:not([data-mode="move"]):not([data-mode="measure"]), #tool-marker, #tool-ref';
+  const EDIT_SEL = '[data-mode]:not([data-mode="move"]):not([data-mode="measure"]):not([data-mode="point"]), #tool-marker, #tool-ref';
   const syncPlaneLock = () => {
     const blocked = !ctx.model.currentPhaseWritable();
     root.querySelectorAll<HTMLButtonElement>(EDIT_SEL).forEach((b) => {
@@ -297,7 +297,7 @@ export function initToolbar(ctx: PlanCtx): void {
       }
     });
     if (!blocked) ctx.ui.applyCaps(); // Rechte der Plan-Freigabe (Linie/Punkt …) wieder anwenden
-    if (blocked && ctx.mode !== "move" && ctx.mode !== "measure") setMode("move");
+    if (blocked && ctx.mode !== "move" && ctx.mode !== "measure" && ctx.mode !== "point") setMode("move");
   };
   ctx.phaseListeners.push(syncPlaneLock);
   syncPlaneLock();

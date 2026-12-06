@@ -17,7 +17,7 @@ import { wireEditTabs } from "./editTabs";
 import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
-  const { map, socket, root, markers, caps, isMB, sig } = ctx;
+  const { map, socket, root, markers, caps, sig } = ctx;
   const { planeBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
     if (planeBlocked()) return;
@@ -451,11 +451,11 @@ export function initMarkers(ctx: PlanCtx): void {
 
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
-    if (isMB) await ctx.ui.ensureOrbatCache();
+    if (ctx.can.orbat) await ctx.ui.ensureOrbatCache();
     root.querySelector("#editModal")?.remove(); // Doppelklick: zweiter Aufruf ist während des await dazugekommen
     const m0 = { ...m }; // Stand beim Öffnen des Formulars
     // ORBAT-Verknüpfung nur bei Einheiten-/Gerätesymbolen; bestehende Verknüpfung bleibt lösbar
-    const showOrbat = isMB && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
+    const showOrbat = !!ctx.can.orbat && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
     const orbatNodeOpts = showOrbat
       ? ctx.planOrbatCache
           .flatMap((o) => (o.nodes ?? []).map((n) => ({ id: n.id, label: `${o.name} · ${n.name}` })))

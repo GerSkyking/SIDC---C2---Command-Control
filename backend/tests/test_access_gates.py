@@ -73,9 +73,9 @@ def test_orbat_gate(admin):
     planner, _ = _user(admin, is_mission_builder=True)
     player, _ = _user(admin, is_player=True)
     hq, _ = _user(admin, is_hq=True)
-    for c in (player, hq):
-        assert c.get("/api/orbats").status_code == 403
-        assert c.post("/api/orbats", json={"name": "x", "affiliation": "friend"}).status_code == 403
+    assert player.get("/api/orbats").status_code == 403
+    assert player.post("/api/orbats", json={"name": "x", "affiliation": "friend"}).status_code == 403
+    assert hq.get("/api/orbats").status_code == 200  # HQ hat orbat.access (Einheiten aus dem ORBAT in den Plan holen)
     assert planner.get("/api/orbats").status_code == 200
     assert admin.get("/api/orbats").status_code == 200
 

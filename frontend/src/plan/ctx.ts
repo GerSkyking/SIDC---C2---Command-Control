@@ -137,6 +137,7 @@ export type ActAs = "player" | "builder" | "zeus";
  *  hello des Live-Sockets mit den für DIESEN Plan gültigen Werten überschrieben (in place verändern, nie ersetzen). */
 export interface PlaneCaps {
   viewBuilder: boolean;
+  orbat?: boolean; // ORBAT-Verwaltung im Plan (Missionsplanung oder Recht orbat.access)
   viewZeus: boolean;
   editPlayer: boolean;
   editBuilder: boolean;

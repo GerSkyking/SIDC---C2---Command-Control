@@ -269,8 +269,8 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
 _PLAYER = frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT})
 SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[str]]] = {
     "player": ("Spieler", "Spielerphasen ansehen und bearbeiten", _PLAYER),
-    "hq": ("HQ", "Wie Spieler, dazu Spielerphasen anlegen und OPORD erzeugen",
-           _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD}),
+    "hq": ("HQ", "Wie Spieler, dazu Spielerphasen anlegen, OPORD erzeugen, ORBAT und Freigabelinks für Spieler",
+           _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD, PERM_ORBAT, PERM_SHARE_PLAYER}),
     "builder_viewer": ("Missionsbau", "Missionsbauphasen ansehen und bearbeiten",
                        frozenset({PERM_BUILDER_VIEW, PERM_BUILDER_EDIT})),
     "zeus": ("Zeus", "Eigene Zeusphasen bearbeiten; Spieler- und Missionsbauphasen nur ansehen",

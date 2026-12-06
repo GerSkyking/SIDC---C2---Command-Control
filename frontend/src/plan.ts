@@ -162,6 +162,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
         editBuilder: isMB || can_(me, "builder_phase.edit"),
         editZeus: isMB || can_(me, "zeus_phase.edit"),
         createPlayerPhase: can_(me, "player_phase.create"),
+        orbat: isMB || can_(me, "orbat.access"),
       };
   const phases: PhaseT[] = [...(snap.phases ?? [])].sort(
     (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),
@@ -363,11 +364,11 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     <div id="annots" class="annots"></div>
     <div id="plan-images" class="plan-images"></div>
     <div class="toolbar ws-palette" id="toolbar">
+      ${iconBtn("pan", { data: { mode: "move" }, active: true, title: t("tool.move") + hk("mapMove") })}
+      ${iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") })}
       ${
         canEdit || pub
-          ? iconBtn("pan", { data: { mode: "move" }, active: true, title: t("tool.move") + hk("mapMove") }) +
-            (IS_MOBILE && canEdit ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
-            iconBtn("point", { data: { mode: "point" }, title: t("tool.point") + hk("point") }) +
+          ? (IS_MOBILE && canEdit ? iconBtn("markerMove", { data: { mode: "markermove" }, title: t("tool.markermove") + hk("markermove") }) : "") +
             (caps.draw ? iconBtn("line", { data: { mode: "line" }, title: t("tool.line") + hk("line") }) : "") +
             (caps.draw ? iconBtn("dot", { data: { mode: "dot" }, title: t("tool.dot") + hk("dot") }) : "") +
             (caps.delete ? iconBtn("eraser", { data: { mode: "erase" }, title: t("tool.erase") + hk("erase") }) : "") +

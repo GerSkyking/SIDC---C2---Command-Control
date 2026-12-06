@@ -36,7 +36,7 @@ def test_player_has_only_player_rights(admin):
 def test_hq_inherits_player_and_adds_create_and_opord(admin):
     c, _ = _user(admin, is_hq=True)
     perms, _ = _perms(c)
-    assert perms == PLAYER | {"player_phase.create", "opord.generate"}
+    assert perms == PLAYER | {"player_phase.create", "opord.generate", "orbat.access", "sharing.player.create"}
 
 
 def test_builder_role_has_builder_phase_rights_only(admin):

@@ -47,15 +47,17 @@ def _public_phase_ids(token):
 
 def test_creating_links_needs_sharing_permission(admin):
     w = _world(admin)
-    # Plan-Owner mit HQ-Rolle (aber ohne Missionsplanung) darf keine Links anlegen — die ACL ersetzt die Rolle nicht
-    assert w["hq"].post(f"/plans/{w['pid']}/shares", json={}).status_code == 403
+    # Plan-Owner mit HQ-Rolle darf nur Spieler-Links anlegen (sharing.player.create) — die ACL ersetzt die Rolle nicht
+    assert w["hq"].post(f"/plans/{w['pid']}/shares", json={"audience": "builder"}).status_code == 403
+    assert w["hq"].post(f"/plans/{w['pid']}/shares", json={"audience": "zeus"}).status_code == 403
+    assert w["hq"].post(f"/plans/{w['pid']}/shares", json={"audience": "player"}).status_code == 201
     for aud in ("player", "builder", "zeus"):
         r = w["planner"].post(f"/plans/{w['pid']}/shares", json={"audience": aud})
         assert r.status_code == 201 and r.json()["audience"] == aud
     assert w["planner"].post(f"/plans/{w['pid']}/shares", json={"audience": "admin"}).status_code == 400
-    # HQ sieht die Links nicht (Tokens sind Zugangsdaten), kann aber widerrufen
+    # HQ sieht nur Spieler-Links (Tokens sind Zugangsdaten), kann aber widerrufen
     tok = w["planner"].post(f"/plans/{w['pid']}/shares", json={}).json()["token"]
-    assert w["hq"].get(f"/plans/{w['pid']}/shares").json() == []
+    assert all(x["audience"] == "player" for x in w["hq"].get(f"/plans/{w['pid']}/shares").json())
     assert w["hq"].delete(f"/plans/{w['pid']}/shares/{tok}").status_code == 200
     assert w["planner"].get(f"/plans/{w['pid']}/shares").json()  # der Missionsplaner sieht seine Links
 

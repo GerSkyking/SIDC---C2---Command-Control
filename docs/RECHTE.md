@@ -29,8 +29,9 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 | `zeus_phase.view` / `.edit` | – | – | – | ✔ | ✔ | – | ✔ |
 | `opord.generate` | – | ✔ | – | – | – | – | ✔ (noch nicht durchgesetzt, Feature offen) |
 | `projects.access` | – | – | – | – | ✔ | – | ✔ |
-| `orbat.access` | – | – | – | – | ✔ | – | ✔ |
-| `sharing.{player,builder,zeus}.create` | – | – | – | – | ✔ | – | ✔ |
+| `orbat.access` | – | ✔ | – | – | ✔ | – | ✔ |
+| `sharing.player.create` | – | ✔ | – | – | ✔ | – | ✔ |
+| `sharing.{builder,zeus}.create` | – | – | – | – | ✔ | – | ✔ |
 | `admin.permissions` / `.logs` / `.storage` / `.settings` | – | – | – | – | – | ✔ | ✔ |
 
 Weitere Rechte: `plans.create` (Pläne erstellen; Standard bei Missionsplanung und Techniker), `plans.manage_all` (alle normalen

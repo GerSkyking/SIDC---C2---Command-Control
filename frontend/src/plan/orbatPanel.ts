@@ -8,7 +8,8 @@ import { toastError } from "../notify";
 import type { PlanCtx } from "./ctx";
 
 export function initOrbatPanel(ctx: PlanCtx): void {
-  const { root, planId, canEdit, isMB } = ctx;
+  const { root, planId, canEdit } = ctx;
+  const isMB = !!ctx.can.orbat; // Missionsplanung oder Recht „ORBAT“ (z. B. HQ)
   // ── ORBAT-Panel (Kräfteübersicht im Plan) ─────────────────────────────
   const orbatPanel = root.querySelector<HTMLDivElement>("#orbatPanel")!;
   const orbatBtn = root.querySelector<HTMLButtonElement>("#orbatBtn")!;
