@@ -284,7 +284,12 @@ export function createModel(ctx: PlanCtx) {
     if ((plane === "builder" && !ctx.can.viewBuilder) || (plane === "zeus" && !ctx.can.viewZeus)) return 0;
     // Freigegebene Base-Missionsbau-Phase: immer voll sichtbar, auch in der
     // echten Spieler-Vorschau — unabhängig von der aktuell gewählten Phase.
-    if (plane === "builder" && isReleasedBuilderPhase(phaseId)) return 1;
+    if (plane === "builder" && isReleasedBuilderPhase(phaseId)) {
+      // Mit Missionsbau-Recht: in der Spieler-Ansicht zeigt der Regler „Transparenz Spieler ↔ Missionsbau“, was aus
+      // Missionsbau-Phasen für Spieler freigegeben ist (die Base bleibt immer voll, sie ist bei allen gleich)
+      const isBase = !!phases.find((x) => x.id === phaseId)?.locked;
+      return view === "player" && ctx.can.viewBuilder && !isBase ? "crossOpacity" : 1;
+    }
     // Feste Ebene „Karten-Notizen“: ohne Phasen-Abdunklung, solange sie in der aktuellen Ansicht überhaupt sichtbar ist
     if (isNotesPhase(phases.find((x) => x.id === phaseId))) return view === "builder" ? 1 : 0;
     // Spieler-Ansicht = echte Spieler-Vorschau: Missionsbau- und Zeusinhalte weg
