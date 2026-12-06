@@ -2005,6 +2005,8 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .plan-create-body .admin-rights { margin: 0; }
 .plan-create-body .admin-rights .plan-create-flags { margin-top: .25rem; }
 .plan-create-body .admin-rights .admin-hint { margin: .5rem 0 0; }
+.admin-filter { margin: 0 0 .5rem; }
+.admin-filter input { width: 100%; max-width: 28rem; }
 .admin-subhead { margin: 1rem 0 .35rem; padding: 0 .75rem; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .admin-subhead:first-child { margin-top: .25rem; }
 .admin-perm-area { margin-top: .5rem; }

@@ -176,6 +176,7 @@ export function usersPageHtml(ctx: UsersContext): string {
             <p class="muted admin-section-note">${t("admin.users")}</p>
             ${ctx.canGrant ? `<button type="button" class="primary" id="nu-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newUser")}</button>` : ""}
           </div>
+          <div class="admin-filter"><input type="search" id="au-users-q" placeholder="${esc(t("admin.filterUsers"))}" aria-label="${esc(t("admin.filterUsers"))}" autocomplete="off" /></div>
           <div class="plan-tree workspace-explorer admin-list" id="au-users"></div>
         </section>
         <section role="tabpanel" id="au-panel-groups" aria-labelledby="au-tab-groups" hidden>
@@ -184,6 +185,7 @@ export function usersPageHtml(ctx: UsersContext): string {
             <p class="muted admin-section-note">${t("admin.groupsHint")}</p>
             <button type="button" class="primary" id="ng-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newGroup")}</button>
           </div>
+          <div class="admin-filter"><input type="search" id="au-groups-q" placeholder="${esc(t("admin.filterGroups"))}" aria-label="${esc(t("admin.filterGroups"))}" autocomplete="off" /></div>
           <div class="plan-tree workspace-explorer admin-list" id="au-groups"></div>
         </section>
       </div>
@@ -263,18 +265,26 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         memberships.set(userId, memberGroups);
       }
     }
-    for (const u of users) uHost.append(userRow(u, memberships.get(u.id) ?? []));
+    const norm = (x: string) => x.toLocaleLowerCase();
+    const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+    const uq = norm($<HTMLInputElement>("#au-users-q").value.trim());
+    const shownUsers = [...users].sort((a, b) => cmp(a.username, b.username)).filter((u) =>
+      !uq || [u.username, u.display_name ?? ""].some((v) => norm(v).includes(uq)));
+    if (!shownUsers.length) uHost.innerHTML = `<div class="tree-empty">${t("admin.noMatches")}</div>`;
+    for (const u of shownUsers) uHost.append(userRow(u, memberships.get(u.id) ?? []));
     const gHost = $("#au-groups");
     gHost.replaceChildren();
     const order = Object.keys(cat?.defaults ?? {});
     const rank = (g: AdminGroup) => (g.system_key ? order.indexOf(g.system_key) : 999);
-    const sysGroups = groups.filter((g) => g.system_key || g.is_system).sort((a, b) => rank(a) - rank(b));
-    const ownGroups = groups.filter((g) => !g.system_key && !g.is_system);
+    const gq = norm($<HTMLInputElement>("#au-groups-q").value.trim());
+    const match = (g: AdminGroup) => !gq || [g.name, g.description ?? ""].some((v) => norm(v).includes(gq));
+    const sysGroups = groups.filter((g) => (g.system_key || g.is_system) && match(g)).sort((a, b) => rank(a) - rank(b));
+    const ownGroups = groups.filter((g) => !g.system_key && !g.is_system && match(g)).sort((a, b) => cmp(a.name, b.name));
     const head = (key: string) => { const h = document.createElement("h3"); h.className = "admin-subhead"; h.textContent = t(key); return h; };
-    gHost.append(head("admin.systemGroups"));
+    if (sysGroups.length) gHost.append(head("admin.systemGroups"));
     for (const g of sysGroups) gHost.append(groupRow(g));
     gHost.append(head("admin.ownGroupsTitle"));
-    if (!ownGroups.length) gHost.insertAdjacentHTML("beforeend", `<div class="tree-empty">${t("admin.noGroups")}</div>`);
+    if (!ownGroups.length) gHost.insertAdjacentHTML("beforeend", `<div class="tree-empty">${t(gq ? "admin.noMatches" : "admin.noGroups")}</div>`);
     for (const g of ownGroups) gHost.append(groupRow(g));
   };
 
@@ -573,6 +583,8 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
 
   const newGroup = () => groupDialog(null);
 
+  $("#au-users-q").addEventListener("input", paint);
+  $("#au-groups-q").addEventListener("input", paint);
   app.querySelector("#nu-open")?.addEventListener("click", newUser);
   $("#ng-open").addEventListener("click", newGroup);
 
