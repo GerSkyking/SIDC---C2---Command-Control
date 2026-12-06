@@ -162,7 +162,15 @@ def test_new_admin_has_no_implicit_mission_builder(admin, client):
     admin.post("/auth/logout")
     assert client.post("/auth/login", json={"username": "admin2", "password": "admin2-pass-12345"}).status_code == 200
     me = client.get("/auth/me").json()
-    assert me["role"] == "admin" and me["is_mission_builder_effective"] is False and me["is_zeus_effective"] is False
-    # Admin darf sich das Recht selbst geben
-    assert client.patch(f"/api/admin/users/{uid}", json={"is_mission_builder": True}).status_code == 200
-    assert client.get("/auth/me").json()["is_mission_builder_effective"] is True
+    # Lokaler Admin = „The Real Admin“: Vollzugriff, auch Missionsplanung (Zeus nicht: eigene Rolle)
+    assert me["role"] == "admin" and me["is_mission_builder_effective"] is True and me["is_zeus_effective"] is False
+    # Admin mit OIDC-Identität = reiner Admin: keine fachlichen Rechte, kann keine Rechte vergeben
+    from app.db import SessionLocal
+    from app.models import OidcIdentity
+
+    with SessionLocal() as db:
+        db.add(OidcIdentity(user_id=uid, issuer="https://idp.test", subject="s-" + uid))
+        db.commit()
+    me = client.get("/auth/me").json()
+    assert me["is_mission_builder_effective"] is False and me["is_zeus_effective"] is False
+    assert client.patch(f"/api/admin/users/{uid}", json={"is_mission_builder": True}).status_code == 403

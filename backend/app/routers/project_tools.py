@@ -13,12 +13,12 @@ from datetime import timezone
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_project_access
 from ..models import (
     Annotation,
     Map,
@@ -37,7 +37,7 @@ from ..services.maps_import import map_dir
 from ..services.notes_layer import annotation_zeus_open
 from .projects import _SPACE_Q, _ctx, _image_spaces
 
-router = APIRouter(prefix="/projects", tags=["project-tools"])
+router = APIRouter(prefix="/projects", tags=["project-tools"], dependencies=[Depends(require_project_access)])
 
 RefType = Literal["doc", "task", "plan", "note", "img", "place"]
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
@@ -165,7 +165,7 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
         planes = dict(db.execute(select(Phase.id, Phase.plane).where(Phase.id.in_(pids_))).all()) if pids_ else {}
         levels: dict[str, bool] = {}
         for a, p in rows:
-            if planes.get(a.phase_id or "") == "builder" and not is_b:
+            if planes.get(a.phase_id or "") in ("builder", "zeus") and not is_b:
                 continue
             if p.id not in levels:
                 levels[p.id] = effective_level(db, user, p) is not None

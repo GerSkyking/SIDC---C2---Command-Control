@@ -22,6 +22,9 @@ class UserOut(BaseModel):
     is_zeus: bool = False
     is_technician: bool = False
     can_manage_maps: bool = False
+    is_player: bool = False
+    is_hq: bool = False
+    is_builder_viewer: bool = False
 
 
 class MeOut(UserOut):
@@ -31,6 +34,8 @@ class MeOut(UserOut):
     is_staff: bool = False  # Admin oder Techniker (Speicher/Einstellungen/Benutzer lesen)
     is_technician_effective: bool = False
     can_manage_maps_effective: bool = False
+    permissions: list[str] = []  # effektive funktionale Berechtigungen (zentral, siehe permissions.py)
+    roles: list[str] = []  # effektive Rollen (player, hq, builder_viewer, zeus, planner, admin, real_admin, technician)
     can_grant_rights: bool = False  # lokaler Admin: darf Rechte/Rollen vergeben
     name_locked: bool = False  # Anzeigename kommt aus OIDC
     ui_settings: dict = {}

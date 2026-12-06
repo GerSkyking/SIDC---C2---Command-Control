@@ -1,5 +1,10 @@
 # Missionsbau-Rolle · Parallele Ebenen · ORBAT — Design
 
+> **Stand Rechte-Umbau (2026-12):** Die ORBAT-API (`/api/orbats…`) setzt `orbat.access` voraus (Missionsplanung, Real Admin).
+> Die Rolle „Missionsbau“ in diesem Dokument heißt jetzt **Missionsplanung**. Die plan-bezogenen Endpunkte (`/plans/{id}/orbats`)
+> bleiben für alle mit Plan-Zugriff lesbar (freigegebene Knoten). Phasen gibt es als Spieler-, Missionsbau- und Zeusphasen. Details: `docs/RECHTE.md`.
+
+
 Stand 2026-09-08. Mit dem Nutzer abgestimmt. Umsetzung in drei Bausteinen (A → B → C).
 Alle Entscheidungen unten sind final, sofern nicht als *offen* markiert.
 

@@ -1,0 +1,80 @@
+"""Harte Zugriffs-Gates: projects.access (Projekte, Projektordner) und orbat.access (ORBAT) — Rollenmodell-Umbau."""
+import itertools
+
+from fastapi.testclient import TestClient
+
+from app.db import SessionLocal
+from app.main import app
+from app.models import OidcIdentity
+
+PW = "pw-1234567890"
+_n = itertools.count(1)
+
+
+def _user(admin, **flags):
+    name = f"gt{next(_n)}"
+    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "role": flags.pop("role", "user"), **flags})
+    assert r.status_code == 201, r.text
+    c = TestClient(app)
+    assert c.post("/auth/login", json={"username": name, "password": PW}).status_code == 200
+    return c, r.json()["id"]
+
+
+def test_projects_gate_roles(admin):
+    planner, _ = _user(admin, is_mission_builder=True, can_create_plans=True)
+    player, _ = _user(admin, is_player=True)
+    hq, _ = _user(admin, is_hq=True)
+    zeus, _ = _user(admin, is_zeus=True)
+    viewer, _ = _user(admin, is_builder_viewer=True)
+    for c in (player, hq, zeus, viewer):
+        assert c.get("/projects").status_code == 403
+        assert c.post("/projects", json={"name": "x"}).status_code == 403
+        assert c.get("/project-folders").status_code == 403
+    assert planner.get("/projects").status_code == 200
+    assert planner.post("/projects", json={"name": "ok"}).status_code == 201
+    assert admin.get("/projects").status_code == 200  # Real Admin
+
+
+def test_projects_gate_oidc_admin_and_member(admin):
+    pid = admin.post("/projects", json={"name": "Op Gate"}).json()["id"]
+    oa, oaid = _user(admin, role="admin")
+    with SessionLocal() as db:
+        db.add(OidcIdentity(user_id=oaid, issuer="https://idp.test", subject="s-" + oaid))
+        db.commit()
+    assert oa.get("/projects").status_code == 403
+    # reines Mitglied (viewer) ohne Rolle kommt nicht mehr durch
+    member, mid = _user(admin, is_player=True)
+    owner, oid = _user(admin, is_mission_builder=True)
+    r = admin.put(f"/projects/{pid}/members", json=[
+        {"subject_type": "user", "subject_id": oid, "role": "owner"},
+        {"subject_type": "user", "subject_id": mid, "role": "viewer"},
+    ])
+    assert r.status_code == 200, r.text
+    assert member.get(f"/projects/{pid}").status_code == 403
+    assert member.get(f"/projects/{pid}/tasks").status_code == 403
+
+
+def test_projects_gate_project_builder_only_in_own_project(admin):
+    pid = admin.post("/projects", json={"name": "Op A"}).json()["id"]
+    other = admin.post("/projects", json={"name": "Op B"}).json()["id"]
+    pb, pbid = _user(admin, is_player=True)
+    owner, oid = _user(admin, is_mission_builder=True)
+    r = admin.put(f"/projects/{pid}/members", json=[
+        {"subject_type": "user", "subject_id": oid, "role": "owner"},
+        {"subject_type": "user", "subject_id": pbid, "role": "editor", "is_builder": True},
+    ])
+    assert r.status_code == 200, r.text
+    assert pb.get(f"/projects/{pid}").status_code == 200
+    assert pb.get(f"/projects/{other}").status_code == 403
+    assert pb.get("/projects").status_code == 403  # Liste/Anlegen: nur globale Rolle
+
+
+def test_orbat_gate(admin):
+    planner, _ = _user(admin, is_mission_builder=True)
+    player, _ = _user(admin, is_player=True)
+    hq, _ = _user(admin, is_hq=True)
+    for c in (player, hq):
+        assert c.get("/api/orbats").status_code == 403
+        assert c.post("/api/orbats", json={"name": "x", "affiliation": "friend"}).status_code == 403
+    assert planner.get("/api/orbats").status_code == 200
+    assert admin.get("/api/orbats").status_code == 200

@@ -115,7 +115,7 @@ async function route(): Promise<void> {
     return renderChat(app, me, chatMatch[1]);
   }
   const orbatMatch = location.hash.match(/^#\/orbat(?:\/([0-9a-f]{32}))?$/);
-  if (orbatMatch && me.is_mission_builder_effective) {
+  if (orbatMatch && (me.permissions ? me.permissions.includes("orbat.access") : me.is_mission_builder_effective)) {
     const { renderOrbatLibrary } = await import("./orbat");
     return renderOrbatLibrary(app, me, orbatMatch[1]);
   }

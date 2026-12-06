@@ -55,7 +55,7 @@ export function wireColorBox(box: HTMLElement, colors: LineColor[], get: () => n
 
 export function initDots(ctx: PlanCtx): void {
   const { root, strokes, lineColors, caps, phaseListeners } = ctx;
-  const { zeusBlocked, selectablePhases, samePlanePhases } = ctx.model;
+  const { planeBlocked, selectablePhases, samePlanePhases } = ctx.model;
 
   // ── Panel-Zustand (nur dieses Modul) ──
   const saved = ((): { color?: number; size?: number } => {
@@ -113,7 +113,7 @@ export function initDots(ctx: PlanCtx): void {
 
   // ── Punkt setzen ──
   const placeDot = (pos: LngLat2) => {
-    if (!caps.draw || zeusBlocked()) return;
+    if (!caps.draw || planeBlocked()) return;
     ctx.ui.commitStroke({
       kind: DOT_KIND,
       points: [[pos[0], pos[1]]],

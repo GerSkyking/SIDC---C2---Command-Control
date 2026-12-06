@@ -1,5 +1,11 @@
 # Missionsbau-Projekte – Spezifikation
 
+> **Stand Rechte-Umbau (2026-12):** Der Zugriff auf `/projects`, `/projects/{id}/…` und `/project-folders` setzt die Berechtigung
+> `projects.access` voraus (Rolle **Missionsplanung** oder Real Admin; Projekt-Missionsplaner nur im eigenen Projekt). Projektrollen
+> `viewer`/`editor` allein reichen nicht mehr; sie wirken nur innerhalb der Missionsplanung. „Admin“ in diesem Dokument = Real Admin
+> (lokaler Admin); ein OIDC-Admin hat keine Projektrechte. Details: `docs/RECHTE.md`.
+
+
 Neue Kategorie **Missionsbau** (Sidebar, parallel zu „Pläne"). Ein **Projekt** ist der Hauptordner und hat
 drei feste Unterbereiche: **Öffentlich**, **Missionsbau**, **Pläne**. Dazu kommen Aufgaben-Board,
 Haftnotizen-Whiteboard, Projektübersicht, Mitglieder und (nur Admin) Speicherauswertung.

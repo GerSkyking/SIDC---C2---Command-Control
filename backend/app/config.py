@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     oidc_admin_groups: str = ""
     oidc_mission_builder_groups: str = ""
     oidc_zeus_groups: str = ""
+    oidc_player_groups: str = ""
+    oidc_hq_groups: str = ""
+    oidc_builder_viewer_groups: str = ""
     oidc_create_plans_groups: str = ""
     oidc_technician_groups: str = ""
     oidc_manage_maps_groups: str = ""
@@ -104,6 +107,7 @@ class Settings(BaseSettings):
     @field_validator(
         "oidc_required_groups", "oidc_admin_groups", "oidc_mission_builder_groups", "oidc_zeus_groups",
         "oidc_create_plans_groups", "oidc_technician_groups", "oidc_manage_maps_groups",
+        "oidc_player_groups", "oidc_hq_groups", "oidc_builder_viewer_groups",
     )
     @classmethod
     def _group_list_names_a_group(cls, value: str, info):

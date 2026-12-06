@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("open_project_gate")
+
 PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d49484452000000020000000208020000007b40e8dd0000001049444154789c63f8cf"
     "c0c0440c1008000 01fee03fd8b5f14d40000000049454e44ae426082".replace(" ", "")

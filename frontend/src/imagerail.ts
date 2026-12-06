@@ -17,7 +17,10 @@ export interface ImageRailCtx {
   images: Map<string, PlanImage>;
   placements: Map<string, ImagePlacement>;
   phases: ImgPanelPhase[];
+  /** Missionsbauphasen sichtbar (Rolle; kann sich per hello ändern → Getter). */
   isMB: boolean;
+  /** Zeusphasen sichtbar. */
+  viewZeus: boolean;
   canEdit: boolean;
   imageMaxMb: number;
   getCurrentPhaseId: () => string;
@@ -113,8 +116,10 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
   // Alle für den Nutzer sichtbaren Bilder (Missionsbau-Phasen bleiben für
   // Nicht-Missionsbauer weiterhin unsichtbar — Sicherheitsgrenze bleibt bestehen).
   function visibleImages(): PlanImage[] {
-    const builderIds = new Set(ctx.phases.filter((p) => p.plane === "builder").map((p) => p.id));
-    return [...ctx.images.values()].filter((i) => ctx.isMB || !i.phase_id || !builderIds.has(i.phase_id));
+    const hidden = new Set(
+      ctx.phases.filter((p) => (p.plane === "builder" && !ctx.isMB) || (p.plane === "zeus" && !ctx.viewZeus)).map((p) => p.id),
+    );
+    return [...ctx.images.values()].filter((i) => !i.phase_id || !hidden.has(i.phase_id));
   }
 
   function currentList(): PlanImage[] {

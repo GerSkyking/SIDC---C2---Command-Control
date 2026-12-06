@@ -18,9 +18,9 @@ import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
   const { map, socket, root, markers, caps, isMB, sig } = ctx;
-  const { zeusBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
+  const { planeBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
-    if (zeusBlocked()) return;
+    if (planeBlocked()) return;
     const data: Record<string, unknown> = {
       sidc: tpl.sidc,
       world_x: pos[0],
@@ -57,7 +57,7 @@ export function initMarkers(ctx: PlanCtx): void {
   /** Geklonte Marker-Linie (Phase Line) als Ganzes setzen: neue Gruppe, alle Punkte um den Klickpunkt. */
   function placeChainClone(pos: [number, number], tpl: MarkerTemplate): void {
     const cc = tpl.clone_chain;
-    if (!cc || zeusBlocked()) return;
+    if (!cc || planeBlocked()) return;
     const group = Math.floor(Math.random() * 1e9);
     cc.points.forEach((pt, i) => {
       const data: Record<string, unknown> = {

@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("open_project_gate")
+
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg=="
 )
@@ -15,7 +17,7 @@ _n = itertools.count(1)
 
 
 def _user(admin, name, **flags):
-    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "role": "user", **flags})
+    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "role": flags.pop("role", "user"), **flags})
     assert r.status_code == 201, r.text
     c = TestClient(app)
     assert c.post("/auth/login", json={"username": name, "password": PW}).status_code == 200
@@ -66,8 +68,16 @@ def test_create_and_visibility(world):
     assert w["out"].get(f"/projects/{pid}").status_code == 404
     assert all(p["id"] != pid for p in w["out"].get("/projects").json())
     assert w["vw"].get(f"/projects/{pid}").json()["role"] == "viewer"
-    # Admin hat keine implizite Projektsicht mehr (nur Mitglieder)
-    assert w["admin"].get(f"/projects/{pid}").status_code == 404
+    # Nur der Real Admin (lokaler Admin) sieht jedes Projekt; ein OIDC-Admin hat keine Projektsicht
+    assert w["admin"].get(f"/projects/{pid}").status_code == 200
+    from app.db import SessionLocal
+    from app.models import OidcIdentity
+
+    oa, oaid = _user(w["admin"], _names()[0] + "o", role="admin")
+    with SessionLocal() as db:
+        db.add(OidcIdentity(user_id=oaid, issuer="https://idp.test", subject="s-" + oaid))
+        db.commit()
+    assert oa.get(f"/projects/{pid}").status_code == 404
     assert any(p["id"] == pid for p in w["ed"].get("/projects").json())
     # nur owner ändert
     assert w["ed"].patch(f"/projects/{pid}", json={"name": "neu"}).status_code == 403

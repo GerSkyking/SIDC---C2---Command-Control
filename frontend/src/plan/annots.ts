@@ -96,8 +96,8 @@ export function initAnnots(ctx: PlanCtx): void {
       `</div>` +
       `<div data-avmb ${mb ? "" : "hidden"}>` +
       `<p class="muted" style="margin:.3rem 0 0;font-size:.78rem">${t("annot.visMbHint")}</p>` +
-      `<label style="margin-top:.4rem">${t("zeus.release")}</label>` +
-      `<select data-azeus title="${t("tip.annot.zeus")}" aria-label="${t("zeus.release")}">` +
+      `<label style="margin-top:.4rem" hidden>${t("zeus.release")}</label>` +
+      `<select data-azeus hidden title="${t("tip.annot.zeus")}" aria-label="${t("zeus.release")}">` +
       `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
       `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
         a.zeus_until ? ` (${t("zeus.until")} ${fmtInput(new Date(parseUtc(a.zeus_until)))})` : ""
@@ -133,7 +133,7 @@ export function initAnnots(ctx: PlanCtx): void {
       `</div></div>` +
       `<div class="mke-stack" data-avmb ${mb ? "" : "hidden"}>` +
       `<p class="mke-hint">${t("annot.visMbHint")}</p>` +
-      `<div class="mke-f" title="${t("tip.annot.zeus")}"><label>${t("zeus.release")}</label>` +
+      `<div class="mke-f" hidden title="${t("tip.annot.zeus")}"><label>${t("zeus.release")}</label>` +
       `<select data-azeus aria-label="${t("zeus.release")}">` +
       `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
       `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
@@ -516,7 +516,7 @@ export function initAnnots(ctx: PlanCtx): void {
         (star
           ? `<button class="icon-btn" data-acoll title="${t(collapsed ? "annot.expand" : "annot.collapse")}">${icon(collapsed ? "chevron" : "chevronDown", 14)}</button>`
           : "") +
-        (canEdit && isMB && projectId && isNotesAnnot(a)
+        (false && canEdit && isMB && projectId && isNotesAnnot(a) // Zeus-Einzelfreigabe ohne Wirkung (Zeus sieht alles), Hook für später
           ? `<button class="icon-btn annot-zeus ${annotZeusOpen(a) ? "on" : ""}" data-azq title="${t(annotZeusOpen(a) ? "annot.zeusTipOn" : "annot.zeusTipOff")}">${icon("eye", 14)}</button>`
           : "") +
         (star && ctx.ui.canEditArea(a)

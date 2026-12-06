@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select, text
 
 from .. import audit, oidc_access
-from ..deps import AdminUser, DbDep, StaffUser
+from ..deps import AdminUser, DbDep, LogsUser, SettingsUser, StaffUser, StorageUser
 from ..permissions import is_local_admin
 from ..config import get_settings
 from ..models import ApiToken, AuditLog, Group, GroupMember, Map, Plan, PlanImage, Project, ProjectDoc, User
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
 @router.post("/restart")
-async def restart_backend(request: Request, admin: StaffUser, db: DbDep) -> dict:
+async def restart_backend(request: Request, admin: SettingsUser, db: DbDep) -> dict:
     """Beendet den Backend-Prozess; Docker (`restart: unless-stopped`) startet den
     Container neu. db/redis laufen weiter. ~2 s Ausfall."""
     log.warning("Neustart durch Admin '%s' ausgelöst", admin.username)
@@ -54,6 +54,9 @@ class UserCreate(BaseModel):
     is_zeus: bool = False
     is_technician: bool = False
     can_manage_maps: bool = False
+    is_player: bool | None = None  # None = Standard (Spieler, außer bei Rolle admin)
+    is_hq: bool = False
+    is_builder_viewer: bool = False
 
 
 class UserPatch(BaseModel):
@@ -63,6 +66,9 @@ class UserPatch(BaseModel):
     is_zeus: bool | None = None
     is_technician: bool | None = None
     can_manage_maps: bool | None = None
+    is_player: bool | None = None
+    is_hq: bool | None = None
+    is_builder_viewer: bool | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, max_length=256)
     display_name: str | None = Field(default=None, max_length=64)
@@ -78,6 +84,9 @@ class UserRow(BaseModel):
     is_zeus: bool = False
     is_technician: bool = False
     can_manage_maps: bool = False
+    is_player: bool = False
+    is_hq: bool = False
+    is_builder_viewer: bool = False
     is_active: bool
     is_local: bool  # hat ein Passwort (kein reiner OIDC-User)
     protected: bool = False  # lokaler Bootstrap-Admin: nicht löschbar, Rechte/Passwort nur über die Server-Konfiguration
@@ -94,7 +103,8 @@ def is_protected_admin(u: User) -> bool:
 
 
 # Rechte-Felder: nur lokale Admins dürfen sie vergeben (OIDC-Admins/Techniker nie).
-RIGHT_FIELDS = ("role", "can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps")
+RIGHT_FIELDS = ("role", "can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps",
+                "is_player", "is_hq", "is_builder_viewer")
 _RIGHTS_MSG = "Rechte und Rollen darf nur ein lokaler Admin vergeben"
 
 
@@ -117,6 +127,7 @@ def _row(u: User, has_oidc: bool) -> UserRow:
         id=u.id, username=u.username, display_name=u.display_name, role=u.role,
         can_create_plans=u.can_create_plans, is_mission_builder=u.is_mission_builder,
         is_zeus=u.is_zeus, is_technician=u.is_technician, can_manage_maps=u.can_manage_maps,
+        is_player=u.is_player, is_hq=u.is_hq, is_builder_viewer=u.is_builder_viewer,
         is_active=u.is_active, is_local=bool(u.password_hash),
         protected=is_protected_admin(u),
         has_oidc=has_oidc, is_bootstrap=bool(u.is_bootstrap), managed_fields=oidc_access.managed_fields() if has_oidc else [],
@@ -133,7 +144,10 @@ def list_users(admin: StaffUser, db: DbDep) -> list[UserRow]:
 def create_user(body: UserCreate, request: Request, admin: AdminUser, db: DbDep) -> UserRow:
     if len(body.password) < MIN_PASSWORD_LEN:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Passwort min. {MIN_PASSWORD_LEN} Zeichen")
-    if body.role != "user" or any(getattr(body, f) for f in RIGHT_FIELDS if f != "role"):
+    # Spieler ist Standard für normale Konten, Admin-Konten starten ohne fachliche Rechte.
+    is_player = body.is_player if body.is_player is not None else body.role != "admin"
+    if (body.role != "user" or any(getattr(body, f) for f in RIGHT_FIELDS if f not in ("role", "is_player"))
+            or (body.is_player is not None and body.is_player != (body.role != "admin"))):
         _require_local_admin(db, admin)
     if db.scalar(select(User.id).where(User.username == body.username)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Benutzername vergeben")
@@ -143,6 +157,7 @@ def create_user(body: UserCreate, request: Request, admin: AdminUser, db: DbDep)
         role=body.role, can_create_plans=body.can_create_plans,
         is_mission_builder=body.is_mission_builder, is_zeus=body.is_zeus,
         is_technician=body.is_technician, can_manage_maps=body.can_manage_maps,
+        is_player=is_player, is_hq=body.is_hq, is_builder_viewer=body.is_builder_viewer,
     )
     db.add(u)
     db.flush()
@@ -195,6 +210,9 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
         u.is_technician = body.is_technician
     if body.can_manage_maps is not None:
         u.can_manage_maps = body.can_manage_maps
+    for f in ("is_player", "is_hq", "is_builder_viewer"):
+        if getattr(body, f) is not None:
+            setattr(u, f, getattr(body, f))
     if body.display_name is not None:
         from .auth import name_locked
 
@@ -259,7 +277,7 @@ def delete_user(user_id: str, request: Request, admin: AdminUser, db: DbDep) -> 
 
 @router.get("/audit")
 def list_audit(
-    admin: AdminUser, db: DbDep, limit: int = 100, offset: int = 0,
+    admin: LogsUser, db: DbDep, limit: int = 100, offset: int = 0,
     action: str | None = None, user: str | None = None,
 ) -> dict:
     q = select(AuditLog).order_by(desc(AuditLog.ts))
@@ -297,7 +315,7 @@ def list_audit(
 # ─── Speicherauswertung pro Projekt ────────────────────────────────────────
 
 @router.get("/projects/storage")
-def projects_storage(admin: StaffUser, db: DbDep) -> list[dict]:
+def projects_storage(admin: StorageUser, db: DbDep) -> list[dict]:
     img = dict(db.execute(
         select(PlanImage.project_id, func.coalesce(func.sum(PlanImage.byte_size), 0))
         .where(PlanImage.project_id.is_not(None)).group_by(PlanImage.project_id)
@@ -322,7 +340,7 @@ def projects_storage(admin: StaffUser, db: DbDep) -> list[dict]:
 
 
 @router.get("/maps/storage")
-async def maps_storage(admin: StaffUser, db: DbDep) -> list[dict]:
+async def maps_storage(admin: StorageUser, db: DbDep) -> list[dict]:
     """Plattenverbrauch je Karte, größte zuerst. Die Größe wird beim Import in ``Map.meta['bytes']``
     festgehalten; für ältere Karten wird sie einmalig nachgemessen und gespeichert."""
     base = get_settings().maps_dir
@@ -350,7 +368,7 @@ class DbStorage(BaseModel):
 
 
 @router.get("/db/storage", response_model=DbStorage)
-def db_storage(admin: StaffUser, db: DbDep) -> DbStorage:
+def db_storage(admin: StorageUser, db: DbDep) -> DbStorage:
     """Größe der Datenbank und ihrer größten Tabellen (inkl. Indizes und TOAST). Unter SQLite nur die Dateigröße."""
     if db.bind.dialect.name == "postgresql":
         total = int(db.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0)
@@ -373,7 +391,7 @@ class StorageFilesystem(BaseModel):
 
 
 @router.get("/system/storage", response_model=list[StorageFilesystem])
-def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
+def system_storage(admin: StorageUser) -> list[StorageFilesystem]:
     settings = get_settings()
     filesystems: dict[int, StorageFilesystem] = {}
     paths = (("maps", settings.maps_dir), ("uploads", settings.uploads_dir))
@@ -404,6 +422,9 @@ class GroupIn(BaseModel):
     is_zeus: bool = False
     is_technician: bool = False
     can_manage_maps: bool = False
+    is_player: bool = False
+    is_hq: bool = False
+    is_builder_viewer: bool = False
 
 
 class GroupRow(BaseModel):
@@ -414,17 +435,22 @@ class GroupRow(BaseModel):
     is_zeus: bool = False
     is_technician: bool = False
     can_manage_maps: bool = False
+    is_player: bool = False
+    is_hq: bool = False
+    is_builder_viewer: bool = False
     is_system: bool = False
     member_ids: list[str]
 
 
-GROUP_RIGHTS = ("can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps")
+GROUP_RIGHTS = ("can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps",
+                "is_player", "is_hq", "is_builder_viewer")
 
 
 def _grow(g: Group, member_ids: list[str]) -> GroupRow:
     return GroupRow(
         id=g.id, name=g.name, can_create_plans=g.can_create_plans, is_mission_builder=g.is_mission_builder,
         is_zeus=g.is_zeus, is_technician=g.is_technician, can_manage_maps=g.can_manage_maps,
+        is_player=g.is_player, is_hq=g.is_hq, is_builder_viewer=g.is_builder_viewer,
         is_system=g.is_system, member_ids=member_ids,
     )
 
@@ -461,7 +487,8 @@ def create_group(body: GroupIn, request: Request, admin: StaffUser, db: DbDep) -
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
     g = Group(name=body.name, can_create_plans=body.can_create_plans, is_mission_builder=body.is_mission_builder,
               is_zeus=body.is_zeus,
-              is_technician=body.is_technician, can_manage_maps=body.can_manage_maps)
+              is_technician=body.is_technician, can_manage_maps=body.can_manage_maps,
+              is_player=body.is_player, is_hq=body.is_hq, is_builder_viewer=body.is_builder_viewer)
     db.add(g)
     db.commit()
     audit.record(db, "group.create", user_id=admin.id, target_type="group", target_id=g.id,
@@ -486,6 +513,7 @@ def patch_group(group_id: str, body: GroupIn, admin: StaffUser, db: DbDep) -> Gr
     g.is_zeus = body.is_zeus
     g.is_technician = body.is_technician
     g.can_manage_maps = body.can_manage_maps
+    g.is_player, g.is_hq, g.is_builder_viewer = body.is_player, body.is_hq, body.is_builder_viewer
     db.commit()
     mids = list(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == g.id)))
     return _grow(g, mids)

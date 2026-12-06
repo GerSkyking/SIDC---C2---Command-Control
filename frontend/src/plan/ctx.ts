@@ -1,3 +1,4 @@
+import type { PubRights } from "../pubmode";
 // Gemeinsamer Zustand der Plan-Ansicht (plan.ts + Module in plan/).
 //
 // Regeln:
@@ -120,7 +121,7 @@ export interface PhaseT {
   name: string;
   ordering: number;
   notes: string;
-  plane?: "player" | "builder";
+  plane?: "player" | "builder" | "zeus";
   parent_id?: string | null;
   sub_ordering?: number;
   start_at?: string | null;
@@ -132,6 +133,16 @@ export interface PhaseT {
   role?: string | null; // "notes" = feste Ebene „Karten-Notizen“ (Projekt-Pläne)
 }
 export type ActAs = "player" | "builder" | "zeus";
+/** Rollen × Phasentyp (Server: permissions.plane_allowed). Wird beim Laden aus /auth/me bzw. dem Link abgeleitet und vom
+ *  hello des Live-Sockets mit den für DIESEN Plan gültigen Werten überschrieben (in place verändern, nie ersetzen). */
+export interface PlaneCaps {
+  viewBuilder: boolean;
+  viewZeus: boolean;
+  editPlayer: boolean;
+  editBuilder: boolean;
+  editZeus: boolean;
+  createPlayerPhase: boolean;
+}
 
 // ── Taktische Layer: Auto-Layer nach Identität + eigene Layer pro Plan ──
 export interface TacLayer {
@@ -377,10 +388,10 @@ export interface PlanCtx {
   projectId: string | null;
   myPlan: PlanItem | undefined;
   /** Gesetzt, wenn die Ansicht über einen öffentlichen Link (mit Bearbeiten-Recht) läuft */
-  pub: { token: string; rights: { edit: boolean; builder: boolean } } | null;
+  pub: { token: string; rights: PubRights } | null;
   canEdit: boolean;
   isMB: boolean;
-  canZeus: boolean;
+  can: PlaneCaps;
   caps: { place: boolean; move: boolean; delete: boolean; draw: boolean };
   lineColors: LineColor[];
   lineWidths: { width: number; isDefault: boolean }[];

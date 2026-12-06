@@ -38,10 +38,21 @@ export interface Me {
   is_staff?: boolean; // Admin oder Techniker
   is_technician_effective?: boolean;
   can_manage_maps_effective?: boolean;
-  can_grant_rights?: boolean; // lokaler Admin
+  can_grant_rights?: boolean; // lokaler Admin = „The Real Admin“
+  /** Effektive funktionale Berechtigungen (Server, permissions.py) — dieselbe Grundlage wie die Durchsetzung. */
+  permissions?: string[];
+  /** Effektive Rollen: player, hq, builder_viewer, zeus, planner, admin, real_admin, technician. */
+  roles?: string[];
+  is_player?: boolean;
+  is_hq?: boolean;
+  is_builder_viewer?: boolean;
   name_locked?: boolean; // Anzeigename kommt aus OIDC
   ui_settings?: Record<string, unknown>;
 }
+/** Hat der Nutzer diese funktionale Berechtigung (z. B. "player_phase.create")? Deny by default. */
+export const can = (me: { permissions?: string[] } | null | undefined, perm: string): boolean =>
+  !!me?.permissions?.includes(perm);
+
 export interface MapItem {
   id: string;
   name: string;
@@ -112,7 +123,7 @@ export interface Phase {
   name: string;
   ordering: number;
   notes: string;
-  plane?: "player" | "builder";
+  plane?: "player" | "builder" | "zeus";
   parent_id?: string | null;
   sub_ordering?: number;
   start_at?: string | null;
@@ -148,6 +159,9 @@ export interface AdminUser {
   is_zeus?: boolean;
   is_technician?: boolean;
   can_manage_maps?: boolean;
+  is_player?: boolean;
+  is_hq?: boolean;
+  is_builder_viewer?: boolean;
   is_active: boolean;
   is_local: boolean;
   protected?: boolean;
@@ -451,6 +465,9 @@ export interface AdminGroup {
   is_zeus?: boolean;
   is_technician?: boolean;
   can_manage_maps?: boolean;
+  is_player?: boolean;
+  is_hq?: boolean;
+  is_builder_viewer?: boolean;
   is_system?: boolean;
   member_ids: string[];
 }
@@ -494,9 +511,12 @@ export interface Orbat {
   nodes?: OrbatNode[];
   released?: boolean;
 }
+export type ShareAudience = "player" | "builder" | "zeus";
 export interface ShareOpts {
   label?: string;
   expires_days?: number;
+  /** Zielgruppe des Links: Spieler | Missionsbau | Zeus (bestimmt sichtbare/bearbeitbare Phasentypen). */
+  audience?: ShareAudience;
   include_builder?: boolean;
   can_point?: boolean;
   can_edit?: boolean;
@@ -509,6 +529,7 @@ export interface PublicShareRow {
   token: string;
   label: string;
   revoked: boolean;
+  audience?: ShareAudience;
   include_builder?: boolean;
   can_point?: boolean;
   can_edit?: boolean;
@@ -673,16 +694,16 @@ export const api = {
   deleteFavorite: (id: string) => req<void>("DELETE", `/api/favorites/${id}`),
 
   adminUsers: () => req<AdminUser[]>("GET", "/api/admin/users"),
-  createUser: (b: { username: string; password: string; role: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; display_name?: string }) =>
+  createUser: (b: { username: string; password: string; role: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean; display_name?: string }) =>
     req<AdminUser>("POST", "/api/admin/users", b),
-  patchUser: (id: string, b: Partial<{ role: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus: boolean; is_technician: boolean; can_manage_maps: boolean; is_active: boolean; password: string; display_name: string }>) =>
+  patchUser: (id: string, b: Partial<{ role: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus: boolean; is_technician: boolean; can_manage_maps: boolean; is_player: boolean; is_hq: boolean; is_builder_viewer: boolean; is_active: boolean; password: string; display_name: string }>) =>
     req<AdminUser>("PATCH", `/api/admin/users/${id}`, b),
   deleteUser: (id: string) => req<void>("DELETE", `/api/admin/users/${id}`),
   adminOidcLink: (id: string) =>
     req<{ code: string; path: string; expires_at: string }>("POST", `/api/admin/users/${id}/oidc-link`),
   adminGroups: () => req<AdminGroup[]>("GET", "/api/admin/groups"),
-  createGroup: (b: { name: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean }) => req<AdminGroup>("POST", "/api/admin/groups", b),
-  patchGroup: (id: string, b: { name: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean }) =>
+  createGroup: (b: { name: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean }) => req<AdminGroup>("POST", "/api/admin/groups", b),
+  patchGroup: (id: string, b: { name: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean }) =>
     req<AdminGroup>("PATCH", `/api/admin/groups/${id}`, b),
 
   orbats: () => req<Orbat[]>("GET", "/api/orbats"),

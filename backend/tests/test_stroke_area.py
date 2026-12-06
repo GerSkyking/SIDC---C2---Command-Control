@@ -128,7 +128,7 @@ def test_public_share_has_fields(world):
     w = world
     ed, plan = w["ed"], w["plan"]
     s = _commit(ed, plan, closed=True, name="Objekt", sidc=SIDC20)
-    tok = ed.post(f"/plans/{plan}/shares", json={"label": "t"}).json()["token"]
+    tok = w["admin"].post(f"/plans/{plan}/shares", json={"label": "t"}).json()["token"]  # Links: nur Missionsplanung/Real Admin
     with TestClient(app) as anon:
         r = anon.get(f"/public/plans/{tok}")
         assert r.status_code == 200

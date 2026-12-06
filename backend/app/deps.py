@@ -65,13 +65,41 @@ def require_client_scope(scope: str):
     return _dep
 
 
-def require_admin(user: CurrentUser) -> User:
-    if not user.is_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Adminrechte erforderlich")
-    return user
+def require_permission(perm: str):
+    """Zentrale Prüfung einer funktionalen Berechtigung (permissions.ALL_PERMISSIONS). Deny by default."""
+    from .permissions import ALL_PERMISSIONS, has_permission
+
+    assert perm in ALL_PERMISSIONS, perm
+
+    def _dep(user: CurrentUser, db: DbDep) -> User:
+        if not has_permission(db, user, perm):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung")
+        return user
+
+    return _dep
+
+
+def require_project_access(request: Request, user: CurrentUser, db: DbDep) -> User:
+    """projects.access hart erzwungen: Rolle (Missionsplanung/Real Admin) oder — nur für das Projekt in der URL —
+    Projekt-Missionsplaner (``is_builder`` am Mitglied). Reine Projektmitglieder (viewer/editor) kommen nicht mehr durch."""
+    from .permissions import has_permission, permissions_in_project
+
+    if has_permission(db, user, "projects.access"):
+        return user
+    pid = request.path_params.get("pid")
+    if pid and "projects.access" in permissions_in_project(db, user, pid):
+        return user
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung")
+
+
+def require_admin(user: CurrentUser, db: DbDep) -> User:
+    return require_permission("admin.permissions")(user, db)
 
 
 AdminUser = Annotated[User, Depends(require_admin)]
+LogsUser = Annotated[User, Depends(require_permission("admin.logs"))]
+StorageUser = Annotated[User, Depends(require_permission("admin.storage"))]
+SettingsUser = Annotated[User, Depends(require_permission("admin.settings"))]
 
 
 def require_staff(user: CurrentUser, db: DbDep) -> User:

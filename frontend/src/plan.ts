@@ -6,7 +6,7 @@
 // Karten-/Dokument-Listener registriert werden — siehe Kommentare bei den init-Aufrufen).
 import * as maplibregl from "maplibre-gl";
 import { openAclEditor } from "./acl";
-import { api, type ImagePlacement, type Me, type PlanImage } from "./api";
+import { api, can as can_, type ImagePlacement, type Me, type PlanImage } from "./api";
 import { loadAllMarkers, loadModifiers, loadPhaseLineStyle, loadTranslations, translate } from "./sidc/catalog";
 import type { Calibration } from "./sidc/sidc";
 import { openHelp } from "./help";
@@ -26,6 +26,7 @@ import {
   createUi,
   IS_MOBILE,
   type ActAs,
+  type PlaneCaps,
   type Annot,
   type Marker,
   type Peer,
@@ -79,7 +80,10 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   if (pub) {
     pubMode.token = pub.token;
     pubMode.name = pub.name ?? "";
-    pubMode.rights = { edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder };
+    pubMode.rights = {
+      edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder, zeus: !!pub.snap.rights?.zeus,
+      audience: pub.snap.audience === "builder" || pub.snap.audience === "zeus" ? pub.snap.audience : "player",
+    };
     window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
   }
   const snap = pub ? pub.snap : await api.snapshot(planIdArg);
@@ -143,10 +147,25 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     : { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
 
   const isMB: boolean = pub ? pr.builder : !!me.is_mission_builder_effective;
+  // Rollen × Phasentyp: erster Stand aus /auth/me bzw. der Link-Zielgruppe; der Live-Socket (hello.perm) liefert den
+  // für diesen Plan gültigen Stand (inkl. Projekt-Missionsplaner). Der Server setzt alles durch.
+  const roleSet = new Set(me.roles ?? []);
+  const can: PlaneCaps = pub
+    ? {
+        viewBuilder: pr.audience !== "player", viewZeus: pr.audience === "zeus", editPlayer: pr.edit && pr.audience !== "zeus",
+        editBuilder: pr.builder, editZeus: pr.zeus, createPlayerPhase: false,
+      }
+    : {
+        viewBuilder: isMB || roleSet.has("builder_viewer") || roleSet.has("zeus"),
+        viewZeus: isMB || can_(me, "zeus_phase.view"),
+        editPlayer: isMB || can_(me, "player_phase.edit"),
+        editBuilder: isMB,
+        editZeus: isMB || can_(me, "zeus_phase.edit"),
+        createPlayerPhase: can_(me, "player_phase.create"),
+      };
   const phases: PhaseT[] = [...(snap.phases ?? [])].sort(
     (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),
   );
-  const canZeus = isMB || !!me.is_zeus_effective;
   let outOpacity = Number(localStorage.getItem("sidc_phaseopacity") ?? "20"); // % fremde Phasen
   if (!Number.isFinite(outOpacity)) outOpacity = 20;
   let crossOpacity = Number(localStorage.getItem("sidc_crossopacity") ?? "20"); // % andere Ebene
@@ -188,7 +207,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     myPlan,
     canEdit,
     isMB,
-    canZeus,
+    can,
     caps,
     lineColors,
     lineWidths,
@@ -224,7 +243,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     currentPhaseId: "",
     actAs: (() => {
       const v = localStorage.getItem(`sidc_actas_${planId}`);
-      return v === "builder" && isMB ? "builder" : v === "zeus" && canZeus ? "zeus" : "player";
+      return v === "builder" && can.viewBuilder ? "builder" : v === "zeus" && can.viewZeus ? "zeus" : "player";
     })() as ActAs,
     lineColor: (lineColors.find((c) => c.isDefault) ?? lineColors[0]).packedColor,
     lineWidth: (lineWidths.find((w) => w.isDefault) ?? lineWidths[0]).width,
@@ -268,8 +287,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   ctx.currentPhaseId = playerPhases()[0]?.id ?? phases[0]?.id ?? "";
   try {
     const saved = sessionStorage.getItem(`sidc_active_phase_${planId}`);
-    if (saved && selectablePhases().some((p) => p.id === saved && (p.plane !== "builder" ||
-      ctx.actAs === "builder" || (ctx.actAs === "zeus" && ctx.model.zeusOpen(p.id))))) {
+    if (saved && selectablePhases().some((p) => p.id === saved && ((p.plane ?? "player") === "player" ||
+      (p.plane === "builder" && ctx.actAs === "builder") || (p.plane === "zeus" && ctx.actAs === "zeus")))) {
       ctx.currentPhaseId = saved;
     }
   } catch {
@@ -329,7 +348,10 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
           `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
         ${myPlan?.level === "owner" ? rbGroup("rb.g.sharing",
           rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) +
-          rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })) : ""}
+          // Freigabelinks nur mit sharing.*-Recht (Missionsplanung, Real Admin); der Server prüft dasselbe
+          (isMB || (["player", "builder", "zeus"] as const).some((a) => can_(me, `sharing.${a}.create`))
+            ? rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })
+            : "")) : ""}
       </div>
       ${rbScrollButtons()}
       </div>
@@ -461,7 +483,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     button?.addEventListener("click", async () => {
       button.disabled = true;
       try {
-        await openAclEditor(planId, snap.plan.name, mode, () => button.focus(), isMB);
+        await openAclEditor(planId, snap.plan.name, mode, () => button.focus());
       } catch (error) {
         toastError(error);
       } finally {

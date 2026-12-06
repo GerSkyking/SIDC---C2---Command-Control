@@ -7,17 +7,22 @@ Kompakte Übersicht, **was das Tool heute kann** (Stand 2026-11-15). Details und
 - Browser-Tool für gemeinsame Einsatzplanung in **Echtzeit** (WebSocket, autoritativer Server, Redis-Backplane).
 - FastAPI + PostgreSQL, Frontend TypeScript/Vite/MapLibre, Docker-Stack; UI **Deutsch/Englisch**, Kartenlabels in 13 Sprachen.
 - Login lokal (Bootstrap-Admin) und optional **OIDC**; Sessions per HttpOnly-Cookie.
-- Optional per Einstellung: Zugang nur mit einer **Zugangsgruppe** aus dem OIDC-Token (sonst Ablehnungsseite, kein Konto), **Rechte aus Gruppen** (Admin, Missionsbau, Zeus, Pläne erstellen, Techniker, Karten verwalten; Abgleich bei jedem Login), Anzeigename aus dem Token, Anmeldung ohne E-Mail-Scope, lokale Anmeldung nur noch als **Notfallzugang** des Start-Admins (`/?local=1`), Sitzungsdauer in Stunden, Name des Anmeldedienstes auf dem Anmeldeknopf (`OIDC_PROVIDER_NAME`). Ohne diese Einstellungen bleibt alles wie bisher.
+- Optional per Einstellung: Zugang nur mit einer **Zugangsgruppe** aus dem OIDC-Token (sonst Ablehnungsseite, kein Konto), **Rechte aus Gruppen** (Admin, Spieler, HQ, Missionsbau, Missionsplanung, Zeus, Pläne erstellen, Techniker, Karten verwalten; Abgleich bei jedem Login), Anzeigename aus dem Token, Anmeldung ohne E-Mail-Scope, lokale Anmeldung nur noch als **Notfallzugang** des Start-Admins (`/?local=1`), Sitzungsdauer in Stunden, Name des Anmeldedienstes auf dem Anmeldeknopf (`OIDC_PROVIDER_NAME`). Ohne diese Einstellungen bleibt alles wie bisher.
 - Bestehende Konten lassen sich über einen Einmal-Link mit der Anmeldung beim OIDC-Provider **verbinden** (Admin-Bereich). Konten mit OIDC-Identität melden sich nicht lokal an; der Start-Admin bleibt lokal und ist nicht verbindbar.
 
 ## 2. Rollen & Rechte
+Technische Beschreibung: `docs/RECHTE.md`.
 | Rolle / Recht | Bedeutung |
 |---|---|
-| Admin | Vollzugriff, Admin-Bereich |
-| Nutzer / Gruppen | Rechte auch über Gruppen; „darf Pläne erstellen" |
-| Plan-ACL viewer / editor / owner | Editor mit Einzelrechten setzen · bewegen · löschen · malen |
-| **Missionsbau** | sieht alles, macht Vorgaben (Missionsbau-Phasen, Projekte, Missionsbau-Notizen & pinke Sterne), ORBAT-Verknüpfung |
-| **Zeus** | arbeitet in Missionsbau-Phasen, die der Missionsbau für ihn freigibt (Standard 72 h oder unbegrenzt) und einzeln freigegebene Missionsbau-Notizen |
+| **Spieler** | plant in Spielerphasen |
+| **HQ** | wie Spieler, legt zusätzlich Spielerphasen an |
+| **Missionsbau** | sieht Missionsbauphasen (nur lesen) |
+| **Zeus** | bearbeitet eigene Zeusphasen, sieht Spieler- und Missionsbauphasen (nur lesen) |
+| **Missionsplanung** | bearbeitet Spieler-, Missionsbau- und Zeusphasen, Projekte, ORBAT, Freigabelinks |
+| **Admin** | nur Verwaltung (Rechte, Log, Speicher, Einstellungen) |
+| **The Real Admin** | lokaler Admin ohne OIDC-Identität: alle Rechte |
+| Nutzer / Gruppen | Rollen auch über Gruppen; „darf Pläne erstellen" |
+| Plan-ACL viewer / editor / owner | Editor mit Einzelrechten setzen · bewegen · löschen · malen; wirkt zusätzlich zur Rolle |
 | Marker-Lock | gesperrte Marker nur vom Owner änderbar |
 
 Alle Rechte werden serverseitig je Operation geprüft.
@@ -53,7 +58,7 @@ Alle Rechte werden serverseitig je Operation geprüft.
 ## 7. Phasen (Zeitstrahl)
 - Spieler-Phasen und parallele **Missionsbau-Phasen** (Zwischenphasen), Zeiten ziehbar, H-Hour, Base-Phase gesperrt.
 - **Jedes Element gehört zu mindestens einer Phase** (Standard: aktuelle); **Mehrfach-Phasen** für Marker, Linien, Lineal, Notizen.
-- Fremdphasen mit einstellbarer Transparenz; Präsentationsmodus; Phasen für Spieler oder Zeus freigeben.
+- Fremdphasen mit einstellbarer Transparenz; Präsentationsmodus; Missionsbauphasen für Spieler freigeben, Zeusphasen.
 - **Phase kopieren** in einen anderen Plan oder eine andere Phase (ORBAT-Verknüpfung bleibt erhalten); Zeitstrahl über die volle Breite.
 - **Phasen-Notizen** (Markdown, Bilder einbettbar), Doppelklick auf eine Phase öffnet sie.
 - **Markdown-Toolbar** (Tastatur-Icon) in allen Markdown-Feldern: Formatierung per Klick – fett/kursiv/durchgestrichen/hervorheben, Listen, Aufgaben, Tabellen, Hinweise, Code, Mathe, Kommentare, Trennlinie.
@@ -84,9 +89,9 @@ Alle Rechte werden serverseitig je Operation geprüft.
 
 ## 10. Zeus-Workflow
 1. Admin setzt „Zeus" an Nutzer oder Gruppe.
-2. Missionsbau öffnet die Phasen-Notizen einer Missionsbau-Phase → „Für Zeus freigeben" (72 h vorausgewählt, „Unbegrenzt" per Knopf). Einzelne pinke Sterne/Notizen per Auge-Symbol (72 h).
-3. Zeus schaltet im Zeitstrahl auf **Zeus**: sieht Spieler-Inhalt nur zum Ansehen, bearbeitet die freigegebenen Phasen.
-4. Alternativ „Für Spieler freigeben": Inhalt erscheint bei Spielern wie die Base-Phase.
+2. Zeus schaltet im Zeitstrahl auf **Zeus** und legt mit **+** Zeusphasen unter einer Spielerphase an. Spieler- und Missionsbauphasen sind nur lesbar; die Freigabe einzelner Missionsbauphasen entfällt, Zeus sieht alle.
+3. Alternativ „Für Spieler freigeben": Missionsbau-Inhalt erscheint bei Spielern wie die Base-Phase.
+4. Freigabelinks tragen eine Zielgruppe (Spieler, Missionsbau, Zeus).
 
 ## 11. Admin
 - Nutzer/Gruppen (Rollen, Missionsbau, **Zeus**, Passwort-Reset), Log, Config (SIDC-Kataloge, Übersetzungen, Karten, Quellen), Service-Neustart.

@@ -27,6 +27,7 @@ class Hub:
         self._rooms: dict[str, set[WebSocket]] = defaultdict(set)
         self._builders: set[WebSocket] = set()  # Sockets mit Missionsbau-Rolle
         self._zeus: set[WebSocket] = set()      # Sockets mit Zeus-Rolle
+        self._zviewers: set[WebSocket] = set()  # Sockets, die Zeusphasen sehen dürfen (zeus_phase.view)
         # Pro-Socket-Filter (z. B. öffentliche Share-Links): bekommt die Nachricht als dict und
         # liefert die auszuliefernde (ggf. bereinigte) Fassung oder None = nicht senden.
         self._filters: dict[WebSocket, Callable[[dict], dict | None]] = {}
@@ -78,7 +79,7 @@ class Hub:
 
     async def join(
         self, plan_id: str, ws: WebSocket, is_builder: bool = False, is_zeus: bool = False,
-        visible: Callable[[dict], dict | None] | None = None,
+        zeus_view: bool = False, visible: Callable[[dict], dict | None] | None = None,
     ) -> None:
         self._rooms[plan_id].add(ws)
         if visible is not None:
@@ -87,6 +88,8 @@ class Hub:
             self._builders.add(ws)
         if is_zeus:
             self._zeus.add(ws)
+        if zeus_view:
+            self._zviewers.add(ws)
 
     def set_who(self, ws: WebSocket, uid: str, label: str) -> None:
         self._who[ws] = (uid, label)
@@ -103,15 +106,17 @@ class Hub:
     def uid_present(self, plan_id: str, uid: str) -> bool:
         return any((self._who.get(ws) or ("",))[0] == uid for ws in self._rooms.get(plan_id, ()))
 
-    def set_roles(self, ws: WebSocket, *, is_builder: bool, is_zeus: bool) -> None:
+    def set_roles(self, ws: WebSocket, *, is_builder: bool, is_zeus: bool, zeus_view: bool = False) -> None:
         """Builder-/Zeus-Zugehörigkeit eines bereits verbundenen Sockets ändern."""
         (self._builders.add if is_builder else self._builders.discard)(ws)
         (self._zeus.add if is_zeus else self._zeus.discard)(ws)
+        (self._zviewers.add if zeus_view else self._zviewers.discard)(ws)
 
     def leave(self, plan_id: str, ws: WebSocket) -> None:
         self._rooms[plan_id].discard(ws)
         self._builders.discard(ws)
         self._zeus.discard(ws)
+        self._zviewers.discard(ws)
         self._filters.pop(ws, None)
         self._who.pop(ws, None)
         if not self._rooms[plan_id]:
@@ -122,8 +127,10 @@ class Hub:
 
     async def broadcast(
         self, plan_id: str, message: dict, *, builder_only: bool = False, zeus_ok: bool = False,
-        zeus_only: bool = False,
+        zeus_only: bool = False, zeus_plane: bool = False,
     ) -> None:
+        if zeus_plane:  # Inhalt einer Zeusphase: nur an Sockets mit zeus_phase.view
+            message = {**message, "_zp": True}
         if builder_only:
             message = {**message, "_bo": True}
             if zeus_ok or zeus_only:  # auch an Zeus-Sockets (Phase/Notiz ist für Zeus freigegeben)
@@ -143,14 +150,16 @@ class Hub:
         builder_only = '"_bo": true' in payload or '"_bo":true' in payload
         zeus_ok = '"_zo": true' in payload or '"_zo":true' in payload
         zeus_only = '"_zx": true' in payload or '"_zx":true' in payload
+        zeus_plane = '"_zp": true' in payload or '"_zp":true' in payload
         send_payload = payload
-        if builder_only:
+        if builder_only or zeus_plane:
             # das interne Flag nicht an den Client durchreichen
             try:
                 obj = json.loads(payload)
                 obj.pop("_bo", None)
                 obj.pop("_zo", None)
                 obj.pop("_zx", None)
+                obj.pop("_zp", None)
                 send_payload = json.dumps(obj)
             except ValueError:
                 pass
@@ -160,6 +169,8 @@ class Hub:
             if builder_only and ws not in self._builders and not (zeus_ok and ws in self._zeus):
                 continue
             if zeus_only and ws in self._builders:
+                continue
+            if zeus_plane and ws not in self._zviewers:
                 continue
             out = send_payload
             flt = self._filters.get(ws)

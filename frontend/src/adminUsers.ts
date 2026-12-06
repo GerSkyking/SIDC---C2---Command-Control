@@ -8,11 +8,18 @@ import { t } from "./i18n";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
 import { creationChoice } from "./ui";
 
-type RightKey = "can_create_plans" | "is_mission_builder" | "is_zeus" | "is_technician" | "can_manage_maps";
+type RightKey =
+  | "is_player" | "is_hq" | "is_builder_viewer" | "is_zeus" | "is_mission_builder"
+  | "can_create_plans" | "is_technician" | "can_manage_maps";
+// Fachliche Rollen zuerst (Spieler, HQ, Missionsbau, Zeus, Missionsplanung), danach die Alt-Rechte.
+// is_mission_builder bleibt die Datenbank-Spalte der Rolle „Missionsplanung“.
 const RIGHTS: { key: RightKey; label: string; tip: string }[] = [
-  { key: "can_create_plans", label: "admin.canCreatePlans", tip: "tip.admin.ccp" },
-  { key: "is_mission_builder", label: "admin.missionBuilder", tip: "tip.admin.mb" },
+  { key: "is_player", label: "admin.player", tip: "tip.admin.player" },
+  { key: "is_hq", label: "admin.hq", tip: "tip.admin.hq" },
+  { key: "is_builder_viewer", label: "admin.builderViewer", tip: "tip.admin.builderViewer" },
   { key: "is_zeus", label: "admin.zeus", tip: "tip.admin.zeus" },
+  { key: "is_mission_builder", label: "admin.missionBuilder", tip: "tip.admin.mb" },
+  { key: "can_create_plans", label: "admin.canCreatePlans", tip: "tip.admin.ccp" },
   { key: "is_technician", label: "admin.technician", tip: "tip.admin.technician" },
   { key: "can_manage_maps", label: "admin.mapManager", tip: "tip.admin.mapManager" },
 ];
@@ -342,7 +349,11 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         <legend title="${t("tip.admin.role")}">${t("admin.role")}</legend>
         <div class="plan-create-roles">${["user", "admin"].map((r, i) => creationChoice("nu-role", r, r, i === 0)).join("")}</div>
       </fieldset>
-      ${rightsFieldset("nu", {}, () => false)}`, `${icon("plus", 14)} ${t("common.create")}`);
+      ${rightsFieldset("nu", { is_player: true }, () => false)}`, `${icon("plus", 14)} ${t("common.create")}`);
+    // Admin-Konten starten ohne fachliche Rolle (Admin ≠ Spieler); normale Konten als Spieler
+    const playerBox = d.dialog.querySelector<HTMLInputElement>('[data-right="is_player"]');
+    d.dialog.querySelectorAll<HTMLInputElement>('input[name="nu-role"]').forEach((r) =>
+      r.addEventListener("change", () => { if (playerBox && r.checked) playerBox.checked = r.value !== "admin"; }));
     const name = d.dialog.querySelector<HTMLInputElement>("#nu-name")!;
     const pw = d.dialog.querySelector<HTMLInputElement>("#nu-pw")!;
     d.onSubmit(() => {

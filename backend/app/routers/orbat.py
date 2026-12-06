@@ -15,13 +15,13 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from .. import audit
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_permission
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
-from ..permissions import effective_level, effective_mission_builder, rank
+from ..permissions import effective_level, effective_mission_builder, is_real_admin, rank
 from ..services.realtime import broadcast_from_thread
 from ..sidc_status import sidc_with_affiliation, sidc_with_status
 
-router = APIRouter(prefix="/api/orbats", tags=["orbat"])
+router = APIRouter(prefix="/api/orbats", tags=["orbat"], dependencies=[Depends(require_permission("orbat.access"))])
 plan_orbat_router = APIRouter(prefix="/plans/{plan_id}/orbats", tags=["orbat"])
 
 _AFFIL = {"friend", "hostile", "neutral", "unknown"}
@@ -36,7 +36,7 @@ def _subjects(db, user) -> set[tuple[str, str]]:
 
 
 def _acl_level(db, user, orbat: Orbat) -> str | None:
-    if user.is_admin or orbat.created_by == user.id:
+    if is_real_admin(db, user) or orbat.created_by == user.id:
         return "editor"
     subs = _subjects(db, user)
     best: str | None = None
@@ -61,7 +61,7 @@ def _load(orbat_id: str, db, user, need: str) -> Orbat:
 
 
 def _is_owner(db, user, o: Orbat) -> bool:
-    return user.is_admin or o.created_by == user.id
+    return is_real_admin(db, user) or o.created_by == user.id
 
 
 # ─── Schemas ───────────────────────────────────────────────────────────────

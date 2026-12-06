@@ -71,7 +71,7 @@ def test_line_still_needs_two_points_on_modify(world):
 def test_public_share_has_dot(world):
     w = world
     s = _dot(w["ed"], w["plan"], name="Treffpunkt")["stroke"]
-    tok = w["ed"].post(f"/plans/{w['plan']}/shares", json={"label": "t"}).json()["token"]
+    tok = w["admin"].post(f"/plans/{w['plan']}/shares", json={"label": "t"}).json()["token"]  # Links: nur Missionsplanung/Real Admin
     with TestClient(app) as anon:
         ps = {x["id"]: x for x in anon.get(f"/public/plans/{tok}").json()["strokes"]}[s["id"]]
         assert (ps["kind"], ps["name"], len(ps["points"])) == ("dot", "Treffpunkt", 1)

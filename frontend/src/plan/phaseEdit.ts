@@ -8,12 +8,12 @@ import { ZEUS_DEFAULT_H, type PlanCtx } from "./ctx";
 import { esc0, fmtInput, parseNaive, parseUtc } from "./geo";
 
 export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
-  const { planId, phases, isMB } = ctx;
+  const { planId, phases } = ctx;
   const canEdit = ctx.canEdit && !ctx.pub;
   const ph = phases.find((p) => p.id === phaseId);
   if (!ph || !canEdit || ctx.model.isNotesPhase(ph)) return;
   const isBuilder = ph.plane === "builder";
-  if (isBuilder && !isMB) return;
+  if (!ctx.model.canEditPlane(ph.plane ?? "player")) return; // Rolle des Phasentyps (Server prüft zusätzlich)
 
   const sp = ctx.ui.computeSpans().get(ph.id);
   const fixed = !!(ph.start_at || ph.end_at);
@@ -22,7 +22,7 @@ export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
   const zeusH = ph.zeus_released && ph.zeus_until
     ? String(Math.max(1, Math.round((parseUtc(ph.zeus_until) - Date.now()) / 3600e3)))
     : ph.zeus_released ? "" : String(ZEUS_DEFAULT_H);
-  const plane = isBuilder ? t("mb.builder") : t("mb.player");
+  const plane = isBuilder ? t("mb.builder") : ph.plane === "zeus" ? t("mb.zeus") : t("mb.player");
 
   document.querySelector(".phase-edit-dlg")?.remove();
   const back = document.createElement("div");
@@ -51,8 +51,8 @@ export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
         ? `<section class="mke-sec">
       <h3>${t("notes.release")}</h3>
       <label class="chk mke-lock" title="${t("tip.ph.playerRel")}"><input type="checkbox" class="sw" role="switch" data-prel ${ph.player_released ? "checked" : ""}/> <span>${t("phase.playerRelease")}</span></label>
-      <label class="chk mke-lock" title="${t("tip.ph.zeusRel")}"><input type="checkbox" class="sw" role="switch" data-zrel ${ph.zeus_released ? "checked" : ""}/> <span>${t("zeus.release")}</span></label>
-      <div class="mke-f" data-zwrap>
+      <label class="chk mke-lock" hidden title="${t("tip.ph.zeusRel")}"><input type="checkbox" class="sw" role="switch" data-zrel ${ph.zeus_released ? "checked" : ""}/> <span>${t("zeus.release")}</span></label>
+      <div class="mke-f" data-zwrap hidden>
         <label for="phe-zh">${t("zeus.hours")}</label>
         <div class="phe-zrow">
           <input id="phe-zh" type="number" min="1" step="1" data-zhours value="${zeusH}" placeholder="${t("zeus.unlimited")}" title="${t("zeus.hoursHint")}" />

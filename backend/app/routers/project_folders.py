@@ -1,17 +1,17 @@
 """Ordner der Projektliste (Projekte als Ordnerstruktur). Spezifikation: docs/PROJEKTE.md §7.1."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_project_access
 from ..models import GroupMember, Project, ProjectFolder, ProjectMember, User
-from ..permissions import effective_mission_builder, subjects_of
+from ..permissions import effective_mission_builder, is_real_admin, subjects_of
 from ..schemas import ProjectFolderIn, ProjectFolderPatchIn
 
-router = APIRouter(prefix="/project-folders", tags=["projects"])
+router = APIRouter(prefix="/project-folders", tags=["projects"], dependencies=[Depends(require_project_access)])
 
 
 def _out(f: ProjectFolder) -> dict:
@@ -20,7 +20,9 @@ def _out(f: ProjectFolder) -> dict:
 
 
 def visible_project_ids(db: Session, user: User) -> set[str]:
-    """Projekte, in denen der Nutzer Mitglied ist (auch über Gruppen/„public“). Admins haben keine Sonderrechte."""
+    """Projekte, in denen der Nutzer Mitglied ist (auch über Gruppen/„public“). Nur der Real Admin sieht alle."""
+    if is_real_admin(db, user):
+        return {pid for (pid,) in db.execute(select(Project.id))}
     subj = subjects_of(db, user)
     return {m.project_id for m in db.scalars(select(ProjectMember)) if (m.subject_type, m.subject_id) in subj}
 
@@ -29,7 +31,7 @@ def visible_folder_ids(db: Session, user: User) -> set[str]:
     """Admin: alle. Sonst Ordner mit sichtbaren Projekten (auch indirekt), deren Vorfahren,
     plus selbst angelegte Ordner (samt Vorfahren)."""
     folders = {f.id: f for f in db.scalars(select(ProjectFolder))}
-    if user.is_admin:
+    if is_real_admin(db, user):
         return set(folders)
     vis_proj = visible_project_ids(db, user)
     seeds: set[str] = set()
@@ -66,9 +68,9 @@ def _is_descendant(db: Session, folder_id: str, maybe_ancestor_id: str) -> bool:
 
 def _owned(db: Session, user: User, folder_id: str) -> ProjectFolder:
     f = db.get(ProjectFolder, folder_id)
-    if f is None or (not user.is_admin and folder_id not in visible_folder_ids(db, user)):
+    if f is None or (not is_real_admin(db, user) and folder_id not in visible_folder_ids(db, user)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Ordner nicht gefunden")
-    if not user.is_admin and f.created_by != user.id:
+    if not is_real_admin(db, user) and f.created_by != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Admin oder Ersteller des Ordners")
     return f
 

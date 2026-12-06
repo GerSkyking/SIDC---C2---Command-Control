@@ -11,13 +11,13 @@ import math
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_project_access
 from ..models import (
     Group,
     GroupMember,
@@ -70,7 +70,7 @@ from ..services.realtime import broadcast_from_thread
 from .live import _author_of, _image_out
 from .project_folders import can_use_folder
 
-router = APIRouter(prefix="/projects", tags=["projects"])
+router = APIRouter(prefix="/projects", tags=["projects"], dependencies=[Depends(require_project_access)])
 
 _MAX_DOCS = 5000
 _MAX_NOTES = 500
@@ -533,7 +533,7 @@ def _image_spaces(db: Session, imgs: list[PlanImage]) -> dict[str, str]:
     """image.id -> 'builder' | 'public' (Phase.plane == 'builder')."""
     pids = {i.phase_id for i in imgs if i.phase_id}
     planes = dict(db.execute(select(Phase.id, Phase.plane).where(Phase.id.in_(pids))).all()) if pids else {}
-    return {i.id: ("builder" if planes.get(i.phase_id or "") == "builder" else "public") for i in imgs}
+    return {i.id: ("builder" if planes.get(i.phase_id or "") in ("builder", "zeus") else "public") for i in imgs}
 
 
 def _project_image(db: Session, user: User, pid: str, image_id: str) -> tuple[PlanImage, str]:

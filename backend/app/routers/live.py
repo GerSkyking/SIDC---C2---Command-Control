@@ -26,6 +26,8 @@ from ..permissions import (
     effective_level,
     effective_mission_builder,
     effective_zeus,
+    plane_allowed,
+    sees_all_builder_phases,
     rank,
 )
 from ..security import SESSION_COOKIE, origin_allowed, read_session
@@ -58,7 +60,7 @@ def _clean_marker_fields(fields: dict) -> dict:
     return fields
 
 
-def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, Plan, str, dict, bool, bool] | None:
+def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, Plan, str, dict, bool, bool, dict] | None:
     token = cookies.get(SESSION_COOKIE)
     sess = read_session(token) if token else None
     if not sess:
@@ -74,15 +76,25 @@ def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, Plan, str, dict,
         level = effective_level(db, user, plan)
         if level is None:
             return None
+        pj = plan.project_id
+        # Rollen × Phasentyp (zusätzlich zur Plan-ACL): wer darf welche Phasentypen sehen/bearbeiten
+        perm = {
+            "see_builder": sees_all_builder_phases(db, user, pj),
+            "player_edit": plane_allowed(db, user, pj, "player", "edit"),
+            "player_create": plane_allowed(db, user, pj, "player", "create"),
+            "zeus_view": plane_allowed(db, user, pj, "zeus", "view"),
+            "zeus_edit": plane_allowed(db, user, pj, "zeus", "edit"),
+        }
         return (
             user, plan, level, effective_caps(db, user, plan),
-            effective_mission_builder(db, user, plan.project_id), effective_zeus(db, user),
+            effective_mission_builder(db, user, pj), effective_zeus(db, user), perm,
         )
 
 
 _BUILDER_PHASES: dict[str, set[str]] = {}
 _KNOWN_PHASES: dict[str, set[str]] = {}  # alle bekannten Phasen-IDs (Spieler + Builder) je Plan
 _RELEASED_BUILDER_PHASES: dict[str, set[str]] = {}
+_ZEUS_PHASES: dict[str, set[str]] = {}  # Phasen des Typs „zeus“ je Plan
 
 
 def _refresh_builder_phases(plan_id: str) -> set[str]:
@@ -91,6 +103,9 @@ def _refresh_builder_phases(plan_id: str) -> set[str]:
             db.scalars(select(Phase).where(Phase.plan_id == plan_id, Phase.plane == "builder"))
         )
         ids = {p.id for p in rows}
+        _ZEUS_PHASES[plan_id] = set(
+            db.scalars(select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "zeus"))
+        )
         _KNOWN_PHASES[plan_id] = set(db.scalars(select(Phase.id).where(Phase.plan_id == plan_id)))
         locked_ids = set(
             db.scalars(
@@ -120,6 +135,13 @@ def _phase_is_builder(plan_id: str, phase_id: str | None) -> bool:
     if ids is None or phase_id not in _KNOWN_PHASES.get(plan_id, ()):
         ids = _refresh_builder_phases(plan_id)
     return phase_id in ids
+
+
+def _phase_plane(plan_id: str, phase_id: str | None) -> str:
+    """Phasentyp einer Phase: ‚builder‘, ‚zeus‘ oder ‚player‘ (auch ohne Phase = global)."""
+    if _phase_is_builder(plan_id, phase_id):
+        return "builder"
+    return "zeus" if phase_id and phase_id in _ZEUS_PHASES.get(plan_id, ()) else "player"
 
 
 async def _prime_phases(plan_id: str, phase_ids) -> None:
@@ -194,19 +216,21 @@ async def live_ws(websocket: WebSocket) -> None:
     if auth is None:
         await websocket.close(code=4403)
         return
-    user, _plan, level, caps, is_builder, is_zeus = auth
+    user, _plan, level, caps, is_builder, is_zeus, perm = auth
     is_owner = rank(level) >= rank("owner")
 
     # Rechte können sich während der Verbindung ändern (ACL, Deaktivierung, Plan gelöscht):
     # `st` wird vom Wächter-Task regelmäßig neu ermittelt, ein Entzug schließt den Socket.
-    st = {"caps": caps, "is_owner": is_owner, "is_builder": is_builder, "is_zeus": is_zeus}
+    st = {"caps": caps, "is_owner": is_owner, "is_builder": is_builder, "is_zeus": is_zeus, "perm": perm}
     watcher: asyncio.Task | None = None
     try:
         await websocket.accept()
-        await hub.join(plan_id, websocket, is_builder=is_builder, is_zeus=is_zeus)
+        await hub.join(
+            plan_id, websocket, is_builder=perm["see_builder"], is_zeus=is_zeus, zeus_view=perm["zeus_view"]
+        )
         hub.set_who(websocket, user.id, user.label)
         await websocket.send_json(
-            {"type": "hello", "level": level, "caps": caps, "mission_builder": is_builder, "zeus": is_zeus,
+            {"type": "hello", "level": level, "caps": caps, "mission_builder": is_builder, "zeus": is_zeus, "perm": perm,
              "peers": [p for p in hub.who(plan_id) if p["uid"] != user.id]}
         )
         await hub.broadcast(plan_id, {"type": "presence.join", "user": user.label, "uid": user.id})
@@ -227,7 +251,8 @@ async def live_ws(websocket: WebSocket) -> None:
                 last_cursor = tnow
             try:
                 await _handle(
-                    websocket, plan_id, user, st["caps"], st["is_owner"], st["is_builder"], st["is_zeus"], msg
+                    websocket, plan_id, user, st["caps"], st["is_owner"], st["is_builder"], st["is_zeus"], msg,
+                    st["perm"],
                 )
             except WebSocketDisconnect:
                 raise
@@ -265,10 +290,12 @@ async def _watch_auth(websocket: WebSocket, plan_id: str, st: dict) -> None:
         if auth is None:
             await websocket.close(code=4403)
             return
-        _u, _p, level, caps, is_builder, is_zeus = auth
-        if (is_builder, is_zeus) != (st["is_builder"], st["is_zeus"]):
-            hub.set_roles(websocket, is_builder=is_builder, is_zeus=is_zeus)  # Hub-Mitgliedschaft nachziehen
-        st.update(caps=caps, is_owner=rank(level) >= rank("owner"), is_builder=is_builder, is_zeus=is_zeus)
+        _u, _p, level, caps, is_builder, is_zeus, perm = auth
+        if (is_builder, is_zeus, perm) != (st["is_builder"], st["is_zeus"], st["perm"]):
+            hub.set_roles(  # Hub-Mitgliedschaft nachziehen
+                websocket, is_builder=perm["see_builder"], is_zeus=is_zeus, zeus_view=perm["zeus_view"]
+            )
+        st.update(caps=caps, is_owner=rank(level) >= rank("owner"), is_builder=is_builder, is_zeus=is_zeus, perm=perm)
 
 
 async def _reject(ws: WebSocket, cid: str | None, reason: str) -> None:
@@ -291,8 +318,9 @@ def _arrow(v) -> list[float] | None:
 
 async def _handle(
     ws: WebSocket, plan_id: str, user: User, caps: dict, is_owner: bool,
-    is_builder: bool, is_zeus: bool, msg: dict,
+    is_builder: bool, is_zeus: bool, msg: dict, perm: dict | None = None,
 ) -> None:
+    perm = perm or {"player_edit": True, "zeus_edit": False}
     t = msg.get("type")
     # Gäste öffentlicher Links haben keinen Benutzer-Datensatz: created_by/updated_by bleiben leer
     dbuid = None if getattr(user, "is_public", False) else user.id
@@ -312,11 +340,14 @@ async def _handle(
     async def bflags(phase_id: str | None) -> dict:
         """Broadcast-Flags: Builder-Phasen nur an Missionsbauer — und an Zeus, solange freigegeben."""
         hidden = hb(phase_id)
-        return {"builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id)}
+        return {
+            "builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id),
+            "zeus_plane": _phase_plane(plan_id, phase_id) == "zeus",
+        }
 
     async def blocked(phase_id: str | None) -> bool:
-        """Nicht-Missionsbauer: Builder-Phase gesperrt — außer Zeus in einer freigegebenen Phase."""
-        return bo(phase_id) and not (is_zeus and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id))
+        """Nicht-Missionsplaner: Missionsbauphasen sind nicht bearbeitbar (auch nicht für Zeus: eigene Zeusphasen)."""
+        return bo(phase_id)
 
     _d = msg.get("data") if isinstance(msg.get("data"), dict) else {}
     _ex = _d.get("extra_phase_ids")
@@ -413,6 +444,22 @@ async def _handle(
         if any([await blocked(x) for x in existing]):
             await _reject(ws, msg.get("cid"), "Keine Berechtigung: Missionsbau-Ebene")
             return
+
+    # Rolle × Phasentyp (zusätzlich zu den ACL-Caps oben): Spielerphasen brauchen player_phase.edit,
+    # Zeusphasen zeus_phase.edit — eine Plan-ACL (auch owner) ersetzt das nicht.
+    if t != "presence.cursor":
+        dmsg = msg.get("data") if isinstance(msg.get("data"), dict) else {}
+        want: list = [dmsg.get("phase_id"), *(dmsg.get("extra_phase_ids") or [])] if "phase_id" in dmsg else []
+        if t and t.endswith(".create") and "phase_id" not in dmsg:
+            want = [None]  # ohne Phase = global = Spielerebene
+        existing_p = await run_in_threadpool(_existing_phases, plan_id, t, msg["id"]) if isinstance(msg.get("id"), str) else []
+        want = [x for x in want if x is None or isinstance(x, str)] + existing_p
+        await _prime_phases(plan_id, [x for x in want if x])
+        for x in want:
+            plane = _phase_plane(plan_id, x)
+            if (plane == "player" and not perm.get("player_edit")) or (plane == "zeus" and not perm.get("zeus_edit")):
+                await _reject(ws, msg.get("cid"), f"Keine Berechtigung: {'Zeusebene' if plane == 'zeus' else 'Spielerebene'}")
+                return
 
     if t == "marker.create":
         data = {k: msg["data"].get(k) for k in (*MARKER_FIELDS, "_guest") if k in msg.get("data", {})}
@@ -554,7 +601,10 @@ async def _handle(
 
 async def _bflags(plan_id: str, phase_id: str | None) -> dict:
     hidden = _phase_is_hidden_builder(plan_id, phase_id)
-    return {"builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id)}
+    return {
+        "builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id),
+        "zeus_plane": _phase_plane(plan_id, phase_id) == "zeus",
+    }
 
 
 async def _emit_update(ws: WebSocket, plan_id: str, msg: dict, res: dict | None) -> None:

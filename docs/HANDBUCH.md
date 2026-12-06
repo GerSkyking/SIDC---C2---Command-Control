@@ -8,30 +8,34 @@ Betrieb/Installation im [`README`](../README.md).
 
 # Teil A – Grundprinzip
 
-## A1. Drei Gruppen
+## A1. Rollen
 
-| Gruppe | Was sie tut | Was sie sieht |
+Rollen sind Häkchen an Nutzer oder Gruppe (Admin → *Benutzer & Gruppen*). Rechte addieren sich; es gibt keine Rangfolge.
+
+| Rolle | Was sie tut |
+|---|---|
+| **Spieler** | plant auf der Karte in Spielerphasen (Marker, Linien, Textfelder) |
+| **HQ** | wie Spieler, darf zusätzlich **Spielerphasen anlegen** und Inhalte zwischen Phasen kopieren |
+| **Missionsbau** | sieht alle Missionsbauphasen (nur lesen), kein Projekt-Bereich |
+| **Zeus** | leitet die Mission: eigene **Zeusphasen** (parallel zur Spielerphase) bearbeiten, Spieler- und Missionsbauphasen nur ansehen |
+| **Missionsplanung** | bearbeitet Spieler-, Missionsbau- und Zeusphasen, Projekte, ORBAT, erstellt Freigabelinks (alle Zielgruppen) |
+| **Admin** | nur Verwaltung: Rechte, Log, Speicher, Einstellungen – keine Planinhalte |
+| **The Real Admin** | lokaler Admin (ohne OIDC-Identität): alle Rechte und Eigentümer jedes Plans/Projekts |
+
+Wer kein Häkchen hat, hat keine Planrechte. Neue Nutzer sind standardmäßig Spieler (Admins nicht).
+
+## A2. Wer darf was? (Phasentypen)
+
+| Phasentyp | Sehen | Bearbeiten |
 |---|---|---|
-| **Spieler** | planen selbst auf der Karte: Marker, Linien, Textfelder, Phasen | alles für Spieler – plus das, was der Missionsbau ihnen ausdrücklich freigibt |
-| **Missionsbau** | macht die Vorgaben, plant langfristig (Projekte, Dateien, Aufgaben, Missionsbau-Phasen) und verteilt Arbeit an einzelne Leute | **alles** |
-| **Zeus** | leitet die Mission im Spiel | alles für Spieler (nur ansehen) + die Teile des Missionsbaus, die freigegeben wurden |
+| **Spielerphase** | Spieler, HQ, Missionsbau, Zeus, Missionsplanung | Spieler, HQ, Missionsplanung (anlegen nur HQ und Real Admin) |
+| **Missionsbauphase** | Missionsbau, Zeus, Missionsplanung | Missionsplanung |
+| **Zeusphase** | Zeus, Missionsplanung | Zeus, Missionsplanung |
+| **Missionsbau-Notizen & pinke Sterne** | wer Missionsbauphasen sieht | Missionsplanung |
+| Gelbe Sterne / normale Notizen | alle | wie Spielerphase |
 
-Wer zu welcher Gruppe gehört, legt der Admin unter *Benutzer & Gruppen* fest (Häkchen **Missionsbau** bzw. **Zeus** an
-Nutzer oder Gruppe). Ohne Häkchen ist man Spieler.
-
-## A2. Wer sieht was? (auf einen Blick)
-
-| Inhalt | Spieler | Zeus | Missionsbau |
-|---|---|---|---|
-| Spieler-Phasen und ihre Marker/Linien/Textfelder | ✔ | ✔ (nur ansehen) | ✔ |
-| Missionsbau-Phase | – | nur wenn **für Zeus freigegeben** | ✔ |
-| Missionsbau-Phase **für Spieler freigegeben** | ✔ (erscheint wie Base) | ✔ | ✔ |
-| **Missionsbau-Notizen & pinke Sterne** (Layer) | – | nur einzeln **für Zeus freigegebene** | ✔ |
-| Gelbe Sterne / normale Notizen | ✔ | ✔ | ✔ |
-| Projekt-Bereich *Missionsbau* (Dateien, Bilder) | – | – | ✔ |
-
-Freigaben für Zeus gelten standardmäßig **72 Stunden** (wählbar: andere Frist oder unbegrenzt) und lassen sich jederzeit
-zurücknehmen.
+Zusätzlich gilt weiter die Plan-Freigabe (Betrachter/Bearbeiter/Owner): die Rolle entscheidet über den Phasentyp, die
+Freigabe über den einzelnen Plan. Die frühere Zeus-Freigabe einzelner Missionsbauphasen entfällt (Zeus sieht alle).
 
 ## A3. Begriffe
 
@@ -133,9 +137,8 @@ Klonen, Als Favorit speichern.
 6. **Vorgaben im Plan:** Missionsbau-Phasen (untere Spur im Zeitstrahl) enthalten, was nur der Missionsbau sehen soll.
    Ansicht oben umschalten: **Spieler** (Vorschau wie ein Spieler, nur deine Sterne/Notizen bleiben sichtbar) ·
    **Missionsbau** · **Zeus**.
-7. **Freigeben:** Missionsbau-Phase → Phasen-Notizen öffnen → *Für Spieler freigeben* (erscheint wie Base) oder
-   *Für Zeus freigeben* (72 h vorausgewählt, *Unbegrenzt* per Knopf). Einzelne pinke Sterne/Notizen gibst du über das
-   **Auge** an der Notiz frei (72 h).
+7. **Freigeben:** Missionsbau-Phase → Phasen-Notizen öffnen → *Für Spieler freigeben* (erscheint wie Base). Für Zeus ist
+   keine Freigabe nötig – Zeus sieht alle Missionsbauphasen.
 8. **Stand verfolgen:** **Übersicht** (offene Aufgaben je Person, Fälliges, Meilensteine, Projektstufe
    Entwurf → Review → Test → Freigabe), **Aktivität**, **Feedback** (auch von außen, siehe C6).
 
@@ -182,11 +185,13 @@ Missionsbau-Ansicht ist *Nur Missionsbau* vorausgewählt), alle anderen setzen n
 ## B6. Als Zeus arbeiten
 
 1. Admin setzt das Häkchen **Zeus** an Nutzer oder Gruppe.
-2. Im Plan oben auf **Zeus** umschalten. Spieler-Inhalte siehst du nur zum Ansehen.
-3. Für Zeus freigegebene Missionsbau-Phasen erscheinen in der unteren Spur – dort darfst du bearbeiten. In Spieler-Phasen
-   setzt Zeus nichts.
-4. Einzeln freigegebene pinke Sterne/Notizen siehst du nur (nicht bearbeiten). Abgelaufene Freigaben verschwinden beim
-   nächsten Laden.
+2. Im Plan oben auf **Zeus** umschalten. Spieler- und Missionsbauphasen siehst du nur zum Ansehen.
+3. Mit **+** unter dem Zeitstrahl legst du **Zeusphasen** an (Unterphase der gewählten Spielerphase, untere Spur). Nur dort
+   darfst du bearbeiten; Spieler sehen sie nie.
+4. Missionsbau-Notizen und pinke Sterne siehst du ebenfalls (nur lesen).
+
+**Freigabelinks mit Zielgruppe:** Wer das Recht hat (Missionsplanung, Real Admin), wählt beim Link *Spieler*, *Missionsbau*
+oder *Zeus*. Die Zielgruppe bestimmt die sichtbaren Phasentypen; bearbeiten kann der Link nur den Phasentyp der Zielgruppe.
 
 ## B7. Briefing und Export
 
@@ -215,13 +220,14 @@ Missionsbau-Ansicht ist *Nur Missionsbau* vorausgewählt), alle anderen setzen n
 
 | Recht | Bedeutung |
 |---|---|
-| Rolle `admin` / `user` | Admin hat den Admin-Bereich und verwaltet normale (Nicht-Projekt-)Pläne; **kein** automatisches Zeus/Missionsbau und kein Zugriff auf Projekte/Projektpläne ohne Mitgliedschaft |
+| Rolle `admin` / `user` | Admin = reiner Verwalter (Rechte, Log, Speicher, Einstellungen). Planinhalte, Projekte und ORBAT nur über Rollen bzw. als **Real Admin** (lokaler Admin ohne OIDC-Identität: alles) |
 | **Techniker** | Speicher + Einstellungen (Kataloge, Rechtstexte, Neustart; Karten nur ansehen – verwalten braucht zusätzlich *Karten verwalten*), Benutzer und Rechte nur lesen, Gruppen anlegen, Mitglieder rechtefreier Gruppen setzen; normale Pläne wie ein Admin |
 | **Karten verwalten** | Karten importieren/aktualisieren/löschen, ohne Admin zu sein |
 | Gruppe **public** | Systemgruppe, jeder Nutzer ist implizit Mitglied — z. B. um einen Projektplan für alle freizugeben |
+| **Projekte / ORBAT** | Zugriff nur mit der Rolle Missionsplanung (bzw. Real Admin); Projekt-Missionsplaner nur im eigenen Projekt. Projektrollen viewer/editor allein reichen nicht. Technische Details: `docs/RECHTE.md` |
 | Missionsbau im Projekt | Häkchen am Projektmitglied: Missionsbau-Recht nur in diesem Projekt und seinen Plänen; vergeben kann es nur ein globaler Missionsbauer (Rechte aus Projekt/Gruppe sind nicht weitergebbar) |
 | **Pläne erstellen** | Häkchen an Nutzer oder Gruppe |
-| **Missionsbau** / **Zeus** | Häkchen an Nutzer oder Gruppe (siehe A1) |
+| **Spieler / HQ / Missionsbau / Zeus / Missionsplanung** | Häkchen an Nutzer oder Gruppe (siehe A1, A2) |
 | Plan `viewer` | ansehen |
 | Plan `editor` | Einzelrechte setzen · bewegen · löschen · malen |
 | Plan `owner` | alles + Freigaben, Umbenennen, Klonen, Löschen, Versionen wiederherstellen, öffentliche Links |
@@ -315,7 +321,7 @@ Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
 - **Rechte aus OIDC-Gruppen** (optional, per `.env`): Mit `OIDC_REQUIRED_GROUPS` kommt nur hinein, wer eine der Zugangsgruppen im Token hat
   (sonst Ablehnungsseite, kein Konto; verliert jemand die Gruppe, wird das Konto beim nächsten Login deaktiviert und bei Rückkehr wieder aktiviert).
   `OIDC_ADMIN_GROUPS`, `OIDC_MISSION_BUILDER_GROUPS`, `OIDC_ZEUS_GROUPS`, `OIDC_CREATE_PLANS_GROUPS`, `OIDC_TECHNICIAN_GROUPS` und
-  `OIDC_MANAGE_MAPS_GROUPS` binden je ein Recht an Gruppen: Jeder Login setzt es genau nach den Gruppen, der Admin-Bereich zeigt es bei
+  `OIDC_MANAGE_MAPS_GROUPS` sowie die neuen Rollen `OIDC_PLAYER_GROUPS`, `OIDC_HQ_GROUPS` und `OIDC_BUILDER_VIEWER_GROUPS` (Missionsbau) binden je ein Recht an Gruppen: Jeder Login setzt es genau nach den Gruppen, der Admin-Bereich zeigt es bei
   OIDC-Konten gesperrt („aus der Anmeldung“). Jede Gruppe gibt nur ihr eigenes Recht. Lokale Konten bleiben von Hand pflegbar, der Start-Admin bleibt immer Admin.
   Ohne diese Einstellungen bleibt alles wie bisher.
 - **Konto verbinden**: Ein Admin erzeugt bei einem lokalen Konto einen Einmal-Link (24 h gültig). Die Person öffnet ihn angemeldet und hängt damit ihre

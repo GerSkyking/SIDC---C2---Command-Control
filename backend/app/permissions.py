@@ -65,10 +65,19 @@ def is_local_admin(db: Session, user: User) -> bool:
     return user.is_admin and db.scalar(select(OidcIdentity.id).where(OidcIdentity.user_id == user.id)) is None
 
 
+def is_real_admin(db: Session, user: User) -> bool:
+    """„The Real Admin“ = lokaler Admin (siehe ``is_local_admin``): Vollzugriff auf alle Pläne, Projekte,
+    Phasentypen und die Rechteverwaltung. Ein OIDC-Admin ist nur „Admin“ (reine Verwaltung)."""
+    return is_local_admin(db, user)
+
+
 def project_role(db: Session, user: User, project_id: str | None) -> str | None:
-    """Rolle des Users in einem Projekt (viewer < editor < owner). Admins haben hier KEINE Sonderrechte."""
+    """Rolle des Users in einem Projekt (viewer < editor < owner). Nur der Real Admin hat Sonderrechte
+    (owner in jedem Projekt); Admin/Techniker nicht."""
     if not project_id:
         return None
+    if is_real_admin(db, user):
+        return "owner"
     subjects = subjects_of(db, user)
     best: str | None = None
     for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == project_id)):
@@ -91,8 +100,9 @@ def project_builder(db: Session, user: User, project_id: str | None) -> bool:
 def effective_level(db: Session, user: User, plan: Plan) -> str | None:
     """Höchstes Recht des Users auf den Plan, oder None wenn kein Zugriff.
     Allein die Plan-ACL zählt (inkl. Gruppe „public“); die Projektrolle hat KEINEN Einfluss auf Plan-Rechte.
-    Admin/Techniker verwalten die normalen Pläne; projektbezogene Pläne nur über ACL."""
-    if plan.project_id is None and is_staff(db, user):
+    Der Real Admin ist überall owner. Der Techniker verwaltet (Altfunktion, offene Entscheidung) weiter die
+    normalen Pläne; ein OIDC-Admin hat KEINE fachlichen Planrechte. Projektbezogene Pläne sonst nur über ACL."""
+    if is_real_admin(db, user) or (plan.project_id is None and effective_technician(db, user)):
         return "owner"
 
     subjects = subjects_of(db, user)
@@ -130,7 +140,7 @@ def effective_caps(db: Session, user: User, plan: Plan) -> dict[str, bool]:
 
 
 def can_create_plans(db: Session, user: User) -> bool:
-    return is_staff(db, user) or _flag(db, user, "can_create_plans")
+    return is_real_admin(db, user) or effective_technician(db, user) or _flag(db, user, "can_create_plans")
 
 
 def assign_default_group(db: Session, user_id: str) -> None:
@@ -156,9 +166,125 @@ def assign_default_group(db: Session, user_id: str) -> None:
 def effective_mission_builder(db: Session, user: User, project_id: str | None = None) -> bool:
     """Globale Missionsbau-Rolle: User-Flag ODER Gruppen-Flag. Die Adminrolle schließt sie NICHT ein.
     Mit ``project_id`` zählt zusätzlich ein Projekt-Missionsbauer (nur für dieses Projekt/seine Pläne)."""
-    return _flag(db, user, "is_mission_builder") or project_builder(db, user, project_id)
+    return is_real_admin(db, user) or _flag(db, user, "is_mission_builder") or project_builder(db, user, project_id)
 
 
 def effective_zeus(db: Session, user: User) -> bool:
     """Zeus-Rolle: User-Flag ODER Gruppen-Flag (Admins/Missionsbauer haben sie nicht automatisch)."""
     return _flag(db, user, "is_zeus")
+
+
+# ─── Zentrale Berechtigungsprüfung (Rollenmodell-Umbau, siehe .local/Userrights.md) ─────────────────────
+# Funktionale Rollen (Ebene 1). Zugriff auf konkrete Projekte/Pläne (Ebenen 2/3) bleibt Sache von
+# Projekt-Mitgliedschaft und Plan-ACL und wird NICHT hier gewährt: eine Rolle öffnet keine Pläne,
+# eine ACL überschreibt keine Rolle.
+PERM_PLAYER_VIEW = "player_phase.view"
+PERM_PLAYER_EDIT = "player_phase.edit"
+PERM_PLAYER_CREATE = "player_phase.create"
+PERM_BUILDER_VIEW = "builder_phase.view"
+PERM_BUILDER_EDIT = "builder_phase.edit"
+PERM_ZEUS_VIEW = "zeus_phase.view"
+PERM_ZEUS_EDIT = "zeus_phase.edit"
+PERM_OPORD = "opord.generate"
+PERM_PROJECTS = "projects.access"
+PERM_ORBAT = "orbat.access"
+PERM_SHARE_PLAYER = "sharing.player.create"
+PERM_SHARE_BUILDER = "sharing.builder.create"
+PERM_SHARE_ZEUS = "sharing.zeus.create"
+PERM_ADMIN_PERMISSIONS = "admin.permissions"
+PERM_ADMIN_LOGS = "admin.logs"
+PERM_ADMIN_STORAGE = "admin.storage"
+PERM_ADMIN_SETTINGS = "admin.settings"
+
+ALL_PERMISSIONS: frozenset[str] = frozenset({
+    PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_PLAYER_CREATE, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
+    PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_OPORD, PERM_PROJECTS, PERM_ORBAT,
+    PERM_SHARE_PLAYER, PERM_SHARE_BUILDER, PERM_SHARE_ZEUS,
+    PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS,
+})
+
+_PLAYER = frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT})
+# Rolle -> Rechte. „Real Admin“ (lokaler Admin) bekommt ALL_PERMISSIONS (siehe ``permissions_of``).
+# Offene Matrixfelder (Userrights.md §6): Missionsplanung ohne player_phase.create (Entscheidung: reines HQ-Recht)
+# und ohne opord.generate, Missionsbau ohne projects.access.
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
+    "player": _PLAYER,
+    "hq": _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD},  # HQ erbt alles von Spieler
+    "builder_viewer": frozenset({PERM_BUILDER_VIEW}),
+    "zeus": frozenset({PERM_PLAYER_VIEW, PERM_BUILDER_VIEW, PERM_ZEUS_VIEW, PERM_ZEUS_EDIT}),
+    "planner": frozenset({
+        # Entscheidung 2026-12-06: Spielerphasen erstellen ist ein reines Spieler-/HQ-Recht (nicht Missionsplanung).
+        PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
+        PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT, PERM_SHARE_PLAYER, PERM_SHARE_BUILDER, PERM_SHARE_ZEUS,
+    }),
+    "admin": frozenset({PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS}),
+    # Altrolle Techniker bleibt erhalten (Speicher + Einstellungen), ohne Ausweitung.
+    "technician": frozenset({PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS}),
+}
+
+
+def roles_of(db: Session, user: User) -> set[str]:
+    """Funktionale Rollen eines Nutzers (Flags am Nutzer oder an einer Gruppe; Mehrfachrollen ergänzen sich).
+    „real_admin“ = lokaler Admin."""
+    roles: set[str] = set()
+    for role, flag in (
+        ("player", "is_player"), ("hq", "is_hq"), ("builder_viewer", "is_builder_viewer"),
+        ("zeus", "is_zeus"), ("planner", "is_mission_builder"), ("technician", "is_technician"),
+    ):
+        if _flag(db, user, flag):
+            roles.add(role)
+    if user.is_admin:
+        roles.add("admin")
+        if is_local_admin(db, user):
+            roles.add("real_admin")
+    return roles
+
+
+def permissions_of(db: Session, user: User) -> frozenset[str]:
+    """Alle funktionalen Berechtigungen des Nutzers. Deny by default: nur was eine Rolle ausdrücklich vergibt."""
+    roles = roles_of(db, user)
+    if "real_admin" in roles:
+        return ALL_PERMISSIONS
+    out: set[str] = set()
+    for r in roles:
+        out |= ROLE_PERMISSIONS.get(r, frozenset())
+    return frozenset(out)
+
+
+def has_permission(db: Session, user: User, perm: str) -> bool:
+    return perm in permissions_of(db, user)
+
+
+# ─── Phasentypen (Ebene 4): Rolle × Plan-ACL ───────────────────────────────────────────────────────────
+PLANES = ("player", "builder", "zeus")
+_PLANE_PERM = {
+    ("player", "view"): PERM_PLAYER_VIEW, ("player", "edit"): PERM_PLAYER_EDIT, ("player", "create"): PERM_PLAYER_CREATE,
+    ("builder", "view"): PERM_BUILDER_VIEW, ("builder", "edit"): PERM_BUILDER_EDIT,
+    ("zeus", "view"): PERM_ZEUS_VIEW, ("zeus", "edit"): PERM_ZEUS_EDIT,
+}
+
+
+def permissions_in_project(db: Session, user: User, project_id: str | None) -> frozenset[str]:
+    """Rollenrechte plus — nur in diesem Projekt — die Rechte eines Projekt-Missionsplaners (``is_builder``)."""
+    perms = permissions_of(db, user)
+    if project_id and project_builder(db, user, project_id):
+        perms = perms | ROLE_PERMISSIONS["planner"]
+    return perms
+
+
+def plane_allowed(db: Session, user: User, project_id: str | None, plane: str, action: str) -> bool:
+    """Darf der Nutzer in Phasen dieses Typs ansehen/bearbeiten/erstellen? Nur die Rolle zählt; die Plan-ACL
+    (Zugriff auf den Plan, Marker-Einzelrechte) kommt zusätzlich und kann diese Prüfung nicht ersetzen.
+    „delete“ ist an „edit“ gekoppelt (keine eigene Berechtigung erfunden)."""
+    perm = _PLANE_PERM.get((plane, "edit" if action == "delete" else action))
+    return perm is not None and perm in permissions_in_project(db, user, project_id)
+
+
+def sees_all_builder_phases(db: Session, user: User, project_id: str | None) -> bool:
+    """Alle Missionsbauphasen sichtbar (Missionsplanung, Missionsbau, Zeus, Real Admin). Entscheidung 2026-12-06:
+    Zeus sieht sie generell (Einschränkung ggf. später); die Einzelfreigaben je Phase/Notiz bleiben gespeichert."""
+    return (
+        effective_mission_builder(db, user, project_id)
+        or _flag(db, user, "is_builder_viewer") or _flag(db, user, "is_zeus")
+    )
+

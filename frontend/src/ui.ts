@@ -192,19 +192,31 @@ export type NavSection = "plans" | "trash" | "users" | "log" | "config" | "stora
 
 /** Sichtbarkeit des Admin-Bereichs je Rolle: Staff (Admin/Techniker) sieht Benutzer + Speicher, nur Admin das Log,
  *  Kartenverwalter nur die Konfiguration (Karten). */
-export function navAdmin(me: { role: string; is_staff?: boolean; can_manage_maps_effective?: boolean }): {
+export function navAdmin(me: { role: string; is_staff?: boolean; can_manage_maps_effective?: boolean; permissions?: string[] }): {
   isAdmin: boolean;
   isStaff: boolean;
   isFullAdmin: boolean;
+  canLog: boolean;
+  canStorage: boolean;
+  canProjects: boolean;
+  canOrbat: boolean;
 } {
   const isStaff = !!me.is_staff || me.role === "admin";
-  return { isAdmin: isStaff || !!me.can_manage_maps_effective, isStaff, isFullAdmin: me.role === "admin" };
+  const has = (p: string) => !!me.permissions?.includes(p);
+  // Log/Speicher nach funktionaler Berechtigung (admin.logs / admin.storage), nicht nach Rollenname
+  const canLog = me.permissions ? has("admin.logs") : me.role === "admin";
+  const canStorage = me.permissions ? has("admin.storage") : isStaff;
+  return {
+    isAdmin: isStaff || !!me.can_manage_maps_effective, isStaff, isFullAdmin: me.role === "admin", canLog, canStorage,
+    // Projekte/ORBAT: Server erzwingt projects.access / orbat.access; ohne Rechteliste (Altstand) bleibt alles sichtbar
+    canProjects: me.permissions ? has("projects.access") : true, canOrbat: me.permissions ? has("orbat.access") : false,
+  };
 }
 
 /** Linke Navigationsleiste für die Nicht-Karten-Ansichten. */
 export function sidebar(
   active: NavSection | null,
-  opts: { isAdmin: boolean; isStaff?: boolean; isFullAdmin?: boolean; username: string; isMissionBuilder?: boolean },
+  opts: { isAdmin: boolean; isStaff?: boolean; isFullAdmin?: boolean; canLog?: boolean; canStorage?: boolean; canProjects?: boolean; canOrbat?: boolean; username: string; isMissionBuilder?: boolean },
 ): string {
   const collapsed = localStorage.getItem("sidc_sidebar") === "1";
   const item = (id: NavSection, ic: string, label: string, href: string, sub = false) =>
@@ -216,11 +228,11 @@ export function sidebar(
     </div>
     <div class="sb-nav">
       ${item("plans", "map", t("nav.plans"), "#/")}
-      ${item("projects", "folder", t("nav.projects"), "#/projects")}
+      ${opts.canProjects ?? true ? item("projects", "folder", t("nav.projects"), "#/projects") : ""}
       ${item("chat", "channel", t("nav.chat"), "#/chat")}
       ${item("trash", "trash", t("nav.trash"), "#/trash")}
       ${
-        opts.isMissionBuilder
+        opts.canOrbat ?? opts.isMissionBuilder
           ? `<div class="sb-group">${t("mb.section")}</div>` +
             item("orbat", "groups", t("nav.orbat"), "#/orbat", true)
           : ""
@@ -229,8 +241,8 @@ export function sidebar(
         opts.isAdmin
           ? `<div class="sb-group">${t("nav.admin")}</div>` +
             (opts.isStaff ? item("users", "users", t("admin.usersGroups"), "#/admin/users", true) : "") +
-            (opts.isFullAdmin ? item("log", "audit", t("admin.log"), "#/admin/log", true) : "") +
-            (opts.isStaff ? item("storage", "download", t("admin.storage"), "#/admin/storage", true) : "") +
+            (opts.canLog ?? opts.isFullAdmin ? item("log", "audit", t("admin.log"), "#/admin/log", true) : "") +
+            (opts.canStorage ?? opts.isStaff ? item("storage", "download", t("admin.storage"), "#/admin/storage", true) : "") +
             item("config", "settings", t("admin.config"), "#/admin/config", true)
           : ""
       }

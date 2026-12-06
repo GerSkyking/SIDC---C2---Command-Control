@@ -1,7 +1,7 @@
 // Freigabe-Editor für einen Plan (nur Owner): Subjekte (User/Gruppe) → Rolle +
 // feingranulare Rechte (setzen / bewegen / löschen / malen).
 import { esc } from "./esc";
-import { api, ApiError, type AclCandidate, type AclEntry, type Phase, type PublicShareRow, type ShareOpts } from "./api";
+import { api, can, ApiError, type AclCandidate, type AclEntry, type Phase, type PublicShareRow, type ShareAudience, type ShareOpts } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog } from "./notify";
@@ -293,11 +293,14 @@ export async function openAclEditor(
   planName: string,
   mode: "permissions" | "sharing",
   onClose?: () => void,
-  isMB = false,
 ): Promise<void> {
   if (mode === "permissions") return openPermissions(planId, planName, onClose);
   const title = t("rb.share");
   const phases = await api.planPhases(planId).catch(() => [] as Phase[]);
+  // Links einer Zielgruppe anlegen/ändern darf nur, wer sharing.<ziel>.create hat (Server prüft dasselbe)
+  const me = await api.me().catch(() => null);
+  const audiences = (["player", "builder", "zeus"] as ShareAudience[]).filter((a) => can(me, `sharing.${a}.create`));
+  const audLabel = (a: ShareAudience | undefined): string => t(`acl.aud.${a ?? "player"}`);
 
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create acl-sharing ws-palette";
@@ -328,6 +331,7 @@ export async function openAclEditor(
   const box = dialog.querySelector<HTMLDivElement>("#shares")!;
   const editor = dialog.querySelector<HTMLElement>("#sh-form")!;
   const create = dialog.querySelector<HTMLButtonElement>("#sh-new")!;
+  create.hidden = !audiences.length;
   const back = dialog.querySelector<HTMLButtonElement>("[data-return]")!;
   const save = dialog.querySelector<HTMLButtonElement>("[data-shsave]")!;
   const error = dialog.querySelector<HTMLElement>("[data-err]")!;
@@ -381,11 +385,12 @@ export async function openAclEditor(
               <div class="acl-share-summary">
                 <strong>${esc(s.label || t("acl.linkUnnamed"))}</strong>
                 <div class="acl-share-badges">
-                  ${s.can_edit && s.include_builder ? badge(true, t("mb.builder"), t("tip.share.builder")) : s.can_edit ? badge(true, t("acl.role.editor"), t("tip.share.edit")) : badge(true, t("acl.shareRead"), t("tip.share.read"))}
+                  ${badge(true, audLabel(s.audience), t(`tip.share.aud.${s.audience ?? "player"}`))}
+                  ${s.can_edit ? badge(true, t("acl.role.editor"), t("tip.share.edit")) : badge(true, t("acl.shareRead"), t("tip.share.read"))}
                   <span class="badge" title="${t("tip.share.scope")}">${esc(scope)}</span>
                 </div>
                 <div class="acl-share-actions">
-                  <button type="button" class="icon-btn" data-edit="${esc(s.token)}" title="${t("tip.share.editLink")}" aria-label="${t("tip.share.editLink")}">${icon("edit", 16)}</button>
+                  ${audiences.includes(s.audience ?? "player") ? `<button type="button" class="icon-btn" data-edit="${esc(s.token)}" title="${t("tip.share.editLink")}" aria-label="${t("tip.share.editLink")}">${icon("edit", 16)}</button>` : ""}
                   <button type="button" class="icon-btn danger" data-revoke="${esc(s.token)}" title="${t("acl.revoke")}" aria-label="${t("acl.revoke")}">${icon("trash", 16)}</button>
                 </div>
               </div>
@@ -418,17 +423,21 @@ export async function openAclEditor(
 
   function openShareForm(s: PublicShareRow | null): void {
     const selectedPhases = new Set(s?.phase_ids ?? []);
-    const phaseChecks = (withBuilder: boolean): string =>
+    // Welche Phasentypen ein Link zeigt, bestimmt seine Zielgruppe: Spieler = Spielerphasen, Missionsbau = + Missionsbauphasen,
+    // Zeus = + Zeusphasen
+    const phaseChecks = (aud: ShareAudience): string =>
       phases
-        .filter((p) => withBuilder || (p.plane ?? "player") !== "builder")
+        .filter((p) => aud === "zeus" || (p.plane ?? "player") !== "zeus")
+        .filter((p) => aud !== "player" || (p.plane ?? "player") === "player")
         .map(
           (p) =>
             `<label class="plan-create-choice"><input type="checkbox" data-ph="${esc(p.id)}" ${selectedPhases.has(p.id) ? "checked" : ""}>
-              <span>${esc(p.name)}${p.plane === "builder" ? ` · ${t("mb.builder")}` : ""}</span></label>`,
+              <span>${esc(p.name)}${p.plane === "builder" ? ` · ${t("mb.builder")}` : p.plane === "zeus" ? ` · ${t("mb.zeus")}` : ""}</span></label>`,
         )
         .join("");
-    // Rechte: Lesen < Bearbeiten < Missionsbau (Missionsbau schließt Bearbeiten ein)
-    const level = s?.can_edit ? (s.include_builder ? "builder" : "edit") : "read";
+    const audience: ShareAudience = s?.audience ?? audiences[0] ?? "player";
+    // Rechte: Lesen < Bearbeiten (bearbeitbar ist nur der Phasentyp der Zielgruppe)
+    const level = s?.can_edit ? "edit" : "read";
     const scope = s?.phase_ids?.length ? "phases" : s?.date_from || s?.date_to ? "date" : "all";
     editor.innerHTML = `<h3>${t(s ? "tip.share.editLink" : "acl.createLink")}</h3>
       <div class="acl-share-fields">
@@ -436,11 +445,16 @@ export async function openAclEditor(
         <label>${t("acl.linkDays")}<input type="number" min="0" step="1" data-f="expires_days" placeholder="${esc(s ? t("acl.keepExpiry") : "0")}"></label>
       </div>
       <fieldset class="plan-create-options">
+        <legend>${t("acl.audience")}</legend>
+        <div class="plan-create-list acl-share-audience">
+          ${audiences.map((a) => creationChoice("shaud", a, audLabel(a), a === audience, `title="${esc(t(`tip.share.aud.${a}`))}"`)).join("")}
+        </div>
+      </fieldset>
+      <fieldset class="plan-create-options">
         <legend>${t("rb.permissions")}</legend>
         <div class="plan-create-list acl-share-permissions">
           ${creationChoice("shrt", "read", t("acl.shareRead"), level === "read", `title="${esc(t("tip.share.read"))}"`)}
           ${creationChoice("shrt", "edit", t("acl.role.editor"), level === "edit", `title="${esc(t("tip.share.edit"))}"`)}
-          ${isMB ? creationChoice("shrt", "builder", t("mb.builder"), level === "builder", `title="${esc(t("tip.share.builder"))}"`) : ""}
         </div>
       </fieldset>
       <fieldset class="plan-create-options">
@@ -450,7 +464,7 @@ export async function openAclEditor(
           ${creationChoice("shsc", "phases", t("acl.pickPhases"), scope === "phases", phases.length ? "" : "disabled")}
           ${creationChoice("shsc", "date", t("acl.dateRange"), scope === "date")}
         </div>
-        <div data-scope="phases" class="plan-create-list acl-share-scope-details" aria-label="${t("acl.pickPhases")}">${phaseChecks(!!s?.include_builder)}</div>
+        <div data-scope="phases" class="plan-create-list acl-share-scope-details" aria-label="${t("acl.pickPhases")}">${phaseChecks(audience)}</div>
         <div data-scope="date" class="acl-share-fields acl-share-scope-details">
           <label>${t("acl.shareFrom")}<input type="datetime-local" data-f="date_from" title="${t("tip.share.from")}" value="${esc(s?.date_from?.slice(0, 16) ?? "")}"></label>
           <label>${t("acl.shareTo")}<input type="datetime-local" data-f="date_to" title="${t("tip.share.to")}" value="${esc(s?.date_to?.slice(0, 16) ?? "")}"></label>
@@ -472,9 +486,10 @@ export async function openAclEditor(
       if (input.checked) selectedPhases.add(id);
       else selectedPhases.delete(id);
     });
-    field("include_builder")?.addEventListener("change", (event) => {
-      phaseList.innerHTML = phaseChecks((event.target as HTMLInputElement).checked);
-    });
+    const selectedAudience = (): ShareAudience =>
+      (editor.querySelector<HTMLInputElement>('input[name="shaud"]:checked')?.value as ShareAudience | undefined) ?? audience;
+    editor.querySelectorAll('input[name="shaud"]').forEach((r) =>
+      r.addEventListener("change", () => { phaseList.innerHTML = phaseChecks(selectedAudience()); }));
     setEditing(true);
     field("label")!.focus();
     form.onsubmit = async (event) => {
@@ -494,10 +509,11 @@ export async function openAclEditor(
       const expires = field("expires_days")!.value;
       const opts: ShareOpts = {
         label: field("label")!.value.trim(),
-        can_point: rights !== "read",
-        can_move: rights !== "read",
-        can_edit: rights !== "read",
-        include_builder: rights === "builder",
+        can_point: rights === "edit",
+        can_move: rights === "edit",
+        can_edit: rights === "edit",
+        audience: selectedAudience(),
+        include_builder: selectedAudience() !== "player",
         expires_days: expires || !s ? Number(expires) : undefined,
         phase_ids: phaseIds,
         date_from: dateFrom,

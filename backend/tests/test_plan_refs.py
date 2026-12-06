@@ -6,6 +6,8 @@ import pytest
 from tests.test_live_hardening import _skip_hello
 from tests.test_project_tools import _back, _doc, _map, _user
 
+pytestmark = pytest.mark.usefixtures("open_project_gate")
+
 _n = itertools.count(1)  # eigener Zähler: das Test-Modul wird je nach Import-Pfad doppelt geladen (Benutzernamen kollidieren sonst)
 
 
@@ -138,7 +140,7 @@ def test_plan_delete_and_phase_delete(world):
     b, pid = w["builder"], w["pid"]
     doc, plan = _setup(w)
     code = "{{doc:%s}}" % doc["id"]
-    extra = b.post(f"/plans/{plan['id']}/phases", json={"name": "Zwei"}).json()
+    extra = w["admin"].post(f"/plans/{plan['id']}/phases", json={"name": "Zwei"}).json()  # Spielerphase: nicht Missionsbau
     bph = b.post(f"/plans/{plan['id']}/phases", json={"name": "B2", "plane": "builder", "parent_id": extra["id"]}).json()
     _db_ann(plan["id"], bph["id"], code)
     assert len(_back(b, pid, "doc", doc["id"])) == 1

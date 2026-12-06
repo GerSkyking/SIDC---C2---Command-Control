@@ -1,9 +1,13 @@
 """Rechtemodell: Admin ≠ Zeus/Missionsbau, Techniker, Kartenverwalter, Gruppe „public“, Projekt-Missionsbau."""
 import itertools
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.main import app
+
+pytestmark = pytest.mark.usefixtures("open_project_gate")
 
 PW = "pw-1234567890"
 _n = itertools.count(1)
@@ -23,7 +27,15 @@ def _user(admin, name=None, **flags):
 
 
 def test_admin_has_no_implicit_builder_or_zeus(admin):
-    a, _ = _user(admin, role="admin")
+    from app.db import SessionLocal
+    from app.models import OidcIdentity
+
+    a, aid = _user(admin, role="admin")
+    # lokaler Admin = Real Admin: Vollzugriff
+    assert a.get("/auth/me").json()["is_mission_builder_effective"] is True
+    with SessionLocal() as db:  # mit OIDC-Identität: reiner Admin ohne fachliche Rechte
+        db.add(OidcIdentity(user_id=aid, issuer="https://idp.test", subject="s-" + aid))
+        db.commit()
     me = a.get("/auth/me").json()
     assert me["role"] == "admin" and me["is_staff"] is True
     assert me["is_mission_builder_effective"] is False and me["is_zeus_effective"] is False

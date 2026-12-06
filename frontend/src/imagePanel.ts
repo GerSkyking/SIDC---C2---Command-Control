@@ -3,7 +3,7 @@
 export interface ImgPanelPhase {
   id: string;
   name: string;
-  plane?: "player" | "builder";
+  plane?: "player" | "builder" | "zeus";
 }
 
 export interface PlacementLike {

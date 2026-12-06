@@ -13,7 +13,7 @@ import { appendTipRows } from "./tipRows";
 import type { PlanCtx } from "./ctx";
 
 export function initImages(ctx: PlanCtx): void {
-  const { map, socket, root, planId, images, placements, phases, isMB, canEdit, sig, phaseListeners } = ctx;
+  const { map, socket, root, planId, images, placements, phases, canEdit, sig, phaseListeners } = ctx;
   const { phaseNameOf } = ctx.model;
   let imageRail: { refresh: () => void } | null = null;
   let imgClickSuppressed = false;
@@ -321,7 +321,8 @@ export function initImages(ctx: PlanCtx): void {
     images,
     placements,
     phases,
-    isMB,
+    get isMB() { return ctx.can.viewBuilder; },
+    get viewZeus() { return ctx.can.viewZeus; },
     canEdit: canEdit && (!ctx.pub || ctx.caps.place), // Links ohne Bearbeiten-Recht: Leiste nur zum Ansehen
     imageMaxMb: IMAGE_MAX_MB,
     getCurrentPhaseId: () => ctx.currentPhaseId,

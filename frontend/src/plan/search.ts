@@ -75,7 +75,7 @@ const matchScore = (hay: string, q: string): number => {
 const REF_RE = /\{\{(\w+):([^{}\n]+)\}\}/g;
 
 export function initSearch(ctx: PlanCtx): void {
-  const { root, map, markers, strokes, annots, images, placements, phases, isMB, sig } = ctx;
+  const { root, map, markers, strokes, annots, images, placements, phases, sig } = ctx;
   const m = ctx.model;
 
   // ── Sichtbarkeit ──
@@ -90,10 +90,11 @@ export function initSearch(ctx: PlanCtx): void {
     const p = phases.find((x) => x.id === pid);
     if (!p) return false;
     if (m.isNotesPhase(p)) return false; // Missionsbau-Notizen: eigene Regel (siehe Notizen in candidates)
-    if (p.plane !== "builder") return true;
-    if (isReleasedBuilder(pid)) return true;
-    if (ctx.actAs === "zeus") return m.zeusOpen(pid);
-    return isMB && ctx.actAs === "builder";
+    if ((p.plane ?? "player") === "player") return true;
+    if (p.plane === "builder" && isReleasedBuilder(pid)) return true;
+    // Missionsbau-/Zeusphasen: nur in der passenden Ansicht und mit der Sichtrolle
+    if (p.plane === "zeus") return ctx.can.viewZeus && ctx.actAs === "zeus";
+    return ctx.can.viewBuilder && ctx.actAs === "builder";
   };
   /** Ist eine der Phasen schon in der aktuellen Phasenwahl voll zu sehen? */
   const inCurrent = (pids: (string | null)[]): boolean =>
@@ -204,10 +205,9 @@ export function initSearch(ctx: PlanCtx): void {
         let jp: string | null | false;
         let hid: [string, string] | null = null;
         if (m.isNotesAnnot(a)) {
-          // Layer „Missionsbau-Notizen“: Missionsbau in jeder Ansicht, Zeus nur freigegebene Pins
-          if (ctx.actAs === "zeus") jp = m.annotZeusOpen(a) ? null : false;
-          else jp = isMB ? null : false;
-          if (jp === null && ctx.actAs !== "zeus" && m.tacVis("mbnotes") <= 0) hid = ["mbnotes", t("tac.mbNotes")];
+          // Layer „Missionsbau-Notizen“: für alle mit Missionsbau-Sicht (Missionsbau, Zeus, Missionsplanung) in jeder Ansicht
+          jp = ctx.can.viewBuilder ? null : false;
+          if (jp === null && m.tacVis("mbnotes") <= 0) hid = ["mbnotes", t("tac.mbNotes")];
         } else jp = targetPhase(a.phase_id, a.extra_phase_ids);
         if (jp === false) continue;
         const star = isStar(a);
@@ -299,7 +299,7 @@ export function initSearch(ctx: PlanCtx): void {
     for (const p of phases) {
       if (m.isNotesPhase(p)) continue;
       const b = p.plane === "builder";
-      if (b && !(ctx.actAs === "zeus" ? m.zeusOpen(p.id) : isMB && ctx.actAs === "builder")) continue;
+      if (!phaseAllowed(p.id)) continue;
       out.push({
         kind: "phase",
         id: p.id,

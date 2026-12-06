@@ -19,7 +19,7 @@ from ..models import Annotation, ImagePlacement, Layer, Map, Marker, Phase, Plan
 from ..services.maps_import import map_dir
 from ..services.realtime import hub
 from .live import _author_of, _marker_out
-from .plans import _builder_phase_ids, _image_dict, _placement_dict, _stroke_dict, released_markers
+from .plans import _builder_phase_ids, _image_dict, _zeus_plane_phase_ids, _placement_dict, _stroke_dict, released_markers
 from ..ratelimit import hit_limit
 from .tiles import ENFUSION_LAYERS, build_style, read_tile
 
@@ -84,12 +84,22 @@ def _allowed_phases(db, plan, sh) -> set[str] | None:
     return None
 
 
+def _hidden_phases(db, plan_id: str, sh) -> set[str]:
+    """Für Gäste eines Links verborgene Phasen nach Zielgruppe: Spieler → weder Missionsbau- noch Zeusphasen;
+    Missionsbau → keine Zeusphasen; Zeus → alles außer nichts (sieht Spieler-, Missionsbau- und Zeusphasen)."""
+    aud = sh.audience or "player"
+    zeus = _zeus_plane_phase_ids(db, plan_id)
+    if aud == "zeus":
+        return set()
+    return zeus | (set() if aud == "builder" else _builder_phase_ids(db, plan_id) - zeus)
+
+
 @router.get("/{token}")
 def public_snapshot(token: str, db: DbDep) -> dict:
     plan, sh = _resolve_share(token, db)
     mp = db.get(Map, plan.map_id)
     incl = bool(sh.include_builder)
-    hide: set[str] = set() if incl else _builder_phase_ids(db, plan.id)
+    hide: set[str] = _hidden_phases(db, plan.id, sh)
     allow = _allowed_phases(db, plan, sh)  # None = alle
 
     def ok(pid) -> bool:
@@ -111,6 +121,8 @@ def public_snapshot(token: str, db: DbDep) -> dict:
     ]
     visible_image_ids = {i.id for i in visible_images}
     phase_q = select(Phase).where(Phase.plan_id == plan.id)
+    if sh.audience != "zeus":
+        phase_q = phase_q.where(Phase.plane.is_distinct_from("zeus"))
     if not incl:
         phase_q = phase_q.where(Phase.plane.is_distinct_from("builder"))
     return {
@@ -121,7 +133,11 @@ def public_snapshot(token: str, db: DbDep) -> dict:
         "map_meta": (mp.meta if mp else {}),
         "readonly": not sh.can_edit,
         # Rechte eines Links: Lesen < Bearbeiten (inkl. Zeigen/Verschieben) < Missionsbau
-        "rights": {"edit": bool(sh.can_edit), "builder": bool(sh.can_edit and sh.include_builder)},
+        "rights": {
+            "edit": bool(sh.can_edit), "builder": bool(sh.can_edit and sh.audience == "builder"),
+            "zeus": bool(sh.can_edit and sh.audience == "zeus"),
+        },
+        "audience": sh.audience or "player",
         "include_builder": incl,
         "phases": [
             {"id": p.id, "name": p.name, "ordering": p.ordering,
@@ -191,9 +207,17 @@ async def public_upload_image(
     if not sh.can_edit:
         raise HTTPException(403)
     pid = phase_id or None
-    hide = set() if sh.include_builder else _builder_phase_ids(db, plan.id)
+    hide = _hidden_phases(db, plan.id, sh)
     allow = _allowed_phases(db, plan, sh)
     if pid in hide or (allow is not None and pid is not None and pid not in allow):
+        raise HTTPException(403, "Phase nicht freigegeben")
+    from .live import _phase_plane
+
+    plane = await run_in_threadpool(_phase_plane, plan.id, pid)
+    aud = sh.audience or "player"
+    if (aud == "zeus" and plane != "zeus") or (aud != "zeus" and plane == "zeus"):  # Zielgruppe bearbeitet nur ihren Typ
+        raise HTTPException(403, "Phase nicht freigegeben")
+    if plane == "builder" and aud != "builder":
         raise HTTPException(403, "Phase nicht freigegeben")
     limit = get_settings().image_max_mb * 1024 * 1024
     declared = request.headers.get("content-length", "")
@@ -219,7 +243,9 @@ async def public_upload_image(
         out = await run_in_threadpool(_create_image, plan.id, None, {"phase_id": pid, "caption": caption, "filename": fname, "_guest": gname}, raw, sniff)
     except ValueError:
         raise HTTPException(400, "Ungültige Phase")
-    await hub.broadcast(plan.id, {"type": "image.upsert", "image": out})
+    from .live import _bflags
+
+    await hub.broadcast(plan.id, {"type": "image.upsert", "image": out}, **await _bflags(plan.id, pid))
     return out
 
 
@@ -230,7 +256,7 @@ def public_image_raw(token: str, image_id: str, db: DbDep) -> Response:
     if i is None or i.plan_id != plan.id:
         raise HTTPException(404)
     incl = bool(sh.include_builder)
-    hide: set[str] = set() if incl else _builder_phase_ids(db, plan.id)
+    hide: set[str] = _hidden_phases(db, plan.id, sh)
     allow = _allowed_phases(db, plan, sh)
     if i.phase_id in hide or not (allow is None or i.phase_id is None or i.phase_id in allow):
         raise HTTPException(404)
@@ -328,14 +354,14 @@ async def public_live(websocket: WebSocket, token: str) -> None:
             incl = bool(sh.include_builder)
             return (
                 plan.id, True, bool(sh.can_edit), bool(sh.can_edit), incl,  # Zeigen (Mauszeiger) dürfen auch Leser
-                set() if incl else _builder_phase_ids(db, plan.id), _allowed_phases(db, plan, sh),
+                _hidden_phases(db, plan.id, sh), _allowed_phases(db, plan, sh), sh.audience or "player",
             )
 
     init = await run_in_threadpool(_init_share)
     if init is None:
         await websocket.close(code=4404)
         return
-    plan_id, can_point, can_edit, can_move, incl, hide, allow = init
+    plan_id, can_point, can_edit, can_move, incl, hide, allow, aud = init
 
     def phase_ok(pid) -> bool:
         if pid in hide:
@@ -354,18 +380,19 @@ async def public_live(websocket: WebSocket, token: str) -> None:
 
     async def watch_share() -> None:
         """Ablauf/Widerruf/Rechte-Änderung des Links auch auf offenen Sockets durchsetzen."""
-        nonlocal can_point, can_edit, can_move, hide, allow
+        nonlocal can_point, can_edit, can_move, hide, allow, incl, aud
 
         def recheck():
             with SessionLocal() as db2:
                 plan2, sh2 = _resolve_share(token, db2)
-                hide2 = set() if sh2.include_builder else _builder_phase_ids(db2, plan2.id)
-                return True, bool(sh2.can_edit), bool(sh2.can_edit), hide2, _allowed_phases(db2, plan2, sh2)
+                hide2 = _hidden_phases(db2, plan2.id, sh2)
+                return (True, bool(sh2.can_edit), bool(sh2.can_edit), hide2, _allowed_phases(db2, plan2, sh2),
+                        bool(sh2.include_builder), sh2.audience or "player")
 
         while True:
             await asyncio.sleep(_SHARE_RECHECK_SECONDS)
             try:
-                can_point, can_edit, can_move, hide, allow = await run_in_threadpool(recheck)
+                can_point, can_edit, can_move, hide, allow, incl, aud = await run_in_threadpool(recheck)
             except HTTPException:  # widerrufen / abgelaufen / Plan weg
                 await websocket.close(code=4404)
                 return
@@ -380,12 +407,15 @@ async def public_live(websocket: WebSocket, token: str) -> None:
     watcher: asyncio.Task | None = None
     try:
         await websocket.accept()
-        await hub.join(plan_id, websocket, visible=visible, is_builder=bool(incl and can_edit))
+        await hub.join(  # Sicht-Zielgruppe (Missionsbau-/Zeusphasen); Bearbeiten regelt die Zielgruppe unten
+            plan_id, websocket, visible=visible, is_builder=incl, zeus_view=(aud == "zeus"),
+        )
         hub.set_who(websocket, uid, guest.label)
         await websocket.send_json({
             "type": "hello", "level": "viewer",
             "caps": {"place": can_edit, "move": can_edit or can_move, "delete": can_edit, "draw": can_edit},
-            "mission_builder": bool(incl and can_edit), "zeus": False,
+            "mission_builder": bool(aud == "builder" and can_edit), "zeus": bool(aud == "zeus" and can_edit),
+            "audience": aud,
             "peers": [p for p in hub.who(plan_id) if p["uid"] != uid],
         })
         await hub.broadcast(plan_id, {"type": "presence.join", "user": guest.label, "uid": uid})
@@ -438,7 +468,9 @@ async def public_live(websocket: WebSocket, token: str) -> None:
                 if not all(phase_ok(x) for x in payload_phases if isinstance(x, str) or x is None):
                     continue
                 caps = {"place": can_edit, "move": can_edit or can_move, "delete": can_edit, "draw": can_edit}
-                await _handle(websocket, plan_id, guest, caps, False, bool(incl and can_edit), False, msg)
+                # Nur der Phasentyp der Zielgruppe ist bearbeitbar; ein Link vergibt nie mehr (kein Zeus-/Admin-Recht)
+                perm = {"player_edit": aud != "zeus", "zeus_edit": aud == "zeus" and can_edit}
+                await _handle(websocket, plan_id, guest, caps, False, bool(aud == "builder" and can_edit), False, msg, perm)
             except WebSocketDisconnect:
                 raise
             except Exception as exc:  # noqa: BLE001  fehlerhafte Nachricht beendet die Verbindung nicht

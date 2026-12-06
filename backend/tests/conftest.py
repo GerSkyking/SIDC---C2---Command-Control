@@ -30,6 +30,18 @@ def _reset_ratelimits():
 
 
 @pytest.fixture
+def open_project_gate():
+    """Öffnet das Router-Gate ``projects.access`` (deps.require_project_access), damit die Tests der inneren Schichten
+    (Projektrollen, Missionsbau-Bereich, Plan-Rechte) auch mit reinen Mitgliedern laufen. Das Gate selbst prüft
+    ``test_access_gates.py`` ohne diesen Override."""
+    from app.deps import require_project_access
+
+    app.dependency_overrides[require_project_access] = lambda: None
+    yield
+    app.dependency_overrides.pop(require_project_access, None)
+
+
+@pytest.fixture
 def client():
     with TestClient(app) as c:
         yield c

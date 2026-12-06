@@ -9,7 +9,7 @@ import type { WsMessage } from "../ws";
 import type { Annot, Marker, PhaseT, PlanCtx, Stroke } from "./ctx";
 
 export function initLive(ctx: PlanCtx): void {
-  const { root, me, planId, markers, strokes, annots, images, placements, phases, caps, canZeus, peers } = ctx;
+  const { root, me, planId, markers, strokes, annots, images, placements, phases, caps, peers } = ctx;
   const { upsertPeer, playerPhases } = ctx.model;
   // ── WebSocket ──────────────────────────────────────────────────────────
   const socket = ctx.socket;
@@ -42,6 +42,20 @@ export function initLive(ctx: PlanCtx): void {
     switch (msg.type) {
       case "hello":
         Object.assign(caps, msg.caps);
+        {
+          // Rollen × Phasentyp für DIESEN Plan (Server: permissions.plane_allowed) übernehmen und Zeitstrahl neu zeichnen
+          const perm = msg.perm as { see_builder?: boolean; player_edit?: boolean; player_create?: boolean; zeus_view?: boolean; zeus_edit?: boolean } | undefined;
+          if (perm) {
+            const c = ctx.can;
+            c.viewBuilder = !!perm.see_builder;
+            c.viewZeus = !!perm.zeus_view;
+            c.editPlayer = !!perm.player_edit;
+            c.editZeus = !!perm.zeus_edit;
+            c.createPlayerPhase = !!perm.player_create;
+            c.editBuilder = !!msg.mission_builder;
+            ctx.ui.applyPhase();
+          }
+        }
         // Bereits Anwesende kommen im hello (Join-Nachrichten davor hat dieser Client nie gesehen)
         names.clear();
         for (const p of (msg.peers as { uid: string; user: string }[] | undefined) ?? []) if (p.uid !== me.id) names.set(p.uid, p.user);
@@ -166,7 +180,8 @@ export function initLive(ctx: PlanCtx): void {
     placements.clear();
     for (const p of (sn.image_placements ?? []) as ImagePlacement[]) placements.set(p.id, p);
     if (!phases.some((x) => x.id === ctx.currentPhaseId)) ctx.currentPhaseId = playerPhases()[0]?.id ?? "";
-    if (ctx.actAs === "zeus" && !canZeus) ctx.actAs = "player";
+    if (ctx.actAs === "zeus" && !ctx.can.viewZeus) ctx.actAs = "player";
+    if (ctx.actAs === "builder" && !ctx.can.viewBuilder) ctx.actAs = "player";
     ctx.ui.applyPhase();
     ctx.ui.refreshStrokes();
     ctx.ui.renderAnnots();

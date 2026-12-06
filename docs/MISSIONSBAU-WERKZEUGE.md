@@ -1,5 +1,10 @@
 # Missionsbau-Werkzeuge – Entwurf (Vorarbeit & Planung)
 
+> **Stand Rechte-Umbau (2026-12):** „Missionsbauer“ in diesem Dokument = Rolle **Missionsplanung** (Flag `is_mission_builder`).
+> Die neue Rolle **Missionsbau** (`is_builder_viewer`) sieht Missionsbauphasen nur lesend. Zeus sieht alle Missionsbauphasen samt
+> Notizen/pinken Sternen (nur lesen); die Einzelfreigabe für Zeus (`zeus_released`/`zeus_until`) ist ohne Wirkung. Details: `docs/RECHTE.md`.
+
+
 Ergänzt `docs/PROJEKTE.md`. Ziel: Story, Konzept und Absprachen so strukturieren, dass daraus später die Pläne entstehen –
 ohne zusätzliche Tools für Mod-Listen und Slotlisten (kommen aus anderen Werkzeugen).
 

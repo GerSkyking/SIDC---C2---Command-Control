@@ -409,6 +409,17 @@ def test_auth_r_007_techniker_und_karten_sind_getrennte_gruppen(cfg, oidc):
             assert (status_code != 403) is maps
 
 
+def test_auth_r_007_neue_rollen_spieler_hq_missionsbau_aus_gruppen(cfg, oidc):
+    """Rechte-Umbau: Spieler, HQ und Missionsbau (builder_viewer) sind an Gruppen anbindbar und gesperrt verwaltet."""
+    cfg(oidc_player_groups="spieler", oidc_hq_groups="hq", oidc_builder_viewer_groups="mbau")
+    expected = {"spieler": (True, False, False), "hq": (False, True, False), "mbau": (False, False, True)}
+    for group, flags in expected.items():
+        with TestClient(app) as c:
+            oidc.callback(c, sub=uuid.uuid4().hex, preferred_username=_name(group), groups=[group])
+            me = c.get("/auth/me").json()
+            assert (me["is_player"], me["is_hq"], me["is_builder_viewer"]) == flags
+
+
 def test_auth_r_008_abgleich_bei_jedem_login_setzt_genau_nach_gruppen(admin, cfg, oidc):
     cfg(**RIGHTS)
     uid, sub, name = _oidc_user(oidc, groups=["members", "bauer", "zeuse", "chefs"])

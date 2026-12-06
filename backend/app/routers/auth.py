@@ -207,6 +207,9 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
         "is_zeus": user.is_zeus,
         "is_technician": user.is_technician,
         "can_manage_maps": user.can_manage_maps,
+        "is_player": user.is_player,
+        "is_hq": user.is_hq,
+        "is_builder_viewer": user.is_builder_viewer,
         "is_active": user.is_active,
         "created_at": _iso(user.created_at),
         "ui_settings": user.ui_settings or {},
@@ -336,6 +339,7 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
 def _me(db: DbDep, user: User) -> MeOut:
     from ..permissions import (
         effective_map_manager, effective_mission_builder, effective_technician, effective_zeus, is_local_admin, is_staff,
+        permissions_of, roles_of,
     )
 
     return MeOut(
@@ -348,6 +352,11 @@ def _me(db: DbDep, user: User) -> MeOut:
         is_zeus=user.is_zeus,
         is_technician=user.is_technician,
         can_manage_maps=user.can_manage_maps,
+        is_player=user.is_player,
+        is_hq=user.is_hq,
+        is_builder_viewer=user.is_builder_viewer,
+        permissions=sorted(permissions_of(db, user)),
+        roles=sorted(roles_of(db, user)),
         is_staff=is_staff(db, user),
         is_technician_effective=effective_technician(db, user),
         can_manage_maps_effective=effective_map_manager(db, user),

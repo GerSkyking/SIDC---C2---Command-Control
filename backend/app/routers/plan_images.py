@@ -17,10 +17,10 @@ from starlette.concurrency import run_in_threadpool
 from ..config import get_settings
 from ..deps import CurrentUser, DbDep, require_plan_level
 from ..models import Plan, PlanImage
-from ..permissions import effective_mission_builder, effective_zeus
+from ..permissions import effective_mission_builder, effective_zeus, plane_allowed, sees_all_builder_phases
 from ..services.realtime import hub
 from .live import _author_of, _create_image, _image_out, _phase_is_builder
-from .plans import _builder_phase_ids, _released_builder_phase_ids, _zeus_released_phase_ids
+from .plans import _builder_phase_ids, _released_builder_phase_ids, _zeus_plane_phase_ids, _zeus_released_phase_ids
 
 router = APIRouter(prefix="/plans", tags=["plan-images"])
 _settings = get_settings()
@@ -79,7 +79,12 @@ def _sniff(raw: bytes) -> tuple[str, int, int] | None:
 
 
 def _builder_phase_forbidden(db, user, plan_id: str, pid: str) -> bool:
-    return not effective_mission_builder(db, user, _plan_project(db, plan_id)) and _phase_is_builder(plan_id, pid)
+    """Bild in diese Phase hochladen verboten? Missionsbauphasen: Missionsplanung; Spieler-/Zeusphasen: Rolle des Phasentyps."""
+    pj = _plan_project(db, plan_id)
+    if _phase_is_builder(plan_id, pid):
+        return not effective_mission_builder(db, user, pj)
+    plane = "zeus" if pid in _zeus_plane_phase_ids(db, plan_id) else "player"
+    return not plane_allowed(db, user, pj, plane, "edit")
 
 
 @router.post("/{plan_id}/images", status_code=status.HTTP_201_CREATED)
@@ -119,9 +124,17 @@ async def upload_image(
     except ValueError:  # phase_id gehört nicht zu diesem Plan
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültige Phase")
     await hub.broadcast(
-        plan.id, {"type": "image.upsert", "image": out}, builder_only=_phase_is_builder(plan.id, pid)
+        plan.id, {"type": "image.upsert", "image": out}, builder_only=_phase_is_builder(plan.id, pid),
+        zeus_plane=bool(pid) and pid in await run_in_threadpool(_zeus_ids, plan.id),
     )
     return out
+
+
+def _zeus_ids(plan_id: str) -> set[str]:
+    from ..db import SessionLocal
+
+    with SessionLocal() as db:
+        return _zeus_plane_phase_ids(db, plan_id)
 
 
 def _plan_project(db, plan_id: str) -> str | None:
@@ -130,11 +143,15 @@ def _plan_project(db, plan_id: str) -> str | None:
 
 def _hidden_phase_ids(db, user, plan_id: str) -> set[str]:
     """Missionsbau-Phasen, die dieser Nutzer nicht sehen darf (wie get_snapshot)."""
-    if effective_mission_builder(db, user, _plan_project(db, plan_id)):
-        return set()
+    pj = _plan_project(db, plan_id)
+    zeus_plane = _zeus_plane_phase_ids(db, plan_id)
+    if sees_all_builder_phases(db, user, pj):
+        return set() if plane_allowed(db, user, pj, "zeus", "view") else zeus_plane
     hide = _builder_phase_ids(db, plan_id) - _released_builder_phase_ids(db, plan_id)
     if effective_zeus(db, user):
         hide -= _zeus_released_phase_ids(db, plan_id)
+    if plane_allowed(db, user, pj, "zeus", "view"):
+        hide -= zeus_plane
     return hide
 
 

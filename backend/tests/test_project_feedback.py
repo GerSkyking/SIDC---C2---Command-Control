@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 
+pytestmark = pytest.mark.usefixtures("open_project_gate")
+
 PW = "pw-1234567890"
 _n = itertools.count(1)
 A32 = "a" * 32

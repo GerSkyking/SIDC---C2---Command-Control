@@ -43,7 +43,10 @@ from ..permissions import (
     effective_level,
     effective_mission_builder,
     effective_zeus,
-    is_staff,
+    effective_technician,
+    is_real_admin,
+    plane_allowed,
+    sees_all_builder_phases,
     project_role,
     rank,
 )
@@ -75,11 +78,17 @@ ViewerPlan = Annotated[Plan, Depends(require_plan_level("viewer"))]
 
 
 def _builder_phase_ids(db: Session, plan_id: str) -> set[str]:
+    """Für Nutzer ohne Missionsbau-Sicht verborgene Phasen: Missionsbau- UND Zeusphasen."""
     return set(
         db.scalars(
-            select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "builder")
+            select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane.in_(("builder", "zeus")))
         )
     )
+
+
+def _zeus_plane_phase_ids(db: Session, plan_id: str) -> set[str]:
+    """Phasen des Typs „zeus“ (Zeusphasen)."""
+    return set(db.scalars(select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "zeus")))
 
 
 def _released_builder_phase_ids(db: Session, plan_id: str) -> set[str]:
@@ -141,15 +150,17 @@ def _zeus_fields(a: Annotation) -> dict:
 
 def _snapshot(
     db: Session, plan: Plan, *, include_builder: bool = True, visible_builder_ids: set[str] | None = None,
-    zeus: bool = False,
+    zeus: bool = False, extra_hide: set[str] | None = None,
 ) -> dict:
     markers = list(db.scalars(select(Marker).where(Marker.plan_id == plan.id)))
     strokes = list(db.scalars(select(Stroke).where(Stroke.plan_id == plan.id)))
     anns = list(db.scalars(select(Annotation).where(Annotation.plan_id == plan.id)))
     imgs = list(db.scalars(select(PlanImage).where(PlanImage.plan_id == plan.id)))
     placements = list(db.scalars(select(ImagePlacement).where(ImagePlacement.plan_id == plan.id)))
+    hide: set[str] = set(extra_hide or ())  # immer verborgen (z. B. Zeusphasen für Nutzer ohne zeus_phase.view)
     if not include_builder:
-        hide = _builder_phase_ids(db, plan.id) - (visible_builder_ids or set())
+        hide = hide | (_builder_phase_ids(db, plan.id) - (visible_builder_ids or set()))
+    if hide:
         markers = [m for m in markers if m.phase_id not in hide]
         strokes = [s for s in strokes if s.phase_id not in hide]
         t_now = now()
@@ -159,11 +170,11 @@ def _snapshot(
     mdicts = [_marker_dict(m) for m in markers]
     sdicts = [_stroke_dict(s) for s in strokes]
     adicts = [_annotation_dict(a) for a in anns]
-    if not include_builder:  # verborgene Zusatz-Phasen nicht verraten
+    if hide:  # verborgene Zusatz-Phasen nicht verraten
         for d in mdicts + sdicts + adicts:
             d["extra_phase_ids"] = [x for x in d["extra_phase_ids"] if x not in hide]
     pdicts = [_placement_dict(p) for p in placements]
-    if not include_builder:
+    if hide:
         for d in pdicts:
             d["extra_phase_ids"] = [x for x in d["extra_phase_ids"] if x not in hide]
     return {
@@ -312,7 +323,7 @@ def list_trash(user: CurrentUser, db: DbDep) -> list[PlanListItem]:
 
 
 def _may_restore(db, user, plan: Plan) -> bool:
-    if is_staff(db, user) or plan.deleted_by == user.id:
+    if is_real_admin(db, user) or effective_technician(db, user) or plan.deleted_by == user.id:
         return True
     # Altbestand ohne Löscher (vor Einführung von deleted_by): wie bisher nur Owner
     return plan.deleted_by is None and rank(effective_level(db, user, plan)) >= rank("owner")
@@ -480,7 +491,7 @@ def _require_folder_manage(db: Session, user, f: PlanFolder) -> None:
     if f.project_id:
         _require_project_editor(db, user, f.project_id)
         return
-    if user.is_admin or (f.created_by is not None and f.created_by == user.id):
+    if is_real_admin(db, user) or (f.created_by is not None and f.created_by == user.id):
         return
     if f.created_by is None and can_create_plans(db, user):
         return
@@ -613,6 +624,8 @@ def get_thumbnail(plan: ViewerPlan) -> Response:
 @router.get("/{plan_id}/snapshot")
 def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
     builder = effective_mission_builder(db, user, plan.project_id)
+    see_builder = sees_all_builder_phases(db, user, plan.project_id)  # Missionsplanung ODER Missionsbau (nur ansehen)
+    see_zeus_plane = plane_allowed(db, user, plan.project_id, "zeus", "view")
     phase_rows = list(db.scalars(select(Phase).where(Phase.plan_id == plan.id).order_by(Phase.ordering)))
     if not phase_rows:  # Altbestand: fehlende Standard-Phase nachziehen
         base = Phase(plan_id=plan.id, name="Base", ordering=0, locked=True)
@@ -629,19 +642,27 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
             )
         )
     released = _released_builder_phase_ids(db, plan.id)
-    zeus = (not builder) and effective_zeus(db, user)
+    zeus = (not see_builder) and effective_zeus(db, user)
     if zeus:
         released = released | _zeus_released_phase_ids(db, plan.id)
+    if see_zeus_plane:  # Zeusphasen sind für zeus_phase.view-Inhaber sichtbar (auch ohne Missionsbau-Sicht)
+        released = released | _zeus_plane_phase_ids(db, plan.id)
     phases = [
         p for p in phase_rows
-        if builder or (p.plane or "player") == "player" or p.id in released
+        if (p.plane or "player") == "zeus"
+        and see_zeus_plane
+        or (p.plane or "player") != "zeus"
+        and (see_builder or (p.plane or "player") == "player" or p.id in released)
     ]
     layers = db.scalars(select(Layer).where(Layer.plan_id == plan.id).order_by(Layer.ordering))
     from ..models import Map
 
     mp = db.get(Map, plan.map_id)
-    snap = _snapshot(db, plan, include_builder=builder, visible_builder_ids=released, zeus=zeus)
-    if builder or zeus:  # Einzelfreigabe je Karten-Notiz (nicht Teil von _snapshot: der Output wird auch geklont)
+    snap = _snapshot(
+        db, plan, include_builder=see_builder, visible_builder_ids=released, zeus=zeus,
+        extra_hide=set() if see_zeus_plane else _zeus_plane_phase_ids(db, plan.id),
+    )
+    if see_builder or zeus:  # Einzelfreigabe je Karten-Notiz (nicht Teil von _snapshot: der Output wird auch geklont)
         rel = {a.id: a for a in db.scalars(select(Annotation).where(Annotation.plan_id == plan.id))}
         for d in snap["annotations"]:
             a = rel.get(d["id"])
@@ -844,24 +865,56 @@ def _ensure_builder_pairs(db: Session, plan_id: str) -> None:
         db.commit()
 
 
+def _require_phase_edit(db: Session, user, plan: Plan, p: Phase) -> None:
+    """Phase ändern/löschen: Rolle des Phasentyps (zusätzlich zur Plan-ACL, die der Dependency-Gate prüft)."""
+    plane = p.plane or "player"
+    if plane == "builder":
+        ok = effective_mission_builder(db, user, plan.project_id)  # wie bisher: Missionsplanung (auch Projekt-Planer)
+    else:
+        ok = plane_allowed(db, user, plan.project_id, plane, "edit")
+    if not ok:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Keine Berechtigung: {plane}-Phasen")
+
+
 @router.get("/{plan_id}/phases")
 def list_phases(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
     builder = effective_mission_builder(db, user, plan.project_id)
+    see_builder = sees_all_builder_phases(db, user, plan.project_id)
     if builder:
         _ensure_builder_pairs(db, plan.id)
     q = select(Phase).where(Phase.plan_id == plan.id).order_by(Phase.ordering, Phase.sub_ordering)
-    if not builder:
+    if not see_builder:
         released = _released_builder_phase_ids(db, plan.id)
         if effective_zeus(db, user):
             released = released | _zeus_released_phase_ids(db, plan.id)
+        if plane_allowed(db, user, plan.project_id, "zeus", "view"):  # Zeusphasen: eigene Sichtbarkeit
+            released = released | _zeus_plane_phase_ids(db, plan.id)
         cond = Phase.plane == "player"
         q = q.where(cond | Phase.id.in_(released) if released else cond)
+    if not plane_allowed(db, user, plan.project_id, "zeus", "view"):
+        q = q.where(Phase.plane != "zeus")
     return [_phase_out(p) for p in db.scalars(q)]
 
 
 @router.post("/{plan_id}/phases", status_code=status.HTTP_201_CREATED)
 def create_phase(body: PhaseBody, plan: EditorPlan, user: CurrentUser, db: DbDep) -> dict:
     name = (body.name or "").strip() or "Phase"
+
+    # Zeusphase (parallel zur Spielerphase): nur mit zeus_phase.edit
+    if body.plane == "zeus":
+        if not plane_allowed(db, user, plan.project_id, "zeus", "edit"):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung: Zeusphasen")
+        parent = db.get(Phase, body.parent_id) if body.parent_id else None
+        if parent is None or parent.plan_id != plan.id or parent.plane != "player":
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Spieler-Phase nicht gefunden")
+        nsub = db.scalar(
+            select(func.coalesce(func.max(Phase.sub_ordering), -1)).where(Phase.parent_id == parent.id, Phase.plane == "zeus")
+        )
+        p = Phase(plan_id=plan.id, name=name, ordering=parent.ordering, plane="zeus",
+                  parent_id=parent.id, sub_ordering=int(nsub) + 1)
+        db.add(p)
+        db.commit()
+        return _phase_out(p)
 
     # Missionsbau-Zwischenphase (1.1, 1.2 …) unter einer Spieler-Phase
     if body.plane == "builder" and body.parent_id:
@@ -879,7 +932,9 @@ def create_phase(body: PhaseBody, plan: EditorPlan, user: CurrentUser, db: DbDep
         db.commit()
         return _phase_out(p)
 
-    # normale Spieler-Phase + automatisch gepaarte Builder-Phase
+    # normale Spieler-Phase + automatisch gepaarte Builder-Phase: nur mit player_phase.create (HQ, Missionsplanung)
+    if not plane_allowed(db, user, plan.project_id, "player", "create"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung: Spielerphasen erstellen")
     nxt = db.scalar(
         select(func.coalesce(func.max(Phase.ordering), -1)).where(Phase.plan_id == plan.id)
     )
@@ -896,8 +951,7 @@ def patch_phase(phase_id: str, body: PhaseBody, plan: EditorPlan, user: CurrentU
     p = db.get(Phase, phase_id)
     if p is None or p.plan_id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if p.plane == "builder" and not effective_mission_builder(db, user, plan.project_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    _require_phase_edit(db, user, plan, p)
     if body.name is not None and body.name.strip():
         p.name = body.name.strip()
     if body.ordering is not None:
@@ -940,8 +994,7 @@ def delete_phase(phase_id: str, plan: EditorPlan, user: CurrentUser, db: DbDep) 
     p = db.get(Phase, phase_id)
     if p is None or p.plan_id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if p.plane == "builder" and not effective_mission_builder(db, user, plan.project_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN)
+    _require_phase_edit(db, user, plan, p)
     if p.locked:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Phase ist gesperrt und kann nicht gelöscht werden")
     if p.role == NOTES_ROLE:
@@ -952,7 +1005,7 @@ def delete_phase(phase_id: str, plan: EditorPlan, user: CurrentUser, db: DbDep) 
     if p.plane == "player":  # Spieler-Phase löschen → alle Builder-Kinder mit
         victims += list(db.scalars(select(Phase.id).where(Phase.parent_id == p.id)))
     builder_victims = set(db.scalars(
-        select(Phase.id).where(Phase.id.in_(victims), Phase.plane == "builder")
+        select(Phase.id).where(Phase.id.in_(victims), Phase.plane.in_(("builder", "zeus")))
     ))
     for vid in victims:
         if vid in builder_victims:
@@ -1036,6 +1089,7 @@ def put_acl(
 def _share_out(s) -> dict:
     return {
         "token": s.token, "label": s.label, "revoked": s.revoked,
+        "audience": s.audience or "player",
         "include_builder": s.include_builder,
         "can_point": s.can_point, "can_edit": s.can_edit, "can_move": s.can_move,
         "phase_ids": list(s.phase_ids or []),
@@ -1046,22 +1100,42 @@ def _share_out(s) -> dict:
     }
 
 
-def _apply_share_body(s, body: dict, *, is_mb: bool) -> None:
+_SHARE_PERM = {"player": "sharing.player.create", "builder": "sharing.builder.create", "zeus": "sharing.zeus.create"}
+
+
+def _require_share_perm(db: Session, user, plan: Plan, audience: str) -> None:
+    """Freigabelink einer Zielgruppe anlegen/ändern: Rolle (sharing.<ziel>.create) zusätzlich zum Plan-Owner."""
+    from ..permissions import permissions_in_project
+
+    if _SHARE_PERM[audience] not in permissions_in_project(db, user, plan.project_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Keine Berechtigung: Freigabelinks ({audience})")
+
+
+def _apply_share_body(s, body: dict) -> str:
+    """Link-Eigenschaften setzen; gibt die (neue) Zielgruppe zurück. Rechte prüft der Aufrufer."""
     from datetime import datetime as _dt
 
     fs = body if isinstance(body, dict) else {}
     if "label" in fs:
         s.label = str(fs.get("label") or "")[:128]
-    if "include_builder" in fs:
-        s.include_builder = bool(fs.get("include_builder")) and is_mb
+    # Zielgruppe; alte Clients senden nur include_builder=true → Zielgruppe Missionsbau
+    if "audience" in fs:
+        aud = str(fs.get("audience") or "")
+        if aud not in _SHARE_PERM:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültige Zielgruppe")
+        s.audience = aud
+    elif fs.get("include_builder") and (s.audience or "player") == "player":
+        s.audience = "builder"
+    elif "include_builder" in fs and not fs.get("include_builder") and s.audience == "builder":
+        s.audience = "player"
+    s.audience = s.audience or "player"
+    s.include_builder = s.audience in ("builder", "zeus")  # sieht die Missionsbau-Phasen
     for k in ("can_point", "can_edit", "can_move"):
         if k in fs:
             setattr(s, k, bool(fs.get(k)))
-    # Rechte eines Links: Lesen (nichts) < Bearbeiten (zeigen, verschieben, anlegen, ändern, löschen) < Missionsbau
-    # (zusätzlich Missionsbau-Phasen). Zeigen/Verschieben sind keine eigenen Rechte mehr.
+    # Rechte eines Links: Lesen (nichts) < Bearbeiten (zeigen, verschieben, anlegen, ändern, löschen).
+    # Bearbeitbar ist nur der Phasentyp der Zielgruppe (Spieler / Spieler+Missionsbau / Zeus).
     s.can_point = s.can_move = bool(s.can_edit)
-    if not s.can_edit:
-        s.include_builder = False
     if "phase_ids" in fs:
         v = fs.get("phase_ids")
         s.phase_ids = [str(x) for x in v] if isinstance(v, list) else []
@@ -1075,13 +1149,20 @@ def _apply_share_body(s, body: dict, *, is_mb: bool) -> None:
         from ..models import now
         d = fs.get("expires_days")
         s.expires_at = now() + timedelta(days=int(d)) if isinstance(d, (int, float)) and d > 0 else None
+    return s.audience
 
 
 @router.get("/{plan_id}/shares")
-def list_shares(plan: OwnerPlan, db: DbDep) -> list[dict]:
+def list_shares(plan: OwnerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
+    """Nur Zielgruppen, für die der Nutzer Links verwalten darf (die Tokens sind Zugangsdaten)."""
     from ..models import PublicShare
+    from ..permissions import permissions_in_project
 
-    return [_share_out(s) for s in db.scalars(select(PublicShare).where(PublicShare.plan_id == plan.id))]
+    perms = permissions_in_project(db, user, plan.project_id)
+    return [
+        _share_out(s) for s in db.scalars(select(PublicShare).where(PublicShare.plan_id == plan.id))
+        if _SHARE_PERM[s.audience or "player"] in perms
+    ]
 
 
 @router.post("/{plan_id}/shares", status_code=status.HTTP_201_CREATED)
@@ -1098,11 +1179,11 @@ def create_share(
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Zu viele Links erstellt, kurz warten")
 
     s = PublicShare(token=secrets.token_urlsafe(24), plan_id=plan.id, created_by=user.id)
-    _apply_share_body(s, body, is_mb=effective_mission_builder(db, user, plan.project_id))
+    _require_share_perm(db, user, plan, _apply_share_body(s, body))
     db.add(s)
     db.commit()
     audit.record(db, "plan.share.create", user_id=user.id, target_type="plan", target_id=plan.id,
-                 request=request)
+                 request=request, audience=s.audience)
     return _share_out(s)
 
 
@@ -1115,15 +1196,17 @@ def patch_share(
     s = db.get(PublicShare, token)
     if s is None or s.plan_id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    _apply_share_body(s, body, is_mb=effective_mission_builder(db, user, plan.project_id))
+    _require_share_perm(db, user, plan, s.audience or "player")  # bestehende Zielgruppe verwalten
+    _require_share_perm(db, user, plan, _apply_share_body(s, body))  # … und neue Zielgruppe vergeben
     db.commit()
     audit.record(db, "plan.share.update", user_id=user.id, target_type="plan", target_id=plan.id,
-                 request=request)
+                 request=request, audience=s.audience)
     return _share_out(s)
 
 
 @router.delete("/{plan_id}/shares/{token}")
 def revoke_share(token: str, request: Request, plan: OwnerPlan, user: CurrentUser, db: DbDep) -> dict:
+    """Widerrufen darf jeder Plan-Owner (nimmt Zugriff weg, vergibt nichts)."""
     from ..models import PublicShare
 
     s = db.get(PublicShare, token)
@@ -1163,6 +1246,9 @@ def clone_plan(
     skip_ids: set[str] = set()
     if not effective_mission_builder(db, user, plan.project_id):
         skip_ids = {p.id for p in src_phases if p.plane == "builder"}
+    if not plane_allowed(db, user, plan.project_id, "zeus", "view"):  # Zeusphasen nur für zeus_phase.view
+        skip_ids |= {p.id for p in src_phases if p.plane == "zeus"}
+    if skip_ids:
         src_phases = [p for p in src_phases if p.id not in skip_ids]
     # Spieler-Phasen zuerst klonen, damit die parent_id der Builder-Phasen gemappt werden kann
     for p in sorted(src_phases, key=lambda x: 0 if (x.plane or "player") == "player" else 1):
@@ -1279,6 +1365,8 @@ def copy_phase_content(
         if dst is None or dst.plan_id != target.id:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Zielphase nicht gefunden")
     else:
+        if not plane_allowed(db, user, target.project_id, "player", "create"):  # legt eine Spielerphase an
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung: Spielerphasen erstellen")
         name = (body.new_phase_name or "").strip() or src.name
         nxt = db.scalar(select(func.coalesce(func.max(Phase.ordering), -1)).where(Phase.plan_id == target.id))
         pp = Phase(plan_id=target.id, name=name, ordering=int(nxt) + 1)

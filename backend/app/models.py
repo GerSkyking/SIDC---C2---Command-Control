@@ -45,6 +45,11 @@ class User(Base):
     is_technician: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Karten importieren/aktualisieren/löschen, ohne Admin zu sein
     can_manage_maps: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Rollenmodell-Umbau (Userrights.md): Spieler / HQ / Missionsbau (nur ansehen). Zeus = is_zeus,
+    # Missionsplanung = is_mission_builder (Spalte aus Kompatibilitätsgründen unverändert).
+    is_player: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    is_hq: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_builder_viewer: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # True = der Abgleich beim OIDC-Login hat das Konto deaktiviert (Zugangsgruppe fehlte) und darf
     # es wieder aktivieren. Ein Admin, der "aktiv" von Hand setzt, löscht die Markierung (AUTH-R-009).
@@ -104,6 +109,11 @@ class Group(Base):
     is_zeus: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_technician: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     can_manage_maps: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Rollenmodell-Umbau (Userrights.md): Spieler / HQ / Missionsbau (nur ansehen). Zeus = is_zeus,
+    # Missionsplanung = is_mission_builder (Spalte aus Kompatibilitätsgründen unverändert).
+    is_player: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_hq: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    is_builder_viewer: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Systemgruppe ("public"): enthält implizit jeden Nutzer; nicht umbenenn-/löschbar, ohne Rechte
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -468,7 +478,10 @@ class PublicShare(Base):
     plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     label: Mapped[str] = mapped_column(String(128), default="")
-    include_builder: Mapped[bool] = mapped_column(Boolean, default=False)  # Missionsbau-Phasen mit freigeben
+    include_builder: Mapped[bool] = mapped_column(Boolean, default=False)  # sieht Missionsbau-Phasen (audience builder/zeus)
+    # Zielgruppe des Links (Userrights.md): 'player' | 'builder' | 'zeus'. Bestimmt sichtbare Phasentypen und
+    # — mit can_edit — den einzigen bearbeitbaren Phasentyp. Ein Link vergibt nie Konto-/Adminrechte.
+    audience: Mapped[str] = mapped_column(String(8), default="player", server_default="player")
     # Rechte je Link
     can_point: Mapped[bool] = mapped_column(Boolean, default=True)   # zeigen (Cursor)
     can_edit: Mapped[bool] = mapped_column(Boolean, default=False)   # anlegen/ändern/löschen

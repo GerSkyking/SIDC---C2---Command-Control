@@ -213,13 +213,14 @@ export function renderPlanTree(
     });
   };
 
+  // Freigabelinks: nur Missionsplanung/Real Admin (sharing.*.create) — der Server prüft dasselbe
   const accessActions = action(t("rb.permissions"), "users", "data-permissions") +
-    action(t("rb.share"), "link", "data-sharing");
+    (opts.isMissionBuilder ? action(t("rb.share"), "link", "data-sharing") : "");
   const wirePlanAccess = (row: HTMLElement, plan: PlanItem) => {
     const trigger = row.querySelector<HTMLButtonElement>(".tree-more");
     for (const mode of ["permissions", "sharing"] as const) {
       row.querySelector(`[data-${mode}]`)?.addEventListener("click", () => {
-        void openAclEditor(plan.id, plan.name, mode, () => trigger?.focus({ preventScroll: true }), opts.isMissionBuilder)
+        void openAclEditor(plan.id, plan.name, mode, () => trigger?.focus({ preventScroll: true }))
           .catch(toastError);
       });
     }

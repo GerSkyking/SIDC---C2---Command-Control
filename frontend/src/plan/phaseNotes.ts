@@ -176,13 +176,12 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
     const fixed = !!(ph.start_at || ph.end_at);
     nName.textContent = `${isNotesPhase(ph) ? "⚑ " : ""}${ph.name}`;
-    const plane = (ph.plane ?? "player") === "builder" ? t("mb.builder") : t("mb.player");
+    const plane = ph.plane === "builder" ? t("mb.builder") : ph.plane === "zeus" ? t("mb.zeus") : t("mb.player");
     nMeta.innerHTML =
       `<span>${esc(plane)}</span>` +
       (range ? `<span class="np-time">${icon("clock", 13)} ${range}</span>` : "") +
       (isNotesPhase(ph) ? "" : `<span title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
-      (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "") +
-      (ph.plane === "builder" && ph.zeus_released ? `<span class="np-tag">${icon("check", 12)} Zeus</span>` : "");
+      (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "");
   };
   ctx.ui.repaintNotesTimes = () => {
     if (!notesWin.hidden) renderNotesTimes();
@@ -214,8 +213,9 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const ph = phases.find((p) => p.id === notesTabId) ?? phases[0];
     if (!ph) return;
     notesTabId = ph.id;
-    const playerP = phases.filter((p) => (p.plane ?? "player") !== "builder");
-    const builderP = phases.filter((p) => (p.plane ?? "player") === "builder" && !isNotesPhase(p));
+    const playerP = phases.filter((p) => (p.plane ?? "player") === "player");
+    const builderP = phases.filter((p) => p.plane === "builder" && !isNotesPhase(p));
+    const zeusP = phases.filter((p) => p.plane === "zeus");
     const spans = ctx.ui.computeSpans();
     const row = (p: (typeof phases)[number]) => {
       const on = p.id === notesTabId;
@@ -229,7 +229,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     };
     const grp = (label: string, list: typeof phases) =>
       `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span></div><div class="nr-list">${list.map(row).join("")}</div></div>`;
-    nRail.innerHTML = grp(t("mb.player"), playerP) + (builderP.length ? grp(t("mb.builder"), builderP) : "");
+    nRail.innerHTML = grp(t("mb.player"), playerP) + (builderP.length ? grp(t("mb.builder"), builderP) : "") + (zeusP.length ? grp(t("mb.zeus"), zeusP) : "");
     nRail.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();

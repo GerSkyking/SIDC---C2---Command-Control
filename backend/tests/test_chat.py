@@ -4,6 +4,9 @@ import itertools
 from fastapi.testclient import TestClient
 
 from app.main import app
+import pytest
+
+pytestmark = pytest.mark.usefixtures("open_project_gate")
 
 PW = "pw-1234567890"
 _n = itertools.count(1)

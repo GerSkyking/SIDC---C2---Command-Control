@@ -17,11 +17,12 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
   const me = await api.me().catch(() => null);
   if (location.hash !== route) return;
   const staff = !!me && navAdmin(me).isStaff;
-  const fullAdmin = me?.role === "admin";
+  const fullAdmin = !!me && navAdmin(me).canLog; // Log: admin.logs
+  const canStorage = !!me && navAdmin(me).canStorage; // Speicher: admin.storage
   const canGrant = !!me?.can_grant_rights;
   const canMaps = !!me?.can_manage_maps_effective; // Admin oder Recht „Karten verwalten“ — Techniker allein nicht
   // Ansichten je Rolle: Benutzer/Speicher = Staff, Log = Admin, Konfiguration (Karten) = Kartenverwalter
-  if ((section === "users" || section === "storage") && !staff) section = "config";
+  if ((section === "users" && !staff) || (section === "storage" && !canStorage)) section = "config";
   if (section === "log" && !fullAdmin) section = staff ? "users" : "config";
   const shell = (body: string, title: string) => `
    <div class="shell workspace-shell">

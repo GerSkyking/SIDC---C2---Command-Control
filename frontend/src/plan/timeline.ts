@@ -9,9 +9,9 @@ import { esc0, fmtInput, parseNaive } from "./geo";
 import { openPhaseEdit } from "./phaseEdit";
 
 export function initTimeline(ctx: PlanCtx): void {
-  const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, isMB, canZeus, sig } = ctx;
+  const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, sig } = ctx;
   const canEdit = ctx.canEdit && !ctx.pub; // Phasen anlegen/ändern gehört nicht zu öffentlichen Links
-  const { playerPhases, builderChildren, zeusChildren, zeusOpen, activePlayerId, isNotesPhase, hk } = ctx.model;
+  const { playerPhases, builderChildren, zeusChildren, activePlayerId, isNotesPhase, hk, canEditPlane } = ctx.model;
   const dtgInput = root.querySelector<HTMLInputElement>("#dtg")!;
   dtgInput.title = t("phase.hHour");
   {
@@ -90,12 +90,13 @@ export function initTimeline(ctx: PlanCtx): void {
       cursor = sp.e;
     }
     const byParent = new Map<string, PhaseT[]>();
-    for (const b of phases.filter((p) => p.plane === "builder")) {
-      const k = b.parent_id ?? "";
+    // Missionsbau- und Zeusphasen hängen je Typ an ihrer Spielerphase (eigene Reihenfolge je Typ)
+    for (const b of phases.filter((p) => p.plane === "builder" || p.plane === "zeus")) {
+      const k = `${b.plane}|${b.parent_id ?? ""}`;
       (byParent.get(k) ?? byParent.set(k, []).get(k)!).push(b);
     }
-    for (const [pid, subs] of byParent) {
-      const parent = out.get(pid);
+    for (const [key, subs] of byParent) {
+      const parent = out.get(key.slice(key.indexOf("|") + 1));
       subs.sort((a, b) => (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0));
       let bc = parent ? parent.s : H;
       for (const b of subs) {
@@ -249,7 +250,7 @@ export function initTimeline(ctx: PlanCtx): void {
     if (!name) return;
     const p = await api.createPhase(planId, name);
     addLocalPhase(p as PhaseT);
-    if (isMB) {
+    if (ctx.can.viewBuilder) {
       // die server-seitig gepaarte Builder-Phase nachladen
       for (const ph of await api.planPhases(planId))
         if (!phases.some((x) => x.id === ph.id)) addLocalPhase(ph as PhaseT);
@@ -266,6 +267,16 @@ export function initTimeline(ctx: PlanCtx): void {
     });
     if (!name) return;
     const p = await api.createPhase(planId, name, { plane: "builder", parent_id: parentId });
+    addLocalPhase(p as PhaseT);
+    selectPhase(p.id);
+  }
+
+  // Neue Zeusphase unter parentId (Spielerphase) — nur mit zeus_phase.edit (Server prüft)
+  async function addZeusPhase(parentId: string): Promise<void> {
+    if (!parentId) return;
+    const name = await promptDialog(t("zeus.phaseName"), { value: `Z${zeusChildren(parentId).length + 1}` });
+    if (!name) return;
+    const p = await api.createPhase(planId, name, { plane: "zeus", parent_id: parentId });
     addLocalPhase(p as PhaseT);
     selectPhase(p.id);
   }
@@ -319,8 +330,10 @@ export function initTimeline(ctx: PlanCtx): void {
 
     const players = phases.filter((p) => (p.plane ?? "player") === "player").map((p) => p.id);
     // Missionsbau-Notizen sind ein Layer, keine Phase: nicht im Zeitstrahl
+    // Untere Spur: Missionsbauphasen (Ansicht Missionsbau/Spieler) bzw. Zeusphasen (Ansicht Zeus)
+    const lowerPlane: "builder" | "zeus" = ctx.actAs === "zeus" ? "zeus" : "builder";
     const builders = phases
-      .filter((p) => p.plane === "builder" && !isNotesPhase(p) && (ctx.actAs !== "zeus" || zeusOpen(p.id)))
+      .filter((p) => p.plane === lowerPlane && !isNotesPhase(p))
       .map((p) => p.id);
     const rowP = assignRows(players, spans);
     const rowB = assignRows(builders, spans);
@@ -336,7 +349,8 @@ export function initTimeline(ctx: PlanCtx): void {
       );
       gridLines.push(`<div class="tl-gridline" style="left:${xOf(t)}px"></div>`);
     }
-    const bar = (id: string, plane: "player" | "builder", row: number): string => {
+    const bar = (id: string, plane: "player" | "builder" | "zeus", row: number): string => {
+      const editable = canEdit && canEditPlane(plane);
       const sp = spans.get(id)!;
       const p = phases.find((x) => x.id === id)!;
       const explicit = !!(p.start_at || p.end_at);
@@ -349,15 +363,14 @@ export function initTimeline(ctx: PlanCtx): void {
         `<div class="tl-bar ${id === ctx.currentPhaseId ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
         `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
-${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
-        (canEdit && (plane === "player" || isMB) && !fixedRole ? `<span class="tl-edge tl-edge-l" data-edge="l" data-id="${id}" title="${t("tip.tl.edgeL")}"></span>` : "") +
+${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
+        (editable && !fixedRole ? `<span class="tl-edge tl-edge-l" data-edge="l" data-id="${id}" title="${t("tip.tl.edgeL")}"></span>` : "") +
         (p.locked ? `<span class="tl-lock" title="${t("phase.lockedHint")}">${icon("lock", 10)}</span>` : "") +
         `<span class="tl-bar-name">${fixedRole ? "⚑ " : ""}${esc0(p.name)}</span>` +
-        (plane === "builder" && isMB && zeusOpen(id) ? `<span class="tl-zeus" title="${t("zeus.badge")}">Z</span>` : fixedRole && isMB ? `<span class="tl-zeus tl-zeus-off" title="${t("zeus.statusOff")}">Z</span>` : "") +
-        (canEdit && (plane === "player" || isMB) && !fixedRole
+        (editable && !fixedRole
           ? `<button type="button" class="tl-editbtn" data-edit="${id}" title="${t("phase.editTitle")}" aria-label="${t("phase.editTitle")}">${icon("edit", 13)}</button>`
           : "") +
-        (canEdit && (plane === "player" || isMB) && !fixedRole
+        (editable && !fixedRole
           ? (p.locked
               ? ""
               : `<button type="button" class="tl-del" data-del="${id}" title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 13)}</button>`) +
@@ -370,24 +383,24 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     // Phasen-Auswahl im Start-Band, auf dem Handy statt des Zeitstrahls.
     // Nur die Phasen der gewählten Ebene: Spieler = obere Spur, Missionsbau = untere Spur, Zeus = beides (freigegeben).
     // Die Ebene wählt die Spur, die Auswahl den Abschnitt darin. Die aktuelle Phase bleibt immer wählbar.
-    const laneIds = ctx.actAs === "builder" ? builders : ctx.actAs === "zeus" ? [...players, ...builders] : players;
+    const laneIds = ctx.actAs === "player" ? players : builders;
     const selIds = laneIds.includes(ctx.currentPhaseId) || !phases.some((x) => x.id === ctx.currentPhaseId) ? laneIds : [ctx.currentPhaseId, ...laneIds];
     const phaseSel =
       `<select class="tl-phasesel" title="${t("phase.heading")}" aria-label="${t("phase.heading")}">` +
       selIds
         .map((id) => {
           const p = phases.find((x) => x.id === id)!;
-          const flag = ctx.actAs === "zeus" && p.plane === "builder" ? "⚑ " : "";
+          const flag = "";
           return `<option value="${id}" ${id === ctx.currentPhaseId ? "selected" : ""}>${flag}${esc0(p.name)}</option>`;
         })
         .join("") +
       `</select>`;
     const planeSeg =
-      isMB || canZeus
+      ctx.can.viewBuilder || ctx.can.viewZeus
         ? `<span class="segmented mb-actas" role="group" aria-label="${t("mb.actAs")}">` +
           `<button class="seg-btn ${ctx.actAs === "player" ? "active" : ""}" data-as="player" title="${t("tip.actAs.player")}">${t("mb.player")}</button>` +
-          (isMB ? `<button class="seg-btn ${ctx.actAs === "builder" ? "active" : ""}" data-as="builder" title="${t("tip.actAs.builder")}">${t("mb.builder")}</button>` : "") +
-          (canZeus ? `<button class="seg-btn ${ctx.actAs === "zeus" ? "active" : ""}" data-as="zeus" title="${t("tip.actAs.zeus")}">${t("mb.zeus")}</button>` : "") +
+          (ctx.can.viewBuilder ? `<button class="seg-btn ${ctx.actAs === "builder" ? "active" : ""}" data-as="builder" title="${t("tip.actAs.builder")}">${t("mb.builder")}</button>` : "") +
+          (ctx.can.viewZeus ? `<button class="seg-btn ${ctx.actAs === "zeus" ? "active" : ""}" data-as="zeus" title="${t("tip.actAs.zeus")}">${t("mb.zeus")}</button>` : "") +
           `</span>`
         : "";
     const rbBig = (id: string, ic: string, label: string, title: string) =>
@@ -401,13 +414,13 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     planeSlot?.closest<HTMLElement>(".rb-grp")?.toggleAttribute("hidden", !planeSeg);
     slot("rb-phases-ctl",
       `<div class="tl-mobsel">${phaseSel}</div>` +
-      (canEdit ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
-      (isMB && !ctx.pub ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
+      (canEdit && ctx.can.createPlayerPhase ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
+      (ctx.isMB && !ctx.pub ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
       rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")));
     slot("rb-opacity",
       `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
       `<span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></span></label>` +
-      (isMB
+      (ctx.can.viewBuilder || ctx.can.viewZeus
         ? `<label class="rb-slider" title="${t("mb.crossOpacityHint")}"><span>${t("mb.crossOpacity")}</span>` +
           `<span class="rb-slider-row"><input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></span></label>`
         : ""));
@@ -415,8 +428,8 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     const zoomInHint = t("tl.zoomIn");
     const playerHeight = laneH(maxRow(rowP));
     const builderHeight = laneH(maxRow(rowB));
-    const lowerLayer = ctx.actAs === "zeus" ? "zeus" : "builder";
-    const showLowerLane = isMB || ctx.actAs === "zeus";
+    const lowerLayer = lowerPlane;
+    const showLowerLane = lowerPlane === "zeus" ? ctx.can.viewZeus : ctx.can.viewBuilder;
     const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number) =>
       `<span class="tl-layer-label tl-layer-${position}" data-layer="${layer}" style="height:${height}px" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
     timelineEl.innerHTML =
@@ -431,16 +444,18 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       `<div class="tl-ruler">${ticks.join("")}</div>` +
       (showLowerLane
         ? `<div class="tl-lane tl-builder" data-layer="${lowerLayer}" style="height:${builderHeight}px">` +
-          builders.map((id) => bar(id, "builder", rowB.get(id) ?? 0)).join("") +
+          builders.map((id) => bar(id, lowerPlane, rowB.get(id) ?? 0)).join("") +
           `</div>`
         : "") +
       `</div></div>` +
       `<div class="tl-actions"><div class="tl-zoom" role="group" aria-label="${t("rb.g.timeline")}">` +
       `<button type="button" id="tl-zout" title="${zoomOutHint}" aria-label="${zoomOutHint}">${icon("zoomOut", 14)}</button>` +
       `<button type="button" id="tl-zin" title="${zoomInHint}" aria-label="${zoomInHint}">${icon("zoomIn", 14)}</button></div>` +
-      (canEdit ? `<button id="player-add" class="tl-subadd" title="${t("phase.add")}" aria-label="${t("phase.add")}">+</button>` : "") +
+      (canEdit && ctx.can.createPlayerPhase ? `<button id="player-add" class="tl-subadd" title="${t("phase.add")}" aria-label="${t("phase.add")}">+</button>` : "") +
       `</div>` +
-      (canEdit && isMB ? `<button id="sub-add" class="tl-subadd" title="${t("tip.tl.subAdd")}" aria-label="${t("tip.tl.subAdd")}">+</button>` : "") +
+      (canEdit && canEditPlane(lowerPlane) && showLowerLane
+        ? `<button id="sub-add" class="tl-subadd" title="${t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd")}" aria-label="${t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd")}">+</button>`
+        : "") +
       `</div>`;
 
     root.querySelectorAll<HTMLSelectElement>(".tl-phasesel").forEach((sel) =>
@@ -504,7 +519,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     const pickPhase = (id: string): void => {
       const p = phases.find((x) => x.id === id);
       if (!p) return;
-      if (isMB && ctx.actAs !== "zeus") {
+      if (ctx.can.viewBuilder && ctx.actAs !== "zeus") {
         const want = p.plane === "builder" ? "builder" : "player";
         if (ctx.actAs !== want) {
           ctx.actAs = want;
@@ -532,7 +547,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       const id = el.dataset.pick!;
       const startDrag = (ev: MouseEvent, edge: "" | "l" | "r") => {
         if (ev.button !== 0) return;
-        if (!canEdit || (el.dataset.plane === "builder" && !isMB) || isNotesPhase(phases.find((x) => x.id === id))) {
+        if (!canEdit || !canEditPlane((el.dataset.plane ?? "player") as "player" | "builder" | "zeus") || isNotesPhase(phases.find((x) => x.id === id))) {
           if (!edge) clickPhase(id, ev);
           return;
         }
@@ -593,7 +608,7 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     root.querySelector("#ph-add")?.addEventListener("click", () => void addPlayerPhase());
     root.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
     timelineEl.querySelector("#player-add")?.addEventListener("click", () => void addPlayerPhase());
-    timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void addSubPhase(apid));
+    timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void (lowerPlane === "zeus" ? addZeusPhase(apid) : addSubPhase(apid)));
 
     const bindOpacity = (id: string, key: "outOpacity" | "crossOpacity", storageKey: string) => {
       const slider = root.querySelector<HTMLInputElement>(`#${id}`);
