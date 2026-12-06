@@ -642,7 +642,6 @@ def get_snapshot(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> dict:
         db.commit()
         phase_rows = list(db.scalars(select(Phase).where(Phase.plan_id == plan.id)))
     if builder:
-        _ensure_builder_pairs(db, plan.id)
         phase_rows = list(
             db.scalars(
                 select(Phase).where(Phase.plan_id == plan.id).order_by(Phase.ordering, Phase.sub_ordering)
@@ -856,22 +855,6 @@ def _phase_out(p: Phase) -> dict:
     }
 
 
-def _ensure_builder_pairs(db: Session, plan_id: str) -> None:
-    """Für jede Spieler-Phase ohne Builder-Gegenstück eine anlegen (Altbestand)."""
-    players = list(db.scalars(select(Phase).where(Phase.plan_id == plan_id, Phase.plane == "player")))
-    have_parents = set(
-        db.scalars(select(Phase.parent_id).where(Phase.plan_id == plan_id, Phase.plane == "builder"))
-    )
-    made = False
-    for pp in players:
-        if pp.id not in have_parents:
-            db.add(Phase(plan_id=plan_id, name=pp.name, ordering=pp.ordering,
-                         plane="builder", parent_id=pp.id))
-            made = True
-    if made:
-        db.commit()
-
-
 def _require_phase_edit(db: Session, user, plan: Plan, p: Phase) -> None:
     """Phase ändern/löschen: Rolle des Phasentyps (zusätzlich zur Plan-ACL, die der Dependency-Gate prüft)."""
     plane = p.plane or "player"
@@ -901,8 +884,6 @@ def _require_notes_edit(db: Session, user, plan: Plan, p: Phase) -> None:
 def list_phases(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
     builder = effective_mission_builder(db, user, plan.project_id)
     see_builder = sees_all_builder_phases(db, user, plan.project_id)
-    if builder:
-        _ensure_builder_pairs(db, plan.id)
     q = select(Phase).where(Phase.plan_id == plan.id).order_by(Phase.ordering, Phase.sub_ordering)
     if not see_builder:
         released = _released_builder_phase_ids(db, plan.id)
@@ -953,7 +934,7 @@ def create_phase(body: PhaseBody, plan: EditorPlan, user: CurrentUser, db: DbDep
         db.commit()
         return _phase_out(p)
 
-    # normale Spieler-Phase + automatisch gepaarte Builder-Phase: nur mit player_phase.create (HQ, Missionsplanung)
+    # normale Spieler-Phase (ohne automatische M-Planungs-Phase): nur mit player_phase.create (HQ, Missionsplanung)
     if not plane_allowed(db, user, plan.project_id, "player", "create"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung: Spielerphasen erstellen")
     nxt = db.scalar(
@@ -961,8 +942,6 @@ def create_phase(body: PhaseBody, plan: EditorPlan, user: CurrentUser, db: DbDep
     )
     p = Phase(plan_id=plan.id, name=name, ordering=int(nxt) + 1)
     db.add(p)
-    db.flush()
-    db.add(Phase(plan_id=plan.id, name=name, ordering=p.ordering, plane="builder", parent_id=p.id))
     db.commit()
     return _phase_out(p)
 
@@ -1425,10 +1404,12 @@ def copy_phase_content(
         pp = Phase(plan_id=target.id, name=name, ordering=int(nxt) + 1)
         db.add(pp)
         db.flush()
-        bp = Phase(plan_id=target.id, name=name, ordering=pp.ordering, plane="builder", parent_id=pp.id)
-        db.add(bp)
+        bp = None
+        if (src.plane or "player") == "builder":  # Inhalt einer M-Planungs-Phase: Ziel ist eine neue M-Planungs-Phase unter der neuen Spielerphase
+            bp = Phase(plan_id=target.id, name=name, ordering=pp.ordering, plane="builder", parent_id=pp.id)
+            db.add(bp)
         db.flush()
-        dst = bp if (src.plane or "player") == "builder" else pp
+        dst = bp if bp is not None else pp
         if dst is bp and not effective_mission_builder(db, user, target.project_id):
             db.rollback()
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle im Zielplan erforderlich")

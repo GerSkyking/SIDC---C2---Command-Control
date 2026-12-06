@@ -321,3 +321,16 @@ def test_plain_player_reads_but_cannot_edit_content(admin):
     free = free_player_phase(admin, pid)
     assert pl.get(f"/plans/{pid}/snapshot").status_code == 200
     assert pl.patch(f"/plans/{pid}/phases/{free}", json={"notes": "x"}).status_code == 403
+
+
+def test_player_phase_creates_no_builder_phase_and_delete_sticks(admin):
+    """Eine neue Spielerphase legt keine M-Planungs-Phase an; Gelöschtes kommt beim Laden nicht wieder."""
+    pid = _plan(admin)
+    before = admin.get(f"/plans/{pid}/phases").json()
+    r = admin.post(f"/plans/{pid}/phases", json={"name": "Nur Spieler"})
+    assert r.status_code in (200, 201), r.text
+    after = admin.get(f"/plans/{pid}/phases").json()
+    new = [p for p in after if p["id"] not in {x["id"] for x in before}]
+    assert [p["plane"] for p in new] == ["player"]
+    # Laden (auch als Missionsbau) ergänzt nichts
+    assert len(admin.get(f"/plans/{pid}/phases").json()) == len(after)
