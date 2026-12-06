@@ -459,8 +459,9 @@ def test_orbat_marker_link(admin):
     admin.post(f"/plans/{pid}/orbats", json={"orbat_id": oid})
 
     phases = admin.get(f"/plans/{pid}/phases").json()
-    builder_ph = next(p for p in phases if p["plane"] == "builder")
     player_ph = next(p for p in phases if p["plane"] == "player")
+    # Zwischenphase der M-Planung (nicht für Spieler freigegeben; die Base-Spiegelphase ist ohnehin sichtbar)
+    builder_ph = admin.post(f"/plans/{pid}/phases", json={"name": "1.1", "plane": "builder", "parent_id": player_ph["id"]}).json()
 
     with admin.websocket_connect(f"/plans/{pid}/live") as ws:
         ws.receive_json(); ws.receive_json()

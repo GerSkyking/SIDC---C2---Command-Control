@@ -212,8 +212,9 @@ def released_markers(db: Session, plan_id: str) -> list[dict]:
             Marker.plan_id == plan_id, Marker.orbat_node_id.is_not(None)
         )
     )
+    visible = _released_builder_phase_ids(db, plan_id)  # Base/freigegebene Phasen liefert der Snapshot ohnehin selbst
     for m in rows:
-        if m.phase_id not in bmap:
+        if m.phase_id not in bmap or m.phase_id in visible:
             continue
         n = db.get(OrbatNode, m.orbat_node_id)
         if n is None or not n.rel_visible:
