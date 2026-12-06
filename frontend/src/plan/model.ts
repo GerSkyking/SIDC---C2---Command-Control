@@ -174,7 +174,7 @@ export function createModel(ctx: PlanCtx) {
     if (!p || p.plane !== "builder") return false;
     if (p.player_released) return true;
     const parent = phases.find((x) => x.id === p.parent_id);
-    return !!parent?.locked;
+    return !!parent?.locked && (p.sub_ordering ?? 0) === 0; // nur die Base-Phase, wie im Server (live.py)
   };
   const phasePlane = (id: string | null | undefined): "player" | "builder" | "zeus" =>
     phases.find((p) => p.id === id)?.plane ?? "player";
