@@ -75,16 +75,31 @@ jedem Login genau nach den Gruppen gesetzt und im Admin-Bereich gesperrt.
 `api.can(me, perm)` und `Me.permissions`; im Plan `ctx.can` (view/edit je Phasentyp, `createPlayerPhase`), beim Öffnen vom Server
 (`hello.perm`) überschrieben. Sidebar: Projekte/ORBAT nach `projects.access`/`orbat.access`. Das Frontend blendet nur aus; der Server entscheidet.
 
-## 7. Migrationen
+## 7a. Migrationen
 
-`0056_role_flags` (Flags `is_player`, `is_hq`, `is_builder_viewer`), `0057_share_audience` (`audience`; `include_builder` → `builder`).
+`0056_role_flags` (Flags), `0057_share_audience` (`audience`), `0058_role_groups` (Rollen als Gruppen), `0059_rights_as_permissions` (Einzelrechte),
+`0060_plan_acl_simplify` (Gruppen-Verwalter nur mit `plans.create`, Häkchen zurückgesetzt), `0061_hq_orbat_sharing` (HQ + `orbat.access`,
+`sharing.player.create`). **Standardrechte liegen in `group_permissions`**: Änderungen an `SYSTEM_ROLES` wirken nur in neuen Datenbanken, für
+bestehende braucht es eine Migration.
+
+## 7b. Phasenmodell und Ansicht
+
+- **Spieler-Base** (Spielerphase mit `locked`) ist für alle schreibgeschützt (WS-Gate in `live.py`, `PATCH/DELETE` 403 in `plans.py`); Zeit
+  und Inhalt stammen von der gepaarten M-Planungs-Base (`sub_ordering 0`), die allen sichtbar ist. Weitere M-Planungsphasen sind nur mit
+  `player_released` für Spieler sichtbar (wirkt wie Base, nur lesbar).
+- Spielerphasen anlegen/ändern/löschen: `player_phase.create`; Inhalte darin: `player_phase.edit`.
+- **Phase kopieren** (`POST /plans/{id}/phases/{pid}/copy`): Quelle sichtbar, Ziel nach Rolle×Phasentyp bearbeitbar, nie Spieler-Base.
+- **Ebenen-Regel** (nur Frontend, `model.elementReadonly`): Objekte einer M-Planungsphase sind in Spieler-/Zeus-Ansicht schreibgeschützt;
+  der Server prüft Rolle × Phasentyp, nicht die Ansicht.
+- **Freigabelinks:** Anlegen/Ändern/Liste für Mitarbeitende (editor) mit `sharing.<ziel>.create`; Widerruf Owner jeden, Mitarbeitende nur die eigene Zielgruppe.
+- **Zeigen** (`presence.cursor`) ist nie an Rechte oder Phase gebunden.
 
 ## 8. Offen
 
 OPORD-Generierung (`opord.generate` ist im Katalog, aber an keinem Endpunkt durchgesetzt); Techniker/`can_manage_maps`/`can_create_plans`
 und Discord-Anbindung unverändert.
 
-## 7. Als Benutzer anzeigen (Impersonate)
+## 9. Als Benutzer anzeigen (Impersonate)
 
 Nur der Real Admin (lokaler Admin) kann in *Benutzer & Gruppen* über das Zeilenmenü **Als Benutzer anzeigen** die App mit den
 Rechten eines anderen aktiven Kontos sehen und bedienen, um Berechtigungen zu testen. Technik: `POST /auth/impersonate/{id}` setzt

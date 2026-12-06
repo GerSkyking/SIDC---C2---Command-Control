@@ -15,10 +15,10 @@ Technische Beschreibung: `docs/RECHTE.md`.
 | Rolle / Recht | Bedeutung |
 |---|---|
 | **Spieler** | plant in Spielerphasen |
-| **HQ** | wie Spieler, legt zusätzlich Spielerphasen an |
-| **Missionsbau** | sieht Missionsbauphasen (nur lesen) |
+| **HQ** | wie Spieler, legt Spielerphasen an, nutzt das ORBAT, erzeugt Spieler-Freigabelinks |
+| **Missionsbau** | baut im Auftrag der Missionsplanung: sieht und bearbeitet die M-Planungs-Ebene |
 | **Zeus** | bearbeitet eigene Zeusphasen, sieht Spieler- und Missionsbauphasen (nur lesen) |
-| **Missionsplanung** | bearbeitet Spieler-, Missionsbau- und Zeusphasen, Projekte, ORBAT, Freigabelinks |
+| **Missionsplanung** | bearbeitet Spieler-Inhalte, M-Planungs- und Zeusphasen, Projekte, ORBAT, Freigabelinks |
 | **Admin** | nur Verwaltung (Rechte, Log, Speicher, Einstellungen) |
 | **The Real Admin** | lokaler Admin ohne OIDC-Identität: alle Rechte |
 | Nutzer / Gruppen | Rollen auch über Gruppen; „darf Pläne erstellen" |
@@ -56,9 +56,9 @@ Alle Rechte werden serverseitig je Operation geprüft.
 - Haken + Deckkraft je Nutzer lokal.
 
 ## 7. Phasen (Zeitstrahl)
-- Spieler-Phasen und parallele **Missionsbau-Phasen** (Zwischenphasen), Zeiten ziehbar, H-Hour, Base-Phase gesperrt.
+- Spieler-, **M-Planungs-** und **Zeusphasen** als drei Spuren im Zeitstrahl, Zeiten ziehbar, H-Hour; die Base der Spieler ist gesperrt und folgt der M-Planungs-Base (Zeit/Inhalt). Phase kopieren für alle mit Ebenenrecht.
 - **Jedes Element gehört zu mindestens einer Phase** (Standard: aktuelle); **Mehrfach-Phasen** für Marker, Linien, Lineal, Notizen.
-- Fremdphasen mit einstellbarer Transparenz; Präsentationsmodus; Missionsbauphasen für Spieler freigeben, Zeusphasen.
+- Fremdphasen mit einstellbarer Transparenz; Präsentationsmodus; M-Planungsphasen für Spieler freigeben (nur lesbar), Zeusphasen; „Zeigen“ immer verfügbar.
 - **Phase kopieren** in einen anderen Plan oder eine andere Phase (ORBAT-Verknüpfung bleibt erhalten); Zeitstrahl über die volle Breite.
 - **Phasen-Notizen** (Markdown, Bilder einbettbar), Doppelklick auf eine Phase öffnet sie.
 - **Markdown-Toolbar** (Tastatur-Icon) in allen Markdown-Feldern: Formatierung per Klick – fett/kursiv/durchgestrichen/hervorheben, Listen, Aufgaben, Tabellen, Hinweise, Code, Mathe, Kommentare, Trennlinie.
@@ -90,8 +90,9 @@ Alle Rechte werden serverseitig je Operation geprüft.
 ## 10. Zeus-Workflow
 1. Admin setzt „Zeus" an Nutzer oder Gruppe.
 2. Zeus schaltet im Zeitstrahl auf **Zeus** und legt mit **+** Zeusphasen unter einer Spielerphase an. Spieler- und Missionsbauphasen sind nur lesbar; die Freigabe einzelner Missionsbauphasen entfällt, Zeus sieht alle.
-3. Alternativ „Für Spieler freigeben": Missionsbau-Inhalt erscheint bei Spielern wie die Base-Phase.
-4. Freigabelinks tragen eine Zielgruppe (Spieler, Missionsbau, Zeus).
+3. Alternativ „Für Spieler freigeben": M-Planungs-Inhalt erscheint bei Spielern wie die Base-Phase (nur lesbar).
+4. Freigabelinks tragen eine Zielgruppe (Spieler, M-Planung, Zeus); HQ darf Spieler-Links erzeugen.
+5. Admins können über *Als Benutzer anzeigen* (Impersonate) die Ansicht eines Kontos testen.
 
 ## 11. Admin
 - Nutzer/Gruppen (Rollen, Missionsbau, **Zeus**, Passwort-Reset), Log, Config (SIDC-Kataloge, Übersetzungen, Karten, Quellen), Service-Neustart.
