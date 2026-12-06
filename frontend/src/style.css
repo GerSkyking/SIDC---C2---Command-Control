@@ -1969,7 +1969,11 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .admin-row-badges .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .admin-memberships .ic { flex: none; }
 .admin-memberships .badge > span { min-width: 0; }
-.admin-list .admin-row-badges:last-child { grid-column: 4; }
+/* Benutzer: Name | Rolle | Gruppen (breit). Gruppen: Name | Beschreibung (breit) | Rechte */
+#au-users .tree-leaf-label { grid-template-columns: minmax(8rem, 1.3fr) minmax(3.5rem, auto) minmax(0, 4fr); }
+#au-groups .tree-leaf-label { grid-template-columns: minmax(9rem, 1.1fr) minmax(0, 4fr) minmax(0, 1.3fr); }
+.admin-list .admin-row-badges:last-child { grid-column: 3; }
+#au-groups .admin-row-badges:last-child { justify-content: flex-end; justify-self: end; }
 @container (max-width: 42rem) {
   .admin-list .tree-leaf-label { display: flex; flex-flow: row wrap; align-items: baseline; gap: .25rem .65rem; }
   #au-users .admin-row-badges { flex: 0 0 100%; max-width: 100%; }

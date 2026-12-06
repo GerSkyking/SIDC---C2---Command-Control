@@ -16,7 +16,7 @@ Rollen sind **vordefinierte Gruppen** (Admin → *Benutzer & Gruppen* → *Grupp
 |---|---|
 | **Spieler** | plant auf der Karte in Spielerphasen (Marker, Linien, Textfelder) |
 | **HQ** | wie Spieler, darf zusätzlich **Spielerphasen anlegen** und Inhalte zwischen Phasen kopieren |
-| **Missionsbau** | sieht alle Missionsbauphasen (nur lesen), kein Projekt-Bereich |
+| **Missionsbau** | sieht und bearbeitet alle Missionsbauphasen, kein Projekt-Bereich |
 | **Zeus** | leitet die Mission: eigene **Zeusphasen** (parallel zur Spielerphase) bearbeiten, Spieler- und Missionsbauphasen nur ansehen |
 | **Missionsplanung** | bearbeitet Spieler-, Missionsbau- und Zeusphasen, Projekte, ORBAT, erstellt Freigabelinks (alle Zielgruppen) |
 | **Admin** | nur Verwaltung: Rechte, Log, Speicher, Einstellungen – keine Planinhalte |

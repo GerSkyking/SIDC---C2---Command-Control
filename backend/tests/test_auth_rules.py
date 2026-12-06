@@ -28,7 +28,7 @@ def _db_user(user_id: str):
     """Nutzer mit Altfeldern als Sicht auf die Rollengruppen (Rechte liegen in Gruppen, nicht mehr am Konto)."""
     from types import SimpleNamespace
 
-    from app.permissions import FLAG_ROLE, flag_value
+    from app.permissions import ALL_FLAGS as FLAG_ROLE, flag_value
 
     with SessionLocal() as db:
         u = db.get(User, user_id)

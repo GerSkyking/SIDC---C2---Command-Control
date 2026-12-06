@@ -12,8 +12,13 @@ import { creationChoice } from "./ui";
 // verschachteln und zusätzliche Rechte tragen. Altfeld je Rolle: nur für die vom Anmeldedienst verwalteten Felder.
 const ROLE_FLAG: Record<string, string> = {
   player: "is_player", hq: "is_hq", builder_viewer: "is_builder_viewer", zeus: "is_zeus",
-  planner: "is_mission_builder", technician: "is_technician", plan_creator: "can_create_plans", map_manager: "can_manage_maps",
+  planner: "is_mission_builder", technician: "is_technician",
 };
+// Einzelrechte direkt am Konto (kein Gruppen-, sondern ein Rechte-Häkchen)
+const SOLO: { flag: "can_create_plans" | "can_manage_maps"; perm: string; label: string }[] = [
+  { flag: "can_create_plans", perm: "plans.create", label: "admin.canCreatePlans" },
+  { flag: "can_manage_maps", perm: "maps.manage", label: "admin.mapManager" },
+];
 
 export interface UsersContext {
   staff: boolean;
@@ -93,7 +98,8 @@ function adminDialog(labelId: string, title: string, body: string, saveLabel: st
 }
 
 /** Auswahl der Gruppen/Rollen eines Kontos; darunter die daraus folgenden Rechte. */
-function groupsFieldset(groups: AdminGroup[], selected: Set<string>, lockedKeys: Set<string>, disabled: boolean): string {
+function groupsFieldset(groups: AdminGroup[], selected: Set<string>, lockedKeys: Set<string>, disabled: boolean,
+  solo: { can_create_plans?: boolean; can_manage_maps?: boolean } = {}, soloLocked: Set<string> = new Set()): string {
   const roles = groups.filter((g) => g.system_key);
   const own = groups.filter((g) => !g.system_key && !g.is_system);
   const box = (g: AdminGroup) => {
@@ -111,6 +117,14 @@ function groupsFieldset(groups: AdminGroup[], selected: Set<string>, lockedKeys:
       <legend>${t("admin.ownGroupsTitle")}</legend>
       <div class="plan-create-flags">${own.map(box).join("")}</div>
     </fieldset>` : ""}
+    <fieldset class="plan-create-grant admin-rights">
+      <legend>${t("admin.singleRights")}</legend>
+      <div class="plan-create-flags">${SOLO.map((r) => {
+        const lock = soloLocked.has(r.flag);
+        return `<label title="${t(lock ? "tip.admin.managed" : "admin.singleRightsHint")}"><input type="checkbox" data-solo="${r.perm}" data-flag="${r.flag}"
+          ${solo[r.flag] ? "checked" : ""} ${disabled || lock ? "disabled" : ""} />${t(r.label)}${lock ? ` <span class="badge">${t("admin.managed")}</span>` : ""}</label>`;
+      }).join("")}</div>
+    </fieldset>
     <div class="admin-effective" data-eff aria-live="polite"></div>`;
 }
 
@@ -127,9 +141,10 @@ function wireEffective(root: HTMLElement, groups: AdminGroup[], cat: PermissionC
     root.querySelectorAll<HTMLInputElement>("[data-grp]:checked").forEach((c) => {
       groups.find((g) => g.id === c.dataset.grp)?.effective_permissions?.forEach((p) => perms.add(p));
     });
+    root.querySelectorAll<HTMLInputElement>("[data-solo]:checked").forEach((c) => perms.add(c.dataset.solo!));
     root.querySelector<HTMLElement>("[data-eff]")!.innerHTML = effectiveHtml(perms, cat);
   };
-  root.querySelectorAll("[data-grp]").forEach((c) => c.addEventListener("change", paintEff));
+  root.querySelectorAll("[data-grp], [data-solo]").forEach((c) => c.addEventListener("change", paintEff));
   paintEff();
 }
 
@@ -328,6 +343,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const editUser = (u: AdminUser) => {
     const managed = new Set(u.managed_fields ?? []);
     const lockedKeys = new Set(Object.entries(ROLE_FLAG).filter(([, f]) => managed.has(f)).map(([k]) => k));
+    const soloLocked = new Set(SOLO.filter((r) => managed.has(r.flag)).map((r) => r.flag));
     const rlock = !!u.protected || !ctx.canGrant;
     const editable = ctx.canGrant && !u.protected;
     const mine = new Set(groups.filter((g) => !g.is_system && g.member_ids.includes(u.id)).map((g) => g.id));
@@ -345,7 +361,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         <div><strong>${t("admin.protected")}</strong><p class="muted">${t("admin.protectedHint")}</p></div>
       </div>` : ""}
       <label class="admin-check" title="${t("tip.admin.active")}"><input type="checkbox" class="sw" role="switch" id="eu-active" ${u.is_active ? "checked" : ""} ${editable ? "" : "disabled"} /> ${t("admin.activeLong")}</label>
-      ${groupsFieldset(groups, mine, lockedKeys, rlock)}`, t("common.save"), !editable && rlock);
+      ${groupsFieldset(groups, mine, lockedKeys, rlock, u, soloLocked)}`, t("common.save"), !editable && rlock);
     d.dialog.querySelector<HTMLInputElement>("#eu-name")!.value = u.display_name ?? "";
     wireEffective(d.dialog, groups, cat);
     d.onSubmit(async () => {
@@ -354,6 +370,10 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       if (name !== (u.display_name ?? "")) body.display_name = name;
       const active = d.dialog.querySelector<HTMLInputElement>("#eu-active")!.checked;
       if (active !== u.is_active) body.is_active = active;
+      if (!rlock) for (const r of SOLO) {
+        const on = d.dialog.querySelector<HTMLInputElement>(`[data-flag="${r.flag}"]`)!.checked;
+        if (!soloLocked.has(r.flag) && on !== !!u[r.flag]) body[r.flag] = on;
+      }
       if (Object.keys(body).length) await api.patchUser(u.id, body);
       const now = selectedGroups(d.dialog).sort();
       if (!rlock && now.join() !== [...mine].sort().join()) await api.setUserGroups(u.id, now);
@@ -391,7 +411,10 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         username: name.value.trim(),
         password: pw.value,
         role: new FormData(d.form).get("nu-role")?.toString() || "user",
-        ...(ctx.canGrant ? { group_ids: selectedGroups(d.dialog) } : {}),
+        ...(ctx.canGrant ? {
+          group_ids: selectedGroups(d.dialog),
+          ...Object.fromEntries(SOLO.map((r) => [r.flag, d.dialog.querySelector<HTMLInputElement>(`[data-flag="${r.flag}"]`)!.checked])),
+        } : {}),
       });
     }, () => { toast(t("admin.userCreated").replace("{name}", () => name.value.trim()), { kind: "success" }); void refresh(name.value.trim()); });
     d.show();

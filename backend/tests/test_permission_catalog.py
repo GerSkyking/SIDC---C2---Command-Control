@@ -39,11 +39,11 @@ def test_hq_inherits_player_and_adds_create_and_opord(admin):
     assert perms == PLAYER | {"player_phase.create", "opord.generate"}
 
 
-def test_builder_viewer_sees_builder_phases_only(admin):
+def test_builder_role_has_builder_phase_rights_only(admin):
     c, _ = _user(admin, is_player=False, is_builder_viewer=True)
     # is_player=False weicht vom Standard ab -> nur lokaler Admin darf das (admin-Fixture ist lokal)
     perms, _ = _perms(c)
-    assert perms == {"builder_phase.view"}
+    assert perms == {"builder_phase.view", "builder_phase.edit"}
 
 
 def test_zeus_views_all_but_edits_only_zeus_phases(admin):

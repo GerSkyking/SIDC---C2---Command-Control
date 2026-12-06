@@ -5,7 +5,7 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 ## 1. Ebenen
 
 1. **Gruppen und Rollen:** Rechte hängen an **Gruppen**. Vordefinierte Systemgruppen (`groups.system_key`: Spieler, HQ,
-   Missionsbau, Zeus, Missionsplanung, Admin, Techniker, Planersteller, Kartenverwalter) sind die Rollen; ihre Rechte
+   Missionsbau, Zeus, Missionsplanung, Admin, Techniker) sind die Rollen; ihre Rechte
    (`group_permissions`) darf der Admin erweitern oder kürzen („Auf Standard zurücksetzen“ stellt `SYSTEM_ROLES` wieder her).
    Eigene Gruppen können Rechte tragen und andere Gruppen **verschachteln** (`group_parents`): Konto → eigene Gruppe →
    Systemgruppe (+ zusätzliche Rechte). Wirksam ist die Vereinigung über alle Gruppen und Elterngruppen (Kreise werden
@@ -25,7 +25,7 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 | `player_phase.edit` | ✔ | ✔ | – | – | ✔ | – | ✔ |
 | `player_phase.create` | – | ✔ | – | – | – | – | ✔ |
 | `builder_phase.view` | – | – | ✔ | ✔ | ✔ | – | ✔ |
-| `builder_phase.edit` | – | – | – | – | ✔ | – | ✔ |
+| `builder_phase.edit` | – | – | ✔ | – | ✔ | – | ✔ |
 | `zeus_phase.view` / `.edit` | – | – | – | ✔ | ✔ | – | ✔ |
 | `opord.generate` | – | ✔ | – | – | – | – | ✔ (noch nicht durchgesetzt, Feature offen) |
 | `projects.access` | – | – | – | – | ✔ | – | ✔ |
@@ -33,8 +33,9 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 | `sharing.{player,builder,zeus}.create` | – | – | – | – | ✔ | – | ✔ |
 | `admin.permissions` / `.logs` / `.storage` / `.settings` | – | – | – | – | – | ✔ | ✔ |
 
-Weitere Rechte: `plans.create` (Pläne erstellen), `plans.manage_all` (alle normalen Pläne verwalten, Techniker),
-`maps.manage` (Karten verwalten; Admin und Kartenverwalter). Techniker: `admin.storage`, `admin.settings`, `plans.create`,
+Weitere Rechte: `plans.create` (Pläne erstellen; Standard bei Missionsplanung und Techniker), `plans.manage_all` (alle normalen
+Pläne verwalten, Techniker), `maps.manage` (Karten verwalten; Standard bei Admin). „Pläne erstellen“ und „Karten verwalten“ sind
+Einzelrechte: einer Gruppe als Recht hinzufügbar oder direkt am Konto gesetzt (`user_permissions`, Altfelder `can_create_plans`/`can_manage_maps`). Techniker: `admin.storage`, `admin.settings`, `plans.create`,
 `plans.manage_all`. Löschen ist an Bearbeiten gekoppelt. Die Tabelle zeigt die Standardrechte; maßgeblich sind die Werte in der DB.
 
 Verwaltung: `GET /api/admin/permission-catalog`, Gruppen `POST/PATCH /api/admin/groups` (`permissions`, `parent_ids`),

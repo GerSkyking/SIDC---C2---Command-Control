@@ -16,7 +16,7 @@ from sqlalchemy import desc, func, select, text
 from .. import audit, oidc_access
 from ..deps import AdminUser, DbDep, LogsUser, SettingsUser, StaffUser, StorageUser
 from ..permissions import (
-    ALL_PERMISSIONS, CATALOG, FLAG_ROLE, SYSTEM_ROLES, flag_value, group_permissions, is_local_admin,
+    ALL_FLAGS, ALL_PERMISSIONS, CATALOG, FLAG_PERM, FLAG_ROLE, SYSTEM_ROLES, flag_value, group_permissions, is_local_admin,
     reset_system_group, set_flag, would_cycle,
 )
 from ..config import get_settings
@@ -131,7 +131,9 @@ def _flags(db, kind: str, subject_id: str) -> dict[str, bool]:
     from ..permissions import direct_role_keys
 
     keys = direct_role_keys(db, kind, subject_id)
-    return {f: k in keys for f, k in FLAG_ROLE.items()}
+    out = {f: k in keys for f, k in FLAG_ROLE.items()}
+    out.update({f: flag_value(db, kind, subject_id, f) for f in FLAG_PERM})
+    return out
 
 
 def _row(db, u: User, has_oidc: bool) -> UserRow:
@@ -168,7 +170,7 @@ def create_user(body: UserCreate, request: Request, admin: AdminUser, db: DbDep)
     )
     db.add(u)
     db.flush()
-    wanted = {f: bool(getattr(body, f)) for f in FLAG_ROLE}
+    wanted = {f: bool(getattr(body, f)) for f in ALL_FLAGS}
     wanted["is_player"] = is_player if body.group_ids is None else False
     for f, on in wanted.items():
         if on:
@@ -219,7 +221,7 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
         if u.id == admin.id and body.role != "admin":
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigene Adminrolle nicht entziehbar")
         u.role = body.role
-    for f in FLAG_ROLE:
+    for f in ALL_FLAGS:
         if getattr(body, f) is not None:
             set_flag(db, "user", u.id, f, bool(getattr(body, f)))
     if body.display_name is not None:
@@ -573,16 +575,16 @@ def _apply_group_rights(db, g: Group, body: GroupIn) -> None:
                 db.delete(gp)
         db.flush()
         db.add_all(GroupParent(group_id=g.id, parent_id=pid) for pid in sorted(want_p))
-    for f in FLAG_ROLE:
+    for f in ALL_FLAGS:
         if getattr(body, f) is not None:
-            if g.system_key:
+            if g.system_key and f in FLAG_ROLE:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vordefinierte Gruppen lassen sich nicht verschachteln")
             set_flag(db, "group", g.id, f, bool(getattr(body, f)))
     db.flush()
 
 
 def _wants_rights(body: GroupIn) -> bool:
-    return body.permissions is not None or body.parent_ids is not None or any(getattr(body, f) is not None for f in FLAG_ROLE)
+    return body.permissions is not None or body.parent_ids is not None or any(getattr(body, f) is not None for f in ALL_FLAGS)
 
 
 @router.post("/groups", response_model=GroupRow, status_code=status.HTTP_201_CREATED)

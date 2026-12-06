@@ -141,6 +141,15 @@ class GroupPermission(Base):
     permission: Mapped[str] = mapped_column(String(64), primary_key=True)
 
 
+class UserPermission(Base):
+    """Einzelrecht direkt am Konto (z. B. „Pläne erstellen“, „Karten verwalten“), zusätzlich zu den Gruppenrechten."""
+
+    __tablename__ = "user_permissions"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    permission: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
 class GroupParent(Base):
     """Verschachtelung: die Gruppe ``group_id`` enthält alle Rechte der Gruppe ``parent_id`` zusätzlich zu
     ihren eigenen (Konto -> eigene Gruppe -> Systemgruppe). Zyklen verhindert die Verwaltung."""

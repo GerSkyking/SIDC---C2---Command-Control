@@ -331,10 +331,12 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
 
 def _role_flags(db, user: User) -> dict[str, bool]:
     """Altfelder (is_zeus …) als Sicht auf die Rollengruppen des Nutzers (auch verschachtelt)."""
-    from ..permissions import FLAG_ROLE, roles_of
+    from ..permissions import FLAG_PERM, FLAG_ROLE, permissions_of, roles_of
 
-    roles = roles_of(db, user)
-    return {f: k in roles for f, k in FLAG_ROLE.items()}
+    roles, perms = roles_of(db, user), permissions_of(db, user)
+    out = {f: k in roles for f, k in FLAG_ROLE.items()}
+    out.update({f: p in perms for f, p in FLAG_PERM.items()})
+    return out
 
 
 def _me(db: DbDep, user: User) -> MeOut:

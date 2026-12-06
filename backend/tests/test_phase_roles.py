@@ -71,7 +71,7 @@ def test_zeus_phase_create_view_and_hidden_for_others(admin):
     assert zeus.delete(f"/plans/{pid}/phases/{zid}").status_code == 200
 
 
-def test_builder_viewer_sees_builder_phases_but_cannot_edit(admin):
+def test_builder_role_sees_and_edits_builder_phases(admin):
     viewer, vu = _user(admin, is_builder_viewer=True)
     player, pu = _user(admin)
     pid = _plan(admin, [vu, pu])
@@ -79,7 +79,7 @@ def test_builder_viewer_sees_builder_phases_but_cannot_edit(admin):
     bid = admin.post(f"/plans/{pid}/phases", json={"name": "MB", "plane": "builder", "parent_id": base}).json()["id"]
     assert all(p["id"] != bid for p in player.get(f"/plans/{pid}/phases").json())  # Spieler: verborgen
     assert any(p["id"] == bid for p in viewer.get(f"/plans/{pid}/phases").json())  # Missionsbau: sichtbar
-    assert viewer.patch(f"/plans/{pid}/phases/{bid}", json={"name": "x"}).status_code == 403  # … aber nur ansehen
+    assert viewer.patch(f"/plans/{pid}/phases/{bid}", json={"name": "x"}).status_code == 200  # … und bearbeiten (Standardrecht)
 
 
 def test_acl_does_not_bypass_role_on_ws(admin):

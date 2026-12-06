@@ -36,6 +36,7 @@ def _mk(admin, **body):
 def test_system_groups_exist_with_defaults(admin):
     g = _groups(admin)
     assert {"Spieler", "HQ", "Missionsbau", "Zeus", "Missionsplanung", "Admin", "Techniker"} <= set(g)
+    assert "Planersteller" not in g and "Kartenverwalter" not in g  # Einzelrechte, keine Gruppen
     assert g["Spieler"]["system_key"] == "player"
     assert set(g["Spieler"]["permissions"]) == {"player_phase.view", "player_phase.edit"}
     cat = admin.get("/api/admin/permission-catalog").json()
@@ -112,14 +113,14 @@ def test_legacy_flag_is_membership_in_role_group(admin):
 def test_set_user_groups_and_create_with_groups(admin):
     g = _groups(admin)
     own = _mk(admin, parent_ids=[g["Zeus"]["id"]])
-    c, uid = _user(admin)
-    r = admin.put(f"/api/admin/users/{uid}/groups", json=[own["id"], g["Planersteller"]["id"]])
+    c, uid = _user(admin, can_create_plans=True)
+    r = admin.put(f"/api/admin/users/{uid}/groups", json=[own["id"]])
     assert r.status_code == 200, r.text
     perms = _perms(c)
     assert "zeus_phase.edit" in perms and "plans.create" in perms and "player_phase.edit" not in perms
     # Zurücknehmen
     assert admin.put(f"/api/admin/users/{uid}/groups", json=[]).status_code == 200
-    assert _perms(c) == set()
+    assert _perms(c) == {"plans.create"}  # nur das Einzelrecht am Konto bleibt
     # Anlegen mit Gruppen
     name = f"rg{next(_n)}c"
     r = admin.post("/api/admin/users", json={"username": name, "password": PW, "group_ids": [g["HQ"]["id"]]})
@@ -134,3 +135,16 @@ def test_staff_cannot_assign_rights_groups_to_users(admin):
     plain = _mk(admin)  # rechtelose Gruppe
     spieler = _groups(admin)["Spieler"]["id"]  # das Konto ist Spieler: diese Rolle bleibt unverändert
     assert t.put(f"/api/admin/users/{uid}/groups", json=[spieler, plain["id"]]).status_code == 200
+
+
+def test_single_rights_on_account_and_group(admin):
+    """„Pläne erstellen“/„Karten verwalten“ sind Einzelrechte: am Konto (Altfeld) oder als Recht einer Gruppe."""
+    c, uid = _user(admin)
+    assert not {"plans.create", "maps.manage"} & _perms(c)
+    assert admin.patch(f"/api/admin/users/{uid}", json={"can_manage_maps": True}).status_code == 200
+    assert "maps.manage" in _perms(c)
+    row = next(u for u in admin.get("/api/admin/users").json() if u["id"] == uid)
+    assert row["can_manage_maps"] is True and row["can_create_plans"] is False
+    grp = _mk(admin, permissions=["plans.create"])
+    assert admin.put(f"/api/admin/groups/{grp['id']}/members", json=[uid]).status_code == 200
+    assert {"plans.create", "maps.manage"} <= _perms(c)

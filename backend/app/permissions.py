@@ -13,7 +13,7 @@ from __future__ import annotations
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from .models import Group, GroupMember, GroupParent, GroupPermission, OidcIdentity, Plan, PlanACL, ProjectMember, User
+from .models import Group, GroupMember, GroupParent, GroupPermission, OidcIdentity, Plan, PlanACL, ProjectMember, User, UserPermission
 
 LEVELS = ("viewer", "editor", "owner")
 _RANK = {name: i for i, name in enumerate(LEVELS)}
@@ -39,8 +39,10 @@ def subjects_of(db: Session, user: User) -> list[tuple[str, str]]:
 FLAG_ROLE = {
     "is_player": "player", "is_hq": "hq", "is_builder_viewer": "builder_viewer", "is_zeus": "zeus",
     "is_mission_builder": "planner", "is_technician": "technician",
-    "can_create_plans": "plan_creator", "can_manage_maps": "map_manager",
 }
+# Altfelder, die ein Einzelrecht sind (am Konto bzw. an der Gruppe), keine Rollengruppe
+FLAG_PERM = {"can_create_plans": "plans.create", "can_manage_maps": "maps.manage"}
+ALL_FLAGS = tuple(FLAG_ROLE) + tuple(FLAG_PERM)
 
 
 def _closure(db: Session, user: User) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
@@ -66,6 +68,7 @@ def _closure(db: Session, user: User) -> tuple[frozenset[str], frozenset[str], f
                 todo.append(p)
     keys = frozenset(db.scalars(select(Group.system_key).where(Group.id.in_(ids), Group.system_key.is_not(None)))) if ids else frozenset()
     perms = frozenset(db.scalars(select(GroupPermission.permission).where(GroupPermission.group_id.in_(ids)))) if ids else frozenset()
+    perms |= frozenset(db.scalars(select(UserPermission.permission).where(UserPermission.user_id == user.id)))
     out = (frozenset(ids), keys, perms & ALL_PERMISSIONS)
     cache[user.id] = out
     return out
@@ -281,19 +284,18 @@ SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[str]]] = {
     "player": ("Spieler", "Spielerphasen ansehen und bearbeiten", _PLAYER),
     "hq": ("HQ", "Wie Spieler, dazu Spielerphasen anlegen und OPORD erzeugen",
            _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD}),
-    "builder_viewer": ("Missionsbau", "Missionsbauphasen nur ansehen", frozenset({PERM_BUILDER_VIEW})),
+    "builder_viewer": ("Missionsbau", "Missionsbauphasen ansehen und bearbeiten",
+                       frozenset({PERM_BUILDER_VIEW, PERM_BUILDER_EDIT})),
     "zeus": ("Zeus", "Eigene Zeusphasen bearbeiten; Spieler- und Missionsbauphasen nur ansehen",
              frozenset({PERM_PLAYER_VIEW, PERM_BUILDER_VIEW, PERM_ZEUS_VIEW, PERM_ZEUS_EDIT})),
     "planner": ("Missionsplanung", "Spieler-, Missionsbau- und Zeusphasen bearbeiten, Projekte, ORBAT, Freigabelinks",
                 frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
-                           PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT,
+                           PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT, PERM_PLANS_CREATE,
                            PERM_SHARE_PLAYER, PERM_SHARE_BUILDER, PERM_SHARE_ZEUS})),
     "admin": ("Admin", "Nutzer, Gruppen, Rechte, Protokoll, Speicher, Einstellungen, Karten",
               frozenset({PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS, PERM_MAPS_MANAGE})),
     "technician": ("Techniker", "Speicher und Einstellungen, alle normalen Pläne verwalten",
                    frozenset({PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS, PERM_PLANS_CREATE, PERM_PLANS_MANAGE_ALL})),
-    "plan_creator": ("Planersteller", "Eigene Pläne erstellen", frozenset({PERM_PLANS_CREATE})),
-    "map_manager": ("Kartenverwalter", "Karten importieren, aktualisieren, löschen", frozenset({PERM_MAPS_MANAGE})),
 }
 # Rückwärtskompatibel: Rolle -> Standardrechte
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {k: v[2] for k, v in SYSTEM_ROLES.items()}
@@ -402,11 +404,27 @@ def set_direct_role(db: Session, kind: str, subject_id: str, key: str, on: bool)
     db.flush()
 
 
+def _perm_row(db: Session, kind: str, subject_id: str, perm: str):
+    return db.get(UserPermission, (subject_id, perm)) if kind == "user" else db.get(GroupPermission, (subject_id, perm))
+
+
 def flag_value(db: Session, kind: str, subject_id: str, flag: str) -> bool:
+    if flag in FLAG_PERM:
+        return _perm_row(db, kind, subject_id, FLAG_PERM[flag]) is not None
     return FLAG_ROLE[flag] in direct_role_keys(db, kind, subject_id)
 
 
 def set_flag(db: Session, kind: str, subject_id: str, flag: str, on: bool) -> None:
+    if flag in FLAG_PERM:
+        perm = FLAG_PERM[flag]
+        row = _perm_row(db, kind, subject_id, perm)
+        if on and row is None:
+            db.add(UserPermission(user_id=subject_id, permission=perm) if kind == "user"
+                   else GroupPermission(group_id=subject_id, permission=perm))
+        elif not on and row is not None:
+            db.delete(row)
+        db.flush()
+        return
     set_direct_role(db, kind, subject_id, FLAG_ROLE[flag], on)
 
 

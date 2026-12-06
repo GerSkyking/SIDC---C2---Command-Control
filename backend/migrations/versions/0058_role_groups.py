@@ -1,6 +1,6 @@
 """Rollen als Gruppen: vordefinierte Systemgruppen mit Rechten, verschachtelbare Gruppen
 
-Neue Tabellen ``group_permissions`` und ``group_parents``, Spalten ``groups.system_key``/``description``.
+Neue Tabellen ``group_permissions``, ``group_parents`` und ``user_permissions`` (Einzelrechte am Konto), Spalten ``groups.system_key``/``description``.
 Die Altfelder (is_player, is_zeus, can_create_plans …) an Nutzern und Gruppen werden zu Zugehörigkeiten:
 ein Nutzer mit Flag wird Mitglied der vordefinierten Gruppe, eine Gruppe mit Flag bekommt sie als Elterngruppe.
 Die Spalten bleiben vorerst bestehen (Rückbau), werden aber nicht mehr gelesen.
@@ -32,6 +32,12 @@ def upgrade() -> None:
             sa.Column("group_id", sa.String(36), sa.ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True),
             sa.Column("permission", sa.String(64), primary_key=True),
         )
+    if "user_permissions" not in tables:
+        op.create_table(
+            "user_permissions",
+            sa.Column("user_id", sa.String(36), sa.ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+            sa.Column("permission", sa.String(64), primary_key=True),
+        )
     if "group_parents" not in tables:
         op.create_table(
             "group_parents",
@@ -57,6 +63,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.drop_table("user_permissions")
     op.drop_table("group_parents")
     op.drop_table("group_permissions")
     with op.batch_alter_table("groups") as b:
