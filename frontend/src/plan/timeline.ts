@@ -656,7 +656,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
         slider.style.setProperty("--rb-fill", percent);
         output.textContent = percent;
         if (key === "outOpacity") timelineEl.style.setProperty("--tl-foreign-opacity", percent);
-        else timelineEl.style.setProperty("--tl-cross-opacity", String(Math.max(0.25, slider.valueAsNumber / 100)));
+        else timelineEl.style.setProperty("--tl-cross-pct", percent);
       };
       sync();
       slider.addEventListener("input", () => {

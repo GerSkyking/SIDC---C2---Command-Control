@@ -2918,7 +2918,7 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 .tl-layer-label[aria-current="true"]:is([data-layer="builder"], [data-layer="zeus"]) { color: var(--layer); }
 .tl-layer-label[aria-current="true"][data-layer="builder"] { color: var(--layer-builder-text, var(--layer)); }
 .tl-layer-label[aria-current="true"][data-layer="zeus"] { color: var(--layer-zeus-text, var(--layer)); }
-#timeline :is([data-layer="builder"], [data-layer="zeus"]) .tl-bar:is(.active, .tl-viewonly) { background: var(--layer); border-color: var(--layer); color: var(--layer-fg); }
+#timeline :is([data-layer="builder"], [data-layer="zeus"]) .tl-bar.active { background: var(--layer); border-color: var(--layer); color: var(--layer-fg); }
 .mb-actas .seg-btn.active:is([data-as="builder"], [data-as="zeus"]) { background: var(--layer); color: var(--layer-fg); }
 /* Senkrechte Hilfslinien im Zeitstrahl, im Takt der Beschriftung, über beide Spuren */
 .tl-grid { position: absolute; inset: 0; pointer-events: none; }
@@ -3144,6 +3144,11 @@ a.login-oidc:hover { background: var(--elevated); }
 #timeline .tl-bar-name { line-height: 20px; }
 #timeline .tl-bar.tl-foreign {
   background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-foreign-opacity, 0%) * .3));
+}
+/* Nur-Anzeige-Balken (Ebene ohne Bearbeitungsrecht): wie fremde Phasen getönt, Stärke über Regler „M-Planung“ */
+#timeline .tl-bar.tl-viewonly {
+  cursor: default;
+  background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-cross-pct, 20%) * .3));
 }
 #timeline.tl-show-foreign .tl-bar.tl-foreign {
   border-color: var(--layer, var(--accent));
@@ -4181,4 +4186,3 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
 .imp-banner button { background: #1a1a1a; color: #fff; border: 0; border-radius: .4rem; padding: .35rem .75rem; font-weight: 600; cursor: pointer; }
 
 .acl-group-rights { margin-left: .5rem; font-size: .8em; cursor: help; }
-#timeline .tl-bar.tl-viewonly { cursor: default; opacity: var(--tl-cross-opacity, 0.5); }
