@@ -114,6 +114,18 @@ in der Sitzung entstehen, tragen `impersonated_by`. Aktionen laufen als Zielnutz
 
 Die Systemgruppe **Spieler** hat nur noch `player_phase.view`: Plan ansehen und Zeigen. Inhalte der Spielerphasen (Marker, Striche, Notizen …) bearbeitet das **HQ** (`player_phase.edit`). `0062_player_read_only` entfernt das Recht aus bestehenden Datenbanken.
 
-### 7d. Zeus: Projekte und ORBAT (Migration 0063)
+### 7d. Projekte: Sichtbarkeit über Gruppenrechte (Migration 0063)
 
-Die Systemgruppe **Zeus** hat zusätzlich `projects.access` und `orbat.access` (ORBAT ansehen und – nach den ORBAT-Freigaben – bearbeiten). Damit Zeus den Gesamtumfang der Planung kennt, gilt die **Projekt-Mitgliedschaft der Gruppe Missionsplanung automatisch auch für die Rolle Zeus** (`project_subjects`): dieselben Projekte, dieselbe Projektrolle. Projekte anlegen bleibt der Missionsplanung vorbehalten; Plan-ACLs sind davon nicht berührt.
+**Regel:** Wer `projects.access` hat (über eine Gruppe), sieht **jedes** Projekt – auch ein neu angelegtes, ohne Mitgliedereintrag (`project_baseline_role` in `permissions.py`). Die Grundrolle ergibt sich aus den Gruppenrechten:
+
+| Gruppenrechte | Grundrolle in jedem Projekt |
+|---|---|
+| `projects.access` **und** `builder_phase.edit` (Missionsplanung, eigene Gruppen mit beidem) | `editor` |
+| `projects.access` ohne `builder_phase.edit` (Zeus, eigene Gruppen) | `viewer` |
+| kein `projects.access` (Spieler, HQ, Missionsbau …) | keine – nur über Projekt-Mitgliedschaft (eigener Eintrag oder Gruppe) |
+
+Eine Projekt-Mitgliedschaft kann nur **darüber hinaus** gehen (z. B. `owner`), nie darunter. Betroffen sind Projektliste, Projektrolle (`project_role`) und Projektordner (`visible_project_ids`). Real Admin ist unverändert `owner` überall.
+
+Gruppen mit diesem Recht (Standard): **Missionsplanung** und **Zeus** (Zeus bekommt `projects.access` und `orbat.access` mit Migration `0063_zeus_projects_orbat`). Wer weitere Gruppen oder Konten einbeziehen will, gibt ihnen im Admin-Bereich das Recht „Projekte“ – die Sichtbarkeit folgt automatisch.
+
+**Nicht geändert:** Projekte **anlegen** bleibt der Missionsplanung vorbehalten; Plan-ACLs bleiben getrennt (die Projektsichtbarkeit öffnet keine Pläne); Missionsbau-Dokumente brauchen weiter die Missionsbau-Rolle.

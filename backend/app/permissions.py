@@ -114,15 +114,14 @@ def is_real_admin(db: Session, user: User) -> bool:
     return is_local_admin(db, user)
 
 
-def project_subjects(db: Session, user: User) -> list[tuple[str, str]]:
-    """Träger für die Projekt-Mitgliedschaft: wie ``subjects_of``; Zeus sieht dieselben Projekte wie die
-    Missionsplanung (Mitgliedschaft der Gruppe Missionsplanung gilt automatisch auch für die Rolle Zeus)."""
-    out = subjects_of(db, user)
-    if "zeus" in _closure(db, user)[1]:
-        for gid in db.scalars(select(Group.id).where(Group.system_key == "planner")):
-            if ("group", gid) not in out:
-                out.append(("group", gid))
-    return out
+def project_baseline_role(db: Session, user: User) -> str | None:
+    """Grundrolle in JEDEM Projekt, allein über die Gruppenrechte: wer ``projects.access`` hat, sieht alle Projekte
+    (auch neu angelegte, ohne Mitgliedereintrag). Mit ``builder_phase.edit`` (Missionsplanung) „editor“, sonst „viewer“
+    (z. B. Zeus: Gesamtumfang kennen). Eine Projekt-Mitgliedschaft kann nur darüber hinausgehen, nie darunter."""
+    perms = permissions_of(db, user)
+    if PERM_PROJECTS not in perms:
+        return None
+    return "editor" if PERM_BUILDER_EDIT in perms else "viewer"
 
 
 def project_role(db: Session, user: User, project_id: str | None) -> str | None:
@@ -132,8 +131,8 @@ def project_role(db: Session, user: User, project_id: str | None) -> str | None:
         return None
     if is_real_admin(db, user):
         return "owner"
-    subjects = project_subjects(db, user)
-    best: str | None = None
+    subjects = subjects_of(db, user)
+    best: str | None = project_baseline_role(db, user)
     for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == project_id)):
         if (m.subject_type, m.subject_id) in subjects and rank(m.role) > rank(best):
             best = m.role

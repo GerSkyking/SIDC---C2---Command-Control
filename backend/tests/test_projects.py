@@ -242,7 +242,7 @@ def test_plans_no_implicit_rights_and_scope(world):
     lst = {p["id"]: p for p in w["builder"].get("/projects").json()}
     assert lst[pid]["plan_count"] == 0
     assert {p["id"]: p for p in w["ed"].get("/projects").json()}[pid]["plan_count"] == 1
-    assert all(p["id"] != pid for p in w["admin"].get("/projects").json())  # Admin ohne Mitgliedschaft: kein Projekt
+    assert any(p["id"] == pid for p in w["admin"].get("/projects").json())  # projects.access (Gruppenrecht): alle Projekte sichtbar
     assert w["builder"].get(f"/projects/{pid}/overview").json()["counts"]["plans"] == 0
     # Plan-ACL fuer die Gruppe/den Nutzer schaltet den Zugriff frei
     acl = w["ed"].get(f"/plans/{plan['id']}/acl")
@@ -459,12 +459,12 @@ def test_project_folders(admin):
         {"subject_type": "user", "subject_id": b1id, "role": "owner"},
         {"subject_type": "user", "subject_id": plainid, "role": "viewer"}]).status_code == 200
     assert {f["id"] for f in plain.get("/project-folders").json()} == {f1["id"], f2["id"]}
-    assert b2.get("/project-folders").json() == []
+    assert {f["id"] for f in b2.get("/project-folders").json()} == {f1["id"], f2["id"]}  # projects.access: alle Projekte, also auch deren Ordner
     assert [p["folder_id"] for p in plain.get("/projects").json()] == [f2["id"]]
     # Rechte: nur Ersteller/Admin aendern; Sichtbarkeit ohne Zugriff -> 404
     assert plain.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 403
     assert plain.delete(f"/project-folders/{f1['id']}").status_code == 403
-    assert b2.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 404
+    assert b2.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 403  # sichtbar, aber nicht der Ersteller
     assert b1.patch(f"/project-folders/{f1['id']}", json={"name": "Neu"}).json()["name"] == "Neu"
     # Zyklus
     assert b1.patch(f"/project-folders/{f1['id']}", json={"parent_id": f2["id"]}).status_code == 400

@@ -103,16 +103,15 @@ def test_orbat_access_alone_is_enough(admin):
     assert c.get("/api/orbats").status_code == 200
 
 
-def test_zeus_sees_projects_of_planner_group(admin):
-    """Zeus sieht automatisch dieselben Projekte wie die Gruppe Missionsplanung (Mitgliedschaft der Gruppe gilt auch für Zeus)."""
-    groups = {g["system_key"]: g for g in admin.get("/api/admin/groups").json() if g.get("system_key")}
-    pid = admin.post("/projects", json={"name": "Op Zeus-Sicht"}).json()["id"]
+def test_projects_access_groups_see_every_project(admin):
+    """Wer projects.access über eine Gruppe hat (Missionsplanung: editor, Zeus: viewer), sieht jedes Projekt – auch neu
+    angelegte ohne Mitgliedereintrag. Ohne das Recht bleibt es bei der Mitgliedschaft."""
     zeus, _ = _user(admin, is_player=False, is_zeus=True)
-    assert pid not in {p["id"] for p in zeus.get("/projects").json()}
-    me = admin.get("/auth/me").json()["id"]
-    r = admin.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": me, "role": "owner"},
-        {"subject_type": "group", "subject_id": groups["planner"]["id"], "role": "editor"},
-    ])
-    assert r.status_code == 200, r.text
-    assert pid in {p["id"] for p in zeus.get("/projects").json()}
+    planner, _ = _user(admin, is_mission_builder=True)
+    player, _ = _user(admin, is_player=True)
+    pid = admin.post("/projects", json={"name": "Op Alle"}).json()["id"]
+    zl = {p["id"]: p for p in zeus.get("/projects").json()}
+    pl = {p["id"]: p for p in planner.get("/projects").json()}
+    assert zl[pid]["role"] == "viewer" and pl[pid]["role"] == "editor"
+    assert zeus.get(f"/projects/{pid}").status_code == 200
+    assert pid not in {p["id"] for p in (player.get("/projects").json() if player.get("/projects").status_code == 200 else [])}

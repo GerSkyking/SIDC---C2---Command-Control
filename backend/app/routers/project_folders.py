@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbDep, require_project_access
 from ..models import GroupMember, Project, ProjectFolder, ProjectMember, User
-from ..permissions import effective_mission_builder, is_real_admin, project_subjects, subjects_of
+from ..permissions import effective_mission_builder, is_real_admin, project_baseline_role, subjects_of
 from ..schemas import ProjectFolderIn, ProjectFolderPatchIn
 
 router = APIRouter(prefix="/project-folders", tags=["projects"], dependencies=[Depends(require_project_access)])
@@ -23,7 +23,9 @@ def visible_project_ids(db: Session, user: User) -> set[str]:
     """Projekte, in denen der Nutzer Mitglied ist (auch über Gruppen/„public“). Nur der Real Admin sieht alle."""
     if is_real_admin(db, user):
         return {pid for (pid,) in db.execute(select(Project.id))}
-    subj = project_subjects(db, user)
+    if project_baseline_role(db, user):  # projects.access: alle Projekte
+        return {pid for (pid,) in db.execute(select(Project.id))}
+    subj = subjects_of(db, user)
     return {m.project_id for m in db.scalars(select(ProjectMember)) if (m.subject_type, m.subject_id) in subj}
 
 

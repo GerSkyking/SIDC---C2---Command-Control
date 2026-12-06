@@ -140,6 +140,9 @@ Klonen, Als Favorit speichern.
 
 1. **Projekt anlegen:** Sidebar → **Missionsbau** → *Neues Projekt*. Du bist Owner. Unter **Mitglieder** holst du
    Leute oder Gruppen dazu (*Betrachter* lesen, *Bearbeiter* schreiben) – so lagerst du Teile an Einzelne aus.
+   **Wer das Recht „Projekte“ hat, sieht jedes Projekt automatisch** (ohne Mitglied zu sein): Missionsplanung als
+   *Bearbeiter*, Zeus als *Betrachter* (Gesamtumfang der Planung). Das Recht vergibt der Admin über die Gruppen; alle
+   anderen sehen ein Projekt nur als Mitglied. Projekte anlegen darf nur die Missionsplanung.
 2. **Konzept schreiben:** Reiter **Missionsbau** = Dateibaum mit Markdown-Dateien (nur Missionsbau). *Neue Datei* bietet
    Vorlagen (Missionskonzept, Befehl 5-Absatz, Briefing, Charakter, Fraktion, Ort, Szene). Überschriften mit Uhrzeit
    (`## 06:30 Anmarsch`, `## T+01:30 Feindkontakt`) erscheinen automatisch in der **Zeitleiste**; der Reiter
