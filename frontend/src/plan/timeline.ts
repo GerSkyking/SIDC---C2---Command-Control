@@ -363,7 +363,7 @@ export function initTimeline(ctx: PlanCtx): void {
       const explicit = !!(p.start_at || p.end_at);
       const fixedRole = isNotesPhase(p);
       // Nur Anzeige: Phase einer Ebene, die ich nicht bearbeiten darf; Deckkraft folgt dem Regler „M-Planung“
-      const viewOnly = !fixedRole && !ctx.model.canEditPlane(plane);
+      const viewOnly = !fixedRole && plane !== "player" && !ctx.model.canEditPlane(plane); // Spielerphasen sind immer wählbar (auch lesend)
       const left = xOf(sp.s);
       const w = Math.max(26, xOf(sp.e) - left);
       const dur = Math.round((sp.e - sp.s) / 60000);
@@ -572,7 +572,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     const clickPhase = (id: string, e: MouseEvent): void => {
       // Phasen einer Ebene, die ich nicht bearbeiten darf (z. B. M-Planung als Spieler/HQ), sind nur Anzeige: nicht wählbar
       const ph = phases.find((x) => x.id === id);
-      if (ph && !isNotesPhase(ph) && !ctx.model.canEditPlane(ph.plane ?? "player")) return;
+      if (ph && !isNotesPhase(ph) && ph.plane && ph.plane !== "player" && !ctx.model.canEditPlane(ph.plane)) return;
       const previous = lastPhaseClick;
       const doubleClick = previous?.id === id && e.timeStamp - previous.time <= 500 &&
         Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 5;

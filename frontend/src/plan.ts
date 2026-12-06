@@ -290,7 +290,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   // Vorauswahl: die erste Phase der aktiven Ebene, die ich bearbeiten kann (nicht die gesperrte Base, nicht die Notiz-Ebene);
   // erst wenn es keine gibt, die Base bzw. die erste Phase
   const firstWritable = phases.find((p) => !p.locked && !ctx.model.isNotesPhase(p) && (p.plane ?? "player") === ctx.actAs && ctx.model.canEditPlane(ctx.actAs));
-  ctx.currentPhaseId = firstWritable?.id ?? playerPhases()[0]?.id ?? phases[0]?.id ?? "";
+  const firstPlayer = playerPhases().find((p) => !p.locked) ?? playerPhases()[0];
+  ctx.currentPhaseId = firstWritable?.id ?? firstPlayer?.id ?? phases[0]?.id ?? "";
   root.innerHTML = `
     <div class="topbar plan-topbar ws-palette">
       <div class="pt-header-band">
