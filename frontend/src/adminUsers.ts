@@ -4,7 +4,7 @@ import { api, type AdminGroup, type AdminUser, type PermissionCatalog } from "./
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
-import { t } from "./i18n";
+import { t, tDe } from "./i18n";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
 import { creationChoice } from "./ui";
 
@@ -19,6 +19,21 @@ const SOLO: { flag: "can_create_plans" | "can_manage_maps"; perm: string; label:
   { flag: "can_create_plans", perm: "plans.create", label: "admin.canCreatePlans" },
   { flag: "can_manage_maps", perm: "maps.manage", label: "admin.mapManager" },
 ];
+
+/** Anzeigename einer Gruppe: vordefinierte Gruppen in der Sprache der Oberfläche (gespeichert ist deutsch). */
+const gName = (g: AdminGroup): string => (g.system_key && tDe(`role.${g.system_key}.name`) ? t(`role.${g.system_key}.name`) : g.name);
+/** Beschreibung: unveränderter Standardtext wird übersetzt, eigene Texte bleiben. */
+const gDesc = (g: AdminGroup): string => {
+  const k = g.system_key ? `role.${g.system_key}.desc` : "";
+  return k && (!g.description || g.description === tDe(k)) ? t(k) : g.description ?? "";
+};
+const permLabel = (p: { key: string; label: string }): string => (tDe(`perm.${p.key}`) ? t(`perm.${p.key}`) : p.label);
+const AREA: Record<string, string> = { player_phase: "player", builder_phase: "builder", zeus_phase: "zeus", sharing: "sharing",
+  projects: "areas", orbat: "areas", opord: "areas", plans: "plans", maps: "plans", admin: "admin" };
+const areaLabel = (p: { key: string; area: string }): string => {
+  const k = `perm.area.${AREA[p.key.split(".")[0]] ?? ""}`;
+  return tDe(k) ? t(k) : p.area;
+};
 
 export interface UsersContext {
   staff: boolean;
@@ -104,9 +119,9 @@ function groupsFieldset(groups: AdminGroup[], selected: Set<string>, lockedKeys:
   const own = groups.filter((g) => !g.system_key && !g.is_system);
   const box = (g: AdminGroup) => {
     const lock = !!g.system_key && lockedKeys.has(g.system_key);
-    const tip = lock ? t("tip.admin.managed") : g.description || "";
+    const tip = lock ? t("tip.admin.managed") : gDesc(g);
     return `<label title="${esc(tip)}"><input type="checkbox" data-grp="${esc(g.id)}" ${selected.has(g.id) ? "checked" : ""}
-      ${disabled || lock ? "disabled" : ""} />${esc(g.name)}${lock ? ` <span class="badge">${t("admin.managed")}</span>` : ""}</label>`;
+      ${disabled || lock ? "disabled" : ""} />${esc(gName(g))}${lock ? ` <span class="badge">${t("admin.managed")}</span>` : ""}</label>`;
   };
   return `<fieldset class="plan-create-grant admin-rights">
       <legend>${t("admin.rolesTitle")}</legend>
@@ -130,7 +145,7 @@ function groupsFieldset(groups: AdminGroup[], selected: Set<string>, lockedKeys:
 
 const effectiveHtml = (perms: Set<string>, cat: PermissionCatalog | null): string => {
   const labels = (cat?.permissions ?? []).filter((p) => perms.has(p.key))
-    .map((p) => `<span class="badge" title="${esc(p.area)}">${esc(p.area)}: ${esc(p.label)}</span>`).join("");
+    .map((p) => `<span class="badge" title="${esc(areaLabel(p))}">${esc(areaLabel(p))}: ${esc(permLabel(p))}</span>`).join("");
   return `<p class="muted admin-hint">${t("admin.effectiveRights")}</p>
     <span class="admin-row-badges">${labels || `<span class="muted">${t("admin.noRights")}</span>`}</span>`;
 };
@@ -261,7 +276,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       if (group.is_system) continue;
       for (const userId of group.member_ids) {
         const memberGroups = memberships.get(userId) ?? [];
-        memberGroups.push(group.name);
+        memberGroups.push(gName(group));
         memberships.set(userId, memberGroups);
       }
     }
@@ -277,9 +292,9 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const order = Object.keys(cat?.defaults ?? {});
     const rank = (g: AdminGroup) => (g.system_key ? order.indexOf(g.system_key) : 999);
     const gq = norm($<HTMLInputElement>("#au-groups-q").value.trim());
-    const match = (g: AdminGroup) => !gq || [g.name, g.description ?? ""].some((v) => norm(v).includes(gq));
+    const match = (g: AdminGroup) => !gq || [g.name, gName(g), gDesc(g)].some((v) => norm(v).includes(gq));
     const sysGroups = groups.filter((g) => (g.system_key || g.is_system) && match(g)).sort((a, b) => rank(a) - rank(b));
-    const ownGroups = groups.filter((g) => !g.system_key && !g.is_system && match(g)).sort((a, b) => cmp(a.name, b.name));
+    const ownGroups = groups.filter((g) => !g.system_key && !g.is_system && match(g)).sort((a, b) => cmp(gName(a), gName(b)));
     const head = (key: string) => { const h = document.createElement("h3"); h.className = "admin-subhead"; h.textContent = t(key); return h; };
     if (sysGroups.length) gHost.append(head("admin.systemGroups"));
     for (const g of sysGroups) gHost.append(groupRow(g));
@@ -446,17 +461,17 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const nPerm = g.permissions?.length ?? 0;
     row.innerHTML = `<span class="tree-leaf-icon" aria-hidden="true">${icon("groups", 16)}</span>
       <span class="tree-leaf-label">
-        <span class="admin-identity"><span class="tree-name">${esc(g.name)}</span>
+        <span class="admin-identity"><span class="tree-name">${esc(gName(g))}</span>
           ${pub ? protectedLock(t("admin.publicHint")) : ""}
           ${predefined ? protectedLock(t("admin.predefinedHint")) : ""}
         </span>
-        <span class="tree-map">${membership}${g.description ? ` · ${esc(g.description)}` : ""}</span>
+        <span class="tree-map">${membership}${gDesc(g) ? ` · ${esc(gDesc(g))}` : ""}</span>
         ${parents.length || nPerm ? `<span class="admin-row-badges" role="group" aria-label="${esc(t("admin.rights"))}">
-          ${parents.map((p) => `<span class="badge" title="${esc(t("admin.nestedGroups"))}">${icon("groups", 12)}<span>${esc(p.name)}</span></span>`).join("")}
+          ${parents.map((p) => `<span class="badge" title="${esc(t("admin.nestedGroups"))}">${icon("groups", 12)}<span>${esc(gName(p))}</span></span>`).join("")}
           ${nPerm ? `<span class="badge">${t(nPerm === 1 ? "admin.permCountOne" : "admin.permCount").replace("{n}", String(nPerm))}</span>` : ""}
         </span>` : ""}
       </span>`;
-    rowActions(row, g.name,
+    rowActions(row, gName(g),
       action(t("admin.editGroup"), "edit", "data-edit") +
       (pub ? "" : action(t("admin.editMembers"), "users", "data-members")) +
       (canDelete ? action(t("common.delete"), "trash", "data-delg", true) : ""));
@@ -464,7 +479,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     row.querySelector("[data-members]")?.addEventListener("click", () => editMembers(g, membersLocked));
     row.querySelector("[data-delg]")?.addEventListener("click", async () => {
       if (await confirmDialog(t("admin.confirmDeleteGroup"), { danger: true, trash: true, okLabel: t("common.delete") }))
-        void guard(() => api.deleteGroup(g.id), t("admin.deleted").replace("{name}", () => g.name));
+        void guard(() => api.deleteGroup(g.id), t("admin.deleted").replace("{name}", () => gName(g)));
     });
     return row;
   };
@@ -492,7 +507,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     const banned = g ? descendantsOf(g.id) : new Set<string>();
     const candidates = groups.filter((x) => !x.is_system && !banned.has(x.id));
     const areas = [...new Set((cat?.permissions ?? []).map((p) => p.area))];
-    const title = g ? `${t("admin.editGroup")}: ${g.name}` : t("admin.newGroup");
+    const title = g ? `${t("admin.editGroup")}: ${gName(g)}` : t("admin.newGroup");
     const d = adminDialog("eg-title", title, `
       ${pub ? `<p class="muted admin-hint">${t("admin.publicHint")}</p>` : ""}
       ${predefined ? `<p class="muted admin-hint">${t("admin.predefinedHint")}</p>` : ""}
@@ -503,26 +518,27 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       ${predefined || pub ? "" : `<fieldset class="plan-create-grant admin-rights">
         <legend>${t("admin.nestedGroups")}</legend>
         <p class="muted admin-hint">${t("admin.nestedHint")}</p>
-        <div class="plan-create-flags">${candidates.map((x) => `<label title="${esc(x.description ?? "")}"><input type="checkbox" data-parent="${esc(x.id)}"
-          ${parentIds.has(x.id) ? "checked" : ""} ${canRights ? "" : "disabled"} />${esc(x.name)}</label>`).join("") || `<span class="muted">${t("admin.noGroups")}</span>`}</div>
+        <div class="plan-create-flags">${candidates.map((x) => `<label title="${esc(gDesc(x))}"><input type="checkbox" data-parent="${esc(x.id)}"
+          ${parentIds.has(x.id) ? "checked" : ""} ${canRights ? "" : "disabled"} />${esc(gName(x))}</label>`).join("") || `<span class="muted">${t("admin.noGroups")}</span>`}</div>
       </fieldset>`}
       ${pub ? "" : `<fieldset class="plan-create-grant admin-rights admin-perm-matrix">
         <legend>${t("admin.extraRights")}</legend>
-        <div data-matrix>${areas.map((area) => `<div class="admin-perm-area"><strong>${esc(area)}</strong>
+        <div data-matrix>${areas.map((area) => `<div class="admin-perm-area"><strong>${esc(areaLabel((cat?.permissions ?? []).find((p) => p.area === area)!))}</strong>
           <div class="plan-create-flags">${(cat?.permissions ?? []).filter((p) => p.area === area).map((p) =>
-            `<label data-perm-label="${esc(p.key)}"><input type="checkbox" data-perm="${esc(p.key)}" />${esc(p.label)}</label>`).join("")}</div></div>`).join("")}</div>
+            `<label data-perm-label="${esc(p.key)}"><input type="checkbox" data-perm="${esc(p.key)}" />${esc(permLabel(p))}</label>`).join("")}</div></div>`).join("")}</div>
         ${predefined && canRights ? `<button type="button" data-reset-group>${t("admin.resetGroup")}</button>` : ""}
       </fieldset>`}`, g ? t("common.save") : `${icon("plus", 14)} ${t("common.create")}`, pub);
     const name = d.dialog.querySelector<HTMLInputElement>("#eg-name")!;
     const desc = d.dialog.querySelector<HTMLInputElement>("#eg-desc")!;
-    name.value = g?.name ?? "";
-    desc.value = g?.description ?? "";
+    name.value = g ? gName(g) : "";
+    const descInit = g ? gDesc(g) : "";
+    desc.value = descInit;
     /** Von den gewählten Elterngruppen geerbte Rechte, mit Herkunft. */
     const paintMatrix = () => {
       const inherited = new Map<string, string>();
       d.dialog.querySelectorAll<HTMLInputElement>("[data-parent]:checked").forEach((c) => {
         const pg = groups.find((x) => x.id === c.dataset.parent);
-        pg?.effective_permissions?.forEach((k) => { if (!inherited.has(k)) inherited.set(k, pg.name); });
+        pg?.effective_permissions?.forEach((k) => { if (!inherited.has(k)) inherited.set(k, gName(pg)); });
       });
       d.dialog.querySelectorAll<HTMLInputElement>("[data-perm]").forEach((box) => {
         const k = box.dataset.perm!;
@@ -552,9 +568,9 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     paintMatrix();
     d.onSubmit(() => {
       if (!name.value.trim()) return d.invalid(name, t("admin.needGroupName"));
-      const body: Parameters<typeof api.patchGroup>[1] = { name: name.value.trim() };
+      const body: Parameters<typeof api.patchGroup>[1] = { name: predefined && g ? g.name : name.value.trim() };
       if (canRights) {
-        body.description = desc.value.trim();
+        if (desc.value.trim() !== descInit.trim()) body.description = desc.value.trim();
         body.permissions = [...own];
         if (!predefined) body.parent_ids = [...d.dialog.querySelectorAll<HTMLInputElement>("[data-parent]:checked")].map((c) => c.dataset.parent!);
       }
@@ -565,7 +581,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   };
 
   const editMembers = (g: AdminGroup, locked: boolean) => {
-    const d = adminDialog("em-title", `${t("admin.editMembers")}: ${g.name}`, `
+    const d = adminDialog("em-title", `${t("admin.editMembers")}: ${gName(g)}`, `
       ${locked ? `<p class="muted admin-hint">${t("admin.membersLocked")}</p>` : ""}
       <fieldset class="plan-create-options">
         <legend>${t("admin.members")}</legend>
@@ -576,7 +592,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     d.onSubmit(() => {
       const ids = [...d.dialog.querySelectorAll<HTMLInputElement>("[data-member]:checked")].map((x) => x.dataset.member!);
       return api.setGroupMembers(g.id, ids);
-    }, () => { toast(t("admin.saved"), { kind: "success" }); void refresh(g.name); });
+    }, () => { toast(t("admin.saved"), { kind: "success" }); void refresh(gName(g)); });
     d.show();
     d.dialog.querySelector<HTMLElement>("[data-member], [data-close]")?.focus();
   };
