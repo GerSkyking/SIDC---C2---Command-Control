@@ -118,7 +118,7 @@ def test_projects_access_groups_see_every_project(admin):
 
 
 def test_project_plans_follow_project_baseline(admin):
-    """Projektpläne: Missionsplanung = editor, Zeus = viewer (Grundstufe über projects.access), Spieler/Fremde nichts.
+    """Projektpläne: Missionsplanung = editor, Zeus = editor (Grundstufe über projects.access), Spieler/Fremde nichts.
     Pläne ohne Projekt bleiben reine ACL."""
     zeus, _ = _user(admin, is_player=False, is_zeus=True)
     planner, _ = _user(admin, is_mission_builder=True)
@@ -134,7 +134,7 @@ def test_project_plans_follow_project_baseline(admin):
         db.commit()
         plan_id, free_id = plan.id, free.id
     lv = lambda c: {p["id"]: p["level"] for p in c.get("/plans", params={"project_id": pid}).json()}  # noqa: E731
-    assert lv(planner) == {plan_id: "editor"} and lv(zeus) == {plan_id: "viewer"}
+    assert lv(planner) == {plan_id: "editor"} and lv(zeus) == {plan_id: "editor"}
     assert planner.get(f"/plans/{plan_id}").status_code == 200 and zeus.get(f"/plans/{plan_id}").status_code == 200
     assert player.get(f"/plans/{plan_id}").status_code == 403
     assert planner.get(f"/plans/{free_id}").status_code == 403

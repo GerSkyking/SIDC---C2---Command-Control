@@ -124,6 +124,15 @@ def project_baseline_role(db: Session, user: User) -> str | None:
     return "editor" if PERM_BUILDER_EDIT in perms else "viewer"
 
 
+def project_plan_baseline(db: Session, user: User) -> str | None:
+    """Grundstufe in Projektplänen: wer Projekte sieht (``projects.access``) und in irgendeinem Phasentyp bearbeiten darf
+    (Missionsplanung, Zeus), arbeitet als „editor“; was er wirklich darf, bestimmt weiter die Rolle je Phasentyp."""
+    perms = permissions_of(db, user)
+    if PERM_PROJECTS not in perms:
+        return None
+    return "editor" if perms & {PERM_PLAYER_EDIT, PERM_BUILDER_EDIT, PERM_ZEUS_EDIT} else "viewer"
+
+
 def project_role(db: Session, user: User, project_id: str | None) -> str | None:
     """Rolle des Users in einem Projekt (viewer < editor < owner). Nur der Real Admin hat Sonderrechte
     (owner in jedem Projekt); Admin/Techniker nicht."""
@@ -153,7 +162,7 @@ def project_builder(db: Session, user: User, project_id: str | None) -> bool:
 def effective_level(db: Session, user: User, plan: Plan) -> str | None:
     """Höchstes Recht des Users auf den Plan, oder None wenn kein Zugriff.
     Plan-ACL (inkl. Gruppe „public“) zählt; zusätzlich gilt in Projektplänen die Grundrolle aus den Gruppenrechten
-    (``project_baseline_role``: Missionsplanung editor, Zeus viewer). Eine Projekt-Mitgliedschaft allein öffnet keinen Plan.
+    (``project_plan_baseline``: Missionsplanung und Zeus editor). Eine Projekt-Mitgliedschaft allein öffnet keinen Plan.
     Der Real Admin ist überall owner. Der Techniker verwaltet (Altfunktion, offene Entscheidung) weiter die
     normalen Pläne; ein OIDC-Admin hat KEINE fachlichen Planrechte. Projektbezogene Pläne sonst nur über ACL."""
     if is_real_admin(db, user) or (plan.project_id is None and effective_technician(db, user)):
@@ -163,7 +172,7 @@ def effective_level(db: Session, user: User, plan: Plan) -> str | None:
 
     best: str | None = None
     if plan.project_id:  # Projektpläne: wer das Projekt über die Gruppenrechte sieht, hat mindestens diese Stufe im Plan
-        best = project_baseline_role(db, user)
+        best = project_plan_baseline(db, user)
     rows = db.scalars(select(PlanACL).where(PlanACL.plan_id == plan.id))
     for acl in rows:
         if (acl.subject_type, acl.subject_id) in subjects and rank(acl.level) > rank(best):

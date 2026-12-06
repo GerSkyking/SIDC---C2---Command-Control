@@ -39,7 +39,7 @@ API-Tokens bleiben gesperrt, das Protokoll vermerkt es).
 | Gelbe Sterne / normale Notizen | alle | wie Spielerphase |
 
 Zusätzlich gilt weiter die Plan-Freigabe (*Nur ansehen* / *Mitarbeiten* / *Verwalter*): die Rolle entscheidet über den Phasentyp, die
-Freigabe über den einzelnen Plan. In **Projektplänen** haben Missionsplanung (*Mitarbeiten*) und Zeus (*Nur ansehen*) automatisch Zugriff, weil sie alle Projekte sehen; weitere Stufen (z. B. Verwalter) gibt die Freigabe. Die frühere Zeus-Freigabe einzelner Missionsbauphasen entfällt (Zeus sieht alle).
+Freigabe über den einzelnen Plan. In **Projektplänen** haben Missionsplanung und Zeus (jeweils *Mitarbeiten*) automatisch Zugriff, weil sie alle Projekte sehen; weitere Stufen (z. B. Verwalter) gibt die Freigabe. Die frühere Zeus-Freigabe einzelner Missionsbauphasen entfällt (Zeus sieht alle).
 **Ebenen-Regel:** Objekte der M-Planungs-Ebene sind in der Spieler- und Zeus-Ansicht nur zu sehen, geändert werden sie in der Ebene M-Planung.
 
 ## A3. Begriffe
