@@ -267,7 +267,7 @@ CATALOG: tuple[tuple[str, str, str], ...] = (
     (PERM_ORBAT, "Bereiche", "ORBAT"),
     (PERM_OPORD, "Bereiche", "OPORD erzeugen"),
     (PERM_PLANS_CREATE, "Pläne und Karten", "Pläne erstellen"),
-    (PERM_PLANS_MANAGE_ALL, "Pläne und Karten", "Alle normalen Pläne verwalten"),
+    (PERM_PLANS_MANAGE_ALL, "Pläne und Karten", "Pläne verwalten"),
     (PERM_MAPS_MANAGE, "Pläne und Karten", "Karten verwalten"),
     (PERM_ADMIN_PERMISSIONS, "Verwaltung", "Nutzer, Gruppen und Rechte"),
     (PERM_ADMIN_LOGS, "Verwaltung", "Protokoll"),
