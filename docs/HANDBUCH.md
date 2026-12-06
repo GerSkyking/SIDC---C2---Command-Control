@@ -270,7 +270,7 @@ löschen der Ersteller und der Admin. Archivierte Projekte sind schreibgeschütz
 | **UI Scale** | Marker- und Textgröße nur für dich |
 
 Unter der Topbar liegt der **Zeitstrahl** (B3) mit Phasen-Notizen, Zoom, den Spuren Spieler/M-Planung/Zeus und den
-Reglern *Andere Phasen* und *M-Planung*.
+Reglern *Andere Phasen* und *Spieler ↔ M-Planung*.
 
 ## C3. Menüs *Karte* und *Layer* (Werkzeugleiste)
 
