@@ -386,7 +386,8 @@ export function initRender(ctx: PlanCtx): void {
       paint: {
         "circle-radius": ["+", ["get", "dotR"], 3],
         "circle-color": "rgba(0,0,0,0)",
-        "circle-stroke-color": "rgba(255,211,79,0.25)",
+        "circle-stroke-color": ["coalesce", ["get", "rc"], "#ffd34f"],
+        "circle-stroke-opacity": 0.28,
         "circle-stroke-width": 4,
         "circle-blur": 0.2,
       },
@@ -398,8 +399,8 @@ export function initRender(ctx: PlanCtx): void {
       filter: ["!", ["has", "mid"]],
       paint: {
         "circle-radius": ["case", ["has", "dotR"], ["+", ["get", "dotR"], 2], IS_MOBILE ? 11 : 8],
-        "circle-color": ["case", ["has", "dotR"], "rgba(255,211,79,0.12)", "#ffc720"],
-        "circle-stroke-color": ["case", ["has", "dotR"], "#ffd34f", "#fff"],
+        "circle-color": ["case", ["has", "dotR"], "rgba(0,0,0,0)", "#ffc720"],
+        "circle-stroke-color": ["case", ["has", "dotR"], ["coalesce", ["get", "rc"], "#ffd34f"], "#fff"],
         "circle-stroke-width": 2,
       },
     });
@@ -748,10 +749,14 @@ export function initRender(ctx: PlanCtx): void {
     const dotR = es && isStrokeDot(es) ? (es.width > 0 ? Math.min(30, es.width) : DOT_DEFAULT_SIZE) : 0;
     // Inhalte einer anderen Ebene (z. B. M-Planungs-Base in der Spieler-Ansicht): nur Auswahl/Info, keine Griffe
     const ro = !!es && ctx.model.elementReadonly(es.phase_id, es.extra_phase_ids);
+    // Ringfarbe nach Herkunft (wie beim Marker): Spieler gold, M-Planung blau, Zeus violett
+    const plane = es ? ctx.model.phasePlane(es.phase_id) : "player";
+    const cssVar = (n: string, fb: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || fb;
+    const ringColor = plane === "builder" ? cssVar("--layer-builder-text", "#5b8ac0") : plane === "zeus" ? cssVar("--layer-zeus-text", "#9378d0") : "#ffd34f";
     const feats: GeoJSON.Feature[] = (ro && !dotR ? [] : pts).map((pt, i) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: pt },
-      properties: dotR ? { i, dotR } : { i },
+      properties: dotR ? { i, dotR, rc: ringColor } : { i },
     }));
     // Mittelpunkte (i = Index des Segmentstarts; geschlossene Fläche hat zusätzlich Segment letzter → erster)
     const segs = ro || pts.length < 2 ? 0 : closed ? pts.length : pts.length - 1;
