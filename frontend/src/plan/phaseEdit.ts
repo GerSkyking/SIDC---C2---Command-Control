@@ -44,7 +44,7 @@ export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
       <p class="mke-hint" data-timehint></p>
     </section>
     ${
-      isBuilder
+      isBuilder && !ph.locked
         ? `<section class="mke-sec">
       <h3>${t("notes.release")}</h3>
       <label class="chk mke-lock" title="${t("tip.ph.playerRel")}"><input type="checkbox" class="sw" role="switch" data-prel ${ph.player_released ? "checked" : ""}/> <span>${t("phase.playerRelease")}</span></label>
@@ -113,7 +113,7 @@ export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
         const e = ms(endIn.value);
         if (!fixed || s !== sp?.s || e !== sp?.e) ctx.ui.patchPhaseTimes(ph.id, s, e);
       }
-      if (isBuilder) {
+      if (isBuilder && !ph.locked) {
         const prel = q<HTMLInputElement>("[data-prel]")!.checked;
         if (prel !== !!ph.player_released) {
           const upd = await api.patchPhase(planId, ph.id, { player_released: prel });
