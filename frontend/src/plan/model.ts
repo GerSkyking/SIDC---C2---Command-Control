@@ -295,11 +295,9 @@ export function createModel(ctx: PlanCtx) {
     // echten Spieler-Vorschau — unabhängig von der aktuell gewählten Phase.
     // Base der Spieler: Inhalt ist der Spiegel der M-Planungs-Base (z. B. freigegebene ORBAT-Marker) → gleicher Regler
     if (view === "player" && isPlayerBase(phaseId)) return "crossOpacity";
-    if (plane === "builder" && isReleasedBuilderPhase(phaseId)) {
-      // Für Spieler freigegebene Phasen samt Base (gehört organisatorisch zur Planung): in der Spieler-Ansicht folgt die Darstellung
-      // dem Regler „Transparenz Spieler ↔ M-Planung“; in den anderen Ansichten bleibt sie voll
-      return view === "player" ? "crossOpacity" : 1;
-    }
+    // Für Spieler freigegebene Phasen samt Base (gehört organisatorisch zur Planung): in der Spieler-Ansicht folgt die Darstellung
+    // dem Regler „M-Planung“; in den anderen Ansichten gelten die normalen Regeln (eigene Phase voll, andere Phasen gedimmt)
+    if (plane === "builder" && isReleasedBuilderPhase(phaseId) && view === "player") return "crossOpacity";
     // Feste Ebene „Karten-Notizen“: ohne Phasen-Abdunklung, solange sie in der aktuellen Ansicht überhaupt sichtbar ist
     if (isNotesPhase(phases.find((x) => x.id === phaseId))) return view === "builder" ? 1 : 0;
     // Spieler-Ansicht = echte Spieler-Vorschau: Missionsbau- und Zeusinhalte weg
