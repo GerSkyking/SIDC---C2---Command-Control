@@ -10,7 +10,7 @@ Betrieb/Installation im [`README`](../README.md).
 
 ## A1. Rollen
 
-Rollen sind Häkchen an Nutzer oder Gruppe (Admin → *Benutzer & Gruppen*). Rechte addieren sich; es gibt keine Rangfolge.
+Rollen sind **vordefinierte Gruppen** (Admin → *Benutzer & Gruppen* → *Gruppen*), jede mit einer Liste von Rechten. Ein Konto wird einer oder mehreren Gruppen zugeordnet; die Rechte addieren sich, es gibt keine Rangfolge. Der Admin kann die Rechte einer vordefinierten Gruppe erweitern oder kürzen („Auf Standard zurücksetzen“ stellt die Auslieferung wieder her) und **eigene Gruppen** anlegen, die vordefinierte Gruppen enthalten (*Enthält Gruppen*) und zusätzliche Rechte tragen: Konto → eigene Gruppe → Systemgruppe + Zusatzrechte. Im Konto-Dialog zeigt *Wirksame Rechte* das Ergebnis.
 
 | Rolle | Was sie tut |
 |---|---|

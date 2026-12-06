@@ -4,9 +4,13 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 
 ## 1. Ebenen
 
-1. **Konto-Rollen** (Flags am Nutzer oder an einer Gruppe, addieren sich): `is_player`, `is_hq`, `is_builder_viewer`
-   (Missionsbau), `is_zeus`, `is_mission_builder` (Missionsplanung), `is_technician`; Admin = `role == "admin"`; Real Admin =
-   Admin ohne OIDC-Identität (`is_local_admin`).
+1. **Gruppen und Rollen:** Rechte hängen an **Gruppen**. Vordefinierte Systemgruppen (`groups.system_key`: Spieler, HQ,
+   Missionsbau, Zeus, Missionsplanung, Admin, Techniker, Planersteller, Kartenverwalter) sind die Rollen; ihre Rechte
+   (`group_permissions`) darf der Admin erweitern oder kürzen („Auf Standard zurücksetzen“ stellt `SYSTEM_ROLES` wieder her).
+   Eigene Gruppen können Rechte tragen und andere Gruppen **verschachteln** (`group_parents`): Konto → eigene Gruppe →
+   Systemgruppe (+ zusätzliche Rechte). Wirksam ist die Vereinigung über alle Gruppen und Elterngruppen (Kreise werden
+   abgelehnt). Konten mit Rolle `admin` gehören implizit zur Gruppe Admin; der Real Admin (`is_local_admin`, Admin ohne
+   OIDC-Identität) hat immer alle Rechte und ist keine Gruppe.
 2. **Berechtigungskatalog** (`backend/app/permissions.py`): Rollen → `PERM_*`. Deny by default. Real Admin = alle Rechte.
 3. **Plan-ACL** (viewer < editor < owner, plus Einzelrechte setzen/bewegen/löschen/malen): wirkt zusätzlich, ersetzt die Rolle nie.
 4. **Phasentyp × Rolle:** `plane_allowed(db, user, project_id, plane, action)` für Spieler-, Missionsbau- und Zeusphasen.
@@ -29,7 +33,15 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 | `sharing.{player,builder,zeus}.create` | – | – | – | – | ✔ | – | ✔ |
 | `admin.permissions` / `.logs` / `.storage` / `.settings` | – | – | – | – | – | ✔ | ✔ |
 
-Techniker: `admin.storage`, `admin.settings`. Löschen ist an Bearbeiten gekoppelt.
+Weitere Rechte: `plans.create` (Pläne erstellen), `plans.manage_all` (alle normalen Pläne verwalten, Techniker),
+`maps.manage` (Karten verwalten; Admin und Kartenverwalter). Techniker: `admin.storage`, `admin.settings`, `plans.create`,
+`plans.manage_all`. Löschen ist an Bearbeiten gekoppelt. Die Tabelle zeigt die Standardrechte; maßgeblich sind die Werte in der DB.
+
+Verwaltung: `GET /api/admin/permission-catalog`, Gruppen `POST/PATCH /api/admin/groups` (`permissions`, `parent_ids`),
+`POST /api/admin/groups/{id}/reset`, `PUT /api/admin/users/{id}/groups`. Rechte, Elterngruppen und Rollenzuordnung ändert nur
+der Real Admin. Die Gruppe Admin behält immer `admin.permissions`. Die Altfelder (`is_zeus` …) in der API sind eine Sicht auf
+die Mitgliedschaft in der jeweiligen Systemgruppe; die Spalten an `users`/`groups` werden nicht mehr gelesen (Migration 0058
+hat sie in Mitgliedschaften überführt).
 
 ## 3. Durchsetzung (Server)
 
@@ -51,7 +63,7 @@ Link es erlaubt) nur den Phasentyp der Zielgruppe. `include_builder` bleibt als 
 
 ## 5. OIDC-Gruppen
 
-Je Rolle eine Einstellung (kommagetrennt, leer = von Hand pflegen): `OIDC_PLAYER_GROUPS`, `OIDC_HQ_GROUPS`,
+Je Rolle (= Systemgruppe) eine Einstellung (kommagetrennt, leer = von Hand pflegen); der Abgleich setzt die Mitgliedschaft in der Systemgruppe: `OIDC_PLAYER_GROUPS`, `OIDC_HQ_GROUPS`,
 `OIDC_BUILDER_VIEWER_GROUPS` (Missionsbau), `OIDC_ZEUS_GROUPS`, `OIDC_MISSION_BUILDER_GROUPS` (Missionsplanung),
 `OIDC_ADMIN_GROUPS`, `OIDC_CREATE_PLANS_GROUPS`, `OIDC_TECHNICIAN_GROUPS`, `OIDC_MANAGE_MAPS_GROUPS`. Gesetzte Rollen werden bei
 jedem Login genau nach den Gruppen gesetzt und im Admin-Bereich gesperrt.

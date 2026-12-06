@@ -469,7 +469,22 @@ export interface AdminGroup {
   is_hq?: boolean;
   is_builder_viewer?: boolean;
   is_system?: boolean;
+  system_key?: string | null;
+  description?: string;
+  permissions?: string[];
+  effective_permissions?: string[];
+  parent_ids?: string[];
   member_ids: string[];
+}
+export interface PermissionCatalog {
+  permissions: { key: string; area: string; label: string }[];
+  defaults: Record<string, string[]>;
+}
+export interface GroupBody {
+  name: string;
+  description?: string;
+  permissions?: string[];
+  parent_ids?: string[];
 }
 export interface AclEntry {
   id: string;
@@ -694,7 +709,7 @@ export const api = {
   deleteFavorite: (id: string) => req<void>("DELETE", `/api/favorites/${id}`),
 
   adminUsers: () => req<AdminUser[]>("GET", "/api/admin/users"),
-  createUser: (b: { username: string; password: string; role: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean; display_name?: string }) =>
+  createUser: (b: { username: string; password: string; role: string; group_ids?: string[]; can_create_plans?: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean; display_name?: string }) =>
     req<AdminUser>("POST", "/api/admin/users", b),
   patchUser: (id: string, b: Partial<{ role: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus: boolean; is_technician: boolean; can_manage_maps: boolean; is_player: boolean; is_hq: boolean; is_builder_viewer: boolean; is_active: boolean; password: string; display_name: string }>) =>
     req<AdminUser>("PATCH", `/api/admin/users/${id}`, b),
@@ -702,9 +717,11 @@ export const api = {
   adminOidcLink: (id: string) =>
     req<{ code: string; path: string; expires_at: string }>("POST", `/api/admin/users/${id}/oidc-link`),
   adminGroups: () => req<AdminGroup[]>("GET", "/api/admin/groups"),
-  createGroup: (b: { name: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean }) => req<AdminGroup>("POST", "/api/admin/groups", b),
-  patchGroup: (id: string, b: { name: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; is_player?: boolean; is_hq?: boolean; is_builder_viewer?: boolean }) =>
-    req<AdminGroup>("PATCH", `/api/admin/groups/${id}`, b),
+  createGroup: (b: GroupBody) => req<AdminGroup>("POST", "/api/admin/groups", b),
+  patchGroup: (id: string, b: GroupBody) => req<AdminGroup>("PATCH", `/api/admin/groups/${id}`, b),
+  resetGroup: (id: string) => req<AdminGroup>("POST", `/api/admin/groups/${id}/reset`),
+  permissionCatalog: () => req<PermissionCatalog>("GET", "/api/admin/permission-catalog"),
+  setUserGroups: (id: string, groupIds: string[]) => req<AdminUser>("PUT", `/api/admin/users/${id}/groups`, groupIds),
 
   orbats: () => req<Orbat[]>("GET", "/api/orbats"),
   createOrbat: (b: { name: string; affiliation: string; notes?: string }) =>

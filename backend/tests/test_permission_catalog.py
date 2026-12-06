@@ -79,7 +79,7 @@ def test_admin_has_only_admin_rights(admin):
     _oidc(aid)
     perms, roles = _perms(a)
     assert "admin" in roles and "real_admin" not in roles and "player" not in roles
-    assert perms == {"admin.permissions", "admin.logs", "admin.storage", "admin.settings"}
+    assert perms == {"admin.permissions", "admin.logs", "admin.storage", "admin.settings", "maps.manage"}
 
 
 def test_new_admin_account_starts_without_player_role(admin):

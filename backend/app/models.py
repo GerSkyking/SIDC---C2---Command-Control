@@ -116,6 +116,10 @@ class Group(Base):
     is_builder_viewer: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     # Systemgruppe ("public"): enthält implizit jeden Nutzer; nicht umbenenn-/löschbar, ohne Rechte
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Vordefinierte Rollengruppe (Spieler, HQ, …): feste Kennung, nicht lösch-/umbenennbar; die Rechte
+    # darf der Admin ändern (Tabelle ``group_permissions``). NULL = frei angelegte Gruppe.
+    system_key: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
+    description: Mapped[str] = mapped_column(String(255), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
     members: Mapped[list[User]] = relationship(secondary="group_members", back_populates="groups")
@@ -126,6 +130,25 @@ class GroupMember(Base):
 
     group_id: Mapped[str] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class GroupPermission(Base):
+    """Recht (Schlüssel aus dem Katalog in ``permissions.py``), das eine Gruppe ihren Mitgliedern gibt."""
+
+    __tablename__ = "group_permissions"
+
+    group_id: Mapped[str] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
+    permission: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+
+class GroupParent(Base):
+    """Verschachtelung: die Gruppe ``group_id`` enthält alle Rechte der Gruppe ``parent_id`` zusätzlich zu
+    ihren eigenen (Konto -> eigene Gruppe -> Systemgruppe). Zyklen verhindert die Verwaltung."""
+
+    __tablename__ = "group_parents"
+
+    group_id: Mapped[str] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True)
+    parent_id: Mapped[str] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"), primary_key=True, index=True)
 
 
 class ApiToken(Base):

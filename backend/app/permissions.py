@@ -10,10 +10,10 @@ Rollenmodell (Admin ist reine Verwaltung, kein Missionsbau/Zeus):
 """
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from .models import Group, GroupMember, OidcIdentity, Plan, PlanACL, ProjectMember, User
+from .models import Group, GroupMember, GroupParent, GroupPermission, OidcIdentity, Plan, PlanACL, ProjectMember, User
 
 LEVELS = ("viewer", "editor", "owner")
 _RANK = {name: i for i, name in enumerate(LEVELS)}
@@ -34,29 +34,68 @@ def subjects_of(db: Session, user: User) -> list[tuple[str, str]]:
     return out
 
 
+# Altfelder an Nutzer/Gruppe -> Kennung der vordefinierten Rollengruppe. Die Spalten bleiben nur für die
+# Migration (0058) und den Rückbau; gelesen wird ausschließlich die Gruppenzugehörigkeit.
+FLAG_ROLE = {
+    "is_player": "player", "is_hq": "hq", "is_builder_viewer": "builder_viewer", "is_zeus": "zeus",
+    "is_mission_builder": "planner", "is_technician": "technician",
+    "can_create_plans": "plan_creator", "can_manage_maps": "map_manager",
+}
+
+
+def _closure(db: Session, user: User) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """(Gruppen-IDs, Rollenkennungen, Rechte) eines Nutzers: eigene Gruppen, die Gruppe „Admin“ bei Kontorolle
+    admin und alles, was darüber verschachtelt ist. Pro Sitzung zwischengespeichert (Änderungen leeren sie)."""
+    cache = db.info.setdefault("_perm_cache", {})
+    hit = cache.get(user.id)
+    if hit is not None:
+        return hit
+    ids = set(db.scalars(select(GroupMember.group_id).where(GroupMember.user_id == user.id)))
+    if user.is_admin:
+        gid = db.scalar(select(Group.id).where(Group.system_key == "admin"))
+        if gid:
+            ids.add(gid)
+    parents: dict[str, list[str]] = {}
+    for g, p in db.execute(select(GroupParent.group_id, GroupParent.parent_id)):
+        parents.setdefault(g, []).append(p)
+    todo = list(ids)
+    while todo:
+        for p in parents.get(todo.pop(), ()):
+            if p not in ids:
+                ids.add(p)
+                todo.append(p)
+    keys = frozenset(db.scalars(select(Group.system_key).where(Group.id.in_(ids), Group.system_key.is_not(None)))) if ids else frozenset()
+    perms = frozenset(db.scalars(select(GroupPermission.permission).where(GroupPermission.group_id.in_(ids)))) if ids else frozenset()
+    out = (frozenset(ids), keys, perms & ALL_PERMISSIONS)
+    cache[user.id] = out
+    return out
+
+
+@event.listens_for(Session, "after_flush")
+def _drop_perm_cache(session: Session, _ctx) -> None:
+    session.info.pop("_perm_cache", None)
+
+
 def _flag(db: Session, user: User, name: str) -> bool:
-    """Flag am Nutzer ODER an einer seiner Gruppen."""
-    if getattr(user, name, False):
-        return True
-    gids = list(db.scalars(select(GroupMember.group_id).where(GroupMember.user_id == user.id)))
-    if not gids:
-        return False
-    col = getattr(Group, name)
-    return bool(db.scalars(select(Group.id).where(Group.id.in_(gids), col.is_(True))).first())
+    """Gehört der Nutzer (auch über verschachtelte Gruppen) zur vordefinierten Rollengruppe dieses Altfelds?"""
+    return FLAG_ROLE[name] in _closure(db, user)[1]
 
 
 def effective_technician(db: Session, user: User) -> bool:
-    return _flag(db, user, "is_technician")
+    """Alle normalen (nicht projektbezogenen) Pläne verwalten — Recht ``plans.manage_all`` (Rolle Techniker)."""
+    return PERM_PLANS_MANAGE_ALL in permissions_of(db, user)
 
 
 def is_staff(db: Session, user: User) -> bool:
-    """Admin oder Techniker: Verwaltungszugriff (Speicher, Einstellungen, Nutzerliste, normale Pläne)."""
-    return user.is_admin or effective_technician(db, user)
+    """Verwaltungszugriff (Speicher, Einstellungen, Nutzerliste lesen): irgendein ``admin.*``-Recht oder
+    ``plans.manage_all``."""
+    perms = permissions_of(db, user)
+    return bool(perms & _STAFF_PERMS)
 
 
 def effective_map_manager(db: Session, user: User) -> bool:
-    """Karten verwalten: Admin oder das eigene Recht. Techniker allein reicht NICHT."""
-    return user.is_admin or _flag(db, user, "can_manage_maps")
+    """Karten verwalten: Recht ``maps.manage`` (Rolle Admin/Kartenverwalter, Real Admin)."""
+    return PERM_MAPS_MANAGE in permissions_of(db, user)
 
 
 def is_local_admin(db: Session, user: User) -> bool:
@@ -140,7 +179,7 @@ def effective_caps(db: Session, user: User, plan: Plan) -> dict[str, bool]:
 
 
 def can_create_plans(db: Session, user: User) -> bool:
-    return is_real_admin(db, user) or effective_technician(db, user) or _flag(db, user, "can_create_plans")
+    return PERM_PLANS_CREATE in permissions_of(db, user)
 
 
 def assign_default_group(db: Session, user_id: str) -> None:
@@ -166,12 +205,12 @@ def assign_default_group(db: Session, user_id: str) -> None:
 def effective_mission_builder(db: Session, user: User, project_id: str | None = None) -> bool:
     """Globale Missionsbau-Rolle: User-Flag ODER Gruppen-Flag. Die Adminrolle schließt sie NICHT ein.
     Mit ``project_id`` zählt zusätzlich ein Projekt-Missionsbauer (nur für dieses Projekt/seine Pläne)."""
-    return is_real_admin(db, user) or _flag(db, user, "is_mission_builder") or project_builder(db, user, project_id)
+    return PERM_BUILDER_EDIT in permissions_of(db, user) or project_builder(db, user, project_id)
 
 
 def effective_zeus(db: Session, user: User) -> bool:
     """Zeus-Rolle: User-Flag ODER Gruppen-Flag (Admins/Missionsbauer haben sie nicht automatisch)."""
-    return _flag(db, user, "is_zeus")
+    return not is_local_admin(db, user) and PERM_ZEUS_EDIT in permissions_of(db, user)
 
 
 # ─── Zentrale Berechtigungsprüfung (Rollenmodell-Umbau, siehe .local/Userrights.md) ─────────────────────
@@ -195,44 +234,186 @@ PERM_ADMIN_PERMISSIONS = "admin.permissions"
 PERM_ADMIN_LOGS = "admin.logs"
 PERM_ADMIN_STORAGE = "admin.storage"
 PERM_ADMIN_SETTINGS = "admin.settings"
+PERM_PLANS_CREATE = "plans.create"
+PERM_PLANS_MANAGE_ALL = "plans.manage_all"
+PERM_MAPS_MANAGE = "maps.manage"
 
 ALL_PERMISSIONS: frozenset[str] = frozenset({
     PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_PLAYER_CREATE, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
     PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_OPORD, PERM_PROJECTS, PERM_ORBAT,
     PERM_SHARE_PLAYER, PERM_SHARE_BUILDER, PERM_SHARE_ZEUS,
     PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS,
+    PERM_PLANS_CREATE, PERM_PLANS_MANAGE_ALL, PERM_MAPS_MANAGE,
 })
+_STAFF_PERMS = frozenset({PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS,
+                          PERM_PLANS_MANAGE_ALL})
 
+# Darstellung im Admin-Bereich: (Recht, Bereich, Bezeichnung). Reihenfolge = Anzeige.
+CATALOG: tuple[tuple[str, str, str], ...] = (
+    (PERM_PLAYER_VIEW, "Spielerphasen", "Ansehen"),
+    (PERM_PLAYER_EDIT, "Spielerphasen", "Bearbeiten"),
+    (PERM_PLAYER_CREATE, "Spielerphasen", "Anlegen"),
+    (PERM_BUILDER_VIEW, "Missionsbauphasen", "Ansehen"),
+    (PERM_BUILDER_EDIT, "Missionsbauphasen", "Bearbeiten (Missionsplanung)"),
+    (PERM_ZEUS_VIEW, "Zeusphasen", "Ansehen"),
+    (PERM_ZEUS_EDIT, "Zeusphasen", "Bearbeiten"),
+    (PERM_SHARE_PLAYER, "Freigabelinks", "Für Spieler anlegen"),
+    (PERM_SHARE_BUILDER, "Freigabelinks", "Für Missionsbau anlegen"),
+    (PERM_SHARE_ZEUS, "Freigabelinks", "Für Zeus anlegen"),
+    (PERM_PROJECTS, "Bereiche", "Projekte"),
+    (PERM_ORBAT, "Bereiche", "ORBAT"),
+    (PERM_OPORD, "Bereiche", "OPORD erzeugen"),
+    (PERM_PLANS_CREATE, "Pläne und Karten", "Pläne erstellen"),
+    (PERM_PLANS_MANAGE_ALL, "Pläne und Karten", "Alle normalen Pläne verwalten"),
+    (PERM_MAPS_MANAGE, "Pläne und Karten", "Karten verwalten"),
+    (PERM_ADMIN_PERMISSIONS, "Verwaltung", "Nutzer, Gruppen und Rechte"),
+    (PERM_ADMIN_LOGS, "Verwaltung", "Protokoll"),
+    (PERM_ADMIN_STORAGE, "Verwaltung", "Speicher"),
+    (PERM_ADMIN_SETTINGS, "Verwaltung", "Einstellungen"),
+)
+
+# Vordefinierte Rollengruppen (Standardrechte). Beim ersten Start angelegt (``ensure_system_groups``); danach
+# gehören die Rechte dem Admin (Verwaltung > Gruppen), „Auf Standard zurücksetzen“ nimmt diese Werte.
+# „Real Admin“ (lokaler Admin) ist keine Gruppe: er hat immer ALL_PERMISSIONS (siehe ``permissions_of``).
+# Entscheidungen: Missionsplanung ohne player_phase.create (HQ-Recht) und ohne opord.generate, Missionsbau ohne projects.access.
 _PLAYER = frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT})
-# Rolle -> Rechte. „Real Admin“ (lokaler Admin) bekommt ALL_PERMISSIONS (siehe ``permissions_of``).
-# Offene Matrixfelder (Userrights.md §6): Missionsplanung ohne player_phase.create (Entscheidung: reines HQ-Recht)
-# und ohne opord.generate, Missionsbau ohne projects.access.
-ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    "player": _PLAYER,
-    "hq": _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD},  # HQ erbt alles von Spieler
-    "builder_viewer": frozenset({PERM_BUILDER_VIEW}),
-    "zeus": frozenset({PERM_PLAYER_VIEW, PERM_BUILDER_VIEW, PERM_ZEUS_VIEW, PERM_ZEUS_EDIT}),
-    "planner": frozenset({
-        # Entscheidung 2026-12-06: Spielerphasen erstellen ist ein reines Spieler-/HQ-Recht (nicht Missionsplanung).
-        PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
-        PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT, PERM_SHARE_PLAYER, PERM_SHARE_BUILDER, PERM_SHARE_ZEUS,
-    }),
-    "admin": frozenset({PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS}),
-    # Altrolle Techniker bleibt erhalten (Speicher + Einstellungen), ohne Ausweitung.
-    "technician": frozenset({PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS}),
+SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[str]]] = {
+    "player": ("Spieler", "Spielerphasen ansehen und bearbeiten", _PLAYER),
+    "hq": ("HQ", "Wie Spieler, dazu Spielerphasen anlegen und OPORD erzeugen",
+           _PLAYER | {PERM_PLAYER_CREATE, PERM_OPORD}),
+    "builder_viewer": ("Missionsbau", "Missionsbauphasen nur ansehen", frozenset({PERM_BUILDER_VIEW})),
+    "zeus": ("Zeus", "Eigene Zeusphasen bearbeiten; Spieler- und Missionsbauphasen nur ansehen",
+             frozenset({PERM_PLAYER_VIEW, PERM_BUILDER_VIEW, PERM_ZEUS_VIEW, PERM_ZEUS_EDIT})),
+    "planner": ("Missionsplanung", "Spieler-, Missionsbau- und Zeusphasen bearbeiten, Projekte, ORBAT, Freigabelinks",
+                frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
+                           PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT,
+                           PERM_SHARE_PLAYER, PERM_SHARE_BUILDER, PERM_SHARE_ZEUS})),
+    "admin": ("Admin", "Nutzer, Gruppen, Rechte, Protokoll, Speicher, Einstellungen, Karten",
+              frozenset({PERM_ADMIN_PERMISSIONS, PERM_ADMIN_LOGS, PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS, PERM_MAPS_MANAGE})),
+    "technician": ("Techniker", "Speicher und Einstellungen, alle normalen Pläne verwalten",
+                   frozenset({PERM_ADMIN_STORAGE, PERM_ADMIN_SETTINGS, PERM_PLANS_CREATE, PERM_PLANS_MANAGE_ALL})),
+    "plan_creator": ("Planersteller", "Eigene Pläne erstellen", frozenset({PERM_PLANS_CREATE})),
+    "map_manager": ("Kartenverwalter", "Karten importieren, aktualisieren, löschen", frozenset({PERM_MAPS_MANAGE})),
 }
+# Rückwärtskompatibel: Rolle -> Standardrechte
+ROLE_PERMISSIONS: dict[str, frozenset[str]] = {k: v[2] for k, v in SYSTEM_ROLES.items()}
+
+
+def ensure_system_groups(db: Session) -> None:
+    """Vordefinierte Rollengruppen anlegen, falls sie fehlen (idempotent; vorhandene Rechte bleiben unberührt).
+    Eine frei angelegte Gruppe mit gleichem Namen wird zu „<Name> (alt)“ umbenannt."""
+    changed = False
+    for key, (name, desc, perms) in SYSTEM_ROLES.items():
+        g = db.scalar(select(Group).where(Group.system_key == key))
+        if g is not None:
+            continue
+        clash = db.scalar(select(Group).where(Group.name == name))
+        if clash is not None:
+            clash.name = f"{name} (alt)"[:64]
+            db.flush()
+        g = Group(name=name, description=desc, system_key=key)
+        db.add(g)
+        db.flush()
+        db.add_all(GroupPermission(group_id=g.id, permission=p) for p in sorted(perms))
+        changed = True
+    if changed:
+        db.commit()
+
+
+def reset_system_group(db: Session, group: Group) -> None:
+    """Rechte einer vordefinierten Gruppe auf den Standard zurücksetzen."""
+    spec = SYSTEM_ROLES.get(group.system_key or "")
+    if spec is None:
+        return
+    for gp in db.scalars(select(GroupPermission).where(GroupPermission.group_id == group.id)):
+        db.delete(gp)
+    db.flush()
+    db.add_all(GroupPermission(group_id=group.id, permission=p) for p in sorted(spec[2]))
+    group.description = spec[1]
+
+
+def group_permissions(db: Session, group_id: str) -> frozenset[str]:
+    """Rechte einer Gruppe samt Elterngruppen (ohne Nutzerbezug)."""
+    parents: dict[str, list[str]] = {}
+    for g, p in db.execute(select(GroupParent.group_id, GroupParent.parent_id)):
+        parents.setdefault(g, []).append(p)
+    ids, todo = {group_id}, [group_id]
+    while todo:
+        for p in parents.get(todo.pop(), ()):
+            if p not in ids:
+                ids.add(p)
+                todo.append(p)
+    return frozenset(db.scalars(select(GroupPermission.permission).where(GroupPermission.group_id.in_(ids)))) & ALL_PERMISSIONS
+
+
+def would_cycle(db: Session, group_id: str, parent_id: str) -> bool:
+    """Würde ``parent_id`` als Elterngruppe von ``group_id`` einen Zyklus ergeben?"""
+    if group_id == parent_id:
+        return True
+    children: dict[str, list[str]] = {}
+    for g, p in db.execute(select(GroupParent.group_id, GroupParent.parent_id)):
+        children.setdefault(p, []).append(g)
+    seen, todo = set(), [group_id]
+    while todo:
+        cur = todo.pop()
+        for c in children.get(cur, ()):
+            if c == parent_id:
+                return True
+            if c not in seen:
+                seen.add(c)
+                todo.append(c)
+    return False
+
+
+# ─── Altfelder als Sicht auf die Gruppenzugehörigkeit (Verwaltung, OIDC-Abgleich) ─────────────────────────
+def _role_gid(db: Session, key: str) -> str | None:
+    return db.scalar(select(Group.id).where(Group.system_key == key))
+
+
+def direct_role_keys(db: Session, kind: str, subject_id: str) -> set[str]:
+    """Vordefinierte Rollengruppen, in denen ein Nutzer direkt Mitglied ist (kind="user") bzw. die eine Gruppe
+    direkt als Elterngruppe hat (kind="group")."""
+    if kind == "user":
+        q = select(Group.system_key).join(GroupMember, GroupMember.group_id == Group.id).where(
+            GroupMember.user_id == subject_id, Group.system_key.is_not(None))
+    else:
+        q = select(Group.system_key).join(GroupParent, GroupParent.parent_id == Group.id).where(
+            GroupParent.group_id == subject_id, Group.system_key.is_not(None))
+    return set(db.scalars(q))
+
+
+def set_direct_role(db: Session, kind: str, subject_id: str, key: str, on: bool) -> None:
+    """Nutzer in eine Rollengruppe aufnehmen/entfernen bzw. sie einer Gruppe als Elterngruppe geben/nehmen."""
+    gid = _role_gid(db, key)
+    if gid is None:
+        return
+    if kind == "user":
+        row = db.get(GroupMember, (gid, subject_id))
+        if on and row is None:
+            db.add(GroupMember(group_id=gid, user_id=subject_id))
+        elif not on and row is not None:
+            db.delete(row)
+    else:
+        row = db.get(GroupParent, (subject_id, gid))
+        if on and row is None:
+            db.add(GroupParent(group_id=subject_id, parent_id=gid))
+        elif not on and row is not None:
+            db.delete(row)
+    db.flush()
+
+
+def flag_value(db: Session, kind: str, subject_id: str, flag: str) -> bool:
+    return FLAG_ROLE[flag] in direct_role_keys(db, kind, subject_id)
+
+
+def set_flag(db: Session, kind: str, subject_id: str, flag: str, on: bool) -> None:
+    set_direct_role(db, kind, subject_id, FLAG_ROLE[flag], on)
 
 
 def roles_of(db: Session, user: User) -> set[str]:
-    """Funktionale Rollen eines Nutzers (Flags am Nutzer oder an einer Gruppe; Mehrfachrollen ergänzen sich).
-    „real_admin“ = lokaler Admin."""
-    roles: set[str] = set()
-    for role, flag in (
-        ("player", "is_player"), ("hq", "is_hq"), ("builder_viewer", "is_builder_viewer"),
-        ("zeus", "is_zeus"), ("planner", "is_mission_builder"), ("technician", "is_technician"),
-    ):
-        if _flag(db, user, flag):
-            roles.add(role)
+    """Kennungen der vordefinierten Rollengruppen, zu denen der Nutzer gehört (auch verschachtelt);
+    „admin“ bei Kontorolle admin, „real_admin“ beim lokalen Admin."""
+    roles = set(_closure(db, user)[1])
     if user.is_admin:
         roles.add("admin")
         if is_local_admin(db, user):
@@ -241,14 +422,11 @@ def roles_of(db: Session, user: User) -> set[str]:
 
 
 def permissions_of(db: Session, user: User) -> frozenset[str]:
-    """Alle funktionalen Berechtigungen des Nutzers. Deny by default: nur was eine Rolle ausdrücklich vergibt."""
-    roles = roles_of(db, user)
-    if "real_admin" in roles:
+    """Alle funktionalen Berechtigungen: Vereinigung der Rechte aller Gruppen des Nutzers (inkl. verschachtelter
+    Elterngruppen). Deny by default. Der Real Admin hat alle."""
+    if is_local_admin(db, user):
         return ALL_PERMISSIONS
-    out: set[str] = set()
-    for r in roles:
-        out |= ROLE_PERMISSIONS.get(r, frozenset())
-    return frozenset(out)
+    return _closure(db, user)[2]
 
 
 def has_permission(db: Session, user: User, perm: str) -> bool:
@@ -268,7 +446,8 @@ def permissions_in_project(db: Session, user: User, project_id: str | None) -> f
     """Rollenrechte plus — nur in diesem Projekt — die Rechte eines Projekt-Missionsplaners (``is_builder``)."""
     perms = permissions_of(db, user)
     if project_id and project_builder(db, user, project_id):
-        perms = perms | ROLE_PERMISSIONS["planner"]
+        gid = db.scalar(select(Group.id).where(Group.system_key == "planner"))
+        perms = perms | (group_permissions(db, gid) if gid else ROLE_PERMISSIONS["planner"])
     return perms
 
 
@@ -285,6 +464,6 @@ def sees_all_builder_phases(db: Session, user: User, project_id: str | None) -> 
     Zeus sieht sie generell (Einschränkung ggf. später); die Einzelfreigaben je Phase/Notiz bleiben gespeichert."""
     return (
         effective_mission_builder(db, user, project_id)
-        or _flag(db, user, "is_builder_viewer") or _flag(db, user, "is_zeus")
+        or PERM_BUILDER_VIEW in permissions_of(db, user)
     )
 

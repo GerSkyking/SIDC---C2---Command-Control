@@ -202,14 +202,7 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
         "username": user.username,
         "display_name": user.display_name,
         "role": user.role,
-        "can_create_plans": user.can_create_plans,
-        "is_mission_builder": user.is_mission_builder,
-        "is_zeus": user.is_zeus,
-        "is_technician": user.is_technician,
-        "can_manage_maps": user.can_manage_maps,
-        "is_player": user.is_player,
-        "is_hq": user.is_hq,
-        "is_builder_viewer": user.is_builder_viewer,
+        **_role_flags(db, user),
         "is_active": user.is_active,
         "created_at": _iso(user.created_at),
         "ui_settings": user.ui_settings or {},
@@ -336,6 +329,14 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
     return {"ok": True}
 
 
+def _role_flags(db, user: User) -> dict[str, bool]:
+    """Altfelder (is_zeus …) als Sicht auf die Rollengruppen des Nutzers (auch verschachtelt)."""
+    from ..permissions import FLAG_ROLE, roles_of
+
+    roles = roles_of(db, user)
+    return {f: k in roles for f, k in FLAG_ROLE.items()}
+
+
 def _me(db: DbDep, user: User) -> MeOut:
     from ..permissions import (
         effective_map_manager, effective_mission_builder, effective_technician, effective_zeus, is_local_admin, is_staff,
@@ -347,14 +348,7 @@ def _me(db: DbDep, user: User) -> MeOut:
         username=user.username,
         display_name=user.display_name,
         role=user.role,
-        can_create_plans=user.can_create_plans,
-        is_mission_builder=user.is_mission_builder,
-        is_zeus=user.is_zeus,
-        is_technician=user.is_technician,
-        can_manage_maps=user.can_manage_maps,
-        is_player=user.is_player,
-        is_hq=user.is_hq,
-        is_builder_viewer=user.is_builder_viewer,
+        **_role_flags(db, user),
         permissions=sorted(permissions_of(db, user)),
         roles=sorted(roles_of(db, user)),
         is_staff=is_staff(db, user),
@@ -538,9 +532,12 @@ def _oidc_sign_in(
         user = target
     elif identity is None:
         username = _unique_username(db, oidc_access.username_base(claims, subject))
-        user = User(username=username, role="user", can_create_plans=False)
+        user = User(username=username, role="user")
         db.add(user)
         db.flush()
+        from ..permissions import set_flag
+
+        set_flag(db, "user", user.id, "is_player", True)  # Standard: Spieler (der Abgleich kann es per Gruppen setzen)
         db.add(OidcIdentity(user_id=user.id, issuer=issuer, subject=subject))
         from ..permissions import assign_default_group
 

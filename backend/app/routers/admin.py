@@ -15,9 +15,12 @@ from sqlalchemy import desc, func, select, text
 
 from .. import audit, oidc_access
 from ..deps import AdminUser, DbDep, LogsUser, SettingsUser, StaffUser, StorageUser
-from ..permissions import is_local_admin
+from ..permissions import (
+    ALL_PERMISSIONS, CATALOG, FLAG_ROLE, SYSTEM_ROLES, flag_value, group_permissions, is_local_admin,
+    reset_system_group, set_flag, would_cycle,
+)
 from ..config import get_settings
-from ..models import ApiToken, AuditLog, Group, GroupMember, Map, Plan, PlanImage, Project, ProjectDoc, User
+from ..models import ApiToken, AuditLog, Group, GroupMember, GroupParent, GroupPermission, Map, Plan, PlanImage, Project, ProjectDoc, User
 from ..models import now as _now
 from ..security import MIN_PASSWORD_LEN, hash_password
 from ..services.maps_import import dir_bytes
@@ -57,6 +60,7 @@ class UserCreate(BaseModel):
     is_player: bool | None = None  # None = Standard (Spieler, außer bei Rolle admin)
     is_hq: bool = False
     is_builder_viewer: bool = False
+    group_ids: list[str] | None = None  # Gruppen/Rollen beim Anlegen (None = Standard: Spieler, außer bei Rolle admin)
 
 
 class UserPatch(BaseModel):
@@ -122,12 +126,18 @@ _MANAGED_MSG = (
 )
 
 
-def _row(u: User, has_oidc: bool) -> UserRow:
+def _flags(db, kind: str, subject_id: str) -> dict[str, bool]:
+    """Altfelder als Sicht auf die direkte Mitgliedschaft in den vordefinierten Rollengruppen."""
+    from ..permissions import direct_role_keys
+
+    keys = direct_role_keys(db, kind, subject_id)
+    return {f: k in keys for f, k in FLAG_ROLE.items()}
+
+
+def _row(db, u: User, has_oidc: bool) -> UserRow:
     return UserRow(
         id=u.id, username=u.username, display_name=u.display_name, role=u.role,
-        can_create_plans=u.can_create_plans, is_mission_builder=u.is_mission_builder,
-        is_zeus=u.is_zeus, is_technician=u.is_technician, can_manage_maps=u.can_manage_maps,
-        is_player=u.is_player, is_hq=u.is_hq, is_builder_viewer=u.is_builder_viewer,
+        **_flags(db, "user", u.id),
         is_active=u.is_active, is_local=bool(u.password_hash),
         protected=is_protected_admin(u),
         has_oidc=has_oidc, is_bootstrap=bool(u.is_bootstrap), managed_fields=oidc_access.managed_fields() if has_oidc else [],
@@ -137,7 +147,7 @@ def _row(u: User, has_oidc: bool) -> UserRow:
 @router.get("/users", response_model=list[UserRow])
 def list_users(admin: StaffUser, db: DbDep) -> list[UserRow]:
     linked = oidc_access.user_ids_with_identity(db)
-    return [_row(u, u.id in linked) for u in db.scalars(select(User).order_by(User.username))]
+    return [_row(db, u, u.id in linked) for u in db.scalars(select(User).order_by(User.username))]
 
 
 @router.post("/users", response_model=UserRow, status_code=status.HTTP_201_CREATED)
@@ -154,20 +164,28 @@ def create_user(body: UserCreate, request: Request, admin: AdminUser, db: DbDep)
     u = User(
         username=body.username, password_hash=hash_password(body.password),
         display_name=body.display_name.strip()[:64],
-        role=body.role, can_create_plans=body.can_create_plans,
-        is_mission_builder=body.is_mission_builder, is_zeus=body.is_zeus,
-        is_technician=body.is_technician, can_manage_maps=body.can_manage_maps,
-        is_player=is_player, is_hq=body.is_hq, is_builder_viewer=body.is_builder_viewer,
+        role=body.role,
     )
     db.add(u)
     db.flush()
+    wanted = {f: bool(getattr(body, f)) for f in FLAG_ROLE}
+    wanted["is_player"] = is_player if body.group_ids is None else False
+    for f, on in wanted.items():
+        if on:
+            set_flag(db, "user", u.id, f, True)
+    if body.group_ids is not None:
+        _require_local_admin(db, admin)
+        for gid in set(body.group_ids):
+            g = db.get(Group, gid)
+            if g is not None and not g.is_system:
+                db.add(GroupMember(group_id=gid, user_id=u.id))
     from ..permissions import assign_default_group
 
     assign_default_group(db, u.id)
     db.commit()
     audit.record(db, "user.create", user_id=admin.id, target_type="user", target_id=u.id,
                  request=request, username=u.username, role=u.role)
-    return _row(u, False)
+    return _row(db, u, False)
 
 
 @router.patch("/users/{user_id}", response_model=UserRow)
@@ -187,7 +205,8 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
         # AUTH-R-008: Angebundene Rechte setzt der Abgleich beim Login, nicht die Verwaltung.
         for field in oidc_access.managed_fields():
             wanted = getattr(body, field)
-            if wanted is not None and wanted != getattr(u, field):
+            current = u.role if field == "role" else flag_value(db, "user", u.id, field)
+            if wanted is not None and wanted != current:
                 raise HTTPException(status.HTTP_409_CONFLICT, _MANAGED_MSG)
     if body.password is not None:
         if len(body.password) < MIN_PASSWORD_LEN:
@@ -200,19 +219,9 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
         if u.id == admin.id and body.role != "admin":
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigene Adminrolle nicht entziehbar")
         u.role = body.role
-    if body.can_create_plans is not None:
-        u.can_create_plans = body.can_create_plans
-    if body.is_mission_builder is not None:
-        u.is_mission_builder = body.is_mission_builder
-    if body.is_zeus is not None:
-        u.is_zeus = body.is_zeus
-    if body.is_technician is not None:
-        u.is_technician = body.is_technician
-    if body.can_manage_maps is not None:
-        u.can_manage_maps = body.can_manage_maps
-    for f in ("is_player", "is_hq", "is_builder_viewer"):
+    for f in FLAG_ROLE:
         if getattr(body, f) is not None:
-            setattr(u, f, getattr(body, f))
+            set_flag(db, "user", u.id, f, bool(getattr(body, f)))
     if body.display_name is not None:
         from .auth import name_locked
 
@@ -228,7 +237,41 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
             u.deactivated_by_sync = False
         u.is_active = body.is_active
     db.commit()
-    return _row(u, has_oidc)
+    return _row(db, u, has_oidc)
+
+
+@router.put("/users/{user_id}/groups", response_model=UserRow)
+def set_user_groups(user_id: str, group_ids: list[str], admin: StaffUser, db: DbDep) -> UserRow:
+    """Gruppen und Rollen des Kontos setzen (ersetzt die Zugehörigkeit zu allen Gruppen außer „public“).
+    Gruppen mit Rechten (auch die vordefinierten Rollen) vergibt nur ein lokaler Admin."""
+    u = db.get(User, user_id)
+    if u is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    real = {g.id: g for g in db.scalars(select(Group).where(Group.is_system.is_(False)))}
+    want = {gid for gid in group_ids if gid in real}
+    have = set(db.scalars(select(GroupMember.group_id).where(GroupMember.user_id == u.id))) & set(real)
+    changed = want ^ have
+    if not changed:
+        return _row(db, u, oidc_access.has_identity(db, u.id))
+    if any(_has_rights(db, real[gid]) for gid in changed):
+        _require_local_admin(db, admin)
+        if is_protected_admin(u):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, _PROTECTED_MSG)
+    has_oidc = oidc_access.has_identity(db, u.id)
+    if has_oidc:
+        managed = set(oidc_access.managed_fields())
+        for gid in changed:
+            key = real[gid].system_key
+            if key and any(FLAG_ROLE.get(f) == key for f in managed):
+                raise HTTPException(status.HTTP_409_CONFLICT, _MANAGED_MSG)
+    for gid in have - want:
+        row = db.get(GroupMember, (gid, u.id))
+        if row is not None:
+            db.delete(row)
+    for gid in want - have:
+        db.add(GroupMember(group_id=gid, user_id=u.id))
+    db.commit()
+    return _row(db, u, has_oidc)
 
 
 class LinkCodeOut(BaseModel):
@@ -417,6 +460,25 @@ def system_storage(admin: StorageUser) -> list[StorageFilesystem]:
 
 class GroupIn(BaseModel):
     name: str = Field(min_length=1, max_length=64)
+    description: str | None = Field(default=None, max_length=255)
+    permissions: list[str] | None = None   # eigene Rechte (None = unverändert)
+    parent_ids: list[str] | None = None    # verschachtelte Gruppen (None = unverändert)
+    # Altfelder (Kompatibilität): jede Angabe = Mitgliedschaft in der vordefinierten Rollengruppe
+    can_create_plans: bool | None = None
+    is_mission_builder: bool | None = None
+    is_zeus: bool | None = None
+    is_technician: bool | None = None
+    can_manage_maps: bool | None = None
+    is_player: bool | None = None
+    is_hq: bool | None = None
+    is_builder_viewer: bool | None = None
+
+
+class GroupRow(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    system_key: str | None = None
     can_create_plans: bool = False
     is_mission_builder: bool = False
     is_zeus: bool = False
@@ -425,38 +487,27 @@ class GroupIn(BaseModel):
     is_player: bool = False
     is_hq: bool = False
     is_builder_viewer: bool = False
-
-
-class GroupRow(BaseModel):
-    id: str
-    name: str
-    can_create_plans: bool
-    is_mission_builder: bool = False
-    is_zeus: bool = False
-    is_technician: bool = False
-    can_manage_maps: bool = False
-    is_player: bool = False
-    is_hq: bool = False
-    is_builder_viewer: bool = False
     is_system: bool = False
+    permissions: list[str] = []            # eigene Rechte
+    effective_permissions: list[str] = []  # eigene + geerbte (verschachtelte Gruppen)
+    parent_ids: list[str] = []
     member_ids: list[str]
 
 
-GROUP_RIGHTS = ("can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps",
-                "is_player", "is_hq", "is_builder_viewer")
-
-
-def _grow(g: Group, member_ids: list[str]) -> GroupRow:
+def _grow(db, g: Group, member_ids: list[str]) -> GroupRow:
+    own = sorted(db.scalars(select(GroupPermission.permission).where(GroupPermission.group_id == g.id)))
+    parents = sorted(db.scalars(select(GroupParent.parent_id).where(GroupParent.group_id == g.id)))
     return GroupRow(
-        id=g.id, name=g.name, can_create_plans=g.can_create_plans, is_mission_builder=g.is_mission_builder,
-        is_zeus=g.is_zeus, is_technician=g.is_technician, can_manage_maps=g.can_manage_maps,
-        is_player=g.is_player, is_hq=g.is_hq, is_builder_viewer=g.is_builder_viewer,
-        is_system=g.is_system, member_ids=member_ids,
+        id=g.id, name=g.name, description=g.description or "", system_key=g.system_key,
+        **_flags(db, "group", g.id),
+        is_system=g.is_system, permissions=own,
+        effective_permissions=sorted(group_permissions(db, g.id)), parent_ids=parents, member_ids=member_ids,
     )
 
 
-def _has_rights(g: Group) -> bool:
-    return any(getattr(g, f) for f in GROUP_RIGHTS)
+def _has_rights(db, g: Group) -> bool:
+    return bool(g.system_key) or db.scalar(select(GroupPermission.group_id).where(GroupPermission.group_id == g.id)) is not None \
+        or db.scalar(select(GroupParent.group_id).where(GroupParent.group_id == g.id)) is not None
 
 
 def _no_system(g: Group) -> None:
@@ -466,8 +517,17 @@ def _no_system(g: Group) -> None:
 
 def _guard_members(db, actor: User, g: Group) -> None:
     """Mitglieder von Gruppen mit Rechten ändern nur lokale Admins (sonst Selbst-Eskalation); rechtelose Gruppen: Staff."""
-    if _has_rights(g):
+    if _has_rights(db, g):
         _require_local_admin(db, actor)
+
+
+@router.get("/permission-catalog")
+def permission_catalog(admin: StaffUser) -> dict:
+    """Alle vergebbaren Rechte (Bereich, Bezeichnung) und die Standardrechte der vordefinierten Gruppen."""
+    return {
+        "permissions": [{"key": k, "area": a, "label": lbl} for k, a, lbl in CATALOG],
+        "defaults": {key: sorted(spec[2]) for key, spec in SYSTEM_ROLES.items()},
+    }
 
 
 @router.get("/groups", response_model=list[GroupRow])
@@ -475,48 +535,109 @@ def list_groups(admin: StaffUser, db: DbDep) -> list[GroupRow]:
     out = []
     for g in db.scalars(select(Group).order_by(Group.name)):
         mids = list(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == g.id)))
-        out.append(_grow(g, mids))
+        out.append(_grow(db, g, mids))
     return out
+
+
+def _apply_group_rights(db, g: Group, body: GroupIn) -> None:
+    """Rechte, Elterngruppen und Altfelder der Gruppe setzen (nur lokaler Admin, Aufrufer prüft)."""
+    if body.permissions is not None:
+        unknown = set(body.permissions) - ALL_PERMISSIONS
+        if unknown:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unbekanntes Recht: {sorted(unknown)[0]}")
+        want = set(body.permissions)
+        if g.system_key == "admin":
+            want.add("admin.permissions")  # Aussperrschutz: die Admin-Gruppe behält die Rechteverwaltung
+        for gp in db.scalars(select(GroupPermission).where(GroupPermission.group_id == g.id)):
+            if gp.permission in want:
+                want.discard(gp.permission)
+            else:
+                db.delete(gp)
+        db.flush()
+        db.add_all(GroupPermission(group_id=g.id, permission=p) for p in sorted(want))
+    if body.parent_ids is not None:
+        want_p = set(body.parent_ids)
+        if want_p - set(db.scalars(select(Group.id).where(Group.id.in_(want_p)))):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannte Elterngruppe")
+        if db.scalar(select(Group.id).where(Group.id.in_(want_p), Group.is_system.is_(True))):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Die Gruppe „public“ kann nicht verschachtelt werden")
+        for pid in want_p:
+            if pid != g.id and not db.get(GroupParent, (g.id, pid)) and would_cycle(db, g.id, pid):
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Verschachtelung ergäbe einen Kreis")
+            if pid == g.id:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Verschachtelung ergäbe einen Kreis")
+        for gp in db.scalars(select(GroupParent).where(GroupParent.group_id == g.id)):
+            if gp.parent_id in want_p:
+                want_p.discard(gp.parent_id)
+            else:
+                db.delete(gp)
+        db.flush()
+        db.add_all(GroupParent(group_id=g.id, parent_id=pid) for pid in sorted(want_p))
+    for f in FLAG_ROLE:
+        if getattr(body, f) is not None:
+            if g.system_key:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Vordefinierte Gruppen lassen sich nicht verschachteln")
+            set_flag(db, "group", g.id, f, bool(getattr(body, f)))
+    db.flush()
+
+
+def _wants_rights(body: GroupIn) -> bool:
+    return body.permissions is not None or body.parent_ids is not None or any(getattr(body, f) is not None for f in FLAG_ROLE)
 
 
 @router.post("/groups", response_model=GroupRow, status_code=status.HTTP_201_CREATED)
 def create_group(body: GroupIn, request: Request, admin: StaffUser, db: DbDep) -> GroupRow:
-    if any(getattr(body, f) for f in GROUP_RIGHTS):
+    if _wants_rights(body):
         _require_local_admin(db, admin)
     if db.scalar(select(Group.id).where(Group.name == body.name)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
-    g = Group(name=body.name, can_create_plans=body.can_create_plans, is_mission_builder=body.is_mission_builder,
-              is_zeus=body.is_zeus,
-              is_technician=body.is_technician, can_manage_maps=body.can_manage_maps,
-              is_player=body.is_player, is_hq=body.is_hq, is_builder_viewer=body.is_builder_viewer)
+    g = Group(name=body.name, description=(body.description or "").strip())
     db.add(g)
+    db.flush()
+    _apply_group_rights(db, g, body)
     db.commit()
     audit.record(db, "group.create", user_id=admin.id, target_type="group", target_id=g.id,
                  request=request, name=g.name)
-    return _grow(g, [])
+    return _grow(db, g, [])
 
 
 @router.patch("/groups/{group_id}", response_model=GroupRow)
-def patch_group(group_id: str, body: GroupIn, admin: StaffUser, db: DbDep) -> GroupRow:
+def patch_group(group_id: str, body: GroupIn, request: Request, admin: StaffUser, db: DbDep) -> GroupRow:
     g = db.get(Group, group_id)
     if g is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     _no_system(g)
-    if any(getattr(body, f) != getattr(g, f) for f in GROUP_RIGHTS):
+    if _wants_rights(body):
         # Gruppenrechte: nur lokaler Admin (Mitgliedschaft in der Gruppe ist nicht nötig)
         _require_local_admin(db, admin)
+    if g.system_key and body.name != g.name:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Vordefinierte Gruppen lassen sich nicht umbenennen")
     if db.scalar(select(Group.id).where(Group.name == body.name, Group.id != group_id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
     g.name = body.name
-    g.can_create_plans = body.can_create_plans
-    g.is_mission_builder = body.is_mission_builder
-    g.is_zeus = body.is_zeus
-    g.is_technician = body.is_technician
-    g.can_manage_maps = body.can_manage_maps
-    g.is_player, g.is_hq, g.is_builder_viewer = body.is_player, body.is_hq, body.is_builder_viewer
+    if body.description is not None:
+        g.description = body.description.strip()
+    _apply_group_rights(db, g, body)
     db.commit()
+    if _wants_rights(body):
+        audit.record(db, "group.rights", user_id=admin.id, target_type="group", target_id=g.id,
+                     request=request, name=g.name)
     mids = list(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == g.id)))
-    return _grow(g, mids)
+    return _grow(db, g, mids)
+
+
+@router.post("/groups/{group_id}/reset", response_model=GroupRow)
+def reset_group(group_id: str, request: Request, admin: AdminUser, db: DbDep) -> GroupRow:
+    """Rechte einer vordefinierten Gruppe auf den Standard zurücksetzen."""
+    _require_local_admin(db, admin)
+    g = db.get(Group, group_id)
+    if g is None or not g.system_key:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    reset_system_group(db, g)
+    db.commit()
+    audit.record(db, "group.reset", user_id=admin.id, target_type="group", target_id=g.id, request=request, name=g.name)
+    mids = list(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == g.id)))
+    return _grow(db, g, mids)
 
 
 @router.put("/groups/{group_id}/members", response_model=GroupRow)
@@ -531,7 +652,7 @@ def set_members(group_id: str, user_ids: list[str], admin: StaffUser, db: DbDep)
     for uid in valid:
         db.add(GroupMember(group_id=group_id, user_id=uid))
     db.commit()
-    return _grow(g, list(valid))
+    return _grow(db, g, list(valid))
 
 
 @router.delete("/groups/{group_id}")
@@ -539,6 +660,8 @@ def delete_group(group_id: str, admin: StaffUser, db: DbDep) -> dict:
     g = db.get(Group, group_id)
     if g is not None:
         _no_system(g)
+        if g.system_key:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Vordefinierte Gruppen lassen sich nicht löschen")
         _guard_members(db, admin, g)
         db.delete(g)
         db.commit()

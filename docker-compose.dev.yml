@@ -6,3 +6,19 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     image: sidc-c2:dev
+
+  # Backend-Tests ohne Neubau und ohne pip-Install bei jedem Lauf (Image einmal gebaut, Code als Volume):
+  #   docker compose -f docker-compose.example.yml -f docker-compose.dev.yml --profile test run --rm tests
+  # Teilläufe (Argumente ersetzen den Standardbefehl):
+  #   ... run --rm tests python -m pytest -p no:logging -q tests/test_role_groups.py
+  tests:
+    profiles: ["test"]
+    build:
+      context: backend
+      dockerfile: Dockerfile.test
+    image: sidc-c2-tests:dev
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    depends_on: []
+    command: ["python", "-m", "pytest", "-p", "no:logging", "-q", "-n", "auto", "--durations=8"]

@@ -24,9 +24,16 @@ def _name(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:8]}"
 
 
-def _db_user(user_id: str) -> User:
+def _db_user(user_id: str):
+    """Nutzer mit Altfeldern als Sicht auf die Rollengruppen (Rechte liegen in Gruppen, nicht mehr am Konto)."""
+    from types import SimpleNamespace
+
+    from app.permissions import FLAG_ROLE, flag_value
+
     with SessionLocal() as db:
-        return db.get(User, user_id)
+        u = db.get(User, user_id)
+        cols = {c.name: getattr(u, c.name) for c in User.__table__.columns if c.name not in FLAG_ROLE}
+        return SimpleNamespace(**cols, **{f: flag_value(db, "user", u.id, f) for f in FLAG_ROLE})
 
 
 def _audit(action: str, user_id: str | None = None) -> list[AuditLog]:

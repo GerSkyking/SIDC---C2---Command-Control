@@ -180,7 +180,7 @@ def test_oidc_new_user_gets_default_group(admin, oidc, monkeypatch):
     with TestClient(app) as c:
         oidc.callback(c, sub=uuid.uuid4().hex, preferred_username=name)
         me = c.get("/auth/me").json()
-        assert me["can_create_plans"] is False and me["can_create_plans_effective"] is True
+        assert me["can_create_plans_effective"] is True
     with SessionLocal() as db:
         assert db.scalar(select(GroupMember).where(GroupMember.group_id == gid, GroupMember.user_id == me["id"]))
 

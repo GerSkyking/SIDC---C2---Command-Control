@@ -91,9 +91,21 @@ def sync_rights(user: User, groups: set[str], s: Settings | None = None) -> dict
             new: object = "admin" if granted or is_bootstrap_admin(user) else "user"
         else:
             new = granted
-        old = getattr(user, field)
+        if field == "role":
+            old = user.role
+            if old != new:
+                user.role = new  # type: ignore[assignment]
+                changes[field] = [old, new]
+            continue
+        from sqlalchemy.orm import object_session
+
+        from .permissions import flag_value, set_flag
+
+        db = object_session(user)
+        old = flag_value(db, "user", user.id, field) if db is not None else False
         if old != new:
-            setattr(user, field, new)
+            if db is not None:
+                set_flag(db, "user", user.id, field, bool(new))
             changes[field] = [old, new]
     return changes
 

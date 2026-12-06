@@ -2001,6 +2001,13 @@ html:has(.workspace-shell) { scrollbar-gutter: stable; }
 .plan-create-body .admin-rights { margin: 0; }
 .plan-create-body .admin-rights .plan-create-flags { margin-top: .25rem; }
 .plan-create-body .admin-rights .admin-hint { margin: .5rem 0 0; }
+.admin-subhead { margin: 1rem 0 .35rem; padding: 0 .75rem; font-size: .8rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.admin-subhead:first-child { margin-top: .25rem; }
+.admin-perm-area { margin-top: .5rem; }
+.admin-perm-area > strong { font-size: .85rem; }
+.plan-create-body .admin-effective { margin-top: .25rem; }
+.plan-create-body .admin-effective .admin-hint { margin: 0 0 .35rem; }
+.plan-create-body [data-reset-group] { margin-top: .75rem; }
 .audit-filter { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-bottom: .85rem; }
 /* Schnellfilter als Reiterleiste wie in Projekten/Einstellungen (bleiben Umschaltknöpfe mit aria-pressed) */
 .audit-presets { display: flex; gap: .15rem; margin-bottom: .85rem; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }

@@ -93,6 +93,13 @@ def ensure_public_group() -> None:
             db.commit()
 
 
+def ensure_system_groups_at_start() -> None:
+    from .permissions import ensure_system_groups
+
+    with SessionLocal() as db:
+        ensure_system_groups(db)
+
+
 def _mark_bootstrap_admin() -> bool:
     """Das feste Merkmal ``is_bootstrap`` pflegen (AUTH-R-010): Es gehört genau dem lokalen
     Konto mit dem Namen aus ``BOOTSTRAP_ADMIN_USER``. Ein Konto, das über OIDC entstanden oder
