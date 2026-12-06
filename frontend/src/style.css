@@ -4162,3 +4162,12 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
   .task-win .tw-tab { flex: none; width: auto; grid-template-columns: 1rem auto auto; white-space: nowrap; }
   .task-win .kb-dlg-grid { grid-template-columns: 1fr; }
 }
+
+/* Impersonate-Hinweis: immer sichtbar, unten mittig */
+.imp-banner {
+  position: fixed; inset-inline: 0; bottom: .75rem; margin-inline: auto; width: fit-content; max-width: calc(100vw - 1.5rem);
+  z-index: 1000; display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem;
+  background: var(--warn, #f5c542); color: #1a1a1a; border-radius: .6rem; font-weight: 600;
+  box-shadow: 0 4px 18px rgb(0 0 0 / .45);
+}
+.imp-banner button { background: #1a1a1a; color: #fff; border: 0; border-radius: .4rem; padding: .35rem .75rem; font-weight: 600; cursor: pointer; }

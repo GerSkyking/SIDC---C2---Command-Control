@@ -33,6 +33,9 @@ def record(
     try:
         if request is not None:
             detail.setdefault("ip", client_ip(request))
+            imp = getattr(request.state, "impersonator", None)
+            if imp:
+                detail.setdefault("impersonated_by", imp)
         db.add(
             AuditLog(
                 user_id=user_id,

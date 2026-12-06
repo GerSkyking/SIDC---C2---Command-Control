@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 from .db import get_db
 from .models import ApiToken, Plan, User
 from .permissions import effective_level, rank
-from .security import SESSION_COOKIE, needs_renewal, read_session_aged, set_session_cookie
+from .security import IMP_COOKIE, SESSION_COOKIE, needs_renewal, read_imp, read_session_aged, set_session_cookie
 from .ratelimit import hit_limit
 from .tokens import SCOPE_MAPS_READ, resolve_token
 
 DbDep = Annotated[Session, Depends(get_db)]
+
+
+_IMP_BLOCKED = ("/auth/me", "/api/tokens")  # Profil/Einstellungen/Konto löschen, API-Tokens
 
 
 def get_current_user(request: Request, response: Response, db: DbDep) -> User:
@@ -22,6 +25,13 @@ def get_current_user(request: Request, response: Response, db: DbDep) -> User:
     user = db.get(User, sess[0]) if sess else None
     if user is None or not user.is_active or sess[1] != (user.session_epoch or 0):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Nicht angemeldet")
+    # Impersonate: ein echter Admin sieht die App als dieser Nutzer. Sensible Konto-Aktionen des Nutzers bleiben gesperrt,
+    # und das Audit-Log vermerkt den Admin (``audit.record`` liest ``request.state.impersonator``).
+    imp = read_imp(request.cookies.get(IMP_COOKIE))
+    if imp is not None and imp[0] != user.id:
+        request.state.impersonator = imp[0]
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path.startswith(_IMP_BLOCKED):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Im Modus „Als Benutzer anzeigen“ nicht erlaubt")
     # Gleitende Sitzung: aktive Nutzer bekommen das Cookie regelmäßig neu ausgestellt.
     if needs_renewal(sess[2]):
         set_session_cookie(request, response, user.id, user.session_epoch or 0)

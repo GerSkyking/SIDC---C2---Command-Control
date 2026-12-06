@@ -148,3 +148,47 @@ def test_single_rights_on_account_and_group(admin):
     grp = _mk(admin, permissions=["plans.create"])
     assert admin.put(f"/api/admin/groups/{grp['id']}/members", json=[uid]).status_code == 200
     assert {"plans.create", "maps.manage"} <= _perms(c)
+
+
+def test_impersonate_roundtrip_and_guards(admin):
+    c, uid = _user(admin, is_hq=True)
+    other, oid = _user(admin)
+    me_admin = admin.get("/auth/me").json()
+    r = admin.post(f"/auth/impersonate/{uid}")
+    assert r.status_code == 200 and r.json()["username"] != me_admin["username"]
+    assert r.json()["impersonating_from"] == me_admin["username"]
+    me = admin.get("/auth/me").json()
+    assert me["id"] == uid and "player_phase.create" in me["permissions"] and me["impersonating_from"] == me_admin["username"]
+    # gesperrt: Profil/Konto/Tokens, kein verschachteltes Impersonate, keine Admin-API
+    assert admin.patch("/auth/me", json={"display_name": "x"}).status_code == 403
+    assert admin.delete("/auth/me").status_code == 403
+    assert admin.post("/api/tokens", json={"name": "t", "scopes": ["maps:read"]}).status_code == 403
+    assert admin.post(f"/auth/impersonate/{oid}").status_code == 403
+    assert admin.get("/api/admin/users").status_code == 403
+    back = admin.post("/auth/impersonate/stop")
+    assert back.status_code == 200 and back.json()["username"] == me_admin["username"]
+    assert admin.get("/auth/me").json().get("impersonating_from") is None
+    assert admin.get("/api/admin/users").status_code == 200
+    assert admin.post("/auth/impersonate/stop").status_code == 401
+
+
+def test_impersonate_only_real_admin_and_not_self(admin):
+    t, tid = _user(admin, is_technician=True)
+    victim, vid = _user(admin)
+    assert t.post(f"/auth/impersonate/{vid}").status_code == 403
+    me_id = admin.get("/auth/me").json()["id"]
+    assert admin.post(f"/auth/impersonate/{me_id}").status_code == 400
+    assert admin.post("/auth/impersonate/gibtesnicht").status_code == 404
+
+
+def test_impersonate_audit_marks_admin(admin):
+    from app.db import SessionLocal
+    from app.models import AuditLog
+    from sqlalchemy import select
+
+    c, uid = _user(admin)
+    admin.post(f"/auth/impersonate/{uid}")
+    admin.post("/auth/logout")  # beendet auch die Impersonate-Sitzung
+    with SessionLocal() as db:
+        starts = list(db.scalars(select(AuditLog).where(AuditLog.action == "impersonate.start", AuditLog.target_id == uid)))
+    assert starts and starts[0].detail.get("username")

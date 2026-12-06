@@ -1,5 +1,6 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
+import { renderImpersonationBanner } from "./impersonate";
 import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
 import { renderAdmin, type AdminSection } from "./admin";
@@ -84,6 +85,7 @@ async function route(): Promise<void> {
 
   // Rückkehr vom Anmeldedienst: erst das Logo mit Namen zeigen, dann die Startseite
   if (takeOidcPending() && me) await showWelcome();
+  renderImpersonationBanner(me);
   if (!me) return renderLogin();
   initSettings(me);
 

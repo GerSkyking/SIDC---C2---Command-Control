@@ -82,3 +82,14 @@ jedem Login genau nach den Gruppen gesetzt und im Admin-Bereich gesperrt.
 
 OPORD-Generierung (`opord.generate` ist im Katalog, aber an keinem Endpunkt durchgesetzt); Techniker/`can_manage_maps`/`can_create_plans`
 und Discord-Anbindung unverändert.
+
+## 7. Als Benutzer anzeigen (Impersonate)
+
+Nur der Real Admin (lokaler Admin) kann in *Benutzer & Gruppen* über das Zeilenmenü **Als Benutzer anzeigen** die App mit den
+Rechten eines anderen aktiven Kontos sehen und bedienen, um Berechtigungen zu testen. Technik: `POST /auth/impersonate/{id}` setzt
+das Sitzungs-Cookie auf den Zielnutzer und legt die Admin-Sitzung in einem zweiten signierten Cookie (`sidc_imp`, 8 h) ab;
+`POST /auth/impersonate/stop` oder Abmelden beendet es. `GET /auth/me` liefert `impersonating_from` (Admin-Name), das Frontend zeigt
+dann unten eine Leiste mit „Beenden“. Gesperrt bleiben in dieser Sitzung Profil/Einstellungen ändern, Konto löschen und API-Tokens
+(`deps._IMP_BLOCKED`); verschachteltes Impersonate ist nicht möglich. Audit: `impersonate.start`/`impersonate.stop`; Einträge, die
+in der Sitzung entstehen, tragen `impersonated_by`. Aktionen laufen als Zielnutzer (Pläne, Marker, Chat) und sind echte Änderungen.
+

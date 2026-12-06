@@ -38,6 +38,7 @@ const areaLabel = (p: { key: string; area: string }): string => {
 export interface UsersContext {
   staff: boolean;
   canGrant: boolean;
+  selfId?: string;
 }
 
 function protectedLock(hint: string): string {
@@ -327,16 +328,28 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
           ${memberships.map((name) => `<span class="badge">${icon("groups", 12)}<span>${esc(name)}</span></span>`).join("")}
         </span>` : ""}
       </span>`;
+    const canView = ctx.canGrant && u.is_active && u.id !== ctx.selfId;
     const canReset = u.is_local && !u.protected;
     const canLink = oidcOn && !hasOidc && !u.is_bootstrap && !u.protected;
     const dcTip = discordIds[u.id] ? t("tip.admin.discordOn").replace("{id}", () => discordIds[u.id]) : t("tip.admin.discordOff");
     rowActions(row, u.username,
       action(t("admin.editUser"), "edit", "data-edit") +
+      (canView ? action(t("imp.viewAs"), "eye", `data-impersonate title="${esc(t("imp.viewAsTip"))}"`) : "") +
       action(t("admin.discordShort"), "link", `data-dc title="${esc(dcTip)}"`) +
       (canReset ? action(t("admin.resetPassword"), "lock", `data-reset title="${t("tip.admin.pwReset")}"`) : "") +
       (canLink ? action(t("admin.oidcLinkLong"), "link", `data-oidclink title="${t("tip.admin.oidcLink")}"`) : "") +
       (u.protected ? "" : action(t("common.delete"), "trash", "data-del", true)));
     row.querySelector("[data-edit]")!.addEventListener("click", () => editUser(u));
+    row.querySelector("[data-impersonate]")?.addEventListener("click", async () => {
+      if (!(await confirmDialog(t("imp.confirm").replace("{name}", () => u.username), { okLabel: t("imp.viewAs") }))) return;
+      try {
+        await api.impersonate(u.id);
+        location.hash = "#/";
+        location.reload();
+      } catch (e) {
+        toastError(e);
+      }
+    });
     row.querySelector("[data-dc]")!.addEventListener("click", async () => {
       const cur = discordIds[u.id] ?? "";
       const v = await promptDialog(t("admin.discordId"), { value: cur });

@@ -48,6 +48,8 @@ export interface Me {
   is_builder_viewer?: boolean;
   name_locked?: boolean; // Anzeigename kommt aus OIDC
   ui_settings?: Record<string, unknown>;
+  /** Gesetzt, wenn ein Admin die App gerade „als Benutzer anzeigen“ nutzt: Anmeldename des Admins. */
+  impersonating_from?: string | null;
 }
 /** Hat der Nutzer diese funktionale Berechtigung (z. B. "player_phase.create")? Deny by default. */
 export const can = (me: { permissions?: string[] } | null | undefined, perm: string): boolean =>
@@ -600,6 +602,8 @@ export const api = {
   login: (username: string, password: string) =>
     req<Me>("POST", "/auth/login", { username, password }),
   logout: () => req<void>("POST", "/auth/logout"),
+  impersonate: (userId: string) => req<Me>("POST", `/auth/impersonate/${userId}`),
+  stopImpersonate: () => req<Me>("POST", "/auth/impersonate/stop"),
   uiDefaults: () => req<{ road_colors: { main: string; secondary: string; path: string } }>("GET", "/api/ui-defaults"),
   /** `provider_name`: Name des Anmeldedienstes für die Anmeldeseite; fehlt, wenn nicht eingestellt (AUTH-R-001). */
   oidcEnabled: () =>

@@ -46,9 +46,12 @@ from ..permissions import can_create_plans
 from ..ratelimit import check_and_hit, reset
 from ..schemas import LoginIn, MeOut
 from ..security import (
+    IMP_COOKIE,
     SESSION_COOKIE,
     hash_password,
+    read_imp,
     read_session,
+    set_imp_cookie,
     set_session_cookie,
     verify_password,
 )
@@ -133,6 +136,7 @@ def logout(request: Request, response: Response, db: DbDep) -> dict:
     token = request.cookies.get(SESSION_COOKIE)
     sess = read_session(token) if token else None
     response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(IMP_COOKIE, path="/")
     if sess:
         # Nur dieses Cookie wird gelöscht. Die Session-Epoche bleibt unberührt, damit andere
         # Geräte (z. B. Desktop-App) angemeldet bleiben; sie steigt nur bei Passwortwechsel/Admin-Reset.
@@ -140,9 +144,60 @@ def logout(request: Request, response: Response, db: DbDep) -> dict:
     return {"ok": True}
 
 
+def _imp_admin(request: Request, db: DbDep) -> User | None:
+    """Der echte Admin hinter einer Impersonate-Sitzung (gültig, aktiv, lokaler Admin), sonst None."""
+    from ..permissions import is_local_admin
+
+    imp = read_imp(request.cookies.get(IMP_COOKIE))
+    admin = db.get(User, imp[0]) if imp else None
+    if admin is None or not admin.is_active or imp[1] != (admin.session_epoch or 0) or not is_local_admin(db, admin):
+        return None
+    return admin
+
+
 @router.get("/me", response_model=MeOut)
-def me(user: CurrentUser, db: DbDep) -> MeOut:
-    return _me(db, user)
+def me(request: Request, user: CurrentUser, db: DbDep) -> MeOut:
+    out = _me(db, user)
+    admin = _imp_admin(request, db)
+    if admin is not None and admin.id != user.id:
+        out.impersonating_from = admin.username
+    return out
+
+
+@router.post("/impersonate/stop", response_model=MeOut)
+def impersonate_stop(request: Request, response: Response, db: DbDep) -> MeOut:
+    """Zurück zur eigenen Admin-Sitzung."""
+    admin = _imp_admin(request, db)
+    response.delete_cookie(IMP_COOKIE, path="/")
+    if admin is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Keine Impersonate-Sitzung")
+    token = request.cookies.get(SESSION_COOKIE)
+    sess = read_session(token) if token else None
+    _set_session_cookie(request, response, admin)
+    audit.record(db, "impersonate.stop", user_id=admin.id, target_type="user", target_id=sess[0] if sess else None, request=request)
+    return _me(db, admin)
+
+
+@router.post("/impersonate/{user_id}", response_model=MeOut)
+def impersonate_start(user_id: str, request: Request, response: Response, user: CurrentUser, db: DbDep) -> MeOut:
+    """Als anderer Nutzer anzeigen (nur The Real Admin): die Sitzung wechselt zu diesem Nutzer, die des Admins bleibt
+    in einem zweiten Cookie; zurück per ``/auth/impersonate/stop``. Jeder Beginn steht im Audit-Log."""
+    from ..permissions import is_local_admin
+
+    if not is_local_admin(db, user) or getattr(request.state, "impersonator", None):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur der lokale Admin darf Nutzer ansehen")
+    target = db.get(User, user_id)
+    if target is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if target.id == user.id or not target.is_active:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Dieser Nutzer lässt sich nicht ansehen")
+    set_imp_cookie(request, response, user.id, user.session_epoch or 0)
+    _set_session_cookie(request, response, target)
+    audit.record(db, "impersonate.start", user_id=user.id, target_type="user", target_id=target.id, request=request,
+                 username=target.username)
+    out = _me(db, target)
+    out.impersonating_from = user.username
+    return out
 
 
 _NAME_FORBIDDEN = frozenset("<>\"'`&")  # Anzeigename landet in HTML-Kontexten anderer Nutzer

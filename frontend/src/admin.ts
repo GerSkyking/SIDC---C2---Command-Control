@@ -92,7 +92,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
   }
 
   // section === "users"
-  const ctx = { staff, canGrant };
+  const ctx = { staff, canGrant, selfId: me?.id ?? "" };
   app.innerHTML = shell(usersPageHtml(ctx), t("admin.usersGroups"));
   postShell(app);
   await mountUsersPage(app, ctx);

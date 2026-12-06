@@ -64,6 +64,34 @@ def set_session_cookie(request, response, user_id: str, epoch: int = 0) -> None:
     )
 
 
+# ─── Impersonate („Als Benutzer anzeigen“): zweites, signiertes Cookie mit der Sitzung des echten Admins ───
+IMP_COOKIE = "sidc_imp"
+IMP_TTL_S = 8 * 3600
+_imp_serializer = URLSafeTimedSerializer(_settings.resolved_secret_key(), salt="sidc-imp-v1")
+
+
+def issue_imp(admin_id: str, epoch: int) -> str:
+    return _imp_serializer.dumps({"uid": admin_id, "e": epoch})
+
+
+def read_imp(token: str | None) -> tuple[str, int] | None:
+    """(admin_id, session_epoch) des Admins, der gerade als anderer Nutzer unterwegs ist, oder None."""
+    if not token:
+        return None
+    try:
+        data = _imp_serializer.loads(token, max_age=IMP_TTL_S)
+    except (BadSignature, SignatureExpired):
+        return None
+    return (data["uid"], int(data.get("e", 0))) if data.get("uid") else None
+
+
+def set_imp_cookie(request, response, admin_id: str, epoch: int) -> None:
+    response.set_cookie(
+        IMP_COOKIE, issue_imp(admin_id, epoch), max_age=IMP_TTL_S, httponly=True, samesite="lax",
+        secure=cookie_is_secure(request.url.scheme, request.headers.get("x-forwarded-proto")), path="/",
+    )
+
+
 def needs_renewal(age_seconds: float) -> bool:
     """Gleitende Sitzung: nach einem Viertel der Laufzeit wird das Cookie erneuert."""
     return age_seconds >= _settings.session_ttl_seconds() / 4

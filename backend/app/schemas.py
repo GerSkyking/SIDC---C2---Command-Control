@@ -39,6 +39,7 @@ class MeOut(UserOut):
     can_grant_rights: bool = False  # lokaler Admin: darf Rechte/Rollen vergeben
     name_locked: bool = False  # Anzeigename kommt aus OIDC
     ui_settings: dict = {}
+    impersonating_from: str | None = None  # Anmeldename des Admins, der gerade „als Benutzer anzeigen“ nutzt
 
 
 # ─── Karten ────────────────────────────────────────────────────────────────
