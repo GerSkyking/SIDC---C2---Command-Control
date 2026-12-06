@@ -281,7 +281,8 @@ export function createModel(ctx: PlanCtx) {
     const plane = phasePlane(phaseId);
     const view = ctx.actAs;
     // Phasentypen, die ich gar nicht sehen darf
-    if ((plane === "builder" && !ctx.can.viewBuilder) || (plane === "zeus" && !ctx.can.viewZeus)) return 0;
+    // (für Spieler freigegebene Missionsbau-Phasen sind davon ausgenommen: sie werden vom Server nur geliefert, wenn sichtbar)
+    if ((plane === "builder" && !ctx.can.viewBuilder && !isReleasedBuilderPhase(phaseId)) || (plane === "zeus" && !ctx.can.viewZeus)) return 0;
     // Freigegebene Base-Missionsbau-Phase: immer voll sichtbar, auch in der
     // echten Spieler-Vorschau — unabhängig von der aktuell gewählten Phase.
     if (plane === "builder" && isReleasedBuilderPhase(phaseId)) {

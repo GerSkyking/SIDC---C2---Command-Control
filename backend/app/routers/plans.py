@@ -201,6 +201,8 @@ def released_markers(db: Session, plan_id: str) -> list[dict]:
     """Für Spieler freigegebene Feind-Marker: liegen auf einer Builder-Phase, sind mit
     einem ORBAT-Knoten mit ``rel_visible`` verknüpft. Rückgabe auf die gepaarte
     Spieler-Phase umgehängt, Typ ggf. auf ein generisches Feindsymbol reduziert."""
+    from .live import _author_of
+
     bmap = _builder_parent_map(db, plan_id)
     if not bmap:
         return []
@@ -218,6 +220,7 @@ def released_markers(db: Session, plan_id: str) -> list[dict]:
             continue
         base = m.sidc if n.rel_show_type else GENERIC_HOSTILE_SIDC
         d = _marker_dict(m)
+        d["author"] = _author_of(db, m)
         d.update(
             sidc=sidc_with_status(base, n.status),
             phase_id=bmap[m.phase_id],
