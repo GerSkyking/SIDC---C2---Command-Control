@@ -89,7 +89,8 @@ export function initTimeline(ctx: PlanCtx): void {
       const tpl = p.locked ? phases.find((b) => b.plane === "builder" && b.parent_id === p.id && (b.sub_ordering ?? 0) === 0) : undefined;
       const sp = mk(tpl ?? p, cursor);
       out.set(p.id, sp);
-      cursor = sp.e;
+      // Der Beginn der Base ist der Ursprung: die erste Phase danach startet dort, nicht erst nach der Base
+      cursor = p.locked ? sp.s : sp.e;
     }
     const byParent = new Map<string, PhaseT[]>();
     // Missionsbau- und Zeusphasen hängen je Typ an ihrer Spielerphase (eigene Reihenfolge je Typ)
@@ -679,14 +680,14 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     if (pid === planId) {
       const sp = computeSpans();
       let end: number | null = null;
-      for (const p of phases) if ((p.plane ?? "player") === "player") end = Math.max(end ?? -Infinity, sp.get(p.id)?.e ?? -Infinity);
+      for (const p of phases) if ((p.plane ?? "player") === "player" && !p.locked) end = Math.max(end ?? -Infinity, sp.get(p.id)?.e ?? -Infinity);
       return end != null && Number.isFinite(end) ? end : null;
     }
-    const list = (await api.phases(pid)) as { plane: string; ordering: number; start_at?: string | null; end_at?: string | null }[];
+    const list = (await api.phases(pid)) as { plane: string; ordering: number; locked?: boolean; start_at?: string | null; end_at?: string | null }[];
     let cursor: number | null = null;
     for (const p of list.filter((x) => x.plane === "player").sort((a, b) => a.ordering - b.ordering)) {
       const s: number | null = p.start_at ? parseNaive(p.start_at).getTime() : cursor;
-      cursor = p.end_at ? parseNaive(p.end_at).getTime() : s != null ? s + DUR * 60000 : null;
+      cursor = p.locked ? s : p.end_at ? parseNaive(p.end_at).getTime() : s != null ? s + DUR * 60000 : null;
     }
     return cursor;
   }
