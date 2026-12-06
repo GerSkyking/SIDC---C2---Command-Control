@@ -349,12 +349,17 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
         ${rbGroup("rb.screenshot",
           rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
           `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
-        ${myPlan?.level === "owner" ? rbGroup("rb.g.sharing",
-          rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) +
-          // Freigabelinks nur mit sharing.*-Recht (Missionsplanung, Real Admin); der Server prüft dasselbe
-          (isMB || (["player", "builder", "zeus"] as const).some((a) => can_(me, `sharing.${a}.create`))
-            ? rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })
-            : "")) : ""}
+        ${(() => {
+          // Berechtigungen: Plan-Owner. Freigabelinks: mit sharing.*-Recht (Missionsplanung, HQ für Spieler, Real Admin), auch als Mitarbeitende; der Server prüft dasselbe
+          const owner = myPlan?.level === "owner";
+          const share =
+            (owner || myPlan?.level === "editor") &&
+            (isMB || (["player", "builder", "zeus"] as const).some((a) => can_(me, `sharing.${a}.create`)));
+          if (!owner && !share) return "";
+          return rbGroup("rb.g.sharing",
+            (owner ? rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) : "") +
+            (share ? rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") }) : ""));
+        })()}
       </div>
       ${rbScrollButtons()}
       </div>

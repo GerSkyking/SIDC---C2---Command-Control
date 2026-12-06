@@ -1175,7 +1175,7 @@ def _apply_share_body(s, body: dict) -> str:
 
 
 @router.get("/{plan_id}/shares")
-def list_shares(plan: OwnerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
+def list_shares(plan: EditorPlan, user: CurrentUser, db: DbDep) -> list[dict]:
     """Nur Zielgruppen, für die der Nutzer Links verwalten darf (die Tokens sind Zugangsdaten)."""
     from ..models import PublicShare
     from ..permissions import permissions_in_project
@@ -1189,7 +1189,7 @@ def list_shares(plan: OwnerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("/{plan_id}/shares", status_code=status.HTTP_201_CREATED)
 def create_share(
-    body: dict, request: Request, plan: OwnerPlan, user: CurrentUser, db: DbDep
+    body: dict, request: Request, plan: EditorPlan, user: CurrentUser, db: DbDep
 ) -> dict:
     import secrets
 
@@ -1211,7 +1211,7 @@ def create_share(
 
 @router.patch("/{plan_id}/shares/{token}")
 def patch_share(
-    token: str, body: dict, request: Request, plan: OwnerPlan, user: CurrentUser, db: DbDep
+    token: str, body: dict, request: Request, plan: EditorPlan, user: CurrentUser, db: DbDep
 ) -> dict:
     from ..models import PublicShare
 
@@ -1227,12 +1227,15 @@ def patch_share(
 
 
 @router.delete("/{plan_id}/shares/{token}")
-def revoke_share(token: str, request: Request, plan: OwnerPlan, user: CurrentUser, db: DbDep) -> dict:
-    """Widerrufen darf jeder Plan-Owner (nimmt Zugriff weg, vergibt nichts)."""
+def revoke_share(token: str, request: Request, plan: EditorPlan, user: CurrentUser, db: DbDep) -> dict:
+    """Widerrufen: Plan-Owner jeden Link; Mitarbeitende nur Links einer Zielgruppe, für die sie das Freigaberecht haben."""
     from ..models import PublicShare
+    from ..permissions import effective_level, rank
 
     s = db.get(PublicShare, token)
     if s is not None and s.plan_id == plan.id:
+        if rank(effective_level(db, user, plan)) < rank("owner"):
+            _require_share_perm(db, user, plan, s.audience or "player")
         s.revoked = True
         db.commit()
         audit.record(db, "plan.share.revoke", user_id=user.id, target_type="plan",

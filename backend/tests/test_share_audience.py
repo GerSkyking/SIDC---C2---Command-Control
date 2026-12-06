@@ -110,3 +110,23 @@ def test_patch_cannot_elevate_audience_without_permission(admin):
     tok = admin.post(f"/plans/{w['pid']}/shares", json={}).json()["token"]
     assert w["hq"].patch(f"/plans/{w['pid']}/shares/{tok}", json={"audience": "zeus"}).status_code == 403
     assert w["planner"].patch(f"/plans/{w['pid']}/shares/{tok}", json={"audience": "zeus"}).status_code == 200
+
+
+def test_hq_editor_creates_player_link_but_cannot_revoke_foreign_audience(admin):
+    """Mitarbeitende (nicht Owner) mit sharing.player.create legen Spieler-Links an; Links anderer Zielgruppen bleiben tabu."""
+    from tests.test_role_groups import _groups, _user, _plan as _p
+
+    g = _groups(admin)
+    hq, uid = _user(admin)
+    admin.put(f"/api/admin/users/{uid}/groups", json=[g["HQ"]["id"]])
+    pid = _p(admin)
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": admin.get("/auth/me").json()["id"], "level": "owner"},
+        {"subject_type": "user", "subject_id": uid, "level": "editor"},
+    ])
+    r = hq.post(f"/plans/{pid}/shares", json={"audience": "player"})
+    assert r.status_code == 201, r.text
+    assert hq.post(f"/plans/{pid}/shares", json={"audience": "zeus"}).status_code == 403
+    zeus_tok = admin.post(f"/plans/{pid}/shares", json={"audience": "zeus"}).json()["token"]
+    assert hq.delete(f"/plans/{pid}/shares/{zeus_tok}").status_code == 403
+    assert hq.delete(f"/plans/{pid}/shares/{r.json()['token']}").status_code == 200
