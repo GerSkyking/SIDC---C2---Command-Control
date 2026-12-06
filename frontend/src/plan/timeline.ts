@@ -359,12 +359,14 @@ export function initTimeline(ctx: PlanCtx): void {
       const p = phases.find((x) => x.id === id)!;
       const explicit = !!(p.start_at || p.end_at);
       const fixedRole = isNotesPhase(p);
+      // Nur Anzeige: Phase einer Ebene, die ich nicht bearbeiten darf; Deckkraft folgt dem Regler „M-Planung“
+      const viewOnly = !fixedRole && !canEditPhase(plane);
       const left = xOf(sp.s);
       const w = Math.max(26, xOf(sp.e) - left);
       const dur = Math.round((sp.e - sp.s) / 60000);
       const durTxt = dur >= 1440 ? `${(dur / 1440).toFixed(1)} d` : dur >= 60 ? `${(dur / 60).toFixed(dur % 60 ? 1 : 0)} h` : `${dur} min`;
       return (
-        `<div class="tl-bar ${id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
+        `<div class="tl-bar ${viewOnly ? "tl-viewonly" : id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
         `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
 ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
@@ -565,6 +567,9 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     };
     // Die Phasenauswahl zeichnet die Balken neu. Den zweiten Klick daher über die Phasen-ID erkennen.
     const clickPhase = (id: string, e: MouseEvent): void => {
+      // Phasen einer Ebene, die ich nicht bearbeiten darf (z. B. M-Planung als Spieler/HQ), sind nur Anzeige: nicht wählbar
+      const ph = phases.find((x) => x.id === id);
+      if (ph && !isNotesPhase(ph) && !canEditPhase(ph.plane ?? "player")) return;
       const previous = lastPhaseClick;
       const doubleClick = previous?.id === id && e.timeStamp - previous.time <= 500 &&
         Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 5;
@@ -651,6 +656,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
         slider.style.setProperty("--rb-fill", percent);
         output.textContent = percent;
         if (key === "outOpacity") timelineEl.style.setProperty("--tl-foreign-opacity", percent);
+        else timelineEl.style.setProperty("--tl-cross-opacity", String(Math.max(0.25, slider.valueAsNumber / 100)));
       };
       sync();
       slider.addEventListener("input", () => {
