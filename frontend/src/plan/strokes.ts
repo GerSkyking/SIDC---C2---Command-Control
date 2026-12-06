@@ -96,9 +96,10 @@ export function initStrokes(ctx: PlanCtx): void {
     const a = doneAnchor();
     // Zahnrad nur beim Bearbeiten einer bestehenden Phasenlinie, Papierkorb auch bei Messlinien
     const running = (ctx.mode === "line" && ctx.linePts.length >= 2) || (ctx.mode === "measure" && ctx.measureActive.length >= 2);
-    const showGear = !!ctx.editStrokeId && !running;
-    const showDel = !!ctx.editStrokeId || running || chainRunning(); // laufend: Löschen = verwerfen
     const es = ctx.editStrokeId ? strokes.get(ctx.editStrokeId) : undefined;
+    const ro = !!es && ctx.model.elementReadonly(es.phase_id, es.extra_phase_ids); // andere Ebene: nur das „i“
+    const showGear = !!ctx.editStrokeId && !running && !ro;
+    const showDel = (!!ctx.editStrokeId && !ro) || running || chainRunning(); // laufend: Löschen = verwerfen
     // bestehender Punkt / bestehende Linie ausgewählt: „i“ statt Haken (Haken nur beim laufenden Zeichnen)
     const dotEdit = !!es && !running && !chainRunning();
     if (!a) {
@@ -530,13 +531,13 @@ export function initStrokes(ctx: PlanCtx): void {
     return !!s && ctx.model.elementReadonly(s.phase_id, s.extra_phase_ids); // Inhalte einer anderen Ebene nur ansehen
   };
   map.on("click", "strokes", (e) => {
-    if (!canEdit || roStroke(e.features?.[0]?.properties?.id as string | undefined)) return;
+    if (!canEdit) return;
     if (ctx.mode !== "move" && ctx.mode !== "markermove" && !(ctx.mode === "line" && !ctx.linePts.length)) return;
     e.preventDefault();
     ctx.ui.setEditStroke((e.features?.[0]?.properties?.id as string) ?? null);
   });
   map.on("click", "measure-line", (e) => {
-    if (!canEdit || roStroke(e.features?.[0]?.properties?.mid as string | undefined)) return;
+    if (!canEdit) return;
     if (ctx.mode !== "move" && ctx.mode !== "markermove" && !(ctx.mode === "measure" && !ctx.measureActive.length)) return;
     e.preventDefault();
     const mid = e.features?.[0]?.properties?.mid as string | undefined;
@@ -573,6 +574,7 @@ export function initStrokes(ctx: PlanCtx): void {
     if (ins) startVertDrag(e, ins.idx, ins.before);
   });
   map.on("mousedown", "strokeverts-hit", (e) => {
+    if (roStroke(ctx.editStrokeId ?? undefined)) return;
     const idx = e.features?.[0]?.properties?.i as number;
     const pts = ctx.ui.editPts();
     if (!pts || idx == null) return;
@@ -631,6 +633,7 @@ export function initStrokes(ctx: PlanCtx): void {
     if (ins) startVertTouch(e, ins.idx, ins.before);
   });
   map.on("touchstart", "strokeverts-hit", (e) => {
+    if (roStroke(ctx.editStrokeId ?? undefined)) return;
     if (e.points.length !== 1) return;
     const idx = e.features?.[0]?.properties?.i as number;
     const pts = ctx.ui.editPts();

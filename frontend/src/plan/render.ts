@@ -746,13 +746,15 @@ export function initRender(ctx: PlanCtx): void {
     const closed = !!es?.closed && pts.length >= 3;
     // Punkt (kind "dot"): statt gefülltem Griff ein goldener Auswahlring um den Punkt (wie beim Marker)
     const dotR = es && isStrokeDot(es) ? (es.width > 0 ? Math.min(30, es.width) : DOT_DEFAULT_SIZE) : 0;
-    const feats: GeoJSON.Feature[] = pts.map((pt, i) => ({
+    // Inhalte einer anderen Ebene (z. B. M-Planungs-Base in der Spieler-Ansicht): nur Auswahl/Info, keine Griffe
+    const ro = !!es && ctx.model.elementReadonly(es.phase_id, es.extra_phase_ids);
+    const feats: GeoJSON.Feature[] = (ro && !dotR ? [] : pts).map((pt, i) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: pt },
       properties: dotR ? { i, dotR } : { i },
     }));
     // Mittelpunkte (i = Index des Segmentstarts; geschlossene Fläche hat zusätzlich Segment letzter → erster)
-    const segs = pts.length < 2 ? 0 : closed ? pts.length : pts.length - 1;
+    const segs = ro || pts.length < 2 ? 0 : closed ? pts.length : pts.length - 1;
     for (let i = 0; i < segs; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % pts.length];
@@ -765,9 +767,6 @@ export function initRender(ctx: PlanCtx): void {
     (map.getSource("strokeverts") as GeoJSONSource)?.setData({ type: "FeatureCollection", features: feats });
   };
   const setEditStroke = (id: string | null) => {
-    const sel = id ? ctx.strokes.get(id) : undefined;
-    // Inhalte einer anderen Ebene (z. B. M-Planungs-Base in der Spieler-Ansicht) sind nur ansehbar: keine Bearbeiten-Auswahl
-    if (sel && ctx.model.elementReadonly(sel.phase_id, sel.extra_phase_ids)) id = null;
     ctx.editStrokeId = id;
     refreshStrokeVerts();
     ctx.ui.positionLineDone();
