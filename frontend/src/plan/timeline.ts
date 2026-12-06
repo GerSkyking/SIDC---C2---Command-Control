@@ -180,8 +180,11 @@ export function initTimeline(ctx: PlanCtx): void {
       /* ignore */
     }
     const pid = activePlayerId();
-    ctx.currentPhaseId =
-      next === "builder" ? builderChildren(pid)[0]?.id ?? pid : next === "zeus" ? zeusChildren(pid)[0]?.id ?? pid : pid;
+    // Ziel: Phase der neuen Ebene, die ich bearbeiten kann (nicht die gesperrte Base); gibt es keine, die Base bzw. die Elternphase
+    const cands = next === "builder" ? builderChildren(pid) : next === "zeus" ? zeusChildren(pid) : [phases.find((p) => p.id === pid)!].filter(Boolean);
+    const wr = (p: { locked?: boolean; plane?: string }) => !p.locked && canEditPlane((p.plane ?? "player") as "player" | "builder" | "zeus");
+    const anyWritable = phases.find((p) => (p.plane ?? "player") === next && !isNotesPhase(p) && wr(p));
+    ctx.currentPhaseId = cands.find(wr)?.id ?? (next === "player" || !cands.length ? anyWritable?.id : undefined) ?? cands[0]?.id ?? pid;
     applyPhase();
   }
 
