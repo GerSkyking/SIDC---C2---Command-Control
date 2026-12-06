@@ -148,12 +148,13 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     return canEdit && !!x && ctx.model.canEditPlane(x.plane ?? "player") && !ctx.model.isPlayerBase(x.id);
   };
   const applyMode = () => {
-    if (!phaseWritable(notesTabId)) mode = "view";
-    editBox.hidden = mode !== "edit";
-    nView.hidden = mode !== "view";
-    nPrev?.setAttribute("aria-pressed", String(mode === "view"));
+    // Anzeige-Modus: in nicht schreibbaren Phasen nur lesen; der gewählte Modus bleibt für schreibbare Phasen erhalten
+    const eff = phaseWritable(notesTabId) ? mode : "view";
+    editBox.hidden = eff !== "edit";
+    nView.hidden = eff !== "view";
+    nPrev?.setAttribute("aria-pressed", String(eff === "view"));
     const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
-    if (tg) tg.hidden = mode !== "edit";
+    if (tg) tg.hidden = eff !== "edit";
   };
   applyMode();
   nPrev?.addEventListener("click", () => {

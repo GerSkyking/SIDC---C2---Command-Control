@@ -334,3 +334,20 @@ def test_player_phase_creates_no_builder_phase_and_delete_sticks(admin):
     assert [p["plane"] for p in new] == ["player"]
     # Laden (auch als Missionsbau) ergänzt nichts
     assert len(admin.get(f"/plans/{pid}/phases").json()) == len(after)
+
+
+def test_zeus_writes_notes_of_zeus_phase_only(admin):
+    """Zeus schreibt Notizen seiner Zeusphasen (zeus_phase.edit), nicht die der Spieler- oder M-Planungsphasen."""
+    zc, zid = _user(admin, is_zeus=True)
+    pid = _plan(admin)
+    me = admin.get("/auth/me").json()["id"]
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": me, "level": "owner"},
+        {"subject_type": "user", "subject_id": zid, "level": "editor"},
+    ])
+    phases = admin.get(f"/plans/{pid}/phases").json()
+    base = next(p for p in phases if p["plane"] == "player" and p["locked"])["id"]
+    z = admin.post(f"/plans/{pid}/phases", json={"name": "Z1", "plane": "zeus", "parent_id": base}).json()["id"]
+    assert zc.patch(f"/plans/{pid}/phases/{z}", json={"notes": "# Zeus"}).status_code == 200
+    free = admin.post(f"/plans/{pid}/phases", json={"name": "P"}).json()["id"]
+    assert zc.patch(f"/plans/{pid}/phases/{free}", json={"notes": "x"}).status_code == 403
