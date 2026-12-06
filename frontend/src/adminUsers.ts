@@ -158,7 +158,14 @@ function wireEffective(root: HTMLElement, groups: AdminGroup[], cat: PermissionC
       groups.find((g) => g.id === c.dataset.grp)?.effective_permissions?.forEach((p) => perms.add(p));
     });
     root.querySelectorAll<HTMLInputElement>("[data-solo]:checked").forEach((c) => perms.add(c.dataset.solo!));
-    root.querySelector<HTMLElement>("[data-eff]")!.innerHTML = effectiveHtml(perms, cat);
+    // Warnung: „Spieler“ gibt Spielerphasen bearbeiten. Rollen, die sie bewusst nur lesen (Missionsbau, Zeus), verlieren das sonst.
+    const checked = [...root.querySelectorAll<HTMLInputElement>("[data-grp]:checked")]
+      .map((c) => groups.find((g) => g.id === c.dataset.grp)).filter((g): g is AdminGroup => !!g);
+    const readOnlyRole = checked.some((g) => g.system_key !== "player" && !g.effective_permissions?.includes("player_phase.edit")
+      && !!g.effective_permissions?.some((p) => p === "builder_phase.edit" || p === "zeus_phase.view"));
+    const warn = readOnlyRole && checked.some((g) => g.system_key === "player")
+      ? `<p class="error admin-hint" role="alert">${t("admin.playerOverrides")}</p>` : "";
+    root.querySelector<HTMLElement>("[data-eff]")!.innerHTML = warn + effectiveHtml(perms, cat);
   };
   root.querySelectorAll("[data-grp], [data-solo]").forEach((c) => c.addEventListener("change", paintEff));
   paintEff();
