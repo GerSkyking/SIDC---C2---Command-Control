@@ -3146,10 +3146,14 @@ a.login-oidc:hover { background: var(--elevated); }
   background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-foreign-opacity, 0%) * .3));
 }
 /* Nur-Anzeige-Balken (Ebene ohne Bearbeitungsrecht): wie fremde Phasen getönt, Stärke über Regler „M-Planung“ */
+#timeline .tl-bar.tl-cross:not(.active) {
+  background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-cross-pct, 20%) * .3));
+}
 #timeline .tl-bar.tl-viewonly {
   cursor: default;
   background: color-mix(in srgb, var(--panel), var(--layer, var(--accent)) calc(var(--tl-cross-pct, 20%) * .3));
 }
+#timeline.tl-show-cross .tl-bar.tl-cross,
 #timeline.tl-show-foreign .tl-bar.tl-foreign {
   border-color: var(--layer, var(--accent));
   opacity: 1;

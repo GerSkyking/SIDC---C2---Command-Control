@@ -366,7 +366,7 @@ export function initTimeline(ctx: PlanCtx): void {
       const dur = Math.round((sp.e - sp.s) / 60000);
       const durTxt = dur >= 1440 ? `${(dur / 1440).toFixed(1)} d` : dur >= 60 ? `${(dur / 60).toFixed(dur % 60 ? 1 : 0)} h` : `${dur} min`;
       return (
-        `<div class="tl-bar ${viewOnly ? "tl-viewonly" : id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
+        `<div class="tl-bar ${viewOnly ? "tl-viewonly" : id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""} ${viewOnly || (plane === "builder" && ctx.actAs !== "builder" && !fixedRole) ? "tl-cross" : ""}" ` +
         `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
 ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
@@ -662,10 +662,12 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       slider.addEventListener("input", () => {
         ctx[key] = slider.valueAsNumber;
         sync();
-        if (key === "outOpacity") {
-          timelineEl.classList.add("tl-show-foreign");
+        {
+          // Kurz die betroffenen Balken hervorheben: Andere Phasen → fremde Phasen, M-Planung → Balken der anderen Ebene
+          const cls = key === "outOpacity" ? "tl-show-foreign" : "tl-show-cross";
+          timelineEl.classList.add(cls);
           window.clearTimeout(foreignPhaseHintTimer);
-          foreignPhaseHintTimer = window.setTimeout(() => timelineEl.classList.remove("tl-show-foreign"), 900);
+          foreignPhaseHintTimer = window.setTimeout(() => timelineEl.classList.remove(cls), 900);
         }
         localStorage.setItem(storageKey, slider.value);
         void ctx.ui.refreshMarkers();
