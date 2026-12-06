@@ -159,7 +159,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
         viewBuilder: isMB || roleSet.has("builder_viewer") || roleSet.has("zeus"),
         viewZeus: isMB || can_(me, "zeus_phase.view"),
         editPlayer: isMB || can_(me, "player_phase.edit"),
-        editBuilder: isMB,
+        editBuilder: isMB || can_(me, "builder_phase.edit"),
         editZeus: isMB || can_(me, "zeus_phase.edit"),
         createPlayerPhase: can_(me, "player_phase.create"),
       };
@@ -242,6 +242,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     is3D: false,
     currentPhaseId: "",
     actAs: (() => {
+      // Missionsbau/Missionsplanung starten in der Missionsbau-Ebene, alle anderen in der zuletzt gewählten
+      if (can.editBuilder) return "builder";
       const v = localStorage.getItem(`sidc_actas_${planId}`);
       return v === "builder" && can.viewBuilder ? "builder" : v === "zeus" && can.viewZeus ? "zeus" : "player";
     })() as ActAs,

@@ -193,6 +193,9 @@ export function createModel(ctx: PlanCtx) {
   // Darf ich in Phasen dieses Typs bearbeiten? (Rolle; die Plan-ACL kommt zusätzlich — der Server setzt beides durch)
   const canEditPlane = (plane: "player" | "builder" | "zeus"): boolean =>
     plane === "player" ? ctx.can.editPlayer : plane === "builder" ? ctx.can.editBuilder : ctx.can.editZeus;
+  // Phasenstruktur (Name, Zeit, Löschen): Spielerphasen nur mit player_phase.create (HQ), sonst wie canEditPlane
+  const canEditPhase = (plane: "player" | "builder" | "zeus"): boolean =>
+    plane === "player" ? ctx.can.createPlayerPhase : canEditPlane(plane);
   // Aktuelle Phase gehört zu einem Phasentyp, den ich nicht bearbeiten darf → nichts setzen/zeichnen.
   const planeBlocked = (): boolean => {
     if (canEditPlane(phasePlane(ctx.currentPhaseId))) return false;
@@ -341,6 +344,7 @@ export function createModel(ctx: PlanCtx) {
     builderChildren,
     phasePlane,
     canEditPlane,
+    canEditPhase,
     zeusChildren,
     planeBlocked,
     activePlayerId,

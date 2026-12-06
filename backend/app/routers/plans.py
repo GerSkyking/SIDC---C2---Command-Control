@@ -871,7 +871,8 @@ def _require_phase_edit(db: Session, user, plan: Plan, p: Phase) -> None:
     if plane == "builder":
         ok = effective_mission_builder(db, user, plan.project_id)  # wie bisher: Missionsplanung (auch Projekt-Planer)
     else:
-        ok = plane_allowed(db, user, plan.project_id, plane, "edit")
+        # Spielerphasen ändern/löschen = Phasenstruktur: nur mit player_phase.create (HQ, Admin), nicht Missionsplanung/Zeus
+        ok = plane_allowed(db, user, plan.project_id, plane, "create" if plane == "player" else "edit")
     if not ok:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Keine Berechtigung: {plane}-Phasen")
 

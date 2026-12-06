@@ -11,7 +11,7 @@ import { openPhaseEdit } from "./phaseEdit";
 export function initTimeline(ctx: PlanCtx): void {
   const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, sig } = ctx;
   const canEdit = ctx.canEdit && !ctx.pub; // Phasen anlegen/ändern gehört nicht zu öffentlichen Links
-  const { playerPhases, builderChildren, zeusChildren, activePlayerId, isNotesPhase, hk, canEditPlane } = ctx.model;
+  const { playerPhases, builderChildren, zeusChildren, activePlayerId, isNotesPhase, hk, canEditPlane, canEditPhase } = ctx.model;
   const dtgInput = root.querySelector<HTMLInputElement>("#dtg")!;
   dtgInput.title = t("phase.hHour");
   {
@@ -350,7 +350,7 @@ export function initTimeline(ctx: PlanCtx): void {
       gridLines.push(`<div class="tl-gridline" style="left:${xOf(t)}px"></div>`);
     }
     const bar = (id: string, plane: "player" | "builder" | "zeus", row: number): string => {
-      const editable = canEdit && canEditPlane(plane);
+      const editable = canEdit && canEditPhase(plane);
       const sp = spans.get(id)!;
       const p = phases.find((x) => x.id === id)!;
       const explicit = !!(p.start_at || p.end_at);
@@ -554,7 +554,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       const id = el.dataset.pick!;
       const startDrag = (ev: MouseEvent, edge: "" | "l" | "r") => {
         if (ev.button !== 0) return;
-        if (!canEdit || !canEditPlane((el.dataset.plane ?? "player") as "player" | "builder" | "zeus") || isNotesPhase(phases.find((x) => x.id === id))) {
+        if (!canEdit || !canEditPhase((el.dataset.plane ?? "player") as "player" | "builder" | "zeus") || isNotesPhase(phases.find((x) => x.id === id))) {
           if (!edge) clickPhase(id, ev);
           return;
         }

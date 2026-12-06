@@ -144,7 +144,8 @@ def test_plan_delete_and_phase_delete(world):
     bph = b.post(f"/plans/{plan['id']}/phases", json={"name": "B2", "plane": "builder", "parent_id": extra["id"]}).json()
     _db_ann(plan["id"], bph["id"], code)
     assert len(_back(b, pid, "doc", doc["id"])) == 1
-    assert b.delete(f"/plans/{plan['id']}/phases/{extra['id']}").status_code == 200  # Missionsbau-Inhalte gehen mit
+    assert b.delete(f"/plans/{plan['id']}/phases/{extra['id']}").status_code == 403  # Missionsplanung löscht keine Spielerphasen
+    assert w["admin"].delete(f"/plans/{plan['id']}/phases/{extra['id']}").status_code == 200  # Missionsbau-Inhalte gehen mit
     assert _back(b, pid, "doc", doc["id"]) == []
     _ws_ann(b, plan["id"], text=code)
     assert len(_back(b, pid, "doc", doc["id"])) == 1
