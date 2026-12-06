@@ -1,24 +1,19 @@
-// Freigabe-Editor für einen Plan (nur Owner): Subjekte (User/Gruppe) → Rolle +
-// feingranulare Rechte (setzen / bewegen / löschen / malen).
+// Freigabe-Editor für einen Plan (nur Verwalter): wer sieht den Plan (Person/Gruppe) und ob nur ansehen, mitarbeiten oder verwalten.
+// Was jemand in den Phasen darf, bestimmt die Rolle bzw. Gruppe (permissions.py), nicht diese Liste.
 import { esc } from "./esc";
 import { api, can, ApiError, type AclCandidate, type AclEntry, type Phase, type PublicShareRow, type ShareAudience, type ShareOpts } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { confirmDialog } from "./notify";
+import { permText } from "./adminUsers";
 import { creationChoice, hoverHint } from "./ui";
 
 type Row = Omit<AclEntry, "id">;
-const permissions = [
-  { field: "can_place", label: "acl.place" },
-  { field: "can_move", label: "acl.move" },
-  { field: "can_delete", label: "acl.deletePerm" },
-  { field: "can_draw", label: "acl.draw" },
-] as const;
 const roles = ["viewer", "editor", "owner"] as const;
 const subjectTypes = ["user", "group"] as const;
 
 export interface ChooseOpts {
-  /** Dritter Schritt „Einzelrechte“ bei Rolle Bearbeiten (Pläne); Projekte kennen nur die Rolle. */
+  /** Plan-Freigabe (true): Stufen Nur ansehen/Mitarbeiten/Verwalter mit Gruppenrechten und Erklärung; Projekte nur die Rolle. */
   withRights?: boolean;
   roleLabel?: (role: string) => string;
   defaultRole?: string;
@@ -26,13 +21,13 @@ export interface ChooseOpts {
 
 export function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_type"], candidates: AclCandidate[], onAdd: (row: Row) => void, opts: ChooseOpts = {}): void {
   const withRights = opts.withRights ?? true;
-  const roleLabel = opts.roleLabel ?? ((r: string) => t("acl.role." + r));
+  const roleLabel = opts.roleLabel ?? ((r: string) => t((withRights ? "acl.plan." : "acl.role.") + r));
   const defaultRole = opts.defaultRole ?? "viewer";
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create acl-add-wizard ws-palette";
   const title = t("acl.add." + type);
   dialog.setAttribute("aria-label", title);
-  const steps = [t("acl.subject." + type), t("acl.role"), t("acl.individual")];
+  const steps = [t("acl.subject." + type), t("acl.role")];
   dialog.innerHTML = `<form class="plan-create-form">
     <header class="plan-create-head">
       <h2>${title}</h2>
@@ -58,13 +53,9 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
             ${roles.map((role) => creationChoice("role", role, roleLabel(role), role === defaultRole)).join("")}
           </div>
         </fieldset>
+        <p class="muted" data-role-desc></p>
+        <div data-group-rights hidden></div>
       </section>
-      <fieldset class="plan-create-options" data-rights hidden>
-        <legend class="visually-hidden">${steps[2]}</legend>
-        <div class="plan-create-list">
-          ${permissions.map(({ field, label }) => `<label class="plan-create-choice"><input type="checkbox" name="${field}" checked><span>${t(label)}</span></label>`).join("")}
-        </div>
-      </fieldset>
     </div>
     <footer class="plan-create-foot">
       <button type="button" data-back></button>
@@ -79,9 +70,10 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
   const normalizeName = (name: string) => name.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const names = candidates.map(({ name }) => normalizeName(name));
   const rolePanel = form.querySelector<HTMLElement>("[data-role-panel]")!;
-  const rightsPanel = form.querySelector<HTMLElement>("[data-rights]")!;
+  const roleDesc = form.querySelector<HTMLElement>("[data-role-desc]")!;
+  const groupRights = form.querySelector<HTMLElement>("[data-group-rights]")!;
   const subjectName = form.querySelector<HTMLElement>("[data-subject-name]")!;
-  const panels = [subjectPanel, rolePanel, rightsPanel];
+  const panels = [subjectPanel, rolePanel];
   const progress = [...form.querySelectorAll("li")];
   const next = form.querySelector<HTMLButtonElement>("[type=submit]")!;
   const back = form.querySelector<HTMLButtonElement>("[data-back]")!;
@@ -89,12 +81,30 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
   const selectedRole = () => form.querySelector<HTMLInputElement>('input[name="role"]:checked')!;
   let stepIndex = 0;
   let accepted: Row | undefined;
-  const isEditor = () => withRights && selectedRole().value === "editor";
-  const hasNext = () => stepIndex === 0 || (stepIndex === 1 && isEditor());
+  const hasNext = () => stepIndex === 0;
   const paint = () => {
     panels.forEach((panel, i) => { panel.hidden = i !== stepIndex; });
     subjectName.hidden = stepIndex === 0;
-    progress[2].hidden = !isEditor();
+    if (withRights) {
+      const cand = selectedSubject() ? candidates[Number(selectedSubject()!.value)] : undefined;
+      // Verwalter nur für Personen bzw. Gruppen mit „Pläne erstellen“
+      const ownerLocked = cand?.subject_type === "group" && cand.can_own === false;
+      const ownerInput = form.querySelector<HTMLInputElement>('input[name="role"][value="owner"]');
+      if (ownerInput) {
+        ownerInput.disabled = ownerLocked;
+        ownerInput.closest("label")?.setAttribute("title", ownerLocked ? t("acl.plan.ownerLocked") : "");
+        if (ownerLocked && ownerInput.checked) form.querySelector<HTMLInputElement>('input[name="role"][value="editor"]')!.checked = true;
+      }
+      roleDesc.textContent = t("acl.plan.desc." + selectedRole().value);
+      const perms = cand?.subject_type === "group" ? cand.permissions ?? [] : null;
+      groupRights.hidden = perms === null || stepIndex !== 1;
+      if (perms !== null) {
+        const phase = perms.some((p) => /^(player|builder|zeus)_phase\./.test(p));
+        groupRights.innerHTML = `<p class="muted">${t("acl.plan.groupRights")}</p>
+          <span class="admin-row-badges">${perms.map((p) => `<span class="badge">${esc(permText(p))}</span>`).join("") || `<span class="muted">${t("admin.noRights")}</span>`}</span>
+          ${phase ? "" : `<p class="error" role="alert">${t("acl.plan.noPhaseRights")}</p>`}`;
+      }
+    }
     progress.forEach((step, i) => {
       step.classList.toggle("complete", i < stepIndex);
       if (i === stepIndex) step.setAttribute("aria-current", "step");
@@ -126,14 +136,11 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
       stepIndex++;
       subjectName.textContent = name;
       paint();
-      const focus = stepIndex === 1 ? selectedRole() : rightsPanel.querySelector<HTMLInputElement>("input");
-      focus?.focus({ preventScroll: true });
+      selectedRole().focus({ preventScroll: true });
       return;
     }
-    const checked = (field: string) => form.querySelector<HTMLInputElement>(`[name="${field}"]`)!.checked;
     accepted = { subject_id, subject_type, level: selectedRole().value as Row["level"],
-      can_place: checked("can_place"), can_move: checked("can_move"),
-      can_delete: checked("can_delete"), can_draw: checked("can_draw") };
+      can_place: true, can_move: true, can_delete: true, can_draw: true };
     dialog.close();
   });
   back.addEventListener("click", () => {
@@ -173,7 +180,6 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
         <table class="acl-tbl">
           <thead><tr>
             <th scope="col">${t("acl.who")}</th><th scope="col">${t("acl.role")}</th>
-            ${permissions.map(({ label }) => `<th scope="col">${t(label)}</th>`).join("")}
             <th scope="col"><span class="visually-hidden">${t("common.actions")}</span></th>
           </tr></thead>
           <tbody></tbody>
@@ -204,31 +210,26 @@ async function openPermissions(planId: string, planName: string, onClose?: () =>
     addButtons.forEach(({ type, button }) => { button.disabled = available(type).length === 0; });
     tableBody.innerHTML = rows.length ? rows.map((row, index) => {
       const name = esc(nameOf(row));
+      const cand = candidates.find((c) => c.subject_type === row.subject_type && c.subject_id === row.subject_id);
+      const perms = row.subject_type === "group" ? cand?.permissions ?? [] : null;
+      const ownerLocked = row.subject_type === "group" && cand?.can_own === false && row.level !== "owner";
+      const rights = perms === null ? "" : `<span class="muted acl-group-rights" title="${esc(perms.map(permText).join("\n"))}">${t("acl.plan.rightsCount").replace("{n}", String(perms.length))}</span>`;
       return `<tr data-index="${index}">
-        <th scope="row"><span class="acl-subject">${icon(row.subject_type === "group" ? "users" : "user", 16)}<span>${name}</span></span></th>
-        <td><select data-role aria-label="${t("acl.role")} · ${name}">
+        <th scope="row"><span class="acl-subject">${icon(row.subject_type === "group" ? "users" : "user", 16)}<span>${name}</span>${rights}</span></th>
+        <td><select data-role aria-label="${t("acl.role")} · ${name}" title="${esc(t("acl.plan.desc." + row.level))}">
           ${roles.map((role) =>
-            `<option value="${role}" ${row.level === role ? "selected" : ""}>${t("acl.role." + role)}</option>`).join("")}
+            `<option value="${role}" ${row.level === role ? "selected" : ""} ${role === "owner" && ownerLocked ? "disabled" : ""}>${t("acl.plan." + role)}</option>`).join("")}
         </select></td>
-        ${permissions.map(({ field }) => `<td><input type="checkbox" data-permission="${field}"
-          title="${t("tip.acl." + field)}" aria-label="${t("tip.acl." + field)} · ${name}"
-          ${row[field] ? "checked" : ""} ${row.level !== "editor" ? "disabled" : ""}></td>`).join("")}
         <td><button type="button" class="icon-btn danger" data-remove title="${t("common.delete")}" aria-label="${t("common.delete")} · ${name}">${icon("trash", 16)}</button></td>
       </tr>`;
-    }).join("") : `<tr><td colspan="7" class="muted">${t("acl.empty")}</td></tr>`;
+    }).join("") : `<tr><td colspan="3" class="muted">${t("acl.empty")}</td></tr>`;
   };
   tableBody.addEventListener("change", (event) => {
-    const control = event.target as HTMLInputElement | HTMLSelectElement;
+    const control = event.target as HTMLSelectElement;
     const tr = control.closest<HTMLTableRowElement>("tr[data-index]")!;
     const row = rows[Number(tr.dataset.index)];
-    if (control instanceof HTMLSelectElement) {
-      row.level = control.value as Row["level"];
-      tr.querySelectorAll<HTMLInputElement>("[data-permission]").forEach((input) => {
-        input.disabled = row.level !== "editor";
-      });
-    } else {
-      row[control.dataset.permission as typeof permissions[number]["field"]] = control.checked;
-    }
+    row.level = control.value as Row["level"];
+    control.title = t("acl.plan.desc." + row.level);
   });
   tableBody.addEventListener("click", async (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-remove]");

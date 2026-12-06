@@ -27,7 +27,8 @@ def subjects_of(db: Session, user: User) -> list[tuple[str, str]]:
     """Alle Träger, über die ein Nutzer Rechte erben kann: er selbst, seine Gruppen und die
     Systemgruppe „public“ (jeder Nutzer gehört implizit dazu)."""
     out = [("user", user.id)]
-    out += [("group", gid) for gid in db.scalars(select(GroupMember.group_id).where(GroupMember.user_id == user.id))]
+    # eigene Gruppen samt verschachtelten Elterngruppen (Konto → eigene Gruppe → Systemgruppe)
+    out += [("group", gid) for gid in sorted(_closure(db, user)[0])]
     for gid in db.scalars(select(Group.id).where(Group.is_system.is_(True))):
         if ("group", gid) not in out:
             out.append(("group", gid))
@@ -161,24 +162,10 @@ CAP_KEYS = ("place", "move", "delete", "draw")
 
 
 def effective_caps(db: Session, user: User, plan: Plan) -> dict[str, bool]:
-    """Feingranulare Marker-/Zeichen-Rechte. owner/admin = alles, viewer = nichts,
-    editor = OR über die passenden ACL-Einträge."""
+    """Marker-/Zeichen-Rechte im Plan: ab „Mitarbeiten“ (editor) alles, „Nur ansehen“ nichts. Was jemand in welcher Phase
+    wirklich darf, bestimmt die Rolle (plane_allowed); die früheren Einzelhäkchen der Freigabe gelten nicht mehr."""
     level = effective_level(db, user, plan)
-    if level is None or rank(level) < rank("editor"):
-        return dict.fromkeys(CAP_KEYS, False)
-    if rank(level) >= rank("owner"):
-        return dict.fromkeys(CAP_KEYS, True)
-
-    subjects = set(subjects_of(db, user))
-    caps = dict.fromkeys(CAP_KEYS, False)
-    for acl in db.scalars(select(PlanACL).where(PlanACL.plan_id == plan.id)):
-        if (acl.subject_type, acl.subject_id) not in subjects or rank(acl.level) < rank("editor"):
-            continue
-        caps["place"] |= bool(acl.can_place)
-        caps["move"] |= bool(acl.can_move)
-        caps["delete"] |= bool(acl.can_delete)
-        caps["draw"] |= bool(acl.can_draw)
-    return caps
+    return dict.fromkeys(CAP_KEYS, level is not None and rank(level) >= rank("editor"))
 
 
 def can_create_plans(db: Session, user: User) -> bool:

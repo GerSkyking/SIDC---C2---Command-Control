@@ -502,6 +502,10 @@ export interface AclCandidate {
   subject_type: "user" | "group";
   subject_id: string;
   name: string;
+  /** Nur Gruppen: wirksame Rechte samt Elterngruppen (zeigt, was an der Gruppe „dranhängt“). */
+  permissions?: string[];
+  /** Darf als Verwalter (owner) eingetragen werden (Personen immer, Gruppen nur mit „Pläne erstellen“). */
+  can_own?: boolean;
 }
 export interface OrbatNode {
   id: string;

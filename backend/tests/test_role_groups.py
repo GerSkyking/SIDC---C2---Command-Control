@@ -192,3 +192,36 @@ def test_impersonate_audit_marks_admin(admin):
     with SessionLocal() as db:
         starts = list(db.scalars(select(AuditLog).where(AuditLog.action == "impersonate.start", AuditLog.target_id == uid)))
     assert starts and starts[0].detail.get("username")
+
+
+def _plan(admin, name="ACL"):
+    return admin.post("/plans", json={"name": name, "map_id": "mc"}).json()["id"]
+
+
+def test_plan_acl_resolves_nested_groups(admin):
+    """Plan für die Gruppe Zeus freigegeben: auch wer Zeus nur über eine eigene (verschachtelnde) Gruppe hat, sieht ihn."""
+    g = _groups(admin)
+    nest = _mk(admin, name="Zeus-Plus", parent_ids=[g["Zeus"]["id"]])
+    c, uid = _user(admin)
+    admin.put(f"/api/admin/users/{uid}/groups", json=[nest["id"]])
+    pid = _plan(admin)
+    me = admin.get("/auth/me").json()["id"]
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": me, "level": "owner"},
+        {"subject_type": "group", "subject_id": g["Zeus"]["id"], "level": "viewer"},
+    ])
+    assert c.get(f"/plans/{pid}").status_code == 200
+
+
+def test_plan_acl_group_owner_needs_plans_create(admin):
+    g = _groups(admin)
+    pid = _plan(admin)
+    me = admin.get("/auth/me").json()["id"]
+    owner = {"subject_type": "user", "subject_id": me, "level": "owner"}
+    bad = admin.put(f"/plans/{pid}/acl", json=[owner, {"subject_type": "group", "subject_id": g["Spieler"]["id"], "level": "owner"}])
+    assert bad.status_code == 400
+    ok = admin.put(f"/plans/{pid}/acl", json=[owner, {"subject_type": "group", "subject_id": g["Missionsplanung"]["id"], "level": "owner"}])
+    assert ok.status_code == 200
+    cands = {c["name"]: c for c in admin.get(f"/plans/{pid}/acl/candidates").json() if c["subject_type"] == "group"}
+    assert cands["Gruppe: Spieler"]["can_own"] is False and cands["Gruppe: Missionsplanung"]["can_own"] is True
+    assert "player_phase.edit" in cands["Gruppe: Spieler"]["permissions"]

@@ -12,7 +12,7 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
    abgelehnt). Konten mit Rolle `admin` gehören implizit zur Gruppe Admin; der Real Admin (`is_local_admin`, Admin ohne
    OIDC-Identität) hat immer alle Rechte und ist keine Gruppe.
 2. **Berechtigungskatalog** (`backend/app/permissions.py`): Rollen → `PERM_*`. Deny by default. Real Admin = alle Rechte.
-3. **Plan-ACL** (viewer < editor < owner, plus Einzelrechte setzen/bewegen/löschen/malen): wirkt zusätzlich, ersetzt die Rolle nie.
+3. **Plan-Freigabe (ACL)** legt fest, *wer* den Plan sieht: Nur ansehen (viewer, bremst auf Lesen) < Mitarbeiten (editor: alles, was die Rolle/Gruppe im Phasentyp erlaubt) < Verwalter (owner: freigeben, Links, Zugriff, löschen). Sie ersetzt die Rolle nie und gibt keine Phasenrechte. Die früheren Häkchen setzen/bewegen/löschen/malen werden nicht mehr gelesen (Migration 0060 setzt sie auf an). Gruppen lösen Verschachtelung auf (`subjects_of` nutzt `_closure`). **Gruppen als Verwalter** nur mit dem Recht `plans.create` (sonst 400, Migration stuft bestehende zu Mitarbeiten herab); die Kandidatenliste liefert dafür `permissions` und `can_own`.
 4. **Phasentyp × Rolle:** `plane_allowed(db, user, project_id, plane, action)` für Spieler-, Missionsbau- und Zeusphasen.
 5. **Projektmitgliedschaft** und Inhaltssichtbarkeit (Missionsbau-Bereich, Notizen).
 6. **Freigabelinks** mit Zielgruppe.

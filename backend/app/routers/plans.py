@@ -39,7 +39,9 @@ from ..models import (
 )
 from ..sidc_status import GENERIC_HOSTILE_SIDC, sidc_with_status
 from ..permissions import (
+    PERM_PLANS_CREATE,
     can_create_plans,
+    group_permissions,
     effective_level,
     effective_mission_builder,
     effective_zeus,
@@ -383,6 +385,7 @@ def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbD
         allowed.discard(("user", user.id))
         if len(subjects) != len(body.acl) or not subjects <= allowed:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or duplicate access entries")
+        check_group_owners(db, body.acl)
     plan = Plan(name=body.name, map_id=body.map_id, folder_id=folder_id, project_id=project_id,
                 created_by=user.id)
     db.add(plan)
@@ -1055,10 +1058,21 @@ def _acl_candidates(db: DbDep, *, group_prefix: str = "Gruppe: ") -> list[ACLCan
         for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username))
     ]
     out += [
-        ACLCandidate(subject_type="group", subject_id=g.id, name=group_prefix + g.name)
+        ACLCandidate(subject_type="group", subject_id=g.id, name=group_prefix + g.name,
+                     permissions=sorted(gp := group_permissions(db, g.id)), can_own=PERM_PLANS_CREATE in gp)
         for g in db.scalars(select(Group).order_by(Group.name))
     ]
     return out
+
+
+def check_group_owners(db: DbDep, entries) -> None:
+    """Verwalter (owner) einer Gruppe gibt allen Mitgliedern Freigeben/Löschen/Rechte ändern, unabhängig von ihrer Rolle:
+    nur Gruppen, die selbst das Recht „Pläne erstellen“ tragen (z. B. Missionsplanung), dürfen es sein."""
+    from ..permissions import PERM_PLANS_CREATE, group_permissions
+
+    for e in entries:
+        if e.subject_type == "group" and e.level == "owner" and PERM_PLANS_CREATE not in group_permissions(db, e.subject_id):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Verwalter können nur Personen oder Gruppen mit dem Recht „Pläne erstellen“ sein")
 
 
 @router.put("/{plan_id}/acl", response_model=list[ACLOut])
@@ -1067,6 +1081,7 @@ def put_acl(
 ) -> list[PlanACL]:
     if not any(e.level == "owner" for e in entries):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mindestens ein 'owner' erforderlich")
+    check_group_owners(db, entries)
     before = notify.subject_user_ids(db, [(a.subject_type, a.subject_id) for a in db.scalars(select(PlanACL).where(PlanACL.plan_id == plan.id))])
     db.query(PlanACL).filter(PlanACL.plan_id == plan.id).delete()
     rows = [

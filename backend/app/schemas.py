@@ -180,6 +180,8 @@ class ACLCandidate(BaseModel):
     subject_type: str
     subject_id: str
     name: str
+    permissions: list[str] = []  # nur Gruppen: wirksame Rechte (samt Elterngruppen), damit der Dialog zeigt, was „dranhängt“
+    can_own: bool = True  # darf als Verwalter (owner) eingetragen werden
 
 
 class PlanCloneIn(BaseModel):

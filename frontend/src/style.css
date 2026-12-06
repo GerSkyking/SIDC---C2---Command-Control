@@ -4171,3 +4171,5 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
   box-shadow: 0 4px 18px rgb(0 0 0 / .45);
 }
 .imp-banner button { background: #1a1a1a; color: #fff; border: 0; border-radius: .4rem; padding: .35rem .75rem; font-weight: 600; cursor: pointer; }
+
+.acl-group-rights { margin-left: .5rem; font-size: .8em; cursor: help; }

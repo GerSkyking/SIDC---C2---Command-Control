@@ -173,7 +173,7 @@ def test_granular_caps_block_ops(admin):
         uid = u.id
 
     pid = admin.post("/plans", json={"name": "Caps", "map_id": "mc"}).json()["id"]
-    # mover darf bewegen, aber nicht setzen/löschen/malen
+    # Einzelhäkchen werden ignoriert
     me = admin.get("/auth/me").json()["id"]
     admin.put(f"/plans/{pid}/acl", json=[
         {"subject_type": "user", "subject_id": me, "level": "owner"},
@@ -188,13 +188,8 @@ def test_granular_caps_block_ops(admin):
         c2.post("/auth/login", json={"username": "mover", "password": "mover-pass-1234"})
         with c2.websocket_connect(f"/plans/{pid}/live") as ws:
             hello = ws.receive_json()
-            assert hello["caps"] == {"place": False, "move": True, "delete": False, "draw": False}
-            ws.receive_json()  # presence.join (selbst)
-            ws.send_json({"type": "marker.create", "cid": "x",
-                          "data": {"sidc": "1", "world_x": 0, "world_y": 0}})
-            r = ws.receive_json()
-            assert r["type"] == "reject" and "place" in r["reason"]
-
+            # Einzelhäkchen der Freigabe gelten nicht mehr: „Mitarbeiten“ = alle Marker-/Zeichenrechte (Rolle begrenzt nach Phasentyp)
+            assert hello["caps"] == {"place": True, "move": True, "delete": True, "draw": True}
 
 
 def test_map_source_gitea(admin, monkeypatch):

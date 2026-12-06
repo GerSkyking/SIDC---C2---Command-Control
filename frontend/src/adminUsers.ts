@@ -35,6 +35,14 @@ const areaLabel = (p: { key: string; area: string }): string => {
   return tDe(k) ? t(k) : p.area;
 };
 
+/** Kurztext zu einem Rechte-Schlüssel („Spielerphasen: Bearbeiten“), z. B. für die Plan-Freigabe. */
+export const permText = (key: string): string => {
+  const area = AREA[key.split(".")[0]] ?? "";
+  const a = tDe(`perm.area.${area}`) ? t(`perm.area.${area}`) : "";
+  const l = tDe(`perm.${key}`) ? t(`perm.${key}`) : key;
+  return a ? `${a}: ${l}` : l;
+};
+
 export interface UsersContext {
   staff: boolean;
   canGrant: boolean;

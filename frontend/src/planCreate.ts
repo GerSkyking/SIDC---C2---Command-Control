@@ -6,8 +6,6 @@ import { creationChoice as choice, hoverHint } from "./ui";
 
 type Grant = Omit<AclEntry, "id">;
 const roles = ["viewer", "editor", "owner"] as const;
-const flags = ["can_place", "can_move", "can_delete", "can_draw"] as const;
-const flagLabels = ["acl.place", "acl.move", "acl.deletePerm", "acl.draw"];
 const subjectKey = (entry: Pick<Grant, "subject_type" | "subject_id">) => `${entry.subject_type}:${entry.subject_id}`;
 const subjectLabel = (subject: AclCandidate) =>
   subject.subject_type === "group" ? `${subject.name} ${t("proj.members.group")}` : subject.name;
@@ -140,13 +138,12 @@ export function openPlanCreate(
         <legend>${esc(subject ? subjectLabel(subject) : g.subject_id)}</legend>
         <div class="plan-create-grant-role">
           <div class="plan-create-roles" role="group" aria-label="${t("acl.role")}">
-            ${roles.map((r) => choice(`role-${i}`, r, t("acl.role." + r), r === g.level, `data-role="${i}"`)).join("")}
+            ${roles.map((r) => choice(`role-${i}`, r, t("acl.plan." + r), r === g.level,
+              `data-role="${i}" ${r === "owner" && subject?.subject_type === "group" && subject.can_own === false ? "disabled" : ""}`)).join("")}
           </div>
           <button type="button" class="icon-btn" data-remove="${i}" aria-label="${t("common.delete")}">${icon("x", 16)}</button>
         </div>
-        ${g.level === "editor" ? `<div class="plan-create-flags">
-          ${flags.map((f, j) => `<label title="${t("tip.acl." + f)}"><input type="checkbox" data-grant="${i}" data-flag="${f}" ${g[f] ? "checked" : ""} />${t(flagLabels[j])}</label>`).join("")}
-        </div>` : ""}
+        <p class="muted">${t("acl.plan.desc." + g.level)}</p>
       </fieldset>`;
     }).join("") : `<p class="plan-create-private">${t("plans.wizardPrivate")}</p>`;
     grantsBox.scrollTop = scroll;
@@ -172,8 +169,6 @@ export function openPlanCreate(
       const { name, value } = field;
       drawGrants();
       grantsBox.querySelector<HTMLElement>(`input[name="${name}"][value="${value}"]`)?.focus();
-    } else if (field.dataset.flag) {
-      grants[Number(field.dataset.grant)][field.dataset.flag as typeof flags[number]] = field.checked;
     }
   });
   grantsBox.addEventListener("click", (event) => {
