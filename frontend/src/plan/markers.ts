@@ -193,7 +193,7 @@ export function initMarkers(ctx: PlanCtx): void {
     inf.addEventListener("blur", () => setInfo(false));
     acts.append(inf);
     tip.append(acts);
-    if (!m.released) {
+    if (!m.released && !ctx.model.elementReadonly(m.phase_id, m.extra_phase_ids)) {
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
       const ed = mkBtn("settings", t("common.edit"), caps.move);
       del.addEventListener("click", async () => {
@@ -292,7 +292,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && (midBtn || leftOnSel)));
     if (!wantDrag) return;
     const m = id ? markers.get(id) : undefined;
-    if (!m || m.locked) return;
+    if (!m || m.locked || ctx.model.elementReadonly(m.phase_id, m.extra_phase_ids)) return;
     e.preventDefault();
     e.originalEvent.preventDefault(); // Mittelklick-Autoscroll unterdrücken
     const dragFromX = m.world_x;

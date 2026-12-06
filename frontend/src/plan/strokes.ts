@@ -158,7 +158,8 @@ export function initStrokes(ctx: PlanCtx): void {
       ctx.measureCursor = null;
       redrawMeasure();
     } else if (ctx.editStrokeId) {
-      if (caps.draw) deleteStroke(ctx.editStrokeId);
+      const es = strokes.get(ctx.editStrokeId);
+      if (caps.draw && !(es && ctx.model.elementReadonly(es.phase_id, es.extra_phase_ids))) deleteStroke(ctx.editStrokeId);
       ctx.ui.setEditStroke(null);
     }
   });
@@ -670,7 +671,7 @@ export function initStrokes(ctx: PlanCtx): void {
     if (!wantDrag) return;
     const id = e.features?.[0]?.properties?.id as string | undefined;
     const s = id ? strokes.get(id) : undefined;
-    if (!id || !s || !isStrokeDot(s) || !s.points.length) return;
+    if (!id || !s || !isStrokeDot(s) || !s.points.length || ctx.model.elementReadonly(s.phase_id, s.extra_phase_ids)) return;
     if (ctx.editStrokeId === id) return; // ausgewählter Punkt: sein Stützpunkt-Griff (strokeverts-hit) übernimmt
     e.preventDefault();
     e.originalEvent.preventDefault(); // Mittelklick-Autoscroll unterdrücken

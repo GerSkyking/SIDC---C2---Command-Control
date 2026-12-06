@@ -204,6 +204,14 @@ export function createModel(ctx: PlanCtx) {
   };
   const currentPhaseWritable = (): boolean =>
     canEditPlane(phasePlane(ctx.currentPhaseId)) && !isPlayerBase(ctx.currentPhaseId);
+  // Ein Objekt ist nur in „seiner“ Ebene änderbar: Inhalte einer M-Planungs-Phase (auch die für Spieler freigegebenen,
+  // „wirkt wie Base“) sind in der Spieler- und Zeus-Ansicht schreibgeschützt; dazu Spieler-Base und fehlendes Ebenenrecht.
+  const elementReadonly = (phaseId: string | null | undefined, extra?: string[]): boolean =>
+    [phaseId, ...(extra ?? [])].some((id) => {
+      if (!id) return false;
+      const plane = phasePlane(id);
+      return !canEditPlane(plane) || isPlayerBase(id) || (plane === "builder" && ctx.actAs !== "builder");
+    });
   const planeBlocked = (): boolean => {
     if (currentPhaseWritable()) return false;
     toast(t(isPlayerBase(ctx.currentPhaseId) ? "phase.baseReadonly" : "phase.noPlaneRight"), { kind: "error" });
@@ -360,6 +368,7 @@ export function createModel(ctx: PlanCtx) {
     canEditPhase,
     currentPhaseWritable,
     isPlayerBase,
+    elementReadonly,
     zeusChildren,
     planeBlocked,
     activePlayerId,
