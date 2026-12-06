@@ -10,7 +10,7 @@ import { cid } from "../ws";
 import { api } from "../api";
 import { formDialog, toast, toastError } from "../notify";
 import { STAR_SVG, ZEUS_DEFAULT_H, type Annot, type PlanCtx } from "./ctx";
-import { fmtInput, parseUtc } from "./geo";
+import { parseUtc } from "./geo";
 import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 
 export function initAnnots(ctx: PlanCtx): void {
@@ -70,11 +70,24 @@ export function initAnnots(ctx: PlanCtx): void {
   // ── Sichtbarkeit einer Notiz/eines Stern-Pins ──
   // Projekt-Plan + Missionsbau: „Alle" (normale Notiz in einer Phase) oder „Nur Missionsbau" (Layer
   // Missionsbau-Notizen, optional für Zeus freigegeben). Alle anderen wählen wie gewohnt die Phase.
+  /** Zeus-Freigabe eines Sterns: Schalter + Frist in Stunden (leer = unbegrenzt) + Schnellwahl, wie bei Phasen. */
+  function zeusReleaseHtml(a: Pick<Annot, "zeus_released" | "zeus_until">): string {
+    const open = annotZeusOpen(a as Annot);
+    const hours = open && a.zeus_until ? String(Math.max(1, Math.round((parseUtc(a.zeus_until) - Date.now()) / 3600e3))) : open ? "" : String(ZEUS_DEFAULT_H);
+    return (
+      `<div class="mke-f" data-zblock data-zinit="${open ? "1" : "0"}|${hours}" title="${t("tip.annot.zeus")}">` +
+      `<label class="chk mke-lock"><input type="checkbox" class="sw" role="switch" data-zrel ${open ? "checked" : ""}/> <span>${t("zeus.release")}</span></label>` +
+      `<div class="mke-f" data-zwrap ${open ? "" : "hidden"}><label>${t("zeus.hours")}</label>` +
+      `<div class="phe-zrow"><input type="number" min="1" step="1" data-zhours value="${hours}" placeholder="${t("zeus.unlimited")}" title="${t("zeus.hoursHint")}" aria-label="${t("zeus.hours")}"/>` +
+      `<button type="button" data-zq="${ZEUS_DEFAULT_H}">${ZEUS_DEFAULT_H} h</button><button type="button" data-zq="">${t("zeus.unlimited")}</button></div>` +
+      (open && a.zeus_until ? `<p class="mke-hint">${t("zeus.until")} ${new Date(parseUtc(a.zeus_until)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</p>` : "") +
+      `</div></div>`
+    );
+  }
   function annotVisHtml(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }, mke = false): string {
     const mb = a.mb ?? isNotesAnnot(a as Annot);
     if (mke) return annotVisMke(a, mb);
     const pid = mb ? ctx.currentPhaseId : a.phase_id ?? ctx.currentPhaseId;
-    const zOpen = annotZeusOpen(a as Annot);
     const phaseBlock =
       `<div data-avphase ${mb && isMB && projectId ? "hidden" : ""}>` +
       `<label style="margin-top:.4rem">${t("phase.assign")}</label>` +
@@ -96,22 +109,14 @@ export function initAnnots(ctx: PlanCtx): void {
       `</div>` +
       `<div data-avmb ${mb ? "" : "hidden"}>` +
       `<p class="muted" style="margin:.3rem 0 0;font-size:.78rem">${t("annot.visMbHint")}</p>` +
-      `<label style="margin-top:.4rem">${t("zeus.release")}</label>` +
-      `<select data-azeus title="${t("tip.annot.zeus")}" aria-label="${t("zeus.release")}">` +
-      `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
-      `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
-        a.zeus_until ? ` (${t("zeus.until")} ${fmtInput(new Date(parseUtc(a.zeus_until)))})` : ""
-      }</option>` +
-      `<option value="${ZEUS_DEFAULT_H}">${ZEUS_DEFAULT_H} h</option>` +
-      `<option value="unl">${t("zeus.unlimited")}</option>` +
-      `</select></div>` +
+      zeusReleaseHtml(a) +
+      `</div>` +
       phaseBlock
     );
   }
   /** Sichtbarkeit/Phasen im Bearbeiten-Dialog (.mk-edit): gleiche data-Attribute, Felder als .mke-f. */
   function annotVisMke(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until">, mb: boolean): string {
     const pid = mb ? ctx.currentPhaseId : a.phase_id ?? ctx.currentPhaseId;
-    const zOpen = annotZeusOpen(a as Annot);
     const phaseBlock =
       `<div class="mke-stack" data-avphase ${mb && isMB && projectId ? "hidden" : ""}>` +
       `<div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>` +
@@ -133,15 +138,8 @@ export function initAnnots(ctx: PlanCtx): void {
       `</div></div>` +
       `<div class="mke-stack" data-avmb ${mb ? "" : "hidden"}>` +
       `<p class="mke-hint">${t("annot.visMbHint")}</p>` +
-      `<div class="mke-f" title="${t("tip.annot.zeus")}"><label>${t("zeus.release")}</label>` +
-      `<select data-azeus aria-label="${t("zeus.release")}">` +
-      `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
-      `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
-        a.zeus_until ? ` (${t("zeus.until")} ${fmtInput(new Date(parseUtc(a.zeus_until)))})` : ""
-      }</option>` +
-      `<option value="${ZEUS_DEFAULT_H}">${ZEUS_DEFAULT_H} h</option>` +
-      `<option value="unl">${t("zeus.unlimited")}</option>` +
-      `</select></div></div>` +
+      zeusReleaseHtml(a) +
+      `</div>` +
       phaseBlock
     );
   }
@@ -152,6 +150,19 @@ export function initAnnots(ctx: PlanCtx): void {
         "data-xphases", samePlanePhases(asel.value), readPhaseMulti(host, "data-xphases"), asel.value, !!host.querySelector(".mk-edit"),
       );
     });
+    const zrel = host.querySelector<HTMLInputElement>("[data-zrel]");
+    const zwrap = host.querySelector<HTMLElement>("[data-zwrap]");
+    zrel?.addEventListener("change", () => {
+      if (zwrap) zwrap.hidden = !zrel.checked;
+    });
+    host.querySelectorAll<HTMLButtonElement>("[data-zq]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const zh = host.querySelector<HTMLInputElement>("[data-zhours]");
+        if (zh) zh.value = b.dataset.zq ?? "";
+        if (zrel) zrel.checked = true;
+        if (zwrap) zwrap.hidden = false;
+      }),
+    );
     host.querySelectorAll<HTMLButtonElement>("[data-avis] [data-v]").forEach((b) =>
       b.addEventListener("click", () => {
         const mb = b.dataset.v === "mb";
@@ -168,10 +179,14 @@ export function initAnnots(ctx: PlanCtx): void {
     const mb = !!visBtn && visBtn.dataset.v === "mb";
     if (visBtn) out.mb_layer = mb;
     if (mb) {
-      const z = host.querySelector<HTMLSelectElement>("[data-azeus]")?.value ?? "off";
-      if (z !== "keep") {
-        out.zeus_released = z !== "off";
-        if (z !== "off" && z !== "unl") out.zeus_hours = Number(z);
+      const blk = host.querySelector<HTMLElement>("[data-zblock]");
+      const zrel = host.querySelector<HTMLInputElement>("[data-zrel]");
+      if (blk && zrel) {
+        const hv = host.querySelector<HTMLInputElement>("[data-zhours]")?.value.trim() ?? "";
+        if (`${zrel.checked ? "1" : "0"}|${zrel.checked ? hv : blk.dataset.zinit?.split("|")[1] ?? ""}` !== blk.dataset.zinit) {
+          out.zeus_released = zrel.checked;
+          if (zrel.checked && hv !== "") out.zeus_hours = Number(hv);
+        }
       }
     } else {
       const ps = host.querySelector<HTMLSelectElement>("[data-aphase]");

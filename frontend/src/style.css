@@ -4091,9 +4091,9 @@ input[type="color"].road-color::-moz-color-swatch { border: 0; border-radius: 3p
 .mk-edit .mke-head .mke-ic { display: grid; place-items: center; color: var(--accent); }
 .ph-edit input[type="datetime-local"]:disabled { color: var(--muted); opacity: .75; }
 .ph-edit .mke-hint.is-error { color: var(--danger); }
-.ph-edit .phe-zrow { display: flex; gap: .4rem; }
-.ph-edit .phe-zrow input { flex: 1; min-width: 0; }
-.ph-edit .phe-zrow button { height: 2.2rem; padding: 0 .7rem; font-size: .8rem; white-space: nowrap; }
+.phe-zrow { display: flex; gap: .4rem; }
+.phe-zrow input { flex: 1; min-width: 0; }
+.phe-zrow button { height: 2.2rem; padding: 0 .7rem; font-size: .8rem; white-space: nowrap; }
 .ph-edit .mke-f[hidden] { display: none; }
 @media (hover: none) { .tl-bar :is(.tl-del, .tl-editbtn) { opacity: .7; pointer-events: auto; } }
 
