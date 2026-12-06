@@ -2924,7 +2924,11 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 .tl-grid { position: absolute; inset: 0; pointer-events: none; }
 .tl-gridline { position: absolute; top: 0; bottom: 0; inline-size: 1px; background: var(--tl-grid); }
 /* Mehr Luft zwischen den beiden Reglern der Darstellung */
-#rb-opacity { gap: 1.5rem; }
+/* Regler gleich breit: so breit wie die breiteste Überschrift (Spalten teilen sich die größte Inhaltsbreite) */
+#rb-opacity { gap: 1.5rem; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: max-content; align-items: end; }
+#rb-opacity .rb-slider-row { min-inline-size: 0; contain: inline-size; } /* Breite bestimmt nur die Überschrift */
+#rb-opacity .rb-slider input[type="range"] { flex: 1 1 0; width: auto; min-inline-size: 3rem; }
+#rb-opacity .rb-slider > span:first-child { white-space: nowrap; }
 #timeline .tl-scroll {
   min-width: 0;
   width: calc(100% - var(--timeline-label-width) - var(--timeline-actions-width));
