@@ -1365,20 +1365,24 @@ def copy_phase_content(
     phase_id: str, body: PhaseCopyIn, request: Request, plan: ViewerPlan, user: CurrentUser, db: DbDep
 ) -> dict:
     """Inhalt einer Phase (Marker, Linien/Flächen, Sterne, Bilder) in eine Phase desselben oder eines
-    anderen Plans kopieren. Nur für Missionsbauer; im Zielplan ist Bearbeiten-Recht nötig."""
+    anderen Plans kopieren. Quelle: eine Phase, die man sehen darf; Ziel: eine Phase, die man bearbeiten darf
+    (Rolle × Phasentyp, die Spieler-Base ist ausgenommen) bzw. mit player_phase.create eine neue Phase anlegen."""
     from ..deps import load_plan as _load_plan
     from ..permissions import effective_level as _eff, rank as _rank
 
-    if not effective_mission_builder(db, user, plan.project_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     src = db.get(Phase, phase_id)
     if src is None or src.plan_id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Phase nicht gefunden")
+    sp = src.plane or "player"
+    if sp == "builder":
+        seen = sees_all_builder_phases(db, user, plan.project_id) or src.id in _released_builder_phase_ids(db, plan.id)
+    else:
+        seen = plane_allowed(db, user, plan.project_id, sp, "view")
+    if not seen:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung: Phase nicht sichtbar")
     target = _load_plan(body.target_plan_id, db)
     if _rank(_eff(db, user, target)) < _rank("editor"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Im Zielplan ist Bearbeiten-Recht erforderlich")
-    if not effective_mission_builder(db, user, target.project_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle im Zielplan erforderlich")
     same = target.id == plan.id
 
     # Zielphase bestimmen / anlegen
@@ -1386,6 +1390,15 @@ def copy_phase_content(
         dst = db.get(Phase, body.target_phase_id)
         if dst is None or dst.plan_id != target.id:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Zielphase nicht gefunden")
+        dp = dst.plane or "player"
+        if dp == "player" and dst.locked:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Die Base der Spieler ist schreibgeschützt")
+        if dp == "builder":
+            dok = effective_mission_builder(db, user, target.project_id)
+        else:
+            dok = plane_allowed(db, user, target.project_id, dp, "edit")
+        if not dok:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, f"Keine Berechtigung: {dp}-Phasen")
     else:
         if not plane_allowed(db, user, target.project_id, "player", "create"):  # legt eine Spielerphase an
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung: Spielerphasen erstellen")
@@ -1398,6 +1411,9 @@ def copy_phase_content(
         db.add(bp)
         db.flush()
         dst = bp if (src.plane or "player") == "builder" else pp
+        if dst is bp and not effective_mission_builder(db, user, target.project_id):
+            db.rollback()
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle im Zielplan erforderlich")
 
     # Ebenen per Name zuordnen
     tl = {ly.name: ly.id for ly in db.scalars(select(Layer).where(Layer.plan_id == target.id))}

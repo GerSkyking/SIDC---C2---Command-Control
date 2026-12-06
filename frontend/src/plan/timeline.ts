@@ -428,7 +428,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       (addTarget
         ? rbBig("ph-add", "plus", t("rb.addPhase"), addTarget === "player" ? t("phase.add") : t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd"))
         : "") +
-      (ctx.isMB && !ctx.pub ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
+      (canEdit && !ctx.pub && (ctx.can.editPlayer || ctx.can.editBuilder || ctx.can.editZeus) ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
       rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")));
     slot("rb-opacity",
       `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
@@ -746,7 +746,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       const isNew = !phSel.value;
       nameWrap.hidden = !isNew;
       hint.textContent = isNew ? t("phase.copyHintNew") : t("phase.copyHintAdd");
-      goBtn.disabled = isNew && !nameIn.value.trim();
+      goBtn.disabled = isNew && (!ctx.can.createPlayerPhase || !nameIn.value.trim());
     };
     let nameTouched = false;
     nameIn.addEventListener("input", () => {
@@ -754,7 +754,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       syncTarget();
     });
     const loadPhases = async () => {
-      phSel.innerHTML = `<option value="">${t("phase.copyNew")}</option>`;
+      phSel.innerHTML = ctx.can.createPlayerPhase ? `<option value="">${t("phase.copyNew")}</option>` : "";
       if (!nameTouched) nameIn.value = copyName(planSel.value);
       try {
         const list = await api.phases(planSel.value);
@@ -763,6 +763,8 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
           list
             // Quelle selbst und die feste Ebene „Missionsbau-Notizen“ sind keine sinnvollen Ziele
             .filter((p) => !(planSel.value === planId && p.id === src.id) && (p as { role?: string | null }).role !== "notes")
+            // nur Phasen, die ich bearbeiten darf (Rolle des Phasentyps; Spieler-Base nie)
+            .filter((p) => canEditPlane((p.plane ?? "player") as "player" | "builder" | "zeus") && !(p.plane === "player" && (p as { locked?: boolean }).locked))
             .map((p) => `<option value="${p.id}">${p.plane === "builder" ? "⚑ " : ""}${esc0(p.name)}${p.plane === "builder" && nameOf(p.parent_id) ? " (" + esc0(nameOf(p.parent_id)) + ")" : ""}</option>`)
             .join("");
       } catch {

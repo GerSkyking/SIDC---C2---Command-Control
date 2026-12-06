@@ -225,3 +225,25 @@ def test_plan_acl_group_owner_needs_plans_create(admin):
     cands = {c["name"]: c for c in admin.get(f"/plans/{pid}/acl/candidates").json() if c["subject_type"] == "group"}
     assert cands["Gruppe: Spieler"]["can_own"] is False and cands["Gruppe: Missionsplanung"]["can_own"] is True
     assert "player_phase.edit" in cands["Gruppe: Spieler"]["permissions"]
+
+
+
+def test_hq_copies_player_phase_but_not_builder_or_into_base(admin):
+    """HQ darf Spielerphasen kopieren (auch als neue Phase), aber nicht in die Base der Spieler oder aus Missionsbau-Phasen."""
+    from tests.conftest import free_player_phase
+    g = _groups(admin)
+    hq, uid = _user(admin)
+    admin.put(f"/api/admin/users/{uid}/groups", json=[g["HQ"]["id"]])
+    pid = _plan(admin)
+    admin.put(f"/plans/{pid}/acl", json=[
+        {"subject_type": "user", "subject_id": admin.get("/auth/me").json()["id"], "level": "owner"},
+        {"subject_type": "user", "subject_id": uid, "level": "editor"},
+    ])
+    free = free_player_phase(admin, pid)
+    phases = admin.get(f"/plans/{pid}/phases").json()
+    base = next(p for p in phases if p["plane"] == "player" and p["locked"])
+    mb = next(p for p in phases if p["plane"] == "builder")
+    ok = hq.post(f"/plans/{pid}/phases/{free}/copy", json={"target_plan_id": pid, "new_phase_name": "Kopie"})
+    assert ok.status_code == 200, ok.text
+    assert hq.post(f"/plans/{pid}/phases/{free}/copy", json={"target_plan_id": pid, "target_phase_id": base["id"]}).status_code == 403
+    assert hq.post(f"/plans/{pid}/phases/{mb['id']}/copy", json={"target_plan_id": pid, "new_phase_name": "X"}).status_code == 403
