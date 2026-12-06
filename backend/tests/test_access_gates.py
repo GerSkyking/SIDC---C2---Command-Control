@@ -115,3 +115,27 @@ def test_projects_access_groups_see_every_project(admin):
     assert zl[pid]["role"] == "viewer" and pl[pid]["role"] == "editor"
     assert zeus.get(f"/projects/{pid}").status_code == 200
     assert pid not in {p["id"] for p in (player.get("/projects").json() if player.get("/projects").status_code == 200 else [])}
+
+
+def test_project_plans_follow_project_baseline(admin):
+    """Projektpläne: Missionsplanung = editor, Zeus = viewer (Grundstufe über projects.access), Spieler/Fremde nichts.
+    Pläne ohne Projekt bleiben reine ACL."""
+    zeus, _ = _user(admin, is_player=False, is_zeus=True)
+    planner, _ = _user(admin, is_mission_builder=True)
+    player, _ = _user(admin, is_player=True)
+    pid = admin.post("/projects", json={"name": "Op Plan"}).json()["id"]
+    from app.db import SessionLocal
+    from app.models import Plan
+
+    with SessionLocal() as db:
+        plan = Plan(name="PP", map_id="m1", project_id=pid, created_by=None)
+        free = Plan(name="Frei", map_id="m1", created_by=None)
+        db.add_all([plan, free])
+        db.commit()
+        plan_id, free_id = plan.id, free.id
+    lv = lambda c: {p["id"]: p["level"] for p in c.get("/plans", params={"project_id": pid}).json()}  # noqa: E731
+    assert lv(planner) == {plan_id: "editor"} and lv(zeus) == {plan_id: "viewer"}
+    assert planner.get(f"/plans/{plan_id}").status_code == 200 and zeus.get(f"/plans/{plan_id}").status_code == 200
+    assert player.get(f"/plans/{plan_id}").status_code == 403
+    assert planner.get(f"/plans/{free_id}").status_code == 403
+    assert plan_id in {p["id"] for p in planner.get("/plans", params={"project_id": pid}).json()}

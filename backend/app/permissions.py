@@ -152,7 +152,8 @@ def project_builder(db: Session, user: User, project_id: str | None) -> bool:
 
 def effective_level(db: Session, user: User, plan: Plan) -> str | None:
     """Höchstes Recht des Users auf den Plan, oder None wenn kein Zugriff.
-    Allein die Plan-ACL zählt (inkl. Gruppe „public“); die Projektrolle hat KEINEN Einfluss auf Plan-Rechte.
+    Plan-ACL (inkl. Gruppe „public“) zählt; zusätzlich gilt in Projektplänen die Grundrolle aus den Gruppenrechten
+    (``project_baseline_role``: Missionsplanung editor, Zeus viewer). Eine Projekt-Mitgliedschaft allein öffnet keinen Plan.
     Der Real Admin ist überall owner. Der Techniker verwaltet (Altfunktion, offene Entscheidung) weiter die
     normalen Pläne; ein OIDC-Admin hat KEINE fachlichen Planrechte. Projektbezogene Pläne sonst nur über ACL."""
     if is_real_admin(db, user) or (plan.project_id is None and effective_technician(db, user)):
@@ -161,6 +162,8 @@ def effective_level(db: Session, user: User, plan: Plan) -> str | None:
     subjects = subjects_of(db, user)
 
     best: str | None = None
+    if plan.project_id:  # Projektpläne: wer das Projekt über die Gruppenrechte sieht, hat mindestens diese Stufe im Plan
+        best = project_baseline_role(db, user)
     rows = db.scalars(select(PlanACL).where(PlanACL.plan_id == plan.id))
     for acl in rows:
         if (acl.subject_type, acl.subject_id) in subjects and rank(acl.level) > rank(best):

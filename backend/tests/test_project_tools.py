@@ -105,7 +105,7 @@ def test_resolve_rights(world):
             ("place", "m1:Montignac"), ("place", "m1:Nirgendwo"), ("place", "gibts-nicht:Montignac"),
             ("doc", A32), ("doc", "kaputt")]
     res = _resolve(builder, pid, refs)
-    assert [r["ok"] for r in res] == [True, True, False, True, True, False, True, True, True, False, False, False, False]
+    assert [r["ok"] for r in res] == [True, True, False, True, True, True, True, True, True, False, False, False, False]
     assert [(r["type"], r["id"]) for r in res] == refs
     by = {(r["type"], r["id"]): r for r in res}
     d = by[("doc", pub["id"])]

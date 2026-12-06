@@ -130,7 +130,7 @@ Eine Projekt-Mitgliedschaft kann nur **darüber hinaus** gehen (z. B. `owner`), 
 
 Gruppen mit diesem Recht (Standard): **Missionsplanung** und **Zeus** (Zeus bekommt `projects.access` und `orbat.access` mit Migration `0063_zeus_projects_orbat`). Wer weitere Gruppen oder Konten einbeziehen will, gibt ihnen im Admin-Bereich das Recht „Projekte“ – die Sichtbarkeit folgt automatisch.
 
-**Nicht geändert:** Projekte **anlegen** bleibt der Missionsplanung vorbehalten; Plan-ACLs bleiben getrennt (die Projektsichtbarkeit öffnet keine Pläne); Missionsbau-Dokumente brauchen weiter die Missionsbau-Rolle.
+**Nicht geändert:** Projekte **anlegen** bleibt der Missionsplanung vorbehalten; **Projektpläne:** wer ein Projekt über `projects.access` sieht, hat in dessen Plänen mindestens die Grundstufe aus `project_baseline_role` (Missionsplanung *Mitarbeiten*, Zeus *Nur ansehen*; höhere Stufen nur über die Plan-Freigabe; `effective_level`). Pläne ohne Projekt bleiben reine Plan-Freigabe; eine Projekt-Mitgliedschaft allein öffnet keinen Plan. Missionsbau-Dokumente brauchen weiter die Missionsbau-Rolle.
 
 ### 7e. Zeus und der Layer „Missionsbau-Notizen“
 

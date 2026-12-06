@@ -236,14 +236,14 @@ def test_plans_no_implicit_rights_and_scope(world):
     assert w["vw"].patch(f"/plans/{plan['id']}", json={"name": "z"}).status_code == 403
     assert w["vw"].get(f"/projects/{pid}/plans").json() == []
     assert w["vw"].get("/plans", params={"project_id": pid}).json() == []
-    # Projekt-Owner/-Editor ohne Plan-ACL ebenfalls nicht (Owner = Builder ist hier nicht Plan-Ersteller)
-    assert w["builder"].get(f"/plans/{plan['id']}").status_code == 403
-    assert w["builder"].get(f"/projects/{pid}/plans").json() == []
+    # Missionsplanung (projects.access + builder_phase.edit) hat in Projektplänen die Grundstufe „editor“, auch ohne Plan-ACL
+    assert w["builder"].get(f"/plans/{plan['id']}").status_code == 200
+    assert w["builder"].get(f"/projects/{pid}/plans").json()[0]["level"] == "editor"
     lst = {p["id"]: p for p in w["builder"].get("/projects").json()}
-    assert lst[pid]["plan_count"] == 0
+    assert lst[pid]["plan_count"] == 1
     assert {p["id"]: p for p in w["ed"].get("/projects").json()}[pid]["plan_count"] == 1
     assert any(p["id"] == pid for p in w["admin"].get("/projects").json())  # projects.access (Gruppenrecht): alle Projekte sichtbar
-    assert w["builder"].get(f"/projects/{pid}/overview").json()["counts"]["plans"] == 0
+    assert w["builder"].get(f"/projects/{pid}/overview").json()["counts"]["plans"] == 1
     # Plan-ACL fuer die Gruppe/den Nutzer schaltet den Zugriff frei
     acl = w["ed"].get(f"/plans/{plan['id']}/acl")
     assert acl.status_code == 200, acl.text

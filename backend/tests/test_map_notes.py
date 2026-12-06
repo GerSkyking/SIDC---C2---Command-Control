@@ -233,10 +233,10 @@ def test_map_notes_endpoint(world):
     assert row["updated_by_label"]
     assert row["zeus_released"] is False and row["zeus_until"] is None
     assert rows[0]["updated_at"] >= rows[1]["updated_at"]
-    # Nicht-Missionsbauer: 404; Missionsbauer ohne Plan-Zugriff: Plan fehlt
+    # Nicht-Missionsbauer: 404; Missionsplaner ohne Plan-ACL sieht den Projektplan über die Grundstufe (projects.access)
     assert w["ed"].get(f"/projects/{w['pid']}/map-notes").status_code == 404
     assert w["vw"].get(f"/projects/{w['pid']}/map-notes").status_code == 404
-    assert w["out"].get(f"/projects/{w['pid']}/map-notes").json() == []
+    assert len(w["out"].get(f"/projects/{w['pid']}/map-notes").json()) == 2
 
 
 def test_plan_without_project_unchanged(world):
