@@ -114,6 +114,17 @@ def is_real_admin(db: Session, user: User) -> bool:
     return is_local_admin(db, user)
 
 
+def project_subjects(db: Session, user: User) -> list[tuple[str, str]]:
+    """Träger für die Projekt-Mitgliedschaft: wie ``subjects_of``; Zeus sieht dieselben Projekte wie die
+    Missionsplanung (Mitgliedschaft der Gruppe Missionsplanung gilt automatisch auch für die Rolle Zeus)."""
+    out = subjects_of(db, user)
+    if "zeus" in _closure(db, user)[1]:
+        for gid in db.scalars(select(Group.id).where(Group.system_key == "planner")):
+            if ("group", gid) not in out:
+                out.append(("group", gid))
+    return out
+
+
 def project_role(db: Session, user: User, project_id: str | None) -> str | None:
     """Rolle des Users in einem Projekt (viewer < editor < owner). Nur der Real Admin hat Sonderrechte
     (owner in jedem Projekt); Admin/Techniker nicht."""
@@ -121,7 +132,7 @@ def project_role(db: Session, user: User, project_id: str | None) -> str | None:
         return None
     if is_real_admin(db, user):
         return "owner"
-    subjects = subjects_of(db, user)
+    subjects = project_subjects(db, user)
     best: str | None = None
     for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == project_id)):
         if (m.subject_type, m.subject_id) in subjects and rank(m.role) > rank(best):
@@ -275,8 +286,8 @@ SYSTEM_ROLES: dict[str, tuple[str, str, frozenset[str]]] = {
            _HQ),
     "builder_viewer": ("Missionsbau", "Missionsbauphasen ansehen und bearbeiten",
                        frozenset({PERM_BUILDER_VIEW, PERM_BUILDER_EDIT})),
-    "zeus": ("Zeus", "Eigene Zeusphasen bearbeiten; Spieler- und Missionsbauphasen nur ansehen",
-             frozenset({PERM_PLAYER_VIEW, PERM_BUILDER_VIEW, PERM_ZEUS_VIEW, PERM_ZEUS_EDIT})),
+    "zeus": ("Zeus", "Eigene Zeusphasen bearbeiten; Spieler- und Missionsbauphasen nur ansehen; Projekte (wie Missionsplanung) und ORBAT",
+             frozenset({PERM_PLAYER_VIEW, PERM_BUILDER_VIEW, PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT})),
     "planner": ("Missionsplanung", "Spieler-, Missionsbau- und Zeusphasen bearbeiten, Projekte, ORBAT, Freigabelinks",
                 frozenset({PERM_PLAYER_VIEW, PERM_PLAYER_EDIT, PERM_BUILDER_VIEW, PERM_BUILDER_EDIT,
                            PERM_ZEUS_VIEW, PERM_ZEUS_EDIT, PERM_PROJECTS, PERM_ORBAT, PERM_PLANS_CREATE,

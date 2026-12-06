@@ -26,10 +26,13 @@ def test_projects_gate_roles(admin):
     hq, _ = _user(admin, is_hq=True)
     zeus, _ = _user(admin, is_zeus=True)
     viewer, _ = _user(admin, is_builder_viewer=True)
-    for c in (player, hq, zeus, viewer):
+    for c in (player, hq, viewer):
         assert c.get("/projects").status_code == 403
         assert c.post("/projects", json={"name": "x"}).status_code == 403
         assert c.get("/project-folders").status_code == 403
+    # Zeus: Projekte ansehen (Gesamtumfang der Planung), aber nicht anlegen
+    assert zeus.get("/projects").status_code == 200
+    assert zeus.post("/projects", json={"name": "x"}).status_code == 403
     assert planner.get("/projects").status_code == 200
     assert planner.post("/projects", json={"name": "ok"}).status_code == 201
     assert admin.get("/projects").status_code == 200  # Real Admin
@@ -98,3 +101,18 @@ def test_orbat_access_alone_is_enough(admin):
     admin.put(f"/api/admin/groups/{g['id']}/members", json=[uid])
     assert c.post("/api/orbats", json={"name": "Solo", "affiliation": "friend"}).status_code == 201
     assert c.get("/api/orbats").status_code == 200
+
+
+def test_zeus_sees_projects_of_planner_group(admin):
+    """Zeus sieht automatisch dieselben Projekte wie die Gruppe Missionsplanung (Mitgliedschaft der Gruppe gilt auch für Zeus)."""
+    groups = {g["system_key"]: g for g in admin.get("/api/admin/groups").json() if g.get("system_key")}
+    pid = admin.post("/projects", json={"name": "Op Zeus-Sicht"}).json()["id"]
+    zeus, _ = _user(admin, is_player=False, is_zeus=True)
+    assert pid not in {p["id"] for p in zeus.get("/projects").json()}
+    me = admin.get("/auth/me").json()["id"]
+    r = admin.put(f"/projects/{pid}/members", json=[
+        {"subject_type": "user", "subject_id": me, "role": "owner"},
+        {"subject_type": "group", "subject_id": groups["planner"]["id"], "role": "editor"},
+    ])
+    assert r.status_code == 200, r.text
+    assert pid in {p["id"] for p in zeus.get("/projects").json()}

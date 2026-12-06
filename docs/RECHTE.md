@@ -28,8 +28,8 @@ Gilt ab dem Rechte-Umbau (Branch `reworkUserrights`). Anwender-Sicht: `HANDBUCH.
 | `builder_phase.edit` | – | – | ✔ | – | ✔ | – | ✔ |
 | `zeus_phase.view` / `.edit` | – | – | – | ✔ | ✔ | – | ✔ |
 | `opord.generate` | – | ✔ | – | – | – | – | ✔ (noch nicht durchgesetzt, Feature offen) |
-| `projects.access` | – | – | – | – | ✔ | – | ✔ |
-| `orbat.access` | – | ✔ | – | – | ✔ | – | ✔ |
+| `projects.access` | – | – | – | ✔ | ✔ | – | ✔ |
+| `orbat.access` | – | ✔ | – | ✔ | ✔ | – | ✔ |
 | `sharing.player.create` | – | ✔ | – | – | ✔ | – | ✔ |
 | `sharing.{builder,zeus}.create` | – | – | – | – | ✔ | – | ✔ |
 | `admin.permissions` / `.logs` / `.storage` / `.settings` | – | – | – | – | – | ✔ | ✔ |
@@ -113,3 +113,7 @@ in der Sitzung entstehen, tragen `impersonated_by`. Aktionen laufen als Zielnutz
 ### 7c. Spieler = nur lesen (Migration 0062)
 
 Die Systemgruppe **Spieler** hat nur noch `player_phase.view`: Plan ansehen und Zeigen. Inhalte der Spielerphasen (Marker, Striche, Notizen …) bearbeitet das **HQ** (`player_phase.edit`). `0062_player_read_only` entfernt das Recht aus bestehenden Datenbanken.
+
+### 7d. Zeus: Projekte und ORBAT (Migration 0063)
+
+Die Systemgruppe **Zeus** hat zusätzlich `projects.access` und `orbat.access` (ORBAT ansehen und – nach den ORBAT-Freigaben – bearbeiten). Damit Zeus den Gesamtumfang der Planung kennt, gilt die **Projekt-Mitgliedschaft der Gruppe Missionsplanung automatisch auch für die Rolle Zeus** (`project_subjects`): dieselben Projekte, dieselbe Projektrolle. Projekte anlegen bleibt der Missionsplanung vorbehalten; Plan-ACLs sind davon nicht berührt.

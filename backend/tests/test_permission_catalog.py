@@ -50,7 +50,7 @@ def test_builder_role_has_builder_phase_rights_only(admin):
 def test_zeus_views_all_but_edits_only_zeus_phases(admin):
     c, _ = _user(admin, is_player=False, is_zeus=True)
     perms, _ = _perms(c)
-    assert {"player_phase.view", "builder_phase.view", "zeus_phase.view", "zeus_phase.edit"} <= perms
+    assert {"player_phase.view", "builder_phase.view", "zeus_phase.view", "zeus_phase.edit", "projects.access", "orbat.access"} <= perms
     assert not perms & {"player_phase.edit", "builder_phase.edit", "player_phase.create"}
 
 

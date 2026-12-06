@@ -43,7 +43,7 @@ from ..models import (
     User,
     now,
 )
-from ..permissions import effective_level, effective_mission_builder, project_role, rank, subjects_of
+from ..permissions import effective_level, effective_mission_builder, project_role, project_subjects, rank, subjects_of
 from ..schemas import (
     CommentIn,
     DocCreateIn,
@@ -171,7 +171,7 @@ def _project_out(db: Session, p: Project, role: str, user: User) -> dict:
 def list_projects(user: CurrentUser, db: DbDep) -> list[dict]:
     projects = list(db.scalars(select(Project).order_by(Project.updated_at.desc())))
     roles: dict[str, str] = {}
-    subj = subjects_of(db, user)
+    subj = project_subjects(db, user)
     for m in db.scalars(select(ProjectMember)):
         if (m.subject_type, m.subject_id) in subj and rank(m.role) > rank(roles.get(m.project_id)):
             roles[m.project_id] = m.role
