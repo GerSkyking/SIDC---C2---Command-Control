@@ -293,6 +293,8 @@ export function createModel(ctx: PlanCtx) {
     if ((plane === "builder" && !ctx.can.viewBuilder && !isReleasedBuilderPhase(phaseId)) || (plane === "zeus" && !ctx.can.viewZeus)) return 0;
     // Freigegebene Base-Missionsbau-Phase: immer voll sichtbar, auch in der
     // echten Spieler-Vorschau — unabhängig von der aktuell gewählten Phase.
+    // Base der Spieler: Inhalt ist der Spiegel der M-Planungs-Base (z. B. freigegebene ORBAT-Marker) → gleicher Regler
+    if (view === "player" && isPlayerBase(phaseId)) return "crossOpacity";
     if (plane === "builder" && isReleasedBuilderPhase(phaseId)) {
       // Für Spieler freigegebene Phasen samt Base (gehört organisatorisch zur Planung): in der Spieler-Ansicht folgt die Darstellung
       // dem Regler „Transparenz Spieler ↔ M-Planung“; in den anderen Ansichten bleibt sie voll
