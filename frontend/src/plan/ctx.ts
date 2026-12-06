@@ -432,6 +432,8 @@ export interface PlanCtx {
   lineWidth: number;
   outOpacity: number;
   crossOpacity: number;
+  zeusPlayerOpacity: number; // Zeus-Ansicht: Spielerinhalt
+  zeusBuilderOpacity: number; // Zeus-Ansicht: M-Planungs-Inhalt
   personalScale: number;
   textScale: number;
   showUnitAiLabels: boolean;

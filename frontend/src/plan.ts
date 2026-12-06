@@ -171,6 +171,10 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   if (!Number.isFinite(outOpacity)) outOpacity = 20;
   let crossOpacity = Number(localStorage.getItem("sidc_crossopacity") ?? "20"); // % andere Ebene
   if (!Number.isFinite(crossOpacity)) crossOpacity = 20;
+  let zeusPlayerOpacity = Number(localStorage.getItem("sidc_zeusplayeropacity") ?? "20");
+  if (!Number.isFinite(zeusPlayerOpacity)) zeusPlayerOpacity = 20;
+  let zeusBuilderOpacity = Number(localStorage.getItem("sidc_zeusbuilderopacity") ?? "20");
+  if (!Number.isFinite(zeusBuilderOpacity)) zeusBuilderOpacity = 20;
   let personalScale = Number(localStorage.getItem("sidc_marker_scale") ?? "1"); // nur für mich
   if (!Number.isFinite(personalScale) || personalScale <= 0) personalScale = 1;
   let textScale = Number(localStorage.getItem("sidc_text_scale") ?? "1"); // nur für mich
@@ -245,6 +249,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     actAs: (() => {
       // Missionsbau/Missionsplanung starten in der Missionsbau-Ebene, alle anderen in der zuletzt gewählten
       if (can.editBuilder) return "builder";
+      if (can.editZeus && !can.editPlayer) return "zeus"; // nur Zeusphasen bearbeitbar → direkt dort
       const v = localStorage.getItem(`sidc_actas_${planId}`);
       return v === "builder" && can.viewBuilder ? "builder" : v === "zeus" && can.viewZeus ? "zeus" : "player";
     })() as ActAs,
@@ -252,6 +257,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     lineWidth: (lineWidths.find((w) => w.isDefault) ?? lineWidths[0]).width,
     outOpacity,
     crossOpacity,
+    zeusPlayerOpacity,
+    zeusBuilderOpacity,
     personalScale,
     textScale,
     // Einheits-/Zusatztext ein-/ausblenden — Control-Measure-Beschriftung (cm/line)

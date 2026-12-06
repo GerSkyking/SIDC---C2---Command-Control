@@ -284,7 +284,7 @@ export function createModel(ctx: PlanCtx) {
     planePhases: samePlanePhases,
   });
 
-  const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | "crossOpacity" => {
+  const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | "crossOpacity" | "zeusPlayerOpacity" | "zeusBuilderOpacity" => {
     if (phaseId == null) return 1;
     const plane = phasePlane(phaseId);
     const view = ctx.actAs;
@@ -305,8 +305,8 @@ export function createModel(ctx: PlanCtx) {
     // Zeusphasen nur in der Zeus-Ansicht
     if (plane === "zeus" && view !== "zeus") return 0;
     // Zeus-Ansicht: Spielerinhalt der aktiven Phase voll, Missionsbau gedimmt, eigene Phasen voll
-    if (view === "zeus" && plane === "player") return phaseId === activePlayerId() || phaseId === ctx.currentPhaseId ? 1 : "outOpacity";
-    if (view === "zeus" && plane === "builder") return "crossOpacity";
+    if (view === "zeus" && plane === "player") return "zeusPlayerOpacity";
+    if (view === "zeus" && plane === "builder") return "zeusBuilderOpacity";
     if (plane !== view) return "crossOpacity"; // andere Ebene
     if (phaseId === ctx.currentPhaseId) return 1;
     return "outOpacity"; // Fremdphase (gleiche Ebene)

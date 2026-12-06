@@ -131,6 +131,7 @@ Klonen, Als Favorit speichern.
 - Neue Elemente landen in der **aktiven Phase**. Im Bearbeiten-Fenster lässt sich die Phase ändern; über *Weitere Phasen*
   erscheint ein Element in mehreren Phasen.
 - **Andere Phasen** (Regler, Gruppe „Sichtbarkeit“): wie stark Elemente anderer Phasen durchscheinen.
+  In der **Zeus-Ansicht** gilt „Andere Phasen“ nur für die Zeusphasen; Spieler- und M-Planungs-Inhalt regeln „Zeus ↔ Spieler“ und „Zeus ↔ M-Planung“. Wer nur Zeusphasen bearbeiten darf, sieht keine Ebenenauswahl und startet direkt in Zeus.
 - **Phasen-Notizen** (`Y` oder Doppelklick auf einen Balken): Markdown-Text je Phase, auch mit Bildern.
 - Wird eine Spieler-Phase gelöscht, bleiben ihre Elemente als „global“ (immer sichtbar) erhalten; Inhalte gelöschter
   Missionsbau-Phasen werden mitgelöscht.

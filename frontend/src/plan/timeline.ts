@@ -404,8 +404,9 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
         })
         .join("") +
       `</select>`;
+    // Wer nur Zeusphasen bearbeitet, braucht keine Ebenenauswahl (es gibt nur Zeus)
     const planeSeg =
-      ctx.can.viewBuilder || ctx.can.viewZeus
+      (ctx.can.viewBuilder || ctx.can.viewZeus) && (ctx.can.editPlayer || ctx.can.editBuilder)
         ? `<span class="segmented mb-actas" role="group" aria-label="${t("mb.actAs")}">` +
           `<button class="seg-btn ${ctx.actAs === "player" ? "active" : ""}" data-as="player" title="${t("tip.actAs.player")}">${t("mb.player")}</button>` +
           (ctx.can.viewBuilder ? `<button class="seg-btn ${ctx.actAs === "builder" ? "active" : ""}" data-as="builder" title="${t("tip.actAs.builder")}">${t("mb.builder")}</button>` : "") +
@@ -436,7 +437,13 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     slot("rb-opacity",
       `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
       `<span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></span></label>` +
-      (ctx.can.viewBuilder || ctx.can.viewZeus || builderIds.length > 0
+      (ctx.actAs === "zeus"
+        ? [["zp-op", "zeusPlayerOpacity", "mb.zeusPlayer"], ["zb-op", "zeusBuilderOpacity", "mb.zeusBuilder"]]
+            .map(([id, key, lbl]) =>
+              `<label class="rb-slider" title="${t("mb.zeusOpacityHint")}"><span>${t(lbl)}</span>` +
+              `<span class="rb-slider-row"><input type="range" id="${id}" min="0" max="100" step="5" value="${ctx[key as "zeusPlayerOpacity"]}" aria-label="${t(lbl)}"/><span id="${id}-v">${ctx[key as "zeusPlayerOpacity"]}%</span></span></label>`)
+            .join("")
+        : ctx.can.viewBuilder || ctx.can.viewZeus || builderIds.length > 0
         ? `<label class="rb-slider" title="${t("mb.crossOpacityHint")}"><span>${t("mb.crossOpacity")}</span>` +
           `<span class="rb-slider-row"><input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></span></label>`
         : ""));
@@ -650,7 +657,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void addSubPhase(apid));
     timelineEl.querySelector("#zeus-add")?.addEventListener("click", () => void addZeusPhase(apid));
 
-    const bindOpacity = (id: string, key: "outOpacity" | "crossOpacity", storageKey: string) => {
+    const bindOpacity = (id: string, key: "outOpacity" | "crossOpacity" | "zeusPlayerOpacity" | "zeusBuilderOpacity", storageKey: string) => {
       const slider = root.querySelector<HTMLInputElement>(`#${id}`);
       if (!slider) return;
       const output = root.querySelector<HTMLSpanElement>(`#${id}-v`)!;
@@ -659,7 +666,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
         slider.style.setProperty("--rb-fill", percent);
         output.textContent = percent;
         if (key === "outOpacity") timelineEl.style.setProperty("--tl-foreign-opacity", percent);
-        else timelineEl.style.setProperty("--tl-cross-pct", percent);
+        else if (key !== "zeusPlayerOpacity") timelineEl.style.setProperty("--tl-cross-pct", percent);
       };
       sync();
       slider.addEventListener("input", () => {
@@ -679,6 +686,8 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     };
     bindOpacity("ph-op", "outOpacity", "sidc_phaseopacity");
     bindOpacity("cross-op", "crossOpacity", "sidc_crossopacity");
+    bindOpacity("zp-op", "zeusPlayerOpacity", "sidc_zeusplayeropacity");
+    bindOpacity("zb-op", "zeusBuilderOpacity", "sidc_zeusbuilderopacity");
   }
   // Ende der letzten Spielerphase eines Plans (dieser Plan: wie im Zeitstrahl berechnet; anderer Plan:
   // ab der ersten festen Zeit fortgeschrieben, ohne feste Zeiten unbekannt → null)
