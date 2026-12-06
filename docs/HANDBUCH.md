@@ -130,7 +130,7 @@ Klonen, Als Favorit speichern.
 - **Zeigen** (`A`) geht immer, in jeder Phase und Ebene, auch bei Nur-Lese-Zugriff.
 - Neue Elemente landen in der **aktiven Phase**. Im Bearbeiten-Fenster lässt sich die Phase ändern; über *Weitere Phasen*
   erscheint ein Element in mehreren Phasen.
-- **Sichtbarkeit fremder Phasen** (Regler): wie stark Elemente anderer Phasen durchscheinen.
+- **Andere Phasen** (Regler, Gruppe „Sichtbarkeit“): wie stark Elemente anderer Phasen durchscheinen.
 - **Phasen-Notizen** (`Y` oder Doppelklick auf einen Balken): Markdown-Text je Phase, auch mit Bildern.
 - Wird eine Spieler-Phase gelöscht, bleiben ihre Elemente als „global“ (immer sichtbar) erhalten; Inhalte gelöschter
   Missionsbau-Phasen werden mitgelöscht.
@@ -270,7 +270,7 @@ löschen der Ersteller und der Admin. Archivierte Projekte sind schreibgeschütz
 | **UI Scale** | Marker- und Textgröße nur für dich |
 
 Unter der Topbar liegt der **Zeitstrahl** (B3) mit Phasen-Notizen, Zoom, den Spuren Spieler/M-Planung/Zeus und den
-Reglern *Sichtbarkeit fremder Phasen* und *Transparenz Spieler ↔ Missionsbau*.
+Reglern *Andere Phasen* und *M-Planung*.
 
 ## C3. Menüs *Karte* und *Layer* (Werkzeugleiste)
 
