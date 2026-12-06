@@ -157,11 +157,6 @@ export function initTimeline(ctx: PlanCtx): void {
     ctx.ui.repaintNotesTimes();
   };
   function applyPhase(): void {
-    try {
-      sessionStorage.setItem(`sidc_active_phase_${planId}`, ctx.currentPhaseId);
-    } catch {
-      // Session storage may be unavailable.
-    }
     renderTimeline();
     void ctx.ui.refreshMarkers();
     phaseListeners.forEach((f) => f());
