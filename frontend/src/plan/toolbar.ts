@@ -280,4 +280,25 @@ export function initToolbar(ctx: PlanCtx): void {
   }
   applyCaps();
   Object.assign(ctx.ui, { setMode, modeCursor, syncDragPan, applyCaps });
+
+  // Ebene ohne Bearbeitungsrecht (Rolle × Phasentyp, z. B. Zeus in der Missionsbau-Ebene): Bearbeiten-Werkzeuge sperren,
+  // statt erst beim Klick eine Fehlermeldung zu zeigen. Der Server setzt dieselbe Regel durch.
+  const EDIT_SEL = '[data-mode]:not([data-mode="move"]):not([data-mode="measure"]), #tool-marker, #tool-ref';
+  const syncPlaneLock = () => {
+    const blocked = !ctx.model.canEditPlane(ctx.model.phasePlane(ctx.currentPhaseId));
+    root.querySelectorAll<HTMLButtonElement>(EDIT_SEL).forEach((b) => {
+      b.classList.toggle("plane-locked", blocked);
+      if (blocked) {
+        b.dataset.lockedBy = "plane";
+        b.disabled = true;
+      } else if (b.dataset.lockedBy === "plane") {
+        delete b.dataset.lockedBy;
+        b.disabled = false;
+      }
+    });
+    if (!blocked) ctx.ui.applyCaps(); // Rechte der Plan-Freigabe (Linie/Punkt …) wieder anwenden
+    if (blocked && ctx.mode !== "move" && ctx.mode !== "measure") setMode("move");
+  };
+  ctx.phaseListeners.push(syncPlaneLock);
+  syncPlaneLock();
 }
