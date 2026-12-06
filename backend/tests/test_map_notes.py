@@ -3,6 +3,8 @@ import itertools
 
 import pytest
 
+from tests.conftest import free_player_phase
+
 from tests.test_live_hardening import _skip_hello
 from tests.test_plan_refs import _acl_plus, _ws, _ws_ann
 from tests.test_project_tools import _map, _user
@@ -89,7 +91,7 @@ def test_clone_into_project_has_notes_phase(world):
 def test_annotation_layer_is_explicit(world):
     w = world
     notes = _notes(w["builder"], w["plan"])[0]["id"]
-    base = [p for p in w["builder"].get(f"/plans/{w['plan']}/phases").json() if p["plane"] == "player"][0]["id"]
+    base = free_player_phase(w["admin"], w["plan"])
     # mb_layer: auf den Layer (Client-Phasen werden ignoriert)
     a = _ws_ann(w["builder"], w["plan"], mb_layer=True, text="# Titel", phase_id=base, extra_phase_ids=[base])
     assert a["phase_id"] == notes and a["extra_phase_ids"] == []
@@ -114,7 +116,7 @@ def test_annotation_layer_is_explicit(world):
 
 def test_editor_gets_normal_notes_and_layer_switch_hides_live(world):
     w = world
-    base = [p for p in w["builder"].get(f"/plans/{w['plan']}/phases").json() if p["plane"] == "player"][0]["id"]
+    base = free_player_phase(w["admin"], w["plan"])
     # Editor ohne Missionsbau: normale Notiz; mb_layer wird ignoriert
     e = _ws_ann(w["ed"], w["plan"], mb_layer=True, text="Spieler-Notiz", phase_id=base)
     assert e["phase_id"] == base
@@ -256,7 +258,7 @@ def test_existing_annotation_keeps_its_phase_on_resize(world):
     from app.models import Annotation
 
     w = world
-    base = [p for p in w["builder"].get(f"/plans/{w['plan']}/phases").json() if p["plane"] == "player"][0]["id"]
+    base = free_player_phase(w["admin"], w["plan"])
     with SessionLocal() as db:
         a = Annotation(plan_id=w["plan"], phase_id=base, world_x=0, world_y=0, text="alt", width=200)
         db.add(a)

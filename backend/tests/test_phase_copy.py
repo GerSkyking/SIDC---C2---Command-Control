@@ -14,7 +14,7 @@ def _recv(ws, typ):
 def _seed(admin):
     pid = _plan(admin)
     phases = admin.get(f"/plans/{pid}/phases").json()
-    ph = next(p for p in phases if p["plane"] == "player")
+    ph = next(p for p in phases if p["plane"] == "player" and not p.get("locked"))
     with admin.websocket_connect(f"/plans/{pid}/live") as ws:
         _skip_hello(ws)
         ws.send_json({"type": "marker.create", "cid": "m", "data": {

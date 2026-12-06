@@ -197,9 +197,16 @@ export function createModel(ctx: PlanCtx) {
   const canEditPhase = (plane: "player" | "builder" | "zeus"): boolean =>
     plane === "player" ? ctx.can.createPlayerPhase : canEditPlane(plane);
   // Aktuelle Phase gehört zu einem Phasentyp, den ich nicht bearbeiten darf → nichts setzen/zeichnen.
+  // Base der Spieler (gesperrte Spielerphase) ist für alle schreibgeschützt: der Inhalt kommt aus der Missionsbau-Base.
+  const isPlayerBase = (id: string | null | undefined): boolean => {
+    const p = phases.find((x) => x.id === id);
+    return !!p && (p.plane ?? "player") === "player" && !!p.locked;
+  };
+  const currentPhaseWritable = (): boolean =>
+    canEditPlane(phasePlane(ctx.currentPhaseId)) && !isPlayerBase(ctx.currentPhaseId);
   const planeBlocked = (): boolean => {
-    if (canEditPlane(phasePlane(ctx.currentPhaseId))) return false;
-    toast(t("phase.noPlaneRight"), { kind: "error" });
+    if (currentPhaseWritable()) return false;
+    toast(t(isPlayerBase(ctx.currentPhaseId) ? "phase.baseReadonly" : "phase.noPlaneRight"), { kind: "error" });
     return true;
   };
   const activePlayerId = (): string => {
@@ -345,6 +352,7 @@ export function createModel(ctx: PlanCtx) {
     phasePlane,
     canEditPlane,
     canEditPhase,
+    currentPhaseWritable,
     zeusChildren,
     planeBlocked,
     activePlayerId,

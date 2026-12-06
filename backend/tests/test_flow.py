@@ -1,3 +1,4 @@
+from tests.conftest import free_player_phase
 """Kern-Durchstich: Auth, Rechte, Plan-CRUD, Live-Marker mit Server-Autorität."""
 
 
@@ -92,6 +93,7 @@ def test_plan_lifecycle_and_permissions(admin):
 def test_live_marker_authority(admin):
     _make_map(admin)
     pid = admin.post("/plans", json={"name": "Op Bravo", "map_id": "m1"}).json()["id"]
+    free_player_phase(admin, pid)  # die Base der Spieler ist schreibgeschützt
 
     with admin.websocket_connect(f"/plans/{pid}/live") as ws:
         hello = ws.receive_json()
@@ -313,6 +315,7 @@ def test_mission_builder_planes(admin):
     phases = admin.get(f"/plans/{pid}/phases").json()
     player_ph = next(p for p in phases if p["plane"] == "player")
     released_ph = next(p for p in phases if p["plane"] == "builder")  # an gesperrte Base gekoppelt
+    free_ph = free_player_phase(admin, pid)  # die Base der Spieler ist schreibgeschützt
     assert player_ph["locked"] is True and released_ph["locked"] is True
 
     # Echte Missionsbau-Zwischenphase (Base-Kind) — bleibt für Spieler verborgen.
@@ -332,7 +335,7 @@ def test_mission_builder_planes(admin):
             "sidc": "1", "world_x": 1.5, "world_y": 1.5, "phase_id": hidden_ph["id"]}})
         ws.receive_json()
         ws.send_json({"type": "marker.create", "cid": "p1", "data": {
-            "sidc": "1", "world_x": 2.0, "world_y": 2.0, "phase_id": player_ph["id"]}})
+            "sidc": "1", "world_x": 2.0, "world_y": 2.0, "phase_id": free_ph}})
         ws.receive_json()
 
     # grunt (kein Missionsbauer): sieht Spieler-Phase + freigegebene Base-Builder-Phase,
@@ -340,7 +343,7 @@ def test_mission_builder_planes(admin):
     with TestClient(app) as c:
         c.post("/auth/login", json={"username": "grunt", "password": "grunt-pass-1234"})
         snap = c.get(f"/plans/{pid}/snapshot").json()
-        assert {p["id"] for p in snap["phases"]} == {player_ph["id"], released_ph["id"]}
+        assert {p["id"] for p in snap["phases"]} == {player_ph["id"], released_ph["id"], free_ph}
         assert sorted(m["world_x"] for m in snap["markers"]) == [1.0, 2.0]
         # grunt darf auf KEINER der beiden Builder-Phasen setzen — auch nicht der
         # sichtbaren.

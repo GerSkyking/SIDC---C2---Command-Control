@@ -97,3 +97,10 @@ def cfg(monkeypatch):
             monkeypatch.setattr(s, key, value)
 
     return _set
+
+
+def free_player_phase(admin, plan_id: str, name: str = "Frei") -> str:
+    """Eine beschreibbare Spielerphase (die „Base“ der Spieler ist gesperrt und schreibgeschützt)."""
+    r = admin.post(f"/plans/{plan_id}/phases", json={"name": name})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]

@@ -1,3 +1,4 @@
+from tests.conftest import free_player_phase
 """WS-Härtung: kaputte Nachrichten -> reject, Phase aus fremdem Plan, Punkte-Limit,
 ORBAT-Verlust bei neuer Verknüpfung, Wiederherstellung mit Broadcast."""
 from tests.test_plan_images import _make_map
@@ -5,7 +6,9 @@ from tests.test_plan_images import _make_map
 
 def _plan(admin, name="Hart"):
     _make_map(admin)
-    return admin.post("/plans", json={"name": name, "map_id": "m1"}).json()["id"]
+    pid = admin.post("/plans", json={"name": name, "map_id": "m1"}).json()["id"]
+    free_player_phase(admin, pid)  # beschreibbare Spielerphase (die Base der Spieler ist schreibgeschützt)
+    return pid
 
 
 def _skip_hello(ws):
@@ -42,6 +45,7 @@ def test_phase_of_other_plan_rejected(admin):
 
 def test_orbat_loss_on_first_link_and_restore_broadcast(admin):
     pid = _plan(admin, "Orbat")
+    free_player_phase(admin, pid)
     from app.db import SessionLocal
     from app.models import Orbat, OrbatNode, PlanOrbat
 
@@ -104,3 +108,15 @@ def test_sync_endpoint_broadcasts_live_event(admin):
         msg = ws.receive_json()
         assert msg["type"] == "layers.changed"
         assert any(ly["name"] == "Neu" for ly in msg["layers"])
+
+
+def test_player_base_is_read_only_for_everyone(admin):
+    """Die Base der Spieler (gesperrte Spielerphase) ist schreibgeschützt, auch für den Real Admin; Inhalt kommt aus der Missionsbau-Base."""
+    pid = _plan(admin, "BaseLock")
+    base = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player" and p["locked"])
+    with admin.websocket_connect(f"/plans/{pid}/live") as ws:
+        _skip_hello(ws)
+        ws.send_json({"type": "marker.create", "cid": "b", "data": {"sidc": "1", "world_x": 1, "world_y": 1, "phase_id": base["id"]}})
+        while (m := ws.receive_json())["type"] not in ("reject", "marker.upsert"):
+            pass
+        assert m["type"] == "reject" and "Base" in m["reason"]

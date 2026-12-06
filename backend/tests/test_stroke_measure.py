@@ -3,6 +3,8 @@ import itertools
 
 import pytest
 
+from tests.conftest import free_player_phase
+
 from tests.test_plan_refs import _ws
 from tests.test_project_tools import _map, _user
 
@@ -15,6 +17,7 @@ def world(admin):
     ed, _ = _user(admin, f"sm{k}a", can_create_plans=True)
     _map(admin)
     plan = ed.post("/plans", json={"name": "Lineal", "map_id": "m1"}).json()["id"]
+    free_player_phase(admin, plan)
     return dict(ed=ed, plan=plan)
 
 

@@ -21,4 +21,4 @@ services:
     volumes:
       - ./backend:/app
     depends_on: []
-    command: ["python", "-m", "pytest", "-p", "no:logging", "-q", "-n", "auto", "--durations=8"]
+    command: ["python", "-m", "pytest", "-p", "no:logging", "-q", "-n", "auto", "--timeout=30", "--durations=8"]

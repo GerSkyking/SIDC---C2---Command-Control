@@ -3,6 +3,8 @@ import itertools
 
 import pytest
 
+from tests.conftest import free_player_phase
+
 from tests.test_live_hardening import _skip_hello
 from tests.test_project_tools import _back, _doc, _map, _user
 
@@ -77,6 +79,7 @@ def test_backlink_lifecycle(world):
     w = world
     b, pid = w["builder"], w["pid"]
     doc, plan = _setup(w)
+    free_player_phase(w["admin"], plan["id"])
     code = "{{doc:%s}}" % doc["id"]
     a = _ws_ann(b, plan["id"], text="Siehe " + code, world_x=1, world_y=2)
     res = _back(b, pid, "doc", doc["id"])
@@ -113,7 +116,7 @@ def test_rights_plan_acl_and_builder_plane(world):
     doc, plan = _setup(w)
     code = "{{doc:%s}}" % doc["id"]
     bph = next(p for p in b.get(f"/plans/{plan['id']}/phases").json() if p["plane"] == "builder")
-    pph = next(p for p in b.get(f"/plans/{plan['id']}/phases").json() if p["plane"] == "player")
+    pph = {"id": free_player_phase(w["admin"], plan["id"])}
     _db_ann(plan["id"], pph["id"], code)  # Altbestand auf der Spieler-Phase
     _ws_ann(b, plan["id"], text=code, phase_id=bph["id"])  # Missionsbau-Phase (nur Missionsbau)
     assert len(_back(b, pid, "doc", doc["id"])) == 2  # eine Zeile je Annotation

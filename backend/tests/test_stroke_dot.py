@@ -2,6 +2,8 @@
 import itertools
 
 import pytest
+
+from tests.conftest import free_player_phase
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -17,6 +19,7 @@ def world(admin):
     ed, _ = _user(admin, f"sd{k}a", can_create_plans=True)
     _map(admin)
     plan = ed.post("/plans", json={"name": "Punkte", "map_id": "m1"}).json()["id"]
+    free_player_phase(admin, plan)  # die Base der Spieler ist schreibgeschützt
     return dict(admin=admin, ed=ed, plan=plan)
 
 

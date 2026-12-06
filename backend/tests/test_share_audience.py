@@ -4,6 +4,7 @@ import itertools
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import free_player_phase
 from tests.test_plan_images import _make_map
 
 PW = "pw-1234567890"
@@ -31,7 +32,7 @@ def _world(admin):
         {"subject_type": "user", "subject_id": hu, "level": "owner"},
     ])
     assert r.status_code == 200, r.text
-    base = admin.get(f"/plans/{pid}/phases").json()[0]["id"]
+    base = free_player_phase(admin, pid)
     bid = admin.post(f"/plans/{pid}/phases", json={"name": "MB", "plane": "builder", "parent_id": base}).json()["id"]
     zid = admin.post(f"/plans/{pid}/phases", json={"name": "ZE", "plane": "zeus", "parent_id": base}).json()["id"]
     return dict(pid=pid, planner=planner, hq=hq, base=base, bid=bid, zid=zid)

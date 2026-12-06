@@ -1,3 +1,4 @@
+from tests.conftest import free_player_phase
 """Plan-Bilder: Upload (BLOB), Auslieferung, Snapshot, WS-Edit, Admin, Public."""
 import base64
 
@@ -87,7 +88,7 @@ def test_placement_multi_phase_reuse(admin):
     """Ein Bild lässt sich mehrfach (auch in mehreren Phasen) auf der Karte platzieren."""
     pid = _plan(admin)
     phases = admin.get(f"/plans/{pid}/phases").json()
-    p1 = next(p for p in phases if p["plane"] == "player")
+    p1 = {"id": free_player_phase(admin, pid)}
     p2 = admin.post(f"/plans/{pid}/phases", json={"name": "Phase 2"}).json()
     img = _upload(admin, pid, PNG).json()
 
@@ -142,7 +143,7 @@ def test_placement_multi_phase_reuse(admin):
 
 def test_public_share_phase_visibility(admin):
     pid = _plan(admin)
-    p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
+    p_player = {"id": free_player_phase(admin, pid)}
     p_other = admin.post(f"/plans/{pid}/phases", json={"name": "Verdeckt"}).json()
     hidden = _upload(admin, pid, PNG, phase_id=p_other["id"]).json()
     shown = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()
@@ -158,7 +159,7 @@ def test_public_share_phase_visibility(admin):
 def test_builder_images_hidden_from_plain_viewer(admin, client):
     pid = _plan(admin)
     phases = admin.get(f"/plans/{pid}/phases").json()
-    player_ph = next(p for p in phases if p["plane"] == "player")
+    player_ph = {"id": free_player_phase(admin, pid)}
     # Zwischenphase 1.1 ist verborgen (anders als die für alle sichtbare Base-Spiegelphase)
     builder_ph = admin.post(
         f"/plans/{pid}/phases", json={"name": "1.1", "plane": "builder", "parent_id": player_ph["id"]}
@@ -185,7 +186,7 @@ def test_public_live_respects_share_scope(admin, client):
     """Live-Updates außerhalb der Share-Phasen erreichen den öffentlichen Socket nicht;
     `author` wird entfernt."""
     pid = _plan(admin)
-    p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
+    p_player = {"id": free_player_phase(admin, pid)}
     p_other = admin.post(f"/plans/{pid}/phases", json={"name": "Verdeckt"}).json()
     tok = admin.post(f"/plans/{pid}/shares", json={"phase_ids": [p_player["id"]]}).json()["token"]
 
@@ -202,7 +203,7 @@ def test_public_live_respects_share_scope(admin, client):
 def test_public_edit_link_persists_placement_move(admin, client):
     """Bearbeiten-Link: Bild platzieren und verschieben wird gespeichert (Snapshot nach Neuladen)."""
     pid = _plan(admin)
-    p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
+    p_player = {"id": free_player_phase(admin, pid)}
     img = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()
     tok = admin.post(f"/plans/{pid}/shares", json={"can_edit": True}).json()["token"]
 
@@ -226,7 +227,7 @@ def test_public_edit_link_persists_placement_move(admin, client):
 def test_guest_authorship_everywhere(admin, client):
     """Gast legt Bild-Platzierung und Linie über den Link an: Name „… (Gast)“ in Plan- und Link-Ansicht."""
     pid = _plan(admin)
-    p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
+    p_player = {"id": free_player_phase(admin, pid)}
     img = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()  # vom Admin hochgeladen
     tok = admin.post(f"/plans/{pid}/shares", json={"can_edit": True}).json()["token"]
     with client.websocket_connect(f"/public/plans/{tok}/live?name=Dirk") as pub:

@@ -285,7 +285,7 @@ export function initToolbar(ctx: PlanCtx): void {
   // statt erst beim Klick eine Fehlermeldung zu zeigen. Der Server setzt dieselbe Regel durch.
   const EDIT_SEL = '[data-mode]:not([data-mode="move"]):not([data-mode="measure"]), #tool-marker, #tool-ref';
   const syncPlaneLock = () => {
-    const blocked = !ctx.model.canEditPlane(ctx.model.phasePlane(ctx.currentPhaseId));
+    const blocked = !ctx.model.currentPhaseWritable();
     root.querySelectorAll<HTMLButtonElement>(EDIT_SEL).forEach((b) => {
       b.classList.toggle("plane-locked", blocked);
       if (blocked) {

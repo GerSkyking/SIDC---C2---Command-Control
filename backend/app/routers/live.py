@@ -94,6 +94,7 @@ def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, Plan, str, dict,
 _BUILDER_PHASES: dict[str, set[str]] = {}
 _KNOWN_PHASES: dict[str, set[str]] = {}  # alle bekannten Phasen-IDs (Spieler + Builder) je Plan
 _RELEASED_BUILDER_PHASES: dict[str, set[str]] = {}
+_LOCKED_PLAYER: dict[str, set[str]] = {}  # gesperrte Spielerphasen (Base): für alle schreibgeschützt
 _ZEUS_PHASES: dict[str, set[str]] = {}  # Phasen des Typs „zeus“ je Plan
 
 
@@ -114,6 +115,7 @@ def _refresh_builder_phases(plan_id: str) -> set[str]:
                 )
             )
         )
+        _LOCKED_PLAYER[plan_id] = locked_ids
         # 1:1 gepaarte "Spiegel"-Phase (sub_ordering 0) einer gesperrten Spieler-
         # Phase — für alle sichtbar. Echte Zwischenphasen (sub_ordering >= 1)
         # bleiben builder-only, auch unter derselben Spieler-Phase.
@@ -457,6 +459,10 @@ async def _handle(
         await _prime_phases(plan_id, [x for x in want if x])
         for x in want:
             plane = _phase_plane(plan_id, x)
+            if plane == "player" and x and x in _LOCKED_PLAYER.get(plan_id, ()):
+                # Base: der Inhalt kommt aus der Missionsbau-Base (Planung), die Spieler-Base ist für alle schreibgeschützt
+                await _reject(ws, msg.get("cid"), "Keine Berechtigung: Base-Phase der Spieler ist schreibgeschützt")
+                return
             if (plane == "player" and not perm.get("player_edit")) or (plane == "zeus" and not perm.get("zeus_edit")):
                 await _reject(ws, msg.get("cid"), f"Keine Berechtigung: {'Zeusebene' if plane == 'zeus' else 'Spielerebene'}")
                 return
@@ -666,12 +672,12 @@ def _check_phase(db, plan_id: str, pid: str | None) -> str | None:
 
 
 def _need_phase(db, plan_id: str, pid: str | None) -> str | None:
-    """Jedes Element gehört zu einer Phase: ohne Angabe die erste Spieler-Phase (Base)."""
+    """Jedes Element gehört zu einer Phase: ohne Angabe die erste beschreibbare Spieler-Phase (die gesperrte Base nur,
+    wenn es keine andere gibt)."""
     if pid:
         return _check_phase(db, plan_id, pid)
-    return db.scalar(
-        select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "player").order_by(Phase.ordering).limit(1)
-    )
+    q = select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "player").order_by(Phase.ordering)
+    return db.scalar(q.where(Phase.locked.is_(False)).limit(1)) or db.scalar(q.limit(1))
 
 
 def _clean_ids(v) -> list[str]:
