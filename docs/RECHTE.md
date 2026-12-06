@@ -70,6 +70,8 @@ Je Rolle (= Systemgruppe) eine Einstellung (kommagetrennt, leer = von Hand pfleg
 `OIDC_ADMIN_GROUPS`, `OIDC_CREATE_PLANS_GROUPS`, `OIDC_TECHNICIAN_GROUPS`, `OIDC_MANAGE_MAPS_GROUPS`. Gesetzte Rollen werden bei
 jedem Login genau nach den Gruppen gesetzt und im Admin-Bereich gesperrt.
 
+**Abdeckung der Standardgruppen:** Alle sieben Systemgruppen sind anbindbar – Spieler, HQ, Missionsbau, Zeus, Missionsplanung, Techniker über je eine Einstellung, Admin über `OIDC_ADMIN_GROUPS`. Die Rechte selbst stammen aus der Systemgruppe (nicht aus dem Token); ändern sich Standardrechte (z. B. Spieler nur lesen, Zeus mit Projekten/ORBAT), gilt das ohne weitere OIDC-Einstellung. Ein Test (`test_oidc_maps_every_default_group_to_its_rights`) meldet je Gruppe eine Person per OIDC an und prüft die Rechte. `docker-compose.example.yml` reicht alle Variablen an den Container durch (`OIDC_PLAYER_GROUPS`, `OIDC_HQ_GROUPS`, `OIDC_BUILDER_VIEWER_GROUPS` fehlten dort bisher).
+
 ## 6. Frontend
 
 `api.can(me, perm)` und `Me.permissions`; im Plan `ctx.can` (view/edit je Phasentyp, `createPlayerPhase`), beim Öffnen vom Server

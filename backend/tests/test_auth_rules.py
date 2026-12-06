@@ -662,3 +662,24 @@ def test_auth_r_012_abmelden_beendet_nur_die_sitzung_im_tool(oidc):
         assert r.status_code == 200 and r.json() == {"ok": True} and "location" not in r.headers
         assert a.get("/auth/me").status_code == 401
         assert b.get("/auth/me").status_code == 200
+
+
+def test_oidc_maps_every_default_group_to_its_rights(cfg, oidc):
+    """Jede Standardgruppe (Spieler, HQ, Missionsbau, Zeus, Missionsplanung, Techniker) ist per OIDC-Gruppe anbindbar und
+    bekommt genau ihre Rechte; der Abgleich geschieht über die Mitgliedschaft in der Systemgruppe."""
+    cfg(oidc_player_groups="g-spieler", oidc_hq_groups="g-hq", oidc_builder_viewer_groups="g-mbau",
+        oidc_zeus_groups="g-zeus", oidc_mission_builder_groups="g-mplan", oidc_technician_groups="g-tech")
+    want = {
+        "g-spieler": ({"player_phase.view"}, {"player_phase.edit", "projects.access"}),
+        "g-hq": ({"player_phase.edit", "player_phase.create", "orbat.access"}, {"projects.access"}),
+        "g-mbau": ({"builder_phase.edit"}, {"projects.access"}),
+        "g-zeus": ({"zeus_phase.edit", "projects.access", "orbat.access"}, {"builder_phase.edit"}),
+        "g-mplan": ({"builder_phase.edit", "projects.access", "orbat.access", "zeus_phase.edit"}, {"player_phase.create"}),
+        "g-tech": ({"admin.storage", "plans.manage_all"}, {"projects.access"}),
+    }
+    for group, (has, lacks) in want.items():
+        with TestClient(app) as c:
+            oidc.callback(c, sub=uuid.uuid4().hex, preferred_username=_name(group), groups=[group])
+            perms = set(c.get("/auth/me").json()["permissions"])
+            assert has <= perms, (group, has - perms)
+            assert not (lacks & perms), (group, lacks & perms)
