@@ -338,7 +338,11 @@ export function initTimeline(ctx: PlanCtx): void {
       .filter((p) => p.plane === lowerPlane && !isNotesPhase(p))
       .map((p) => p.id);
     const rowP = assignRows(players, spans);
-    const rowB = assignRows(builders, spans);
+    // Spuren: Spieler, Missionsbau, Zeus (Zeus unter Missionsbau, damit die Zuordnung sichtbar bleibt)
+    const builderIds = phases.filter((p) => p.plane === "builder" && !isNotesPhase(p)).map((p) => p.id);
+    const zeusIds = phases.filter((p) => p.plane === "zeus").map((p) => p.id);
+    const rowB = assignRows(builderIds, spans);
+    const rowZ = assignRows(zeusIds, spans);
     const maxRow = (m: Map<string, number>) => Math.max(0, ...[...m.values()].map((r) => r + 1));
     // Mindesthöhe = Höhe mit einer Balkenreihe, damit eine leere Spur (z. B. Zeus ohne freigegebene Phasen) nicht springt
     const laneH = (n: number) => Math.max(32, n * 26 + 6);
@@ -437,23 +441,31 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     const zoomInHint = t("tl.zoomIn");
     const playerHeight = laneH(maxRow(rowP));
     const builderHeight = laneH(maxRow(rowB));
-    const lowerLayer = lowerPlane;
-    const showLowerLane = lowerPlane === "zeus" ? ctx.can.viewZeus : ctx.can.viewBuilder;
-    const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number) =>
-      `<span class="tl-layer-label tl-layer-${position}" data-layer="${layer}" style="height:${height}px" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
+    const zeusHeight = laneH(maxRow(rowZ));
+    const showBuilderLane = ctx.can.viewBuilder;
+    const showZeusLane = ctx.can.viewZeus;
+    // Beschriftungen von unten gestapelt: Zeus ganz unten, Missionsbau darüber (Spuren grenzen mit 1 px Abstand aneinander)
+    const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number, bottom = 0) =>
+      `<span class="tl-layer-label tl-layer-${position}" data-layer="${layer}" style="height:${height}px;${position === "lower" ? `bottom:${bottom}px` : ""}" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
     timelineEl.innerHTML =
       `<div class="tl">` +
       laneLabel("player", "upper", playerHeight) +
-      (showLowerLane ? laneLabel(lowerLayer, "lower", builderHeight) : "") +
+      (showBuilderLane ? laneLabel("builder", "lower", builderHeight, showZeusLane ? zeusHeight + 1 : 0) : "") +
+      (showZeusLane ? laneLabel("zeus", "lower", zeusHeight) : "") +
       `<div class="tl-scroll" tabindex="0" role="region" aria-label="${t("rb.g.timeline")}"><div class="tl-canvas" style="width:${W}px">` +
       `<div class="tl-grid" aria-hidden="true">${gridLines.join("")}</div>` +
       `<div class="tl-lane tl-player" data-layer="player" style="height:${playerHeight}px">` +
       players.map((id) => bar(id, "player", rowP.get(id) ?? 0)).join("") +
       `</div>` +
       `<div class="tl-ruler">${ticks.join("")}</div>` +
-      (showLowerLane
-        ? `<div class="tl-lane tl-builder" data-layer="${lowerLayer}" style="height:${builderHeight}px">` +
-          builders.map((id) => bar(id, lowerPlane, rowB.get(id) ?? 0)).join("") +
+      (showBuilderLane
+        ? `<div class="tl-lane tl-builder" data-layer="builder" style="height:${builderHeight}px">` +
+          builderIds.map((id) => bar(id, "builder", rowB.get(id) ?? 0)).join("") +
+          `</div>`
+        : "") +
+      (showZeusLane
+        ? `<div class="tl-lane tl-builder tl-zeus" data-layer="zeus" style="height:${zeusHeight}px;margin-top:1px">` +
+          zeusIds.map((id) => bar(id, "zeus", rowZ.get(id) ?? 0)).join("") +
           `</div>`
         : "") +
       `</div></div>` +
@@ -462,8 +474,11 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       `<button type="button" id="tl-zin" title="${zoomInHint}" aria-label="${zoomInHint}">${icon("zoomIn", 14)}</button></div>` +
       (canEdit && ctx.can.createPlayerPhase ? `<button id="player-add" class="tl-subadd" title="${t("phase.add")}" aria-label="${t("phase.add")}">+</button>` : "") +
       `</div>` +
-      (canEdit && canEditPlane(lowerPlane) && showLowerLane
-        ? `<button id="sub-add" class="tl-subadd" title="${t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd")}" aria-label="${t(lowerPlane === "zeus" ? "tip.tl.zeusAdd" : "tip.tl.subAdd")}">+</button>`
+      (canEdit && canEditPlane("builder") && showBuilderLane
+        ? `<button id="sub-add" class="tl-subadd" style="bottom:${(showZeusLane ? zeusHeight + 1 : 0) + 6}px" title="${t("tip.tl.subAdd")}" aria-label="${t("tip.tl.subAdd")}">+</button>`
+        : "") +
+      (canEdit && canEditPlane("zeus") && showZeusLane
+        ? `<button id="zeus-add" class="tl-subadd" title="${t("tip.tl.zeusAdd")}" aria-label="${t("tip.tl.zeusAdd")}" style="position:absolute;right:6px;bottom:6px;z-index:3">+</button>`
         : "") +
       `</div>`;
 
@@ -528,7 +543,14 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     const pickPhase = (id: string): void => {
       const p = phases.find((x) => x.id === id);
       if (!p) return;
-      if (ctx.can.viewBuilder && ctx.actAs !== "zeus") {
+      if (p.plane === "zeus" && ctx.can.viewZeus) {
+        ctx.actAs = "zeus";
+        try {
+          localStorage.setItem(`sidc_actas_${planId}`, ctx.actAs);
+        } catch {
+          /* ignore */
+        }
+      } else if (ctx.can.viewBuilder && (ctx.actAs !== "zeus" || p.plane === "builder")) {
         const want = p.plane === "builder" ? "builder" : "player";
         if (ctx.actAs !== want) {
           ctx.actAs = want;
@@ -618,7 +640,8 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       void (addTarget === "lower" ? (lowerPlane === "zeus" ? addZeusPhase(apid) : addSubPhase(apid)) : addPlayerPhase()));
     root.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
     timelineEl.querySelector("#player-add")?.addEventListener("click", () => void addPlayerPhase());
-    timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void (lowerPlane === "zeus" ? addZeusPhase(apid) : addSubPhase(apid)));
+    timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void addSubPhase(apid));
+    timelineEl.querySelector("#zeus-add")?.addEventListener("click", () => void addZeusPhase(apid));
 
     const bindOpacity = (id: string, key: "outOpacity" | "crossOpacity", storageKey: string) => {
       const slider = root.querySelector<HTMLInputElement>(`#${id}`);
