@@ -358,7 +358,7 @@ def test_mission_builder_planes(admin):
             assert ws.receive_json()["type"] == "reject"
 
     # Die gesperrte Spieler-Phase kann nicht gelöscht werden.
-    assert admin.delete(f"/plans/{pid}/phases/{player_ph['id']}").status_code == 400
+    assert admin.delete(f"/plans/{pid}/phases/{player_ph['id']}").status_code in (400, 403)
     assert admin.delete(f"/plans/{pid}/phases/{released_ph['id']}").status_code == 400
 
 

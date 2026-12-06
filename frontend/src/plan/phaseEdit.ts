@@ -13,7 +13,7 @@ export function openPhaseEdit(ctx: PlanCtx, phaseId: string): void {
   const ph = phases.find((p) => p.id === phaseId);
   if (!ph || !canEdit || ctx.model.isNotesPhase(ph)) return;
   const isBuilder = ph.plane === "builder";
-  if (!ctx.model.canEditPhase(ph.plane ?? "player")) return; // Rolle des Phasentyps (Server prüft zusätzlich)
+  if (!ctx.model.canEditPhase(ph.plane ?? "player") || ctx.model.isPlayerBase(ph.id)) return; // Rolle des Phasentyps (Server prüft zusätzlich)
 
   const sp = ctx.ui.computeSpans().get(ph.id);
   const fixed = !!(ph.start_at || ph.end_at);

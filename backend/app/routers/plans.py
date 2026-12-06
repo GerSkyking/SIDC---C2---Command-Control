@@ -871,6 +871,9 @@ def _ensure_builder_pairs(db: Session, plan_id: str) -> None:
 def _require_phase_edit(db: Session, user, plan: Plan, p: Phase) -> None:
     """Phase ändern/löschen: Rolle des Phasentyps (zusätzlich zur Plan-ACL, die der Dependency-Gate prüft)."""
     plane = p.plane or "player"
+    if plane == "player" and p.locked:
+        # Base: Name und Zeit kommen von der Missionsbau-Base (Planung), die Spieler-Base ändert niemand
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Die Base der Spieler folgt der Missionsbau-Base")
     if plane == "builder":
         ok = effective_mission_builder(db, user, plan.project_id)  # wie bisher: Missionsplanung (auch Projekt-Planer)
     else:

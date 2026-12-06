@@ -353,6 +353,7 @@ export function createModel(ctx: PlanCtx) {
     canEditPlane,
     canEditPhase,
     currentPhaseWritable,
+    isPlayerBase,
     zeusChildren,
     planeBlocked,
     activePlayerId,

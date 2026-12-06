@@ -85,7 +85,9 @@ export function initTimeline(ctx: PlanCtx): void {
       .sort((a, b) => a.ordering - b.ordering);
     let cursor = H;
     for (const p of players) {
-      const sp = mk(p, cursor);
+      // Base der Spieler = Vorlage der Missionsbau-Base (Planung): gleiche Zeit, nicht eigenständig verschiebbar
+      const tpl = p.locked ? phases.find((b) => b.plane === "builder" && b.parent_id === p.id && (b.sub_ordering ?? 0) === 0) : undefined;
+      const sp = mk(tpl ?? p, cursor);
       out.set(p.id, sp);
       cursor = sp.e;
     }
@@ -350,7 +352,7 @@ export function initTimeline(ctx: PlanCtx): void {
       gridLines.push(`<div class="tl-gridline" style="left:${xOf(t)}px"></div>`);
     }
     const bar = (id: string, plane: "player" | "builder" | "zeus", row: number): string => {
-      const editable = canEdit && canEditPhase(plane);
+      const editable = canEdit && canEditPhase(plane) && !ctx.model.isPlayerBase(id);
       const sp = spans.get(id)!;
       const p = phases.find((x) => x.id === id)!;
       const explicit = !!(p.start_at || p.end_at);
@@ -554,7 +556,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
       const id = el.dataset.pick!;
       const startDrag = (ev: MouseEvent, edge: "" | "l" | "r") => {
         if (ev.button !== 0) return;
-        if (!canEdit || !canEditPhase((el.dataset.plane ?? "player") as "player" | "builder" | "zeus") || isNotesPhase(phases.find((x) => x.id === id))) {
+        if (!canEdit || !canEditPhase((el.dataset.plane ?? "player") as "player" | "builder" | "zeus") || ctx.model.isPlayerBase(id) || isNotesPhase(phases.find((x) => x.id === id))) {
           if (!edge) clickPhase(id, ev);
           return;
         }
