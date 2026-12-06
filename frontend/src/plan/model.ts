@@ -297,7 +297,7 @@ export function createModel(ctx: PlanCtx) {
       // Mit Missionsbau-Recht: in der Spieler-Ansicht zeigt der Regler „Transparenz Spieler ↔ Missionsbau“, was aus
       // Missionsbau-Phasen für Spieler freigegeben ist (die Base bleibt immer voll, sie ist bei allen gleich)
       const isBase = !!phases.find((x) => x.id === phaseId)?.locked;
-      return view === "player" && ctx.can.viewBuilder && !isBase ? "crossOpacity" : 1;
+      return view === "player" && !isBase ? "crossOpacity" : 1;
     }
     // Feste Ebene „Karten-Notizen“: ohne Phasen-Abdunklung, solange sie in der aktuellen Ansicht überhaupt sichtbar ist
     if (isNotesPhase(phases.find((x) => x.id === phaseId))) return view === "builder" ? 1 : 0;

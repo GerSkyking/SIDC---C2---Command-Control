@@ -330,7 +330,9 @@ export function initTimeline(ctx: PlanCtx): void {
     const xOf = (t: number) => ((t - dom0) / 60000) * tlPxPerMin;
     const W = Math.max(200, xOf(dom1));
 
-    const players = phases.filter((p) => (p.plane ?? "player") === "player").map((p) => p.id);
+    const playersAll = phases.filter((p) => (p.plane ?? "player") === "player").map((p) => p.id);
+    // Die Base der Spieler zeigt nur die M-Planungs-Spur (gleiche Zeit/gleicher Inhalt) – in der Spieler-Spur wäre sie doppelt
+    const players = playersAll.filter((id) => !phases.find((x) => x.id === id)?.locked);
     // Missionsbau-Notizen sind ein Layer, keine Phase: nicht im Zeitstrahl
     // Untere Spur: Missionsbauphasen (Ansicht Missionsbau/Spieler) bzw. Zeusphasen (Ansicht Zeus)
     const lowerPlane: "builder" | "zeus" = ctx.actAs === "zeus" ? "zeus" : "builder";
@@ -366,7 +368,7 @@ export function initTimeline(ctx: PlanCtx): void {
       const dur = Math.round((sp.e - sp.s) / 60000);
       const durTxt = dur >= 1440 ? `${(dur / 1440).toFixed(1)} d` : dur >= 60 ? `${(dur / 60).toFixed(dur % 60 ? 1 : 0)} h` : `${dur} min`;
       return (
-        `<div class="tl-bar ${id === ctx.currentPhaseId ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
+        `<div class="tl-bar ${id === ctx.currentPhaseId || (p.plane === "builder" && p.locked && p.parent_id === ctx.currentPhaseId) ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
         `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
         `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
 ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
@@ -389,7 +391,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     // Phasen-Auswahl im Start-Band, auf dem Handy statt des Zeitstrahls.
     // Nur die Phasen der gewählten Ebene: Spieler = obere Spur, Missionsbau = untere Spur, Zeus = beides (freigegeben).
     // Die Ebene wählt die Spur, die Auswahl den Abschnitt darin. Die aktuelle Phase bleibt immer wählbar.
-    const laneIds = ctx.actAs === "player" ? players : builders;
+    const laneIds = ctx.actAs === "player" ? playersAll : builders;
     const selIds = laneIds.includes(ctx.currentPhaseId) || !phases.some((x) => x.id === ctx.currentPhaseId) ? laneIds : [ctx.currentPhaseId, ...laneIds];
     const phaseSel =
       `<select class="tl-phasesel" title="${t("phase.heading")}" aria-label="${t("phase.heading")}">` +
@@ -433,7 +435,7 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     slot("rb-opacity",
       `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
       `<span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></span></label>` +
-      (ctx.can.viewBuilder || ctx.can.viewZeus
+      (ctx.can.viewBuilder || ctx.can.viewZeus || builderIds.length > 0
         ? `<label class="rb-slider" title="${t("mb.crossOpacityHint")}"><span>${t("mb.crossOpacity")}</span>` +
           `<span class="rb-slider-row"><input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></span></label>`
         : ""));
@@ -442,7 +444,8 @@ ${t("tip.tl.bar")}${editable && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}"
     const playerHeight = laneH(maxRow(rowP));
     const builderHeight = laneH(maxRow(rowB));
     const zeusHeight = laneH(maxRow(rowZ));
-    const showBuilderLane = ctx.can.viewBuilder;
+    // Spieler/HQ sehen hier die Base und die für sie freigegebenen Phasen (der Server liefert nur diese)
+    const showBuilderLane = ctx.can.viewBuilder || builderIds.length > 0;
     const showZeusLane = ctx.can.viewZeus;
     // Beschriftungen von unten gestapelt: Zeus ganz unten, Missionsbau darüber (Spuren grenzen mit 1 px Abstand aneinander)
     const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number, bottom = 0) =>

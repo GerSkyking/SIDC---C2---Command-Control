@@ -125,6 +125,7 @@ Klonen, Als Favorit speichern.
   (Start) übernimmt den Inhalt der aktiven Phase in eine andere (auch eines anderen Plans) – Quelle muss sichtbar, Ziel bearbeitbar
   sein, die Base der Spieler ist nie Ziel.
   Die erste Phase **Base** ist gesperrt: die Base der Spieler zeigt Zeit und Inhalt der M-Planungs-Base und lässt sich nicht ändern.
+  Im Zeitstrahl steht die Base nur in der Spur **M-Planung**; Spieler und HQ sehen dort die Base und die für sie freigegebenen Phasen (Regler *Transparenz Spieler ↔ M-Planung*, die Base bleibt voll sichtbar).
   Die Ebene **Spieler / M-Planung / Zeus** wählst du im Band *Ebene*; Planung und Missionsbau starten in M-Planung.
 - **Zeigen** (`A`) geht immer, in jeder Phase und Ebene, auch bei Nur-Lese-Zugriff.
 - Neue Elemente landen in der **aktiven Phase**. Im Bearbeiten-Fenster lässt sich die Phase ändern; über *Weitere Phasen*
