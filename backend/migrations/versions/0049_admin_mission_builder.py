@@ -17,7 +17,10 @@ depends_on = None
 
 def upgrade() -> None:
     # Verhalten für bestehende Admins bleibt gleich; neue Admins bekommen es nicht mehr automatisch.
-    op.execute(sa.text("UPDATE users SET is_mission_builder = :t WHERE role = 'admin'").bindparams(t=True))
+    # Auf frischen Datenbanken (Baseline aus den Modellen) gibt es die alten Spalten nicht.
+    cols = {c["name"] for c in sa.inspect(op.get_bind()).get_columns("users")}
+    if "role" in cols and "is_mission_builder" in cols:
+        op.execute(sa.text("UPDATE users SET is_mission_builder = :t WHERE role = 'admin'").bindparams(t=True))
 
 
 def downgrade() -> None:

@@ -1,0 +1,218 @@
+"""Rechtesystem v2: Rollen, Freigabe pro Rolle, Ebenen, Phasen, Vererbung, Links, Archiv."""
+import itertools
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from conftest import anon_get, anon_socket
+
+PW = "pw-1234567890"
+SIDC = "100310000011010000000000000000"
+_n = itertools.count(1)
+
+
+def _map(admin, map_id="rv"):
+    admin.post("/api/maps", json={"id": map_id, "name": map_id, "url": "http://x.invalid/a.zip"})
+    from app.db import SessionLocal
+    from app.models import Map, now
+
+    with SessionLocal() as db:
+        m = db.get(Map, map_id)
+        m.status, m.imported_at = "ready", now()
+        db.commit()
+    return map_id
+
+
+def _user(admin, *roles):
+    name = f"v2{next(_n)}x"
+    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "roles": list(roles)})
+    assert r.status_code == 201, r.text
+    c = TestClient(app)
+    assert c.post("/auth/login", json={"username": name, "password": PW}).status_code == 200
+    return c, r.json()["id"]
+
+
+def _plan(admin, name="R", **kw):
+    r = admin.post("/plans", json={"name": name, "map_id": _map(admin), **kw})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _release(admin, pid, *roles):
+    r = admin.put(f"/plans/{pid}/release", json={"released": list(roles)})
+    assert r.status_code == 200, r.text
+
+
+def _phase(admin, pid, plane):
+    return next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == plane)
+
+
+def _send(client, pid, msg, want=None):
+    """Eine Nachricht senden und die Antwort (Upsert/Delete oder Ablehnung) zurückgeben."""
+    with client.websocket_connect(f"/plans/{pid}/live") as ws:
+        ws.send_json(msg)
+        kind = msg["type"].split(".")[0]
+        while True:
+            m = ws.receive_json()
+            if m["type"] == "reject" or m["type"].startswith(kind + "."):
+                return m
+
+
+def _marker(client, pid, phase_id, x=1.0):
+    return _send(client, pid, {"type": "marker.create", "cid": "c", "data": {
+        "sidc": SIDC, "world_x": x, "world_y": 2.0, "phase_id": phase_id}})
+
+
+def _xs(client, pid):
+    return sorted(m["world_x"] for m in client.get(f"/plans/{pid}/snapshot").json()["markers"])
+
+
+def test_role_grant_rules(admin):
+    planner, _ = _user(admin, "planner")
+    plain, uid = _user(admin)
+    other_admin, aid = _user(admin, "admin")
+    me = plain.get("/auth/me").json()
+    assert me["roles"] == ["player"] and me["can_create_plans"] is False and me["grantable_roles"] == []
+    assert planner.get("/auth/me").json()["grantable_roles"] == ["hq"]
+    assert planner.patch(f"/api/admin/users/{uid}", json={"roles": ["hq"]}).status_code == 200
+    planner.patch(f"/api/admin/users/{uid}", json={"roles": ["hq", "zeus"]})
+    assert "zeus" not in plain.get("/auth/me").json()["roles"]  # Planer vergibt nur HQ
+    assert other_admin.patch(f"/api/admin/users/{uid}", json={"roles": ["hq", "admin"]}).status_code == 403
+    assert other_admin.patch(f"/api/admin/users/{uid}", json={"roles": ["zeus_lead"]}).status_code == 200
+    roles = plain.get("/auth/me").json()["roles"]
+    assert {"zeus", "zeus_lead"} <= set(roles) and "admin" not in roles  # Admin nur durch Local-Admin
+    assert plain.patch(f"/api/admin/users/{aid}", json={"roles": []}).status_code == 403
+
+
+def test_release_per_role_and_layers(admin):
+    pid = _plan(admin)
+    ph = {p: _phase(admin, pid, p)["id"] for p in ("player", "mb", "zeus", "planning")}
+    for i, key in enumerate(("player", "mb", "zeus", "planning")):
+        assert _marker(admin, pid, ph[key], i + 1)["type"] == "marker.upsert"
+
+    player, _ = _user(admin)
+    hq, _ = _user(admin, "hq")
+    mb, _ = _user(admin, "mb")
+    zeus, _ = _user(admin, "zeus")
+    for c in (player, hq, mb, zeus):
+        assert c.get(f"/plans/{pid}/snapshot").status_code == 403
+
+    _release(admin, pid, "player")
+    assert _xs(player, pid) == [1] and _xs(hq, pid) == [1] and _xs(mb, pid) == [1]
+    assert _marker(player, pid, ph["player"], 9)["type"] == "reject"
+    assert _marker(hq, pid, ph["player"], 5)["type"] == "marker.upsert"
+    assert _marker(mb, pid, ph["mb"], 9)["type"] == "reject"  # Plan nicht für Missionsbau freigegeben
+
+    _release(admin, pid, "player", "mb", "zeus")
+    assert _xs(player, pid) == [1, 5]
+    assert _xs(mb, pid) == [1, 2, 5]
+    assert _xs(zeus, pid) == [1, 2, 3, 5]
+    assert _xs(admin, pid) == [1, 2, 3, 4, 5]
+    assert _marker(mb, pid, ph["mb"], 6)["type"] == "marker.upsert"
+    assert _marker(mb, pid, ph["player"], 9)["type"] == "reject"
+    assert _marker(zeus, pid, ph["mb"], 9)["type"] == "reject"
+    assert _marker(zeus, pid, ph["zeus"], 7)["type"] == "marker.upsert"
+
+
+def test_phase_rights_times_and_trash(admin):
+    pid = _plan(admin)
+    hq, _ = _user(admin, "hq")
+    lead, _ = _user(admin, "mb_lead")
+    mb, _ = _user(admin, "mb")
+    _release(admin, pid, "player", "mb")
+    first = _phase(admin, pid, "player")
+
+    r = hq.post(f"/plans/{pid}/phases", json={"name": "HQ 2"})
+    assert r.status_code == 201 and r.json()["plane"] == "player" and r.json()["start_at"] == first["end_at"]
+    assert hq.post(f"/plans/{pid}/phases", json={"name": "x", "plane": "mb"}).status_code == 403
+    assert mb.post(f"/plans/{pid}/phases", json={"name": "x", "plane": "mb"}).status_code == 403
+    assert lead.post(f"/plans/{pid}/phases", json={"name": "B2", "plane": "mb"}).status_code == 201
+    short = hq.post(f"/plans/{pid}/phases", json={
+        "name": "kurz", "start_at": "2026-01-02T10:00:00Z", "end_at": "2026-01-02T10:01:00Z"}).json()
+    assert short["end_at"].startswith("2026-01-02T10:05")  # mindestens 5 Minuten
+
+    assert _marker(hq, pid, short["id"], 3)["type"] == "marker.upsert"
+    assert hq.delete(f"/plans/{pid}/phases/{short['id']}").status_code == 200
+    assert _xs(admin, pid) == []
+    assert hq.delete(f"/plans/{pid}/phases/{short['id']}/purge").status_code == 403
+    assert hq.post(f"/plans/{pid}/phases/{short['id']}/restore").status_code == 200
+    assert _xs(admin, pid) == [3]
+
+
+def test_inheritance(admin):
+    source = _plan(admin, "Missionsplanung")
+    target = _plan(admin, "Mission 1")
+    planning = _phase(admin, source, "planning")["id"]
+    assert _marker(admin, source, planning, 11)["type"] == "marker.upsert"
+    hq, _ = _user(admin, "hq")
+    player, _ = _user(admin)
+    _release(admin, target, "player")
+
+    cands = admin.get(f"/plans/{target}/inherit/candidates")
+    assert cands.status_code == 200
+    assert hq.post(f"/plans/{target}/inherit", json={"phase_ids": [planning]}).status_code == 403
+    r = admin.post(f"/plans/{target}/inherit", json={"phase_ids": [planning]})
+    assert r.status_code == 201, r.text
+
+    snap = player.get(f"/plans/{target}/snapshot").json()
+    assert [(m["world_x"], m["inherited"]) for m in snap["markers"]] == [(11, "global")]
+    assert player.get(f"/plans/{source}/snapshot").status_code == 403  # Quelle bleibt unsichtbar
+    mid = snap["markers"][0]["id"]
+    assert _send(hq, target, {"type": "marker.move", "id": mid, "world_x": 1, "world_y": 1})["type"] == "reject"
+    moved = _send(admin, target, {"type": "marker.move", "id": mid, "world_x": 12, "world_y": 1})
+    assert moved["type"] == "marker.upsert"
+    assert _xs(admin, source) == [12]  # Änderung landet im Ursprung
+    assert admin.get(f"/plans/{target}/inherit/affected/{planning}").json()["count"] >= 1
+
+    # Ursprung endgültig weg -> Erbe behält eine feste Kopie
+    admin.delete(f"/plans/{source}")
+    assert _xs(player, target) == [12]
+    assert admin.delete(f"/plans/{source}/purge").status_code == 200
+    assert _xs(player, target) == [12]
+
+
+def test_links(admin, client):
+    pid = _plan(admin)
+    hq, hq_id = _user(admin, "hq")
+    player, _ = _user(admin)
+    mb, _ = _user(admin, "mb")
+    ph = _phase(admin, pid, "player")["id"]
+    _marker(admin, pid, ph, 1)
+    _marker(admin, pid, _phase(admin, pid, "mb")["id"], 2)
+
+    _release(admin, pid, "player")
+    assert player.post(f"/plans/{pid}/shares", json={}).status_code == 403
+    assert mb.post(f"/plans/{pid}/shares", json={}).status_code == 403
+    assert hq.post(f"/plans/{pid}/shares", json={"layers": ["mb"], "all_phases": True}).status_code == 400
+    r = hq.post(f"/plans/{pid}/shares", json={"layers": ["player"], "all_phases": True, "can_write": True})
+    assert r.status_code == 201, r.text
+    tok = r.json()["token"]
+    assert r.json()["state"] == "active" and r.json()["expires_at"]
+    assert [s["token"] for s in hq.get("/shares/mine").json()] == [tok]
+
+    anon = TestClient(app)
+    data = anon.get(f"/public/plans/{tok}").json()
+    assert [m["world_x"] for m in data["markers"]] == [1] and data["readonly"] is False
+
+    _release(admin, pid)  # Freigabe weg -> Link ruht und sagt warum
+    gone = anon.get(f"/public/plans/{tok}")
+    assert gone.status_code >= 400 and gone.json()["detail"]["state"] == "unreleased"
+    _release(admin, pid, "player")
+    assert anon.get(f"/public/plans/{tok}").status_code == 200
+
+    admin.patch(f"/api/admin/users/{hq_id}", json={"roles": []})  # Ersteller verliert die Rolle
+    assert anon.get(f"/public/plans/{tok}").json()["detail"]["state"] == "no_access"
+
+
+def test_archive(admin):
+    pid = _plan(admin)
+    hq, _ = _user(admin, "hq")
+    _release(admin, pid, "player")
+    assert hq.post(f"/plans/{pid}/archive").status_code == 403
+    assert admin.post(f"/plans/{pid}/archive").status_code == 200
+    assert hq.get(f"/plans/{pid}/snapshot").status_code == 403
+    assert pid in [p["id"] for p in admin.get("/plans", params={"archived": True}).json()]
+    assert pid not in [p["id"] for p in admin.get("/plans").json()]
+    assert _marker(admin, pid, _phase(admin, pid, "player")["id"])["type"] == "reject"
+    assert admin.post(f"/plans/{pid}/unarchive", json={"relink": False}).status_code == 200
+    assert hq.get(f"/plans/{pid}/snapshot").status_code == 200

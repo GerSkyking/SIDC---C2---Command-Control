@@ -33,10 +33,15 @@ def upgrade() -> None:
     bind = op.get_bind()
     exists = bind.execute(sa.text("SELECT id FROM groups WHERE name = :n"), {"n": PUBLIC_GROUP}).first()
     if exists is None:
+        # Nur Spalten füllen, die es gibt (frische Datenbanken haben die alten Rechte-Spalten nicht).
+        have = {c["name"] for c in sa.inspect(bind).get_columns("groups")}
+        flags = [c for c in ("can_create_plans", "is_mission_builder", "is_zeus", "is_technician",
+                             "can_manage_maps") if c in have]
+        names = ", ".join(["id", "name", *flags, "is_system", "created_at"])
+        values = ", ".join([":i", ":n", *[":f"] * len(flags), ":t", "CURRENT_TIMESTAMP"])
         bind.execute(
-            sa.text("INSERT INTO groups (id, name, can_create_plans, is_mission_builder, is_zeus, is_technician, "
-                    "can_manage_maps, is_system, created_at) VALUES (:i, :n, :f, :f, :f, :f, :f, :t, CURRENT_TIMESTAMP)"),
-            {"i": uuid.uuid4().hex, "n": PUBLIC_GROUP, "f": False, "t": True},
+            sa.text(f"INSERT INTO groups ({names}) VALUES ({values})"),
+            {"i": uuid.uuid4().hex, "n": PUBLIC_GROUP, "t": True, **({"f": False} if flags else {})},
         )
     else:
         bind.execute(sa.text("UPDATE groups SET is_system = :t WHERE name = :n"), {"t": True, "n": PUBLIC_GROUP})

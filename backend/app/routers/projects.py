@@ -43,7 +43,7 @@ from ..models import (
     User,
     now,
 )
-from ..permissions import effective_level, effective_mission_builder, project_role, rank, subjects_of
+from ..rights import is_manager, level_of, project_role, rank, subjects_of
 from ..schemas import (
     CommentIn,
     DocCreateIn,
@@ -67,7 +67,7 @@ from ..services import notify
 from ..services import refs as refs_svc
 from ..services import timeline as timeline_svc
 from ..services.realtime import broadcast_from_thread
-from .live import _author_of, _image_out
+from .live import _author_of, _image_out, push_from_thread
 from .project_folders import can_use_folder
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -117,7 +117,7 @@ def _ctx(db: Session, user: User, pid: str, need: str = "viewer", write: bool = 
 
 
 def _require_space(db: Session, user: User, space: str, pid: str | None = None) -> None:
-    if space == "builder" and not effective_mission_builder(db, user, pid):
+    if space == "builder" and not is_manager(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
 
 
@@ -159,7 +159,7 @@ def _act(db: Session, user: User, pid: str, kind: str, ttype: str, tid: str | No
 def _project_out(db: Session, p: Project, role: str, user: User) -> dict:
     return {
         "id": p.id, "name": p.name, "description": p.description, "archived": bool(p.archived),
-        "role": role, "stage": p.stage or "draft", "is_builder": effective_mission_builder(db, user, p.id),
+        "role": role, "stage": p.stage or "draft", "is_builder": is_manager(user),
         "folder_id": p.folder_id,
         "created_by": p.created_by, "created_at": _iso(p.created_at), "updated_at": _iso(p.updated_at),
     }
@@ -171,14 +171,14 @@ def _project_out(db: Session, p: Project, role: str, user: User) -> dict:
 def list_projects(user: CurrentUser, db: DbDep) -> list[dict]:
     projects = list(db.scalars(select(Project).order_by(Project.updated_at.desc())))
     roles: dict[str, str] = {}
-    subj = subjects_of(db, user)
+    subj = subjects_of(db, user) if is_manager(user) else []  # Projekte: nur Missionsplaner und Admin
     for m in db.scalars(select(ProjectMember)):
         if (m.subject_type, m.subject_id) in subj and rank(m.role) > rank(roles.get(m.project_id)):
             roles[m.project_id] = m.role
     plan_cnt: dict[str, int] = {}  # nur Pläne, die der Nutzer per Plan-ACL sehen darf
     if roles:
         for pl in db.scalars(select(Plan).where(Plan.project_id.in_(list(roles)), Plan.deleted_at.is_(None))):
-            if effective_level(db, user, pl) is not None:
+            if level_of(user, pl) is not None:
                 plan_cnt[pl.project_id] = plan_cnt.get(pl.project_id, 0) + 1
     open_cnt = dict(db.execute(
         select(ProjectTask.project_id, func.count(ProjectTask.id))
@@ -202,8 +202,8 @@ def list_projects(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_project(body: ProjectCreateIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    if not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsbauer dürfen Projekte anlegen")
+    if not is_manager(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsplaner und Admin dürfen Projekte anlegen")
     name = body.name.strip()
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")
@@ -342,7 +342,7 @@ def put_members(
     before = notify.subject_user_ids(db, [(m.subject_type, m.subject_id) for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid))])
     # Projekt-Missionsbau darf nur setzen, wer selbst global Missionsbauer ist — Rechte aus Projekt/Gruppe
     # (z. B. Projekt-MB) lassen sich nicht weitergeben; sonst bleibt der bisherige Stand erhalten.
-    can_grant = effective_mission_builder(db, user)
+    can_grant = is_manager(user)
     old_builder = {(m.subject_type, m.subject_id): bool(m.is_builder)
                    for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid))}
     db.execute(sa_delete(ProjectMember).where(ProjectMember.project_id == pid))
@@ -530,10 +530,10 @@ def delete_doc(pid: str, doc_id: str, request: Request, user: CurrentUser, db: D
 # ─── Bilder ────────────────────────────────────────────────────────────────
 
 def _image_spaces(db: Session, imgs: list[PlanImage]) -> dict[str, str]:
-    """image.id -> 'builder' | 'public' (Phase.plane == 'builder')."""
+    """image.id -> 'builder' | 'public' (builder = Phase außerhalb der Spieler-Ebene)."""
     pids = {i.phase_id for i in imgs if i.phase_id}
     planes = dict(db.execute(select(Phase.id, Phase.plane).where(Phase.id.in_(pids))).all()) if pids else {}
-    return {i.id: ("builder" if planes.get(i.phase_id or "") == "builder" else "public") for i in imgs}
+    return {i.id: ("builder" if planes.get(i.phase_id or "", "player") != "player" else "public") for i in imgs}
 
 
 def _project_image(db: Session, user: User, pid: str, image_id: str) -> tuple[PlanImage, str]:
@@ -583,7 +583,7 @@ def patch_project_image(
     i.updated_at = now()
     db.commit()
     out = _image_out(i, _author_of(db, i))
-    broadcast_from_thread(i.plan_id, {"type": "image.upsert", "image": out}, builder_only=space == "builder")
+    push_from_thread(db, i.phase_id, {"type": "image.upsert", "image": out})
     _audit(db, request, user, "project.image.update", "image", i.id, project_id=pid)
     return out
 
@@ -592,11 +592,14 @@ def patch_project_image(
 def delete_project_image(pid: str, image_id: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
     _ctx(db, user, pid, "editor", write=True)
     i, space = _project_image(db, user, pid, image_id)
-    plan_id = i.plan_id
+    plan_id, phase_id = i.plan_id, i.phase_id
     db.execute(sa_delete(ImagePlacement).where(ImagePlacement.image_id == i.id))
     db.delete(i)
     db.commit()
-    broadcast_from_thread(plan_id, {"type": "image.delete", "id": image_id}, builder_only=space == "builder")
+    if phase_id:
+        push_from_thread(db, phase_id, {"type": "image.delete", "id": image_id})
+    else:
+        broadcast_from_thread(plan_id, {"type": "image.delete", "id": image_id})
     _audit(db, request, user, "project.image.delete", "image", image_id, project_id=pid)
     return {"ok": True}
 
@@ -781,7 +784,7 @@ def _tasks_out(db: Session, user: User, tasks: list[ProjectTask]) -> list[dict]:
     dc = {i for t in tasks if (i := t.doc_id)}
     plan_names = {p.id: p.name for p in db.scalars(select(Plan).where(Plan.id.in_(pl)))} if pl else {}
     doc_names = {d.id: (d.name, d.space) for d in db.scalars(select(ProjectDoc).where(ProjectDoc.id.in_(dc)))} if dc else {}
-    b = effective_mission_builder(db, user, tasks[0].project_id if tasks else None)
+    b = is_manager(user)
     return [_task_out(t, labels, plan_names, doc_names, b) for t in tasks]
 
 
@@ -803,14 +806,14 @@ def _validate_task_refs(db: Session, user: User, pid: str, fields: dict) -> None
     if plan_id:
         pl = db.get(Plan, plan_id)
         if (pl is None or pl.project_id != pid or pl.deleted_at is not None
-                or effective_level(db, user, pl) is None):
+                or level_of(user, pl) is None):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Plan gehört nicht zum Projekt")
     doc_id = fields.get("doc_id")
     if doc_id:
         d = db.get(ProjectDoc, doc_id)
         if d is None or d.project_id != pid or d.kind != "doc":
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Dokument gehört nicht zum Projekt")
-        if d.space == "builder" and not effective_mission_builder(db, user, pid):
+        if d.space == "builder" and not is_manager(user):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Dokument gehört nicht zum Projekt")
 
 
@@ -1047,7 +1050,7 @@ def delete_comment(pid: str, tid: str, cid: str, user: CurrentUser, db: DbDep) -
 
 def _visible_activity(db: Session, user: User, pid: str):
     q = select(ProjectActivity).where(ProjectActivity.project_id == pid)
-    if not effective_mission_builder(db, user, pid):
+    if not is_manager(user):
         q = q.where(ProjectActivity.space.is_(None) | (ProjectActivity.space != "builder"))
     return q
 
@@ -1109,7 +1112,7 @@ def project_plans(pid: str, user: CurrentUser, db: DbDep) -> list[PlanListItem]:
     out: list[PlanListItem] = []
     for plan in db.scalars(select(Plan).where(Plan.project_id == pid, Plan.deleted_at.is_(None))
                            .order_by(Plan.updated_at.desc())):
-        level = effective_level(db, user, plan)
+        level = level_of(user, plan)
         if level is not None:
             out.append(PlanListItem(**PlanOut.model_validate(plan).model_dump(), level=level))
     return out
@@ -1118,7 +1121,7 @@ def project_plans(pid: str, user: CurrentUser, db: DbDep) -> list[PlanListItem]:
 @router.get("/{pid}/overview")
 def overview(pid: str, user: CurrentUser, db: DbDep) -> dict:
     p, _ = _ctx(db, user, pid)
-    is_b = effective_mission_builder(db, user, pid)
+    is_b = is_manager(user)
     tasks = list(db.scalars(select(ProjectTask).where(ProjectTask.project_id == pid)))
     open_t = [t for t in tasks if t.status != "done"]
 
@@ -1145,7 +1148,7 @@ def overview(pid: str, user: CurrentUser, db: DbDep) -> dict:
 
     plans = [p for p in db.scalars(select(Plan).where(Plan.project_id == pid, Plan.deleted_at.is_(None))
                                    .order_by(Plan.updated_at.desc()))
-             if effective_level(db, user, p) is not None]  # nur per Plan-ACL sichtbare Pläne
+             if level_of(user, p) is not None]  # nur per Plan-ACL sichtbare Pläne
     imgs = list(db.scalars(select(PlanImage).join(Plan, Plan.id == PlanImage.plan_id)
                            .where(PlanImage.project_id == pid, Plan.deleted_at.is_(None))))
     if not is_b:

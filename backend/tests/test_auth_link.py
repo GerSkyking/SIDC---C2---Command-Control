@@ -85,7 +85,7 @@ def test_auth_r_014_besitzer_verknuepft_eigenes_konto(admin, cfg, oidc):
     # kein zweites Konto: dieselbe ID, derselbe Login-Name; danach gelten die Regeln für OIDC-Konten
     assert me["id"] == uid and me["username"] == name
     assert me["display_name"] == "Aus Portal"
-    assert me["is_mission_builder"] is False  # angebunden: nach Gruppen gesetzt
+    assert "mb" in me["roles"]  # von Hand vergeben: bleibt neben den Gruppenrollen
     assert me["can_create_plans"] is True  # nicht angebunden: bleibt
     assert any(a.user_id == uid for a in _audit("oidc.link"))
 
@@ -127,7 +127,7 @@ def test_auth_r_014_nach_dem_verknuepfen_sind_alte_sitzung_passwort_und_tokens_u
 def test_auth_r_014_fremde_person_kann_den_code_nicht_einloesen(admin, cfg, oidc):
     """Review H1: Der Besitzer gibt seinen Link an jemanden mit Admin-Gruppe weiter. Ohne
     lokale Sitzung des Zielkontos wird nichts verknüpft, und das Konto erbt keine Rechte."""
-    cfg(oidc_admin_groups="leitung", oidc_required_groups="members")
+    cfg(oidc_technician_groups="leitung", oidc_required_groups="members")
     uid, name = _local_user(admin)
     code = _link(admin, uid)
     sub, victim_name = uuid.uuid4().hex, _name("leiter")
@@ -145,12 +145,12 @@ def test_auth_r_014_fremde_person_kann_den_code_nicht_einloesen(admin, cfg, oidc
         assert _audit("oidc.link_fail")[-1].detail["reason"] == "not_owner"
 
         # der Besitzer ist unverändert: Sitzung gilt, Rolle user, Passwort da
-        assert owner.get("/auth/me").json()["role"] == "user"
+        assert owner.get("/auth/me").json()["roles"] == ["player"]
     assert _db_user(uid).password_hash is not None
 
     # der Code ist nicht verbraucht: der Besitzer selbst kann ihn danach einlösen
     r, me, _ = _redeem(oidc, code, name, sub=uuid.uuid4().hex, preferred_username=_name("selbst"), groups=["members"])
-    assert r.headers["location"] == "/" and me["id"] == uid and me["role"] == "user"
+    assert r.headers["location"] == "/" and me["id"] == uid and me["roles"] == ["player"]
 
 
 def test_auth_r_014_sitzung_eines_anderen_kontos_reicht_nicht(admin, oidc):
@@ -300,12 +300,12 @@ def test_auth_r_010_start_admin_ist_markiert(admin):
 def test_auth_r_010_namensgleiches_oidc_konto_wird_nicht_admin(client, cfg, oidc):
     """Kein lokales Konto dieses Namens vorhanden; ein OIDC-Konto bekommt den Namen nicht."""
     boot = _name("chef")
-    cfg(bootstrap_admin_user=boot, oidc_admin_groups="leitung", oidc_required_groups="members")
+    cfg(bootstrap_admin_user=boot, oidc_technician_groups="leitung", oidc_required_groups="members")
     sub = uuid.uuid4().hex
     r = oidc.callback(client, sub=sub, preferred_username=boot + "@evil.example", groups=["members"])
     assert r.headers["location"] == "/"
     me = client.get("/auth/me").json()
-    assert me["role"] == "user" and me["username"] == f"{boot}-2"
+    assert me["roles"] == ["player"] and me["username"] == f"{boot}-2"
     assert _db_user(me["id"]).is_bootstrap is False
 
     # und es wird deaktiviert wie jedes andere Konto, wenn die Zugangsgruppe fehlt (AUTH-R-009)
@@ -316,13 +316,13 @@ def test_auth_r_010_namensgleiches_oidc_konto_wird_nicht_admin(client, cfg, oidc
 
 def test_auth_r_010_name_des_start_admins_wird_nie_vergeben(client, cfg, oidc):
     boot = _name("Chef")
-    cfg(bootstrap_admin_user=boot, oidc_admin_groups="leitung")
+    cfg(bootstrap_admin_user=boot, oidc_technician_groups="leitung")
     for claims in ({"preferred_username": boot.upper()}, {"email": boot.lower() + "@x.example"}):
         with _Same(client) as c:
             oidc.callback(c, sub=uuid.uuid4().hex, groups=[], **claims)
             me = c.get("/auth/me").json()
             assert me["username"].lower() != boot.lower() and me["username"].lower().startswith(boot.lower() + "-")
-            assert me["role"] == "user"
+            assert me["roles"] == ["player"]
 
 
 class _Same:
@@ -350,7 +350,7 @@ def test_auth_r_010_start_hebt_kein_oidc_konto_zum_admin(client, cfg, oidc, monk
         monkeypatch.setattr(s, "bootstrap_admin_user", name)
         ensure_bootstrap_admin()
         u = _db_user(uid)
-        assert u.role == "user" and u.is_bootstrap is False and u.password_hash is None
+        assert not u.is_admin and u.is_bootstrap is False and u.password_hash is None
         with SessionLocal() as db:
             assert len(list(db.scalars(select(User).where(User.username == name)))) == 1
     finally:
@@ -388,7 +388,7 @@ def test_auth_r_008_lokaler_login_fuer_oidc_konto_abgelehnt(admin, cfg, oidc, mo
     ein OIDC-Konto, dem ein Admin ein Passwort gesetzt hat)."""
     from app.routers import auth
 
-    cfg(oidc_required_groups="members", oidc_admin_groups="leitung")
+    cfg(oidc_required_groups="members", oidc_technician_groups="leitung")
     uid, sub, name = _oidc_user(oidc, groups=["members", "leitung"])
     assert admin.patch(f"/api/admin/users/{uid}", json={"password": PW}).status_code == 200
 
@@ -438,8 +438,8 @@ def test_auth_r_009_unveraendertes_is_active_laesst_markierung_stehen(admin, cfg
 # ─── Review N3: Listen ohne Gruppe ─────────────────────────────────────────
 
 @pytest.mark.parametrize("field", [
-    "oidc_required_groups", "oidc_admin_groups", "oidc_mission_builder_groups", "oidc_zeus_groups",
-    "oidc_create_plans_groups",
+    "oidc_required_groups", "oidc_hq_groups", "oidc_mission_builder_groups", "oidc_zeus_groups",
+    "oidc_technician_groups",
 ])
 @pytest.mark.parametrize("value", [",", " ", " , ,"])
 def test_auth_r_003_gesetzte_liste_ohne_gruppe_bricht_den_start_ab(field, value, monkeypatch):
@@ -452,10 +452,10 @@ def test_auth_r_003_gesetzte_liste_ohne_gruppe_bricht_den_start_ab(field, value,
 
 def test_auth_r_003_leere_liste_bleibt_erlaubt(monkeypatch):
     monkeypatch.setenv("OIDC_REQUIRED_GROUPS", "")
-    monkeypatch.setenv("OIDC_ADMIN_GROUPS", "a, ,b")
+    monkeypatch.setenv("OIDC_HQ_GROUPS", "a, ,b")
     s = Settings(_env_file=None)
     assert oidc_access.required_groups(s) == set()
-    assert oidc_access.right_groups(s) == {"role": {"a", "b"}}
+    assert oidc_access.right_groups(s) == {"hq": {"a", "b"}}
 
 
 # ─── Form des Gruppen-Claims ───────────────────────────────────────────────
@@ -477,13 +477,13 @@ def test_auth_r_003_formen_des_gruppen_claims(raw, expected):
 
 
 def test_auth_r_003_gruppen_claim_als_text_verschachtelt_oder_leer(client, cfg, oidc):
-    cfg(oidc_required_groups="members", oidc_admin_groups="leitung")
+    cfg(oidc_required_groups="members", oidc_technician_groups="leitung")
     for raw in ([["members"]], None, {"members": 1}, "members,leitung", ["Members"], ["members "]):
         r = oidc.callback(client, sub=uuid.uuid4().hex, preferred_username=_name("form"), groups=raw)
         assert r.headers["location"] == "/?auth=denied", raw
     r = oidc.callback(client, sub=uuid.uuid4().hex, preferred_username=_name("text"), groups="members")
     assert r.headers["location"] == "/"
-    assert client.get("/auth/me").json()["role"] == "user"
+    assert client.get("/auth/me").json()["roles"] == ["player"]
 
 
 # ─── Review N6: sub ist kein Text ──────────────────────────────────────────

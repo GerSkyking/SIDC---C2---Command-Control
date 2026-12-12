@@ -17,8 +17,7 @@ from sqlalchemy import select
 from .. import audit
 from ..deps import CurrentUser, DbDep
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
-from ..permissions import effective_level, effective_mission_builder, rank
-from ..services.realtime import broadcast_from_thread
+from ..rights import access_for, is_manager, level_of, rank
 from ..sidc_status import sidc_with_affiliation, sidc_with_status
 
 router = APIRouter(prefix="/api/orbats", tags=["orbat"])
@@ -36,8 +35,10 @@ def _subjects(db, user) -> set[tuple[str, str]]:
 
 
 def _acl_level(db, user, orbat: Orbat) -> str | None:
-    if user.is_admin or orbat.created_by == user.id:
+    if is_manager(user):
         return "editor"
+    if orbat.created_by == user.id:
+        return "viewer"
     subs = _subjects(db, user)
     best: str | None = None
     for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat.id)):
@@ -55,7 +56,7 @@ def _load(orbat_id: str, db, user, need: str) -> Orbat:
     lvl = _acl_level(db, user, o)
     if lvl is None or (need == "editor" and lvl != "editor"):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
-    if need == "editor" and not effective_mission_builder(db, user):
+    if need == "editor" and not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     return o
 
@@ -137,7 +138,7 @@ def _orbat_out(db, user, o: Orbat, with_nodes: bool = False) -> dict:
 
 @router.get("")
 def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
-    if not effective_mission_builder(db, user):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     out = []
     for o in db.scalars(select(Orbat).order_by(Orbat.name)):
@@ -148,7 +149,7 @@ def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_orbat(body: OrbatIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    if not effective_mission_builder(db, user):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     aff = body.affiliation if body.affiliation in _AFFIL else "friend"
     o = Orbat(name=body.name.strip() or "ORBAT", affiliation=aff, notes=body.notes, created_by=user.id)
@@ -187,7 +188,7 @@ def patch_orbat(orbat_id: str, body: OrbatPatch, user: CurrentUser, db: DbDep) -
 
 def _propagate_affiliation(db, o: Orbat) -> None:
     """ORBAT-Zugehörigkeit → Identitätsstelle aller Knoten-SIDC und verknüpften Marker."""
-    from .live import _author_of, _marker_out, _phase_is_builder
+    from .live import _author_of, _marker_out, push_from_thread
 
     nodes = list(db.scalars(select(OrbatNode).where(OrbatNode.orbat_id == o.id)))
     node_ids = [n.id for n in nodes]
@@ -203,10 +204,7 @@ def _propagate_affiliation(db, o: Orbat) -> None:
                 touched.append(m)
     db.commit()
     for m in touched:
-        broadcast_from_thread(
-            m.plan_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))},
-            builder_only=_phase_is_builder(m.plan_id, m.phase_id),
-        )
+        push_from_thread(db, m.phase_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))})
 
 
 @router.delete("/{orbat_id}")
@@ -283,7 +281,7 @@ def export_orbat(orbat_id: str, user: CurrentUser, db: DbDep) -> dict:
 @router.post("/import", status_code=status.HTTP_201_CREATED)
 def import_orbat(body: OrbatImportIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
     """Legt aus einer Exportdatei ein NEUES ORBAT an (neue IDs, Ersteller = importierende Person)."""
-    if not effective_mission_builder(db, user):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     if body.format != EXPORT_FORMAT:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine ORBAT-Datei")
@@ -457,7 +455,7 @@ def patch_node(
 def _propagate_node_status(db, n: OrbatNode) -> None:
     """Knoten-Status → SIDC-Statusstelle aller verknüpften Marker; live an alle
     Pläne, in denen das ORBAT hängt."""
-    from .live import _phase_is_builder, _marker_out, _author_of
+    from .live import _author_of, _marker_out, push_from_thread
 
     linked = list(db.scalars(select(Marker).where(Marker.orbat_node_id == n.id)))
     if not linked:
@@ -471,10 +469,7 @@ def _propagate_node_status(db, n: OrbatNode) -> None:
     if touched:
         db.commit()
     for m in touched:
-        broadcast_from_thread(
-            m.plan_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))},
-            builder_only=_phase_is_builder(m.plan_id, m.phase_id),
-        )
+        push_from_thread(db, m.phase_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))})
 
 
 @router.delete("/{orbat_id}/nodes/{node_id}")
@@ -542,7 +537,7 @@ def _plan_editor(plan_id: str, user, db) -> Plan:
     plan = db.get(Plan, plan_id)
     if plan is None or plan.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if rank(effective_level(db, user, plan)) < rank("editor"):
+    if rank(level_of(user, plan)) < rank("editor"):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     return plan
 
@@ -552,16 +547,16 @@ def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbD
     plan = db.get(Plan, plan_id)
     if plan is None or plan.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if effective_level(db, user, plan) is None:
+    if level_of(user, plan) is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN)
-    mb = effective_mission_builder(db, user, plan.project_id)
+    mb = "mb" in access_for(user, plan).read  # Missionsbau und Zeus sehen die volle Stärke
     ids = list(db.scalars(select(PlanOrbat.orbat_id).where(PlanOrbat.plan_id == plan_id)))
     out = []
     for oid in ids:
         o = db.get(Orbat, oid)
         if o is None:
             continue
-        full = mb and _acl_level(db, user, o) is not None
+        full = mb
         # Eigene Seite (friend): Spieler sehen die ganze Struktur (nur lesen).
         # Gegner/neutral/unbekannt: nur, was der Missionsbau per Freigabe zeigt.
         own = o.affiliation == "friend"

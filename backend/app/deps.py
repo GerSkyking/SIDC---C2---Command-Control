@@ -1,6 +1,8 @@
 """FastAPI-Dependencies: aktueller User, Adminzwang, Plan-Level-Prüfung."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Path, Request, Response, status
@@ -8,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .models import ApiToken, Plan, User
-from .permissions import effective_level, rank
+from . import rights
 from .security import SESSION_COOKIE, needs_renewal, read_session_aged, set_session_cookie
 from .ratelimit import hit_limit
 from .tokens import SCOPE_MAPS_READ, resolve_token
@@ -74,36 +76,29 @@ def require_admin(user: CurrentUser) -> User:
 AdminUser = Annotated[User, Depends(require_admin)]
 
 
-def require_staff(user: CurrentUser, db: DbDep) -> User:
-    """Admin oder Techniker (Speicher, Einstellungen, Nutzerliste lesen)."""
-    from .permissions import is_staff
-
-    if not is_staff(db, user):
+def require_staff(user: CurrentUser) -> User:
+    """Einstellungen und Karten: Admin oder Techniker."""
+    if not rights.can_manage_settings(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin- oder Techniker-Rechte erforderlich")
     return user
 
 
-def require_map_manager(user: CurrentUser, db: DbDep) -> User:
-    """Karten verwalten: Admin oder das Recht „Karten verwalten“ (Techniker allein nicht)."""
-    from .permissions import effective_map_manager
-
-    if not effective_map_manager(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Recht „Karten verwalten“ erforderlich")
+def require_local_admin(user: CurrentUser) -> User:
+    if not rights.is_local_admin(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur der Local-Admin darf das")
     return user
 
 
-def require_local_admin(user: CurrentUser, db: DbDep) -> User:
-    """Rechte vergeben darf nur ein lokaler Admin (bei OIDC kommen Rechte aus der Anmeldung)."""
-    from .permissions import is_local_admin
-
-    if not is_local_admin(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur ein lokaler Admin darf Rechte vergeben")
+def require_manager(user: CurrentUser) -> User:
+    if not rights.is_manager(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsplaner- oder Admin-Rechte erforderlich")
     return user
 
 
 StaffUser = Annotated[User, Depends(require_staff)]
-MapManager = Annotated[User, Depends(require_map_manager)]
+MapManager = Annotated[User, Depends(require_staff)]
 LocalAdmin = Annotated[User, Depends(require_local_admin)]
+ManagerUser = Annotated[User, Depends(require_manager)]
 
 
 def load_plan(plan_id: Annotated[str, Path()], db: DbDep) -> Plan:
@@ -113,14 +108,33 @@ def load_plan(plan_id: Annotated[str, Path()], db: DbDep) -> Plan:
     return plan
 
 
+_LEVEL_RANK = {None: -1, "viewer": 0, "editor": 1, "owner": 2}
+
+
 def require_plan_level(min_level: str):
-    def _dep(plan: Annotated[Plan, Depends(load_plan)], user: CurrentUser, db: DbDep) -> Plan:
-        level = effective_level(db, user, plan)
-        if rank(level) < rank(min_level):
+    def _dep(plan: Annotated[Plan, Depends(load_plan)], user: CurrentUser) -> Plan:
+        if _LEVEL_RANK[rights.level_of(user, plan)] < _LEVEL_RANK[min_level]:
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Recht '{min_level}' erforderlich")
         return plan
 
     return _dep
+
+
+@dataclass(frozen=True)
+class PlanContext:
+    plan: Plan
+    access: rights.Access
+
+
+def plan_context(plan: Annotated[Plan, Depends(load_plan)], user: CurrentUser) -> PlanContext:
+    """Plan samt den Rechten des Anfragenden darin (403, wenn er ihn nicht sehen darf)."""
+    access = rights.access_for(user, plan)
+    if not access:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Kein Zugriff auf diesen Plan")
+    return PlanContext(plan, access)
+
+
+PlanCtx = Annotated[PlanContext, Depends(plan_context)]
 
 
 # Pro Token und Minute. Eine Karte scrollend braucht ein paar Dutzend Kacheln; das Limit

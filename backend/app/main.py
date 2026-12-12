@@ -36,6 +36,7 @@ from .routers import (
     maps,
     notify_channels,
     orbat,
+    phases,
     plan_images,
     plans,
     project_feedback,
@@ -43,6 +44,7 @@ from .routers import (
     project_tools,
     projects,
     public,
+    shares,
     tiles,
 )
 from .services import dispatcher
@@ -134,6 +136,9 @@ app.include_router(tiles.router)
 app.include_router(plans.router)
 app.include_router(plans.folders_router)
 app.include_router(plan_images.router)
+app.include_router(phases.router)
+app.include_router(shares.router)
+app.include_router(shares.mine_router)
 app.include_router(project_folders.router)
 app.include_router(projects.router)
 app.include_router(project_tools.router)

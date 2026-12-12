@@ -62,8 +62,8 @@ def test_einstellungen_standard_ist_das_bisherige_verhalten(monkeypatch):
     from app.config import Settings
 
     names = ("SESSION_TTL_HOURS", "LOCAL_LOGIN", "OIDC_SCOPES", "OIDC_GROUPS_CLAIM", "OIDC_REQUIRED_GROUPS",
-             "OIDC_ADMIN_GROUPS", "OIDC_MISSION_BUILDER_GROUPS", "OIDC_ZEUS_GROUPS", "OIDC_CREATE_PLANS_GROUPS",
-             "OIDC_TECHNICIAN_GROUPS", "OIDC_MANAGE_MAPS_GROUPS", "OIDC_SYNC_DISPLAY_NAME")
+             "OIDC_HQ_GROUPS", "OIDC_MISSION_BUILDER_GROUPS", "OIDC_ZEUS_GROUPS",
+             "OIDC_TECHNICIAN_GROUPS", "OIDC_SYNC_DISPLAY_NAME")
     for empty in (False, True):
         for name in names:
             monkeypatch.setenv(name, "") if empty else monkeypatch.delenv(name, raising=False)
@@ -80,11 +80,11 @@ def test_einstellungen_listen_kommagetrennt(monkeypatch):
     from app import oidc_access
     from app.config import Settings
 
-    monkeypatch.setenv("OIDC_ADMIN_GROUPS", " chefs ,vize-chefs,, ")
+    monkeypatch.setenv("OIDC_HQ_GROUPS", " chefs ,vize-chefs,, ")
     monkeypatch.setenv("LOCAL_LOGIN", "bootstrap-admin")
     monkeypatch.setenv("SESSION_TTL_HOURS", "24")
     s = Settings(_env_file=None)
-    assert oidc_access.right_groups(s) == {"role": {"chefs", "vize-chefs"}}
+    assert oidc_access.right_groups(s) == {"hq": {"chefs", "vize-chefs"}}
     assert s.local_login == "bootstrap-admin" and s.session_ttl_seconds() == 86400
 
 
@@ -139,7 +139,7 @@ def test_auth_r_002_lokal_nur_start_admin(admin, cfg):
         assert any(a.detail.get("username") == name for a in _audit("login.fail"))
 
         r = c.post("/auth/login", json={"username": "admin", "password": ADMIN_PW})
-        assert r.status_code == 200 and r.json()["role"] == "admin"
+        assert r.status_code == 200 and "admin" in r.json()["roles"]
 
 
 def test_auth_r_002_abgelehnter_lokaler_login_rechnet_argon2(admin, cfg, monkeypatch):
@@ -276,7 +276,7 @@ def test_auth_r_009_start_admin_wird_nie_deaktiviert(admin, cfg, oidc):
         db.add(OidcIdentity(user_id=me["id"], issuer=oidc.issuer, subject=sub))
         db.commit()
     try:
-        cfg(oidc_required_groups="members", oidc_admin_groups="chefs")
+        cfg(oidc_required_groups="members", oidc_technician_groups="chefs")
         with TestClient(app) as c:
             assert oidc.callback(c, sub=sub, groups=[]).headers["location"] == "/?auth=denied"
         assert _db_user(me["id"]).is_active is True
@@ -284,7 +284,7 @@ def test_auth_r_009_start_admin_wird_nie_deaktiviert(admin, cfg, oidc):
         # mit Zugang, aber ohne Admin-Gruppe: bleibt trotzdem Admin
         with TestClient(app) as c:
             assert oidc.callback(c, sub=sub, groups=["members"]).headers["location"] == "/"
-            assert c.get("/auth/me").json()["role"] == "admin"
+            assert "admin" in c.get("/auth/me").json()["roles"]
     finally:
         with SessionLocal() as db:
             db.query(OidcIdentity).filter(OidcIdentity.subject == sub).delete()
@@ -372,19 +372,23 @@ def test_auth_r_006_login_name_aus_preferred_username(client, cfg, oidc):
 # ─── AUTH-R-007 / -008 / -010: Rechte aus Gruppen ──────────────────────────
 
 RIGHTS = dict(
-    oidc_admin_groups="chefs, vize-chefs",
+    oidc_technician_groups="chefs, vize-chefs",
     oidc_mission_builder_groups="bauer",
     oidc_zeus_groups="zeuse",
-    oidc_create_plans_groups="members",
+    oidc_hq_groups="stab",
 )
+
+
+def _oidc_roles(uid):
+    with SessionLocal() as db:
+        return {g.role for g in db.get(User, uid).grants if g.source == "oidc"}
 
 
 def test_auth_r_007_gruppen_verleihen_rechte(client, cfg, oidc):
     cfg(**RIGHTS)
-    oidc.callback(client, sub=uuid.uuid4().hex, preferred_username=_name("bauer"), groups=["members", "bauer"])
+    oidc.callback(client, sub=uuid.uuid4().hex, preferred_username=_name("bauer"), groups=["stab", "bauer"])
     me = client.get("/auth/me").json()
-    assert me["role"] == "user" and me["is_mission_builder"] is True
-    assert me["is_zeus"] is False and me["can_create_plans"] is True
+    assert me["roles"] == ["hq", "mb", "player"] and me["can_create_plans"] is True
 
 
 def test_auth_r_007_mehrere_gruppen_je_recht(client, cfg, oidc):
@@ -392,109 +396,62 @@ def test_auth_r_007_mehrere_gruppen_je_recht(client, cfg, oidc):
     for group in ("chefs", "vize-chefs"):
         with TestClient(app) as c:
             oidc.callback(c, sub=uuid.uuid4().hex, preferred_username=_name(group), groups=[group])
-            assert c.get("/auth/me").json()["role"] == "admin"
+            assert c.get("/auth/me").json()["roles"] == ["player", "technician"]
 
 
-def test_auth_r_007_techniker_und_karten_sind_getrennte_gruppen(cfg, oidc):
-    """Jede Gruppe verleiht nur ihr eigenes Recht: Techniker schließt „Karten verwalten“ nicht ein."""
-    cfg(oidc_technician_groups="technik", oidc_manage_maps_groups="karten")
-    expected = {"technik": (True, False), "karten": (False, True)}
-    for group, (tech, maps) in expected.items():
-        with TestClient(app) as c:
-            oidc.callback(c, sub=uuid.uuid4().hex, preferred_username=_name(group), groups=[group])
-            me = c.get("/auth/me").json()
-            assert (me["is_technician"], me["can_manage_maps"]) == (tech, maps)
-            assert me["is_technician_effective"] is tech and me["can_manage_maps_effective"] is maps
-            status_code = c.post("/api/maps", json={"id": _name("m"), "name": "M", "url": "http://x.invalid/a.zip"}).status_code
-            assert (status_code != 403) is maps
+def test_auth_r_007_admin_und_planer_kommen_nie_aus_gruppen(client, cfg, oidc):
+    cfg(**RIGHTS)
+    oidc.callback(client, sub=uuid.uuid4().hex, preferred_username=_name("x"), groups=["admin", "planner", "chefs"])
+    me = client.get("/auth/me").json()
+    assert me["is_admin"] is False and me["is_manager"] is False
 
 
 def test_auth_r_008_abgleich_bei_jedem_login_setzt_genau_nach_gruppen(admin, cfg, oidc):
     cfg(**RIGHTS)
-    uid, sub, name = _oidc_user(oidc, groups=["members", "bauer", "zeuse", "chefs"])
-    u = _db_user(uid)
-    assert (u.role, u.is_mission_builder, u.is_zeus, u.can_create_plans) == ("admin", True, True, True)
+    uid, sub, name = _oidc_user(oidc, groups=["stab", "bauer", "zeuse", "chefs"])
+    assert _oidc_roles(uid) == {"hq", "mb", "zeus", "technician"}
 
     with TestClient(app) as c:
         oidc.callback(c, sub=sub, preferred_username=name, groups=["zeuse"])
-        me = c.get("/auth/me").json()
-    assert (me["role"], me["is_mission_builder"], me["is_zeus"], me["can_create_plans"]) == ("user", False, True, False)
+    assert _oidc_roles(uid) == {"zeus"}
 
     # AUTH-R-013: Änderung steht mit alt -> neu im Protokoll, ohne Token
     changes = _audit("oidc.rights_sync", uid)[-1].detail["changes"]
-    assert changes == {"role": ["admin", "user"], "is_mission_builder": [True, False], "can_create_plans": [True, False]}
+    assert changes == {"hq": [True, False], "mb": [True, False], "technician": [True, False]}
 
 
 def test_auth_r_008_entzug_wirkt_sofort_in_laufenden_sitzungen(client, cfg, oidc):
     """Sitzungen tragen keine Rechte; sie werden je Anfrage aus der Datenbank gelesen. Ein
     neuer Login (auch in einem anderen Browser) wirkt deshalb sofort auf alle Sitzungen."""
     cfg(**RIGHTS)
-    name, sub = _name("exadmin"), uuid.uuid4().hex
+    name, sub = _name("extech"), uuid.uuid4().hex
     oidc.callback(client, sub=sub, preferred_username=name, groups=["chefs"])
-    assert client.get("/api/admin/users").status_code == 200
+    assert client.get("/api/admin/users").status_code != 401
+    assert client.get("/auth/me").json()["can_manage_settings"] is True
     with TestClient(app) as other:
         oidc.callback(other, sub=sub, preferred_username=name, groups=[])
-    assert client.get("/api/admin/users").status_code == 403
+    assert client.get("/auth/me").json()["can_manage_settings"] is False
 
 
-def test_auth_r_008_nicht_angebundene_rechte_bleiben_unberuehrt(admin, cfg, oidc):
-    cfg(oidc_mission_builder_groups="bauer")  # nur Missionsbau ist angebunden
+def test_auth_r_008_von_hand_vergebene_rollen_bleiben(admin, cfg, oidc):
+    cfg(**RIGHTS)
     uid, sub, name = _oidc_user(oidc, groups=["bauer"])
-    r = admin.patch(f"/api/admin/users/{uid}", json={"role": "admin", "is_zeus": True, "can_create_plans": True})
-    assert r.status_code == 200
+    r = admin.patch(f"/api/admin/users/{uid}", json={"roles": ["mb", "zeus_lead"], "can_create_plans": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["oidc_roles"] == ["mb"] and r.json()["roles"] == ["mb", "zeus_lead"]
     with TestClient(app) as c:
         oidc.callback(c, sub=sub, preferred_username=name, groups=[])
-    u = _db_user(uid)
-    assert (u.role, u.is_zeus, u.can_create_plans) == ("admin", True, True)
-    assert u.is_mission_builder is False
+        me = c.get("/auth/me").json()
+    assert me["roles"] == ["mb", "player", "zeus", "zeus_lead"] and me["can_create_plans"] is True
 
 
 def test_auth_r_008_ohne_aenderung_kein_protokolleintrag(cfg, oidc):
     cfg(**RIGHTS)
-    uid, sub, name = _oidc_user(oidc, groups=["members"])
+    uid, sub, name = _oidc_user(oidc, groups=["stab"])
     before = len(_audit("oidc.rights_sync", uid))
     with TestClient(app) as c:
-        oidc.callback(c, sub=sub, preferred_username=name, groups=["members"])
+        oidc.callback(c, sub=sub, preferred_username=name, groups=["stab"])
     assert len(_audit("oidc.rights_sync", uid)) == before
-
-
-def test_auth_r_008_verwaltung_sperrt_angebundene_rechte(admin, cfg, oidc):
-    cfg(**RIGHTS)
-    uid, _, _ = _oidc_user(oidc, groups=["members"])
-    row = next(u for u in admin.get("/api/admin/users").json() if u["id"] == uid)
-    assert row["has_oidc"] is True
-    assert set(row["managed_fields"]) == {"role", "is_mission_builder", "is_zeus", "can_create_plans"}
-
-    for body in ({"role": "admin"}, {"is_mission_builder": True}, {"is_zeus": True}, {"can_create_plans": False}):
-        r = admin.patch(f"/api/admin/users/{uid}", json=body)
-        assert r.status_code == 409, body
-        assert "aus der Anmeldung" in r.json()["detail"]
-    u = _db_user(uid)
-    assert (u.role, u.is_mission_builder, u.is_zeus, u.can_create_plans) == ("user", False, False, True)
-
-    # nicht angebundene Felder bleiben änderbar, auch zusammen mit unveränderten angebundenen
-    r = admin.patch(f"/api/admin/users/{uid}", json={"display_name": "Neu", "is_active": True, "is_zeus": False})
-    assert r.status_code == 200 and r.json()["display_name"] == "Neu"
-
-
-def test_auth_r_008_verwaltung_sperrt_nur_angebundene(admin, cfg, oidc):
-    cfg(oidc_zeus_groups="zeuse")
-    uid, _, _ = _oidc_user(oidc)
-    row = next(u for u in admin.get("/api/admin/users").json() if u["id"] == uid)
-    assert row["managed_fields"] == ["is_zeus"]
-    assert admin.patch(f"/api/admin/users/{uid}", json={"is_zeus": True}).status_code == 409
-    assert admin.patch(f"/api/admin/users/{uid}", json={"is_mission_builder": True}).status_code == 200
-
-
-def test_auth_r_008_lokale_konten_bleiben_von_hand_pflegbar(admin, cfg):
-    cfg(**RIGHTS)
-    uid, _, _ = _local_user(admin)
-    row = next(u for u in admin.get("/api/admin/users").json() if u["id"] == uid)
-    assert row["has_oidc"] is False and row["managed_fields"] == []
-    r = admin.patch(f"/api/admin/users/{uid}", json={
-        "role": "admin", "is_mission_builder": True, "is_zeus": True, "can_create_plans": True,
-    })
-    assert r.status_code == 200 and r.json()["role"] == "admin"
 
 
 def test_auth_r_008_sitzungsdauer_ist_einstellbar(client, cfg):
@@ -542,9 +499,7 @@ def test_auth_r_010_start_admin_bleibt_admin(admin, cfg, oidc):
     cfg(**RIGHTS)
     with SessionLocal() as db:
         boot = db.scalar(select(User).where(User.username == "admin"))
-        other = User(username=_name("kein-admin"), role="admin")
-        assert oidc_access.sync_rights(boot, set()) .get("role") is None and boot.role == "admin"
-        assert oidc_access.sync_rights(other, set())["role"] == ["admin", "user"]
+        assert oidc_access.sync_rights(boot, set()) == {} and boot.has_grant("local_admin")
         db.rollback()
 
 

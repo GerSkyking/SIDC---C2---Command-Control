@@ -2,8 +2,8 @@
 
 Client rendert Anlegen/Freihand optimistisch und schickt eine temporäre `cid`;
 der Server bestätigt mit der echten ID (`marker.upsert` inkl. `cid`) oder lehnt
-mit `reject` ab. Verschieben/Ändern/Löschen/Sperren laufen ausschließlich über den
-Server und werden gegen Rechte + Marker-Lock geprüft.
+mit `reject` ab. Jede Änderung wird gegen die Ebene der betroffenen Phase geprüft
+(rights.py); geerbte Inhalte schreibt nur Missionsplaner/Admin, und zwar in den Ursprungsplan.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import asyncio
 import logging
 import re
 import time
-from datetime import timedelta, timezone
+from dataclasses import dataclass
 
 from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
@@ -19,19 +19,15 @@ from starlette.concurrency import run_in_threadpool
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from ..db import SessionLocal
-from ..models import Annotation, ImagePlacement, Marker, OrbatNode, Phase, Plan, PlanImage, PlanOrbat, Stroke, User, now
-from ..sidc_status import status_from_sidc
-from ..permissions import (
-    effective_caps,
-    effective_level,
-    effective_mission_builder,
-    effective_zeus,
-    rank,
+from ..models import (
+    Annotation, ImagePlacement, InheritLink, Marker, OrbatNode, Phase, Plan, PlanImage, PlanOrbat, Stroke, User, now,
 )
+from ..rights import Access, access_for, level_of
 from ..security import SESSION_COOKIE, origin_allowed, read_session
 from ..services import refs as refs_svc
-from ..services.notes_layer import annotation_zeus_open, ensure_notes_phase, get_notes_phase
-from ..services.realtime import hub
+from ..services import scene
+from ..services.realtime import hub, broadcast_from_thread
+from ..sidc_status import status_from_sidc
 
 log = logging.getLogger("sidc.live")
 
@@ -41,15 +37,26 @@ MARKER_FIELDS = (
     "unit_text", "ai_text", "channel", "timestamp_visible",
     "linked_group_id", "point_index", "line_color", "line_width", "tint", "area",
 )
+ANNOTATION_FIELDS = (
+    "world_x", "world_y", "text", "width", "height", "phase_id", "extra_phase_ids", "scale_fixed",
+    "ref_zoom", "area", "color",
+)
 
 _TINT_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+_TYPES = {
+    "marker.create", "marker.move", "marker.modify", "marker.lock", "marker.delete",
+    "stroke.commit", "stroke.modify", "stroke.delete",
+    "annotation.create", "annotation.move", "annotation.modify", "annotation.delete",
+    "image.modify", "image.delete",
+    "placement.create", "placement.move", "placement.modify", "placement.delete",
+}
 
 
 def _clean_marker_fields(fields: dict) -> dict:
     """Farbwert auf "#rrggbb" oder "" normalisieren (kommt ungeprüft vom Client)."""
     if "extra_phase_ids" in fields:
-        v = fields["extra_phase_ids"]
-        fields["extra_phase_ids"] = [str(x) for x in v if isinstance(x, str)][:32] if isinstance(v, list) else []
+        fields["extra_phase_ids"] = _clean_ids(fields["extra_phase_ids"])
     if "tint" in fields:
         v = fields["tint"]
         fields["tint"] = v.lower() if isinstance(v, str) and _TINT_RE.match(v) else ""
@@ -58,7 +65,190 @@ def _clean_marker_fields(fields: dict) -> dict:
     return fields
 
 
-def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, Plan, str, dict, bool, bool] | None:
+def _marker_out(m: Marker, author: str | None = None) -> dict:
+    return {**scene.marker_dict(m), "author": author}
+
+
+def _guest_of(uid: str | None, data: dict) -> str | None:
+    """Name eines Gasts (öffentlicher Link) für neue Objekte; angemeldete Nutzer haben keinen."""
+    g = data.get("_guest") if uid is None else None
+    return str(g)[:32] if g else None
+
+
+def _author_of(db, obj: Marker | PlanImage | Stroke | ImagePlacement) -> str | None:
+    if not obj.created_by:
+        return scene.guest_label(obj)
+    u = db.get(User, obj.created_by)
+    return u.label if u else None
+
+
+# ─── Rechteprüfung je Nachricht ────────────────────────────────────────────
+
+@dataclass
+class Target:
+    """Wo eine Änderung landet: Plan, dem das Objekt gehört, und die Ebenen vor/nach der Änderung."""
+
+    plan_id: str
+    phase_id: str | None          # Phase, nach der gesendet wird
+    before: tuple[str, ...] = ()  # alle Phasen vor der Änderung
+    after: tuple[str, ...] = ()
+
+
+class Denied(Exception):
+    pass
+
+
+def _clean_ids(v) -> list[str]:
+    return [str(x) for x in v if isinstance(x, str)][:32] if isinstance(v, list) else []
+
+
+def _resolve_phase(db: Session, view_plan: str, phase_id: str, access: Access) -> Phase:
+    """Phase, in die geschrieben werden darf: eine eigene des geöffneten Plans oder (nur
+    Missionsplaner/Admin) eine geerbte."""
+    p = db.get(Phase, phase_id) if isinstance(phase_id, str) else None
+    if p is None or p.deleted_at is not None:
+        raise Denied("Phase nicht gefunden")
+    if p.plan_id != view_plan:
+        linked = db.scalar(select(InheritLink.id).where(
+            InheritLink.plan_id == view_plan, InheritLink.source_phase_id == p.id, InheritLink.active.is_(True)
+        ))
+        if linked is None:
+            raise Denied("Phase gehört nicht zu diesem Plan")
+        if not access.manage:
+            raise Denied("Geerbte Inhalte sind gesperrt")
+    if p.plane not in access.write:
+        raise Denied("Keine Berechtigung für diese Ebene")
+    return p
+
+
+def _default_phase(db: Session, plan_id: str, access: Access) -> Phase:
+    """Ohne Angabe: die erste beschreibbare Phase (Spieler vor Missionsbau, Zeus, Planung)."""
+    phases = scene.phases_of(db, plan_id)
+    for layer in ("player", "mb", "zeus", "planning", "global"):
+        if layer not in access.write:
+            continue
+        for p in phases:
+            if p.plane == layer:
+                return p
+    raise Denied("Keine Phase zum Schreiben vorhanden")
+
+
+def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | None) -> Target:
+    """Prüft die Nachricht und bereinigt ``msg["data"]`` (Phasen). Wirft ``Denied``."""
+    t = msg["type"]
+    kind = t.split(".")[0]
+    data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
+    msg["data"] = data
+    if only_phases is not None:  # öffentlicher Link: nur die Phasen des Links
+        for pid in [data.get("phase_id"), *_clean_ids(data.get("extra_phase_ids"))]:
+            if pid and pid not in only_phases:
+                raise Denied("Nicht im Link enthalten")
+
+    with SessionLocal() as db:
+        if t in ("marker.create", "stroke.commit", "annotation.create", "placement.create"):
+            if data.get("phase_id"):
+                phase = _resolve_phase(db, plan_id, data["phase_id"], access)
+            else:
+                phase = _default_phase(db, plan_id, access)
+                if only_phases is not None and phase.id not in only_phases:
+                    raise Denied("Keine Phase gewählt")
+            data["phase_id"] = phase.id
+            extras = _clean_ids(data.get("extra_phase_ids"))
+            for x in extras:
+                if _resolve_phase(db, plan_id, x, access).plan_id != phase.plan_id:
+                    raise Denied("Zusatzphase aus einem anderen Plan")
+            if "extra_phase_ids" in data:
+                data["extra_phase_ids"] = extras
+            if t == "placement.create":
+                img = db.get(PlanImage, data.get("image_id"))
+                if img is None or img.plan_id != phase.plan_id:
+                    raise Denied("Bild nicht gefunden")
+                owner = db.get(Phase, img.phase_id) if img.phase_id else None
+                if owner is not None and owner.plane not in access.read:
+                    raise Denied("Bild nicht gefunden")
+            return Target(phase.plan_id, phase.id, after=(phase.id, *extras))
+
+        obj = db.get(scene.OBJECT_MODELS[kind], msg.get("id"))
+        if obj is None or not obj.phase_id:
+            raise Denied("Nicht vorhanden")
+        phase = _resolve_phase(db, plan_id, obj.phase_id, access)
+        if phase.plan_id != obj.plan_id:
+            raise Denied("Nicht vorhanden")
+        old_extras = _clean_ids(getattr(obj, "extra_phase_ids", None))
+        if only_phases is not None and not ({obj.phase_id, *old_extras} & only_phases):
+            raise Denied("Nicht im Link enthalten")
+        before = (obj.phase_id, *old_extras)
+        new_phase = obj.phase_id
+        if "phase_id" in data:
+            if data["phase_id"]:
+                target = _resolve_phase(db, plan_id, data["phase_id"], access)
+                if target.plan_id != obj.plan_id:
+                    raise Denied("Verschieben in einen anderen Plan geht nur durch Kopieren")
+                new_phase = target.id
+            else:
+                data.pop("phase_id")
+        new_extras = old_extras
+        if "extra_phase_ids" in data:
+            wanted = _clean_ids(data["extra_phase_ids"])
+            for x in wanted:
+                if _resolve_phase(db, plan_id, x, access).plan_id != obj.plan_id:
+                    raise Denied("Zusatzphase aus einem anderen Plan")
+            # Zusatzphasen, die der Absender nicht sehen/ändern kann, bleiben erhalten
+            keep = []
+            for x in old_extras:
+                p = db.get(Phase, x)
+                if p is not None and p.plane not in access.write:
+                    keep.append(x)
+            new_extras = list(dict.fromkeys([*wanted, *keep]))
+            data["extra_phase_ids"] = new_extras
+        after = () if t.endswith(".delete") else (new_phase, *new_extras)
+        return Target(obj.plan_id, new_phase, before=before, after=after)
+
+
+def _fanout(target: Target) -> list[tuple[str, set[str], set[str], bool]]:
+    """``(plan_id, Ebenen vorher, Ebenen nachher, geerbt)`` für alle Pläne, die es betrifft."""
+    plans: dict[str, tuple[set[str], set[str], bool]] = {}
+    with SessionLocal() as db:
+        for when, ids in enumerate((target.before, target.after)):
+            for pid in ids:
+                for plan_id, layer, inherited in scene.targets_of(db, pid):
+                    entry = plans.setdefault(plan_id, (set(), set(), inherited))
+                    entry[when].add(layer)
+    return [(plan_id, b, a, inh) for plan_id, (b, a, inh) in plans.items()]
+
+
+async def _emit(target: Target, kind: str, obj_id: str, message: dict | None, by: str) -> None:
+    """Änderung an alle verteilen, die sie sehen dürfen. Wer das Objekt vorher sah und jetzt
+    nicht mehr, bekommt ein Löschen."""
+    for plan_id, before, after, inherited in await run_in_threadpool(_fanout, target):
+        if message is not None and after:
+            out = {**message, "by": by}
+            if inherited:
+                key = next((k for k in ("marker", "stroke", "annotation", "image", "placement") if k in out), None)
+                if key:
+                    out[key] = {**out[key], "inherited": sorted(after)[0]}
+            await hub.broadcast(plan_id, out, layers=after)
+        gone = before - after
+        if gone:
+            await hub.broadcast(
+                plan_id, {"type": f"{kind}.delete", "id": obj_id, "by": by}, layers=gone, hidden_from=after
+            )
+
+
+def push_from_thread(db: Session, phase_id: str | None, message: dict) -> None:
+    """Änderung aus einem Sync-Endpunkt an den Plan der Phase und an alle erbenden Pläne."""
+    for plan_id, layer, inherited in scene.targets_of(db, phase_id) if phase_id else []:
+        out = dict(message)
+        if inherited:
+            key = next((k for k in ("marker", "image") if k in out), None)
+            if key:
+                out[key] = {**out[key], "inherited": layer}
+        broadcast_from_thread(plan_id, out, layers={layer})
+
+
+# ─── Verbindung ────────────────────────────────────────────────────────────
+
+def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, str, Access] | None:
     token = cookies.get(SESSION_COOKIE)
     sess = read_session(token) if token else None
     if not sess:
@@ -71,118 +261,10 @@ def _auth(cookies: dict[str, str], plan_id: str) -> tuple[User, Plan, str, dict,
             return None
         if plan is None or plan.deleted_at is not None:
             return None
-        level = effective_level(db, user, plan)
-        if level is None:
+        access = access_for(user, plan)
+        if not access:
             return None
-        return (
-            user, plan, level, effective_caps(db, user, plan),
-            effective_mission_builder(db, user, plan.project_id), effective_zeus(db, user),
-        )
-
-
-_BUILDER_PHASES: dict[str, set[str]] = {}
-_KNOWN_PHASES: dict[str, set[str]] = {}  # alle bekannten Phasen-IDs (Spieler + Builder) je Plan
-_RELEASED_BUILDER_PHASES: dict[str, set[str]] = {}
-
-
-def _refresh_builder_phases(plan_id: str) -> set[str]:
-    with SessionLocal() as db:
-        rows = list(
-            db.scalars(select(Phase).where(Phase.plan_id == plan_id, Phase.plane == "builder"))
-        )
-        ids = {p.id for p in rows}
-        _KNOWN_PHASES[plan_id] = set(db.scalars(select(Phase.id).where(Phase.plan_id == plan_id)))
-        locked_ids = set(
-            db.scalars(
-                select(Phase.id).where(
-                    Phase.plan_id == plan_id, Phase.plane == "player", Phase.locked.is_(True)
-                )
-            )
-        )
-        # 1:1 gepaarte "Spiegel"-Phase (sub_ordering 0) einer gesperrten Spieler-
-        # Phase — für alle sichtbar. Echte Zwischenphasen (sub_ordering >= 1)
-        # bleiben builder-only, auch unter derselben Spieler-Phase.
-        released = {
-            p.id for p in rows
-            if p.player_released or (p.parent_id in locked_ids and (p.sub_ordering or 0) == 0)
-        }
-    _BUILDER_PHASES[plan_id] = ids
-    _RELEASED_BUILDER_PHASES[plan_id] = released
-    return ids
-
-
-def _phase_is_builder(plan_id: str, phase_id: str | None) -> bool:
-    """Für's Bearbeiten-Gate: JEDE Builder-Phase, auch die freigegebene."""
-    if not phase_id:
-        return False
-    ids = _BUILDER_PHASES.get(plan_id)
-    # nur bei UNBEKANNTER Phase (neu angelegt) neu laden - nicht bei jeder Spieler-Phase
-    if ids is None or phase_id not in _KNOWN_PHASES.get(plan_id, ()):
-        ids = _refresh_builder_phases(plan_id)
-    return phase_id in ids
-
-
-async def _prime_phases(plan_id: str, phase_ids) -> None:
-    """Phasen-Cache im Threadpool auffrischen, damit die synchronen Gates im Event-Loop
-    nicht auf die DB warten."""
-    known = _KNOWN_PHASES.get(plan_id)
-    if known is None or any(isinstance(x, str) and x and x not in known for x in phase_ids):
-        await run_in_threadpool(_refresh_builder_phases, plan_id)
-
-
-def _zeus_phase_open(plan_id: str, phase_id: str | None) -> bool:
-    """Missionsbau-Phase ist jetzt für Zeus freigegeben (und die Frist nicht abgelaufen)."""
-    if not phase_id:
-        return False
-    with SessionLocal() as db:
-        p = db.get(Phase, phase_id)
-        if p is None or p.plan_id != plan_id or (p.plane or "player") != "builder" or not p.zeus_released:
-            return False
-        if p.zeus_until is None:
-            return True
-        until = p.zeus_until if p.zeus_until.tzinfo else p.zeus_until.replace(tzinfo=timezone.utc)
-        return until > now()
-
-
-def _phase_is_hidden_builder(plan_id: str, phase_id: str | None) -> bool:
-    """Für die Broadcast-Sichtbarkeit: Builder-Phase, AUSSER der an eine gesperrte
-    Spieler-Phase gekoppelten "Spiegel"-Phase (die geht an alle Sockets)."""
-    if not _phase_is_builder(plan_id, phase_id):
-        return False
-    return phase_id not in _RELEASED_BUILDER_PHASES.get(plan_id, set())
-
-
-def _marker_out(m: Marker, author: str | None = None) -> dict:
-    return {
-        "id": m.id, "phase_id": m.phase_id, "extra_phase_ids": list(m.extra_phase_ids or []),
-        "layer_id": m.layer_id,
-        "orbat_node_id": m.orbat_node_id, "orbat_strength": m.orbat_strength, "sidc": m.sidc,
-        "world_x": m.world_x, "world_y": m.world_y,
-        "rotation_degrees": m.rotation_degrees, "icon_rotation": m.icon_rotation, "scale": m.scale,
-        "unit_text": m.unit_text, "ai_text": m.ai_text, "channel": m.channel,
-        "author": author,
-        "locked": m.locked, "timestamp_visible": m.timestamp_visible,
-        "linked_group_id": m.linked_group_id, "point_index": m.point_index,
-        "line_color": m.line_color, "line_width": m.line_width, "tint": m.tint or "", "area": m.area,
-    }
-
-
-def _guest_label(obj) -> str | None:
-    g = getattr(obj, "guest_name", None)
-    return f"{g} (Gast)" if g else None
-
-
-def _guest_of(uid: str | None, data: dict) -> str | None:
-    """Name eines Gasts (öffentlicher Link) für neue Objekte; angemeldete Nutzer haben keinen."""
-    g = data.get("_guest") if uid is None else None
-    return str(g)[:32] if g else None
-
-
-def _author_of(db, obj: Marker | PlanImage | Stroke | ImagePlacement) -> str | None:
-    if not obj.created_by:
-        return _guest_label(obj)
-    u = db.get(User, obj.created_by)
-    return u.label if u else None
+        return user, level_of(user, plan) or "viewer", access
 
 
 async def live_ws(websocket: WebSocket) -> None:
@@ -194,19 +276,18 @@ async def live_ws(websocket: WebSocket) -> None:
     if auth is None:
         await websocket.close(code=4403)
         return
-    user, _plan, level, caps, is_builder, is_zeus = auth
-    is_owner = rank(level) >= rank("owner")
+    user, level, access = auth
 
-    # Rechte können sich während der Verbindung ändern (ACL, Deaktivierung, Plan gelöscht):
+    # Rechte können sich während der Verbindung ändern (Freigabe, Rolle, Deaktivierung, Archiv):
     # `st` wird vom Wächter-Task regelmäßig neu ermittelt, ein Entzug schließt den Socket.
-    st = {"caps": caps, "is_owner": is_owner, "is_builder": is_builder, "is_zeus": is_zeus}
+    st = {"access": access}
     watcher: asyncio.Task | None = None
     try:
         await websocket.accept()
-        await hub.join(plan_id, websocket, is_builder=is_builder, is_zeus=is_zeus)
+        await hub.join(plan_id, websocket, read=set(access.read))
         hub.set_who(websocket, user.id, user.label)
         await websocket.send_json(
-            {"type": "hello", "level": level, "caps": caps, "mission_builder": is_builder, "zeus": is_zeus,
+            {"type": "hello", "level": level, "access": access.out(),
              "peers": [p for p in hub.who(plan_id) if p["uid"] != user.id]}
         )
         await hub.broadcast(plan_id, {"type": "presence.join", "user": user.label, "uid": user.id})
@@ -226,9 +307,7 @@ async def live_ws(websocket: WebSocket) -> None:
                     continue
                 last_cursor = tnow
             try:
-                await _handle(
-                    websocket, plan_id, user, st["caps"], st["is_owner"], st["is_builder"], st["is_zeus"], msg
-                )
+                await _handle(websocket, plan_id, user, st["access"], msg)
             except WebSocketDisconnect:
                 raise
             except Exception as exc:  # noqa: BLE001  fehlerhafte Nachricht ≠ Verbindungsende
@@ -254,7 +333,7 @@ AUTH_RECHECK_SECONDS = 20
 
 async def _watch_auth(websocket: WebSocket, plan_id: str, st: dict) -> None:
     """Berechtigungen offener Sockets periodisch neu prüfen: Entzug → schließen,
-    Änderung (Rolle/Caps/Missionsbau/Zeus) → übernehmen."""
+    Änderung → übernehmen und den Client neu laden lassen."""
     while True:
         await asyncio.sleep(AUTH_RECHECK_SECONDS)
         try:
@@ -265,10 +344,11 @@ async def _watch_auth(websocket: WebSocket, plan_id: str, st: dict) -> None:
         if auth is None:
             await websocket.close(code=4403)
             return
-        _u, _p, level, caps, is_builder, is_zeus = auth
-        if (is_builder, is_zeus) != (st["is_builder"], st["is_zeus"]):
-            hub.set_roles(websocket, is_builder=is_builder, is_zeus=is_zeus)  # Hub-Mitgliedschaft nachziehen
-        st.update(caps=caps, is_owner=rank(level) >= rank("owner"), is_builder=is_builder, is_zeus=is_zeus)
+        access = auth[2]
+        if access != st["access"]:
+            st["access"] = access
+            hub.set_read(websocket, set(access.read))
+            await websocket.send_json({"type": "access.changed", "access": access.out()})
 
 
 async def _reject(ws: WebSocket, cid: str | None, reason: str) -> None:
@@ -290,37 +370,9 @@ def _arrow(v) -> list[float] | None:
 
 
 async def _handle(
-    ws: WebSocket, plan_id: str, user: User, caps: dict, is_owner: bool,
-    is_builder: bool, is_zeus: bool, msg: dict,
+    ws: WebSocket, plan_id: str, user: User, access: Access, msg: dict, *, only_phases: set[str] | None = None,
 ) -> None:
     t = msg.get("type")
-    # Gäste öffentlicher Links haben keinen Benutzer-Datensatz: created_by/updated_by bleiben leer
-    dbuid = None if getattr(user, "is_public", False) else user.id
-    if dbuid is None and isinstance(msg.get("data"), dict):  # Gast: Name am Objekt vermerken
-        msg = {**msg, "data": {**msg["data"], "_guest": user.label}}
-
-    def bo(phase_id: str | None) -> bool:
-        """Bearbeiten-Gate: JEDE Builder-Phase (auch die freigegebene) ist Missionsbauern
-        vorbehalten."""
-        return _phase_is_builder(plan_id, phase_id)
-
-    def hb(phase_id: str | None) -> bool:
-        """builder_only fürs Broadcasten: Builder-Phase, AUSSER der an eine gesperrte
-        Spieler-Phase gekoppelten "Spiegel"-Phase → die geht an alle Sockets."""
-        return _phase_is_hidden_builder(plan_id, phase_id)
-
-    async def bflags(phase_id: str | None) -> dict:
-        """Broadcast-Flags: Builder-Phasen nur an Missionsbauer — und an Zeus, solange freigegeben."""
-        hidden = hb(phase_id)
-        return {"builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id)}
-
-    async def blocked(phase_id: str | None) -> bool:
-        """Nicht-Missionsbauer: Builder-Phase gesperrt — außer Zeus in einer freigegebenen Phase."""
-        return bo(phase_id) and not (is_zeus and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id))
-
-    _d = msg.get("data") if isinstance(msg.get("data"), dict) else {}
-    _ex = _d.get("extra_phase_ids")
-    await _prime_phases(plan_id, [_d.get("phase_id"), *(_ex if isinstance(_ex, list) else [])])
 
     # presence.cursor immer erlaubt (auch für Nur-Leser sinnvoll: "Zeigen")
     if t == "presence.cursor":
@@ -330,241 +382,110 @@ async def _handle(
             "arrow": _arrow(msg.get("arrow")),
         })
         return
-
-    need = {
-        "marker.create": "place",
-        "marker.move": "move",
-        "marker.modify": "move",
-        "marker.lock": "move",
-        "marker.delete": "delete",
-        "stroke.commit": "draw",
-        "stroke.modify": "draw",
-        "stroke.delete": "draw",
-        "annotation.create": "place",
-        "annotation.move": "move",
-        "annotation.modify": "move",
-        "annotation.delete": "delete",
-        "image.modify": "move",
-        "image.delete": "delete",
-        "placement.create": "place",
-        "placement.move": "move",
-        "placement.modify": "move",
-        "placement.delete": "delete",
-    }.get(t or "")
-    if need is None:
+    if t not in _TYPES:
         await _reject(ws, msg.get("cid"), f"Unbekannter Typ: {t}")
         return
-    if not caps.get(need):
-        await _reject(ws, msg.get("cid"), f"Keine Berechtigung: {need}")
+
+    # Gäste öffentlicher Links haben keinen Benutzer-Datensatz: created_by/updated_by bleiben leer
+    dbuid = None if getattr(user, "is_public", False) else user.id
+    data = dict(msg["data"]) if isinstance(msg.get("data"), dict) else {}
+    data.pop("_guest", None)
+    if t == "marker.move":
+        data = {}
+    msg = {**msg, "data": data}
+    try:
+        target = await run_in_threadpool(_authorize, plan_id, msg, access, only_phases)
+    except Denied as exc:
+        await _reject(ws, msg.get("cid"), f"Keine Berechtigung: {exc}")
         return
-
-    # Projekt-Pläne: Annotationen sind entweder normale Notizen (Phase wie jedes andere Objekt) oder
-    # liegen auf dem Layer "Missionsbau-Notizen" (feste notes-Phase, nur Missionsbau). Den Layer wählt
-    # nur ein Missionsbauer ausdrücklich per ``mb_layer: true``. MUSS vor der Builder-Gate-Prüfung passieren.
-    # Ohne ``mb_layer`` behält eine bestehende Annotation ihre Phase: der Client schickt sie beim
-    # Verschieben/Skalieren mit, das darf eine Notiz nicht still auf eine andere Ebene heben.
-    annot_was_hidden: bool | None = None
-    if t in ("annotation.create", "annotation.move", "annotation.modify"):
-        d = msg.get("data")
-        if not isinstance(d, dict):
-            d = msg["data"] = {}
-        want_mb = d.pop("mb_layer", None)
-        in_project = await run_in_threadpool(_plan_has_project, plan_id)
-        if t == "annotation.move":
-            if in_project:
-                d.pop("phase_id", None)
-                d.pop("extra_phase_ids", None)
-        elif in_project and is_builder and want_mb:
-            notes_id, created = await run_in_threadpool(_project_notes_phase, plan_id)
-            if notes_id:
-                d["phase_id"] = notes_id
-                d["extra_phase_ids"] = []
-                await _prime_phases(plan_id, [notes_id])
-                if created:
-                    await hub.broadcast(plan_id, {"type": "phases.changed"})
-        elif in_project and t == "annotation.modify" and want_mb is False and is_builder:
-            # Vom Layer zurück auf eine normale Phase: die notes-Phase selbst ist dafür kein Ziel
-            notes_id, _c = await run_in_threadpool(_project_notes_phase, plan_id)
-            if d.get("phase_id") in (None, "", notes_id):
-                d.pop("phase_id", None)
-                d.pop("extra_phase_ids", None)
-        if t == "annotation.modify" and isinstance(msg.get("id"), str) and "phase_id" in d:
-            old = await run_in_threadpool(_existing_phases, plan_id, t, msg["id"])
-            await _prime_phases(plan_id, old)
-            annot_was_hidden = bool(old) and hb(old[0])
-
-    # Nicht-Missionsbauer dürfen keine Objekte auf Builder-Phasen anlegen/ändern.
-    if not is_builder and t in (
-        "marker.create", "marker.modify", "stroke.commit", "stroke.modify",
-        "annotation.create", "annotation.move", "annotation.modify",
-        "image.modify", "placement.create", "placement.move", "placement.modify",
-    ):
-        pid = (msg.get("data") or {}).get("phase_id")
-        extras = (msg.get("data") or {}).get("extra_phase_ids") or []
-        if await blocked(pid) or any([await blocked(x) for x in extras if isinstance(x, str)]):
-            await _reject(ws, msg.get("cid"), "Keine Berechtigung: Missionsbau-Ebene")
-            return
-
-    # Auch das BESTEHENDE Objekt darf nicht auf einer Builder-Phase liegen (move/lock/
-    # delete haben keine phase_id im Payload, modify kann sie weglassen).
-    if not is_builder and isinstance(msg.get("id"), str):
-        existing = await run_in_threadpool(_existing_phases, plan_id, t, msg["id"])
-        await _prime_phases(plan_id, existing)
-        if any([await blocked(x) for x in existing]):
-            await _reject(ws, msg.get("cid"), "Keine Berechtigung: Missionsbau-Ebene")
-            return
+    data = msg["data"]
+    if dbuid is None:
+        data["_guest"] = user.label
+    owner = target.plan_id
+    cid = msg.get("cid")
 
     if t == "marker.create":
-        data = {k: msg["data"].get(k) for k in (*MARKER_FIELDS, "_guest") if k in msg.get("data", {})}
-        m = await run_in_threadpool(_create_marker, plan_id, dbuid, data)
-        await hub.broadcast(
-            plan_id, {"type": "marker.upsert", "cid": msg.get("cid"), "marker": m},
-            **await bflags(m.get("phase_id")),
-        )
+        fields = {k: data.get(k) for k in (*MARKER_FIELDS, "_guest") if k in data}
+        m = await run_in_threadpool(_create_marker, owner, dbuid, fields)
+        await _emit(target, "marker", m["id"], {"type": "marker.upsert", "cid": cid, "marker": m}, user.id)
 
-    elif t == "marker.move":
-        res = await run_in_threadpool(
-            _update_marker, plan_id, msg["id"], dbuid, is_owner,
-            {"world_x": msg["world_x"], "world_y": msg["world_y"]},
-        )
-        await _emit_update(ws, plan_id, msg, res)
-
-    elif t == "marker.modify":
-        fields = {k: v for k, v in msg.get("data", {}).items() if k in MARKER_FIELDS}
-        res = await run_in_threadpool(_update_marker, plan_id, msg["id"], dbuid, is_owner, fields)
-        await _emit_update(ws, plan_id, msg, res)
-
-    elif t == "marker.lock":
-        res = await run_in_threadpool(
-            _update_marker, plan_id, msg["id"], dbuid, is_owner, {"locked": bool(msg.get("locked"))}
-        )
-        await _emit_update(ws, plan_id, msg, res)
+    elif t in ("marker.move", "marker.modify", "marker.lock"):
+        if t == "marker.move":
+            fields = {"world_x": msg["world_x"], "world_y": msg["world_y"]}
+        elif t == "marker.lock":
+            fields = {"locked": bool(msg.get("locked"))}
+        else:
+            fields = {k: v for k, v in data.items() if k in MARKER_FIELDS}
+        res = await run_in_threadpool(_update_marker, owner, msg["id"], dbuid, access.owner, fields)
+        if res is None:
+            await _reject(ws, cid, "Marker gesperrt oder nicht vorhanden")
+        else:
+            await _emit(target, "marker", msg["id"], {"type": "marker.upsert", "marker": res}, user.id)
 
     elif t == "marker.delete":
-        pid = await run_in_threadpool(_delete_marker, plan_id, msg["id"], is_owner)
-        if pid is not False:
-            await hub.broadcast(
-                plan_id, {"type": "marker.delete", "id": msg["id"]}, **await bflags(pid)
-            )
+        if await run_in_threadpool(_delete_marker, owner, msg["id"], access.owner) is False:
+            await _reject(ws, cid, "Marker gesperrt oder nicht vorhanden")
         else:
-            await _reject(ws, msg.get("cid"), "Marker gesperrt oder nicht vorhanden")
+            await _emit(target, "marker", msg["id"], None, user.id)
 
     elif t == "stroke.commit":
-        s = await run_in_threadpool(_create_stroke, plan_id, dbuid, msg.get("data", {}))
-        await hub.broadcast(
-            plan_id, {"type": "stroke.upsert", "cid": msg.get("cid"), "stroke": s},
-            **await bflags(s.get("phase_id")),
-        )
+        s = await run_in_threadpool(_create_stroke, owner, dbuid, data)
+        await _emit(target, "stroke", s["id"], {"type": "stroke.upsert", "cid": cid, "stroke": s}, user.id)
 
     elif t == "stroke.modify":
-        s = await run_in_threadpool(_update_stroke, plan_id, msg["id"], msg.get("data", {}))
+        s = await run_in_threadpool(_update_stroke, owner, msg["id"], data)
         if s is not None:
-            await hub.broadcast(
-                plan_id, {"type": "stroke.upsert", "stroke": s},
-                **await bflags(s.get("phase_id")),
-            )
+            await _emit(target, "stroke", msg["id"], {"type": "stroke.upsert", "stroke": s}, user.id)
 
     elif t == "stroke.delete":
-        pid = await run_in_threadpool(_delete_stroke, plan_id, msg["id"])
-        await hub.broadcast(
-            plan_id, {"type": "stroke.delete", "id": msg["id"]}, **await bflags(pid)
-        )
+        await run_in_threadpool(_delete_stroke, owner, msg["id"])
+        await _emit(target, "stroke", msg["id"], None, user.id)
 
     elif t == "annotation.create":
-        a = await run_in_threadpool(_create_annotation, plan_id, dbuid, msg.get("data", {}))
-        await hub.broadcast(
-            plan_id, {"type": "annotation.upsert", "cid": msg.get("cid"), "annotation": a},
-            **await bflags(a.get("phase_id")),
-        )
+        a = await run_in_threadpool(_create_annotation, owner, dbuid, data)
+        await _emit(target, "annotation", a["id"], {"type": "annotation.upsert", "cid": cid, "annotation": a}, user.id)
 
     elif t in ("annotation.move", "annotation.modify"):
-        fields = {
-            k: v for k, v in msg.get("data", {}).items()
-            if k in ("world_x", "world_y", "text", "width", "height", "phase_id", "extra_phase_ids", "scale_fixed",
-                     "ref_zoom", "zeus_released", "zeus_hours", "area", "color")
-        }
-        if not is_builder:  # Einzelfreigabe für Zeus: nur Missionsbau
-            fields.pop("zeus_released", None)
-            fields.pop("zeus_hours", None)
-        res = await run_in_threadpool(_update_annotation, plan_id, msg["id"], dbuid, fields)
+        fields = {k: v for k, v in data.items() if k in ANNOTATION_FIELDS}
+        res = await run_in_threadpool(_update_annotation, owner, msg["id"], dbuid, fields)
         if res is not None:
-            was_open = res.pop("_was_open", False)
-            await _prime_phases(plan_id, [res.get("phase_id")])
-            fl = await bflags(res.get("phase_id"))
-            if fl["builder_only"] and res.get("zeus_released"):
-                fl["zeus_ok"] = True  # einzeln für Zeus freigegeben
-            if fl["builder_only"] and annot_was_hidden is False:
-                # Notiz wandert auf den Missionsbau-Layer: bei allen anderen verschwinden lassen
-                await hub.broadcast(plan_id, {"type": "annotation.delete", "id": msg["id"]})
-            await hub.broadcast(plan_id, {"type": "annotation.upsert", "annotation": res}, **fl)
-            if was_open and not res.get("zeus_released") and not fl["zeus_ok"]:
-                # Freigabe zurückgenommen: bei Zeus ausblenden (Missionsbau behält die Notiz)
-                await hub.broadcast(
-                    plan_id, {"type": "annotation.delete", "id": msg["id"]}, builder_only=True, zeus_only=True
-                )
+            await _emit(target, "annotation", msg["id"], {"type": "annotation.upsert", "annotation": res}, user.id)
 
     elif t == "annotation.delete":
-        pid, was_open = await run_in_threadpool(_delete_annotation, plan_id, msg["id"])
-        fl = await bflags(pid)
-        if fl["builder_only"] and was_open:
-            fl["zeus_ok"] = True
-        await hub.broadcast(plan_id, {"type": "annotation.delete", "id": msg["id"]}, **fl)
+        await run_in_threadpool(_delete_annotation, owner, msg["id"])
+        await _emit(target, "annotation", msg["id"], None, user.id)
 
     elif t == "image.modify":
-        fields = {k: v for k, v in msg.get("data", {}).items() if k in IMAGE_UPDATE_FIELDS}
-        res = await run_in_threadpool(_update_image, plan_id, msg["id"], dbuid, fields)
+        fields = {k: v for k, v in data.items() if k in IMAGE_UPDATE_FIELDS}
+        res = await run_in_threadpool(_update_image, owner, msg["id"], dbuid, fields)
         if res is not None:
-            await hub.broadcast(
-                plan_id, {"type": "image.upsert", "image": res},
-                **await bflags(res.get("phase_id")),
-            )
+            await _emit(target, "image", msg["id"], {"type": "image.upsert", "image": res}, user.id)
 
     elif t == "image.delete":
-        pid = await run_in_threadpool(_delete_image, plan_id, msg["id"])
-        await hub.broadcast(
-            plan_id, {"type": "image.delete", "id": msg["id"]}, **await bflags(pid)
-        )
+        await run_in_threadpool(_delete_image, owner, msg["id"])
+        await _emit(target, "image", msg["id"], None, user.id)
 
     elif t == "placement.create":
-        data = {k: msg["data"].get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id", "_guest") if k in msg.get("data", {})}
-        p = await run_in_threadpool(_create_placement, plan_id, dbuid, data)
-        if p is not None:
-            await hub.broadcast(
-                plan_id, {"type": "placement.upsert", "cid": msg.get("cid"), "placement": p},
-                **await bflags(p.get("phase_id")),
-            )
-        else:
-            await _reject(ws, msg.get("cid"), "Bild nicht gefunden")
+        fields = {k: data.get(k) for k in (*PLACEMENT_UPDATE_FIELDS, "image_id", "_guest") if k in data}
+        p = await run_in_threadpool(_create_placement, owner, dbuid, fields)
+        if p is None:
+            await _reject(ws, cid, "Bild nicht gefunden")
+            return
+        # Wer die Platzierung sieht, braucht auch den Bild-Datensatz
+        img = await run_in_threadpool(_image_record, p["image_id"])
+        if img is not None:
+            await _emit(target, "image", img["id"], {"type": "image.upsert", "image": img}, user.id)
+        await _emit(target, "placement", p["id"], {"type": "placement.upsert", "cid": cid, "placement": p}, user.id)
 
     elif t in ("placement.move", "placement.modify"):
-        fields = {k: v for k, v in msg.get("data", {}).items() if k in PLACEMENT_UPDATE_FIELDS}
-        res = await run_in_threadpool(_update_placement, plan_id, msg["id"], dbuid, fields)
+        fields = {k: v for k, v in data.items() if k in PLACEMENT_UPDATE_FIELDS}
+        res = await run_in_threadpool(_update_placement, owner, msg["id"], dbuid, fields)
         if res is not None:
-            await hub.broadcast(
-                plan_id, {"type": "placement.upsert", "placement": res},
-                **await bflags(res.get("phase_id")),
-            )
+            await _emit(target, "placement", msg["id"], {"type": "placement.upsert", "placement": res}, user.id)
 
     elif t == "placement.delete":
-        pid = await run_in_threadpool(_delete_placement, plan_id, msg["id"])
-        await hub.broadcast(
-            plan_id, {"type": "placement.delete", "id": msg["id"]}, **await bflags(pid)
-        )
-
-
-async def _bflags(plan_id: str, phase_id: str | None) -> dict:
-    hidden = _phase_is_hidden_builder(plan_id, phase_id)
-    return {"builder_only": hidden, "zeus_ok": hidden and await run_in_threadpool(_zeus_phase_open, plan_id, phase_id)}
-
-
-async def _emit_update(ws: WebSocket, plan_id: str, msg: dict, res: dict | None) -> None:
-    if res is None:
-        await _reject(ws, msg.get("cid"), "Marker gesperrt oder nicht vorhanden")
-    else:
-        await hub.broadcast(
-            plan_id, {"type": "marker.upsert", "marker": res},
-            **await _bflags(plan_id, res.get("phase_id")),
-        )
+        await run_in_threadpool(_delete_placement, owner, msg["id"])
+        await _emit(target, "placement", msg["id"], None, user.id)
 
 
 # ─── DB-Operationen (im Threadpool) ────────────────────────────────────────
@@ -610,22 +531,17 @@ def _check_phase(db, plan_id: str, pid: str | None) -> str | None:
     if not isinstance(pid, str):
         raise ValueError("phase_id")
     p = db.get(Phase, pid)
-    if p is None or p.plan_id != plan_id:
+    if p is None or p.plan_id != plan_id or p.deleted_at is not None:
         raise ValueError("Phase gehört nicht zu diesem Plan")
     return pid
 
 
-def _need_phase(db, plan_id: str, pid: str | None) -> str | None:
-    """Jedes Element gehört zu einer Phase: ohne Angabe die erste Spieler-Phase (Base)."""
-    if pid:
-        return _check_phase(db, plan_id, pid)
-    return db.scalar(
-        select(Phase.id).where(Phase.plan_id == plan_id, Phase.plane == "player").order_by(Phase.ordering).limit(1)
-    )
-
-
-def _clean_ids(v) -> list[str]:
-    return [str(x) for x in v if isinstance(x, str)][:32] if isinstance(v, list) else []
+def _need_phase(db, plan_id: str, pid: str | None) -> str:
+    """Jedes Element gehört zu einer Phase."""
+    checked = _check_phase(db, plan_id, pid)
+    if checked is None:
+        raise ValueError("phase_id fehlt")
+    return checked
 
 
 AREA_MAX_POINTS = 200
@@ -820,44 +736,7 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
 
 
 def _stroke_out(s: Stroke, author: str | None = None) -> dict:
-    return {
-        "author": author,
-        "id": s.id, "phase_id": s.phase_id, "layer_id": s.layer_id, "kind": s.kind,
-        "channel": s.channel, "points": s.points, "color": s.color, "width": s.width,
-        "extra_phase_ids": list(s.extra_phase_ids or []),
-        "closed": bool(s.closed), "name": s.name or "", "sidc": s.sidc or "", "ai_text": s.ai_text or "",
-        "fill": s.fill is not False,
-        "fill_pattern": s.fill_pattern or "diag", "fill_strength": s.fill_strength or 25,
-    }
-
-
-def _existing_phases(plan_id: str, msg_type: str | None, obj_id: str) -> list[str]:
-    """Alle Phasen (Haupt- + Zusatzphasen) des bestehenden Objekts, auf das sich eine
-    Mutation bezieht. Leer, wenn nicht gefunden."""
-    model = {
-        "marker": Marker, "stroke": Stroke, "annotation": Annotation,
-        "image": PlanImage, "placement": ImagePlacement,
-    }.get((msg_type or "").split(".")[0])
-    if model is None:
-        return []
-    with SessionLocal() as db:
-        o = db.get(model, obj_id)
-        if o is None or o.plan_id != plan_id:
-            return []
-        ids = [o.phase_id, *(getattr(o, "extra_phase_ids", None) or [])]
-        if isinstance(o, ImagePlacement):
-            img = db.get(PlanImage, o.image_id)
-            if img is not None:
-                ids.append(img.phase_id)
-        return [x for x in ids if x]
-
-
-def _stroke_phase(plan_id: str, stroke_id: str | None) -> str | None:
-    if not stroke_id:
-        return None
-    with SessionLocal() as db:
-        s = db.get(Stroke, stroke_id)
-        return s.phase_id if s and s.plan_id == plan_id else None
+    return {**scene.stroke_dict(s), "author": author}
 
 
 def _update_stroke(plan_id: str, stroke_id: str, data: dict) -> dict | None:
@@ -913,25 +792,6 @@ def _delete_stroke(plan_id: str, stroke_id: str) -> str | None:
         return pid
 
 
-def _plan_has_project(plan_id: str) -> bool:
-    with SessionLocal() as db:
-        plan = db.get(Plan, plan_id)
-        return bool(plan is not None and plan.project_id)
-
-
-def _project_notes_phase(plan_id: str) -> tuple[str | None, bool]:
-    """(notes-Phase-ID, neu angelegt) für Pläne in einem Projekt; (None, False) sonst."""
-    with SessionLocal() as db:
-        plan = db.get(Plan, plan_id)
-        if plan is None or not plan.project_id:
-            return None, False
-        had = get_notes_phase(db, plan_id) is not None
-        p = ensure_notes_phase(db, plan)
-        if not had:
-            db.commit()
-        return p.id, not had
-
-
 def _clean_color(v) -> str:
     """Stern-Farbe: "#rrggbb" oder leer (Standardfarbe)."""
     v = str(v or "").strip().lower()
@@ -939,15 +799,7 @@ def _clean_color(v) -> str:
 
 
 def _annotation_out(a: Annotation) -> dict:
-    return {
-        "id": a.id, "plan_id": a.plan_id, "phase_id": a.phase_id,
-        "extra_phase_ids": list(a.extra_phase_ids or []),
-        "world_x": a.world_x, "world_y": a.world_y, "text": a.text,
-        "width": a.width, "height": a.height,
-        "scale_fixed": a.scale_fixed, "ref_zoom": a.ref_zoom, "area": a.area, "color": a.color or "",
-        "zeus_released": annotation_zeus_open(a),
-        "zeus_until": a.zeus_until.isoformat() if a.zeus_released and a.zeus_until is not None else None,
-    }
+    return {**scene.annotation_dict(a), "plan_id": a.plan_id}
 
 
 def _create_annotation(plan_id: str, uid: str, data: dict) -> dict:
@@ -978,22 +830,11 @@ def _index_annotation(db: Session, a: Annotation) -> None:
         refs_svc.rebuild(db, plan.project_id, "annotation", a.id, a.text)
 
 
-def _update_annotation(plan_id: str, ann_id: str, uid: str, fields: dict) -> dict | None:
-    """Ergebnis enthält ``_was_open`` (Zeus-Freigabe VOR der Änderung) für den Aufrufer."""
+def _update_annotation(plan_id: str, ann_id: str, uid: str | None, fields: dict) -> dict | None:
     with SessionLocal() as db:
         a = db.get(Annotation, ann_id)
         if a is None or a.plan_id != plan_id:
             return None
-        was_open = annotation_zeus_open(a)
-        release = fields.pop("zeus_released", None)
-        hours = fields.pop("zeus_hours", None)
-        if release is not None:
-            a.zeus_released = bool(release)
-            try:
-                h = min(float(hours or 0), 24 * 365)
-            except (TypeError, ValueError):
-                h = 0.0
-            a.zeus_until = now() + timedelta(hours=h) if a.zeus_released and h > 0 else None
         if "text" in fields:
             fields["text"] = str(fields["text"])[:8000]
         if "extra_phase_ids" in fields:
@@ -1011,20 +852,17 @@ def _update_annotation(plan_id: str, ann_id: str, uid: str, fields: dict) -> dic
         if "text" in fields:
             _index_annotation(db, a)
         db.commit()
-        return {**_annotation_out(a), "_was_open": was_open}
+        return _annotation_out(a)
 
 
-def _delete_annotation(plan_id: str, ann_id: str) -> tuple[str | None, bool]:
-    """(Phase-ID, war für Zeus freigegeben)."""
+def _delete_annotation(plan_id: str, ann_id: str) -> None:
     with SessionLocal() as db:
         a = db.get(Annotation, ann_id)
         if a is None or a.plan_id != plan_id:
-            return None, False
-        pid, was_open = a.phase_id, annotation_zeus_open(a)
+            return
         refs_svc.drop(db, "annotation", [a.id])
         db.delete(a)
         db.commit()
-        return pid, was_open
 
 
 # ── Plan-Bilder ────────────────────────────────────────────────────────────
@@ -1049,7 +887,7 @@ def _create_image(plan_id: str, uid: str | None, meta: dict, raw: bytes, sniff: 
         i = PlanImage(
             plan_id=plan_id, created_by=uid, updated_by=uid,
             project_id=plan.project_id if plan is not None else None,
-            phase_id=_check_phase(db, plan_id, meta.get("phase_id")),
+            phase_id=_need_phase(db, plan_id, meta.get("phase_id")),
             filename=str(meta.get("filename", ""))[:255],
             caption=str(meta.get("caption", ""))[:2000],
             content_type=ct, byte_size=len(raw), natural_w=w, natural_h=h,
@@ -1070,7 +908,7 @@ def _update_image(plan_id: str, image_id: str, uid: str | None, fields: dict) ->
         if "note" in fields:
             fields["note"] = str(fields["note"])[:20000]
         if "phase_id" in fields:
-            fields["phase_id"] = _check_phase(db, plan_id, fields["phase_id"])
+            fields["phase_id"] = _need_phase(db, plan_id, fields["phase_id"])
         for k, v in fields.items():
             setattr(i, k, v)
         i.updated_by = uid
@@ -1099,14 +937,10 @@ def _delete_image(plan_id: str, image_id: str) -> str | None:
 PLACEMENT_UPDATE_FIELDS = ("world_x", "world_y", "map_width", "scale_fixed", "ref_zoom", "phase_id", "extra_phase_ids")
 
 
-def _image_owner_phase(plan_id: str, image_id: str) -> tuple[bool, str | None]:
-    """(gefunden?, phase_id des Bilds) — für die Sichtbarkeitsprüfung vor
-    ``placement.create`` im öffentlichen Link."""
+def _image_record(image_id: str) -> dict | None:
     with SessionLocal() as db:
         i = db.get(PlanImage, image_id)
-        if i is None or i.plan_id != plan_id:
-            return False, None
-        return True, i.phase_id
+        return None if i is None else _image_out(i, _author_of(db, i))
 
 
 def _placement_out(p: ImagePlacement, author: str | None = None) -> dict:
@@ -1126,7 +960,7 @@ def _create_placement(plan_id: str, uid: str | None, data: dict) -> dict | None:
             return None
         p = ImagePlacement(
             plan_id=plan_id, image_id=img.id, created_by=uid, updated_by=uid, guest_name=_guest_of(uid, data),
-            phase_id=_check_phase(db, plan_id, data.get("phase_id")),
+            phase_id=_need_phase(db, plan_id, data.get("phase_id")),
             world_x=float(data.get("world_x", 0)), world_y=float(data.get("world_y", 0)),
             map_width=float(data.get("map_width", 240)),
             scale_fixed=bool(data.get("scale_fixed", False)),
@@ -1144,7 +978,7 @@ def _update_placement(plan_id: str, placement_id: str, uid: str | None, fields: 
         if p is None or p.plan_id != plan_id:
             return None
         if "phase_id" in fields:
-            fields["phase_id"] = _check_phase(db, plan_id, fields["phase_id"])
+            fields["phase_id"] = _need_phase(db, plan_id, fields["phase_id"])
         if "extra_phase_ids" in fields:
             fields["extra_phase_ids"] = _clean_ids(fields["extra_phase_ids"])
         for k, v in fields.items():

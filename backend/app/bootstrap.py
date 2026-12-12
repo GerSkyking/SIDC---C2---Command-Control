@@ -135,19 +135,16 @@ def ensure_bootstrap_admin() -> None:
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.username == s.bootstrap_admin_user))
         if user is None:
-            db.add(
-                User(
-                    username=s.bootstrap_admin_user,
-                    password_hash=hash_password(s.bootstrap_admin_password),
-                    role="admin",
-                    can_create_plans=True,
-                    is_mission_builder=True,  # das lokale Konto ist gesperrt (Rechte nur per Konfiguration) → Rechte hier festlegen
-                    is_bootstrap=True,
-                )
+            user = User(
+                username=s.bootstrap_admin_user,
+                password_hash=hash_password(s.bootstrap_admin_password),
+                is_bootstrap=True,
             )
+            user.add_role("local_admin")
+            db.add(user)
             db.commit()
             log.info("Bootstrap-Admin '%s' angelegt", s.bootstrap_admin_user)
-        elif is_ours and user.role != "admin":
-            user.role = "admin"
+        elif is_ours and not user.has_grant("local_admin"):
+            user.add_role("local_admin")
             db.commit()
             log.info("Bootstrap-User '%s' auf Adminrolle gehoben", s.bootstrap_admin_user)

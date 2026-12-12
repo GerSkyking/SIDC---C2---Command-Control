@@ -41,25 +41,22 @@ def test_plan_lifecycle_and_permissions(admin):
 
     snap = admin.get(f"/plans/{pid}/snapshot").json()
     assert snap["markers"] == [] and len(snap["layers"]) == 1
-    # Standard-Phase "Base" (player) + automatisch gepaarte builder-Phase (admin sieht beide)
-    assert [p["name"] for p in snap["phases"] if p["plane"] == "player"] == ["Base"]
-    assert any(p["plane"] == "builder" and p["parent_id"] for p in snap["phases"])
+    # Start: je eine Phase für Spieler, Missionsbau und Zeus plus die Planung davor
+    assert sorted(p["plane"] for p in snap["phases"]) == ["mb", "planning", "player", "zeus"]
 
     ph = admin.post(f"/plans/{pid}/phases", json={"name": "Angriff"})
     assert ph.status_code == 201
     phid = ph.json()["id"]
     assert ph.json()["plane"] == "player"
+    # schließt an die vorhandene Phase an, Standard eine Stunde
+    assert ph.json()["start_at"].startswith("2026-01-01T09:00") and ph.json()["end_at"].startswith("2026-01-01T10:00")
     assert len(player_phases(pid)) == 2
-    # Missionsbau-Zwischenphase 1.1 unter der Angriff-Phase
-    sub = admin.post(f"/plans/{pid}/phases", json={"name": "1.1", "plane": "builder", "parent_id": phid})
-    assert sub.status_code == 201 and sub.json()["plane"] == "builder"
     admin.patch(f"/plans/{pid}/phases/{phid}", json={"notes": "# Plan\n- 1 Zug hält"})
     notes = {p["id"]: p["notes"] for p in admin.get(f"/plans/{pid}/snapshot").json()["phases"]}
     assert "1 Zug" in notes[phid]
     assert admin.delete(f"/plans/{pid}/phases/{phid}").status_code == 200
     assert len(player_phases(pid)) == 1
-    # die Builder-Zwischenphase ist mit der Spieler-Phase weg
-    assert sub.json()["id"] not in [p["id"] for p in admin.get(f"/plans/{pid}/phases").json()]
+    assert [p["id"] for p in admin.get(f"/plans/{pid}/phases-trash").json()] == [phid]
 
     # Ordner: anlegen, Plan verschieben, klonen in Ordner, Ordner löschen
     root = admin.post("/folders", json={"name": "Übung"}).json()
@@ -95,7 +92,7 @@ def test_live_marker_authority(admin):
 
     with admin.websocket_connect(f"/plans/{pid}/live") as ws:
         hello = ws.receive_json()
-        assert hello["type"] == "hello" and hello["caps"]["place"] is True
+        assert hello["type"] == "hello" and "player" in hello["access"]["write"]
         assert ws.receive_json()["type"] == "presence.join"
         ws.send_json({
             "type": "marker.create",
@@ -121,7 +118,8 @@ def test_live_marker_authority(admin):
         ws.send_json({"type": "annotation.modify", "id": aid, "data": {"text": "neu", "width": 300}})
         assert ws.receive_json()["annotation"]["width"] == 300
         ws.send_json({"type": "annotation.delete", "id": aid})
-        assert ws.receive_json() == {"type": "annotation.delete", "id": aid}
+        gone = ws.receive_json()
+        assert gone["type"] == "annotation.delete" and gone["id"] == aid
 
     assert len(admin.get(f"/plans/{pid}/snapshot").json()["markers"]) == 1
     assert admin.get(f"/plans/{pid}/snapshot").json()["annotations"] == []
@@ -156,45 +154,6 @@ def test_delete_plan_version(admin):
     assert admin.get(url).json() == []
     assert admin.delete(f"{url}/{version}").status_code == 404
     assert admin.post(f"/plans/{first}/restore/{version}").status_code == 404
-
-
-def test_granular_caps_block_ops(admin):
-    from app.db import SessionLocal
-    from app.models import Map, User, now
-    from app.security import hash_password
-
-    admin.post("/api/maps", json={"id": "mc", "name": "MC", "url": "http://x.invalid/a.zip"})
-    with SessionLocal() as db:
-        db.get(Map, "mc").status = "ready"
-        db.get(Map, "mc").imported_at = now()
-        u = User(username="mover", password_hash=hash_password("mover-pass-1234"))
-        db.add(u)
-        db.commit()
-        uid = u.id
-
-    pid = admin.post("/plans", json={"name": "Caps", "map_id": "mc"}).json()["id"]
-    # mover darf bewegen, aber nicht setzen/löschen/malen
-    me = admin.get("/auth/me").json()["id"]
-    admin.put(f"/plans/{pid}/acl", json=[
-        {"subject_type": "user", "subject_id": me, "level": "owner"},
-        {"subject_type": "user", "subject_id": uid, "level": "editor",
-         "can_place": False, "can_move": True, "can_delete": False, "can_draw": False},
-    ])
-
-    from fastapi.testclient import TestClient
-    from app.main import app
-
-    with TestClient(app) as c2:
-        c2.post("/auth/login", json={"username": "mover", "password": "mover-pass-1234"})
-        with c2.websocket_connect(f"/plans/{pid}/live") as ws:
-            hello = ws.receive_json()
-            assert hello["caps"] == {"place": False, "move": True, "delete": False, "draw": False}
-            ws.receive_json()  # presence.join (selbst)
-            ws.send_json({"type": "marker.create", "cid": "x",
-                          "data": {"sidc": "1", "world_x": 0, "world_y": 0}})
-            r = ws.receive_json()
-            assert r["type"] == "reject" and "place" in r["reason"]
-
 
 
 def test_map_source_gitea(admin, monkeypatch):
@@ -287,81 +246,6 @@ def test_share_create_rate_limit(admin):
         assert admin.post(f"/plans/{pid}/shares", json={}).status_code == 429
     finally:
         _hits.pop(f"share-create:{me['id']}", None)
-
-
-def test_mission_builder_planes(admin):
-    """Builder-Phasen + deren Marker sind für Nicht-Missionsbauer unsichtbar —
-    AUSSER der an die gesperrte "Base"-Phase gekoppelten Builder-Phase, die für
-    alle sichtbar (aber weiterhin nur für Missionsbauer bearbeitbar) ist."""
-    from fastapi.testclient import TestClient
-
-    from app.db import SessionLocal
-    from app.main import app
-    from app.models import Map, PlanACL, User, now
-    from app.security import hash_password
-
-    admin.post("/api/maps", json={"id": "mb", "name": "MB", "url": "http://x.invalid/a.zip"})
-    with SessionLocal() as db:
-        db.get(Map, "mb").status = "ready"
-        db.get(Map, "mb").imported_at = now()
-        db.add(User(username="grunt", password_hash=hash_password("grunt-pass-1234")))
-        db.commit()
-        gid = db.scalar(__import__("sqlalchemy").select(User.id).where(User.username == "grunt"))
-
-    pid = admin.post("/plans", json={"name": "MBPlan", "map_id": "mb"}).json()["id"]
-    admin.put(f"/plans/{pid}/acl", json=[
-        {"subject_type": "user", "subject_id": admin.get("/auth/me").json()["id"], "level": "owner"},
-        {"subject_type": "user", "subject_id": gid, "level": "editor",
-         "can_place": True, "can_move": True, "can_delete": True, "can_draw": True},
-    ])
-
-    phases = admin.get(f"/plans/{pid}/phases").json()
-    player_ph = next(p for p in phases if p["plane"] == "player")
-    released_ph = next(p for p in phases if p["plane"] == "builder")  # an gesperrte Base gekoppelt
-    assert player_ph["locked"] is True and released_ph["locked"] is True
-
-    # Echte Missionsbau-Zwischenphase (Base-Kind) — bleibt für Spieler verborgen.
-    hidden_ph = admin.post(f"/plans/{pid}/phases", json={
-        "name": "1.1", "plane": "builder", "parent_id": player_ph["id"],
-    }).json()
-    assert hidden_ph["locked"] is False
-
-    # Admin (= Missionsbauer) legt je einen Marker auf allen drei Phasen an
-    with admin.websocket_connect(f"/plans/{pid}/live") as ws:
-        assert ws.receive_json()["mission_builder"] is True
-        ws.receive_json()
-        ws.send_json({"type": "marker.create", "cid": "r1", "data": {
-            "sidc": "1", "world_x": 1.0, "world_y": 1.0, "phase_id": released_ph["id"]}})
-        ws.receive_json()
-        ws.send_json({"type": "marker.create", "cid": "h1", "data": {
-            "sidc": "1", "world_x": 1.5, "world_y": 1.5, "phase_id": hidden_ph["id"]}})
-        ws.receive_json()
-        ws.send_json({"type": "marker.create", "cid": "p1", "data": {
-            "sidc": "1", "world_x": 2.0, "world_y": 2.0, "phase_id": player_ph["id"]}})
-        ws.receive_json()
-
-    # grunt (kein Missionsbauer): sieht Spieler-Phase + freigegebene Base-Builder-Phase,
-    # aber NICHT die echte Missionsbau-Zwischenphase.
-    with TestClient(app) as c:
-        c.post("/auth/login", json={"username": "grunt", "password": "grunt-pass-1234"})
-        snap = c.get(f"/plans/{pid}/snapshot").json()
-        assert {p["id"] for p in snap["phases"]} == {player_ph["id"], released_ph["id"]}
-        assert sorted(m["world_x"] for m in snap["markers"]) == [1.0, 2.0]
-        # grunt darf auf KEINER der beiden Builder-Phasen setzen — auch nicht der
-        # sichtbaren.
-        with c.websocket_connect(f"/plans/{pid}/live") as ws:
-            assert ws.receive_json()["mission_builder"] is False
-            ws.receive_json()
-            ws.send_json({"type": "marker.create", "cid": "x", "data": {
-                "sidc": "1", "world_x": 0.0, "world_y": 0.0, "phase_id": hidden_ph["id"]}})
-            assert ws.receive_json()["type"] == "reject"
-            ws.send_json({"type": "marker.create", "cid": "y", "data": {
-                "sidc": "1", "world_x": 0.0, "world_y": 0.0, "phase_id": released_ph["id"]}})
-            assert ws.receive_json()["type"] == "reject"
-
-    # Die gesperrte Spieler-Phase kann nicht gelöscht werden.
-    assert admin.delete(f"/plans/{pid}/phases/{player_ph['id']}").status_code == 400
-    assert admin.delete(f"/plans/{pid}/phases/{released_ph['id']}").status_code == 400
 
 
 def test_orbat_library(admin):
@@ -461,7 +345,7 @@ def test_orbat_marker_link(admin):
     admin.post(f"/plans/{pid}/orbats", json={"orbat_id": oid})
 
     phases = admin.get(f"/plans/{pid}/phases").json()
-    builder_ph = next(p for p in phases if p["plane"] == "builder")
+    builder_ph = next(p for p in phases if p["plane"] == "mb")
     player_ph = next(p for p in phases if p["plane"] == "player")
 
     with admin.websocket_connect(f"/plans/{pid}/live") as ws:

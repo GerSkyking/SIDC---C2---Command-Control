@@ -85,7 +85,7 @@ def test_self_export_and_delete(admin):
         assert exp.headers["content-type"] == "application/zip"
         zf = zipfile.ZipFile(io.BytesIO(exp.content))
         names = set(zf.namelist())
-        assert {"profile.json", "favorites.json", "plan_access.json",
+        assert {"profile.json", "favorites.json",
                 "plans_created.json", "created_content.json", "audit_log.json"} <= names
         profile = json.loads(zf.read("profile.json"))
         assert profile["username"] == "leaver"
@@ -154,7 +154,7 @@ def test_bootstrap_admin_is_protected(admin):
     assert admin.delete(f"/api/admin/users/{r.json()['id']}").status_code == 200
 
 
-def test_new_admin_has_no_implicit_mission_builder(admin, client):
+def test_new_admin_has_no_implicit_mb_or_zeus(admin, client):
     r = admin.post("/api/admin/users", json={"username": "admin2", "password": "admin2-pass-12345", "role": "admin"})
     uid = r.json()["id"]
     from app import ratelimit
@@ -162,7 +162,7 @@ def test_new_admin_has_no_implicit_mission_builder(admin, client):
     admin.post("/auth/logout")
     assert client.post("/auth/login", json={"username": "admin2", "password": "admin2-pass-12345"}).status_code == 200
     me = client.get("/auth/me").json()
-    assert me["role"] == "admin" and me["is_mission_builder_effective"] is False and me["is_zeus_effective"] is False
-    # Admin darf sich das Recht selbst geben
-    assert client.patch(f"/api/admin/users/{uid}", json={"is_mission_builder": True}).status_code == 200
-    assert client.get("/auth/me").json()["is_mission_builder_effective"] is True
+    assert me["is_admin"] is True and "mb" not in me["roles"] and "zeus" not in me["roles"]
+    # Admin darf sich die Rolle selbst geben
+    assert client.patch(f"/api/admin/users/{uid}", json={"roles": ["admin", "mb"]}).status_code == 200
+    assert "mb" in client.get("/auth/me").json()["roles"]

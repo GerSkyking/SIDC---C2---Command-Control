@@ -27,7 +27,7 @@ from ..models import (
     User,
     now,
 )
-from ..permissions import project_role
+from ..rights import project_role
 from ..services import mentions as mentions_svc
 from ..services import bridge, notify
 

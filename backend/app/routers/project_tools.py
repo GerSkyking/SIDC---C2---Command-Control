@@ -32,9 +32,8 @@ from ..models import (
     ProjectTimelineEntry,
     User,
 )
-from ..permissions import effective_level, effective_mission_builder
+from ..rights import is_manager, level_of
 from ..services.maps_import import map_dir
-from ..services.notes_layer import annotation_zeus_open
 from .projects import _SPACE_Q, _ctx, _image_spaces
 
 router = APIRouter(prefix="/projects", tags=["project-tools"])
@@ -111,7 +110,7 @@ def _missing(typ: str, tid: str) -> dict:
 
 def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]]) -> list[dict]:
     """Ein Ergebnis je Eingabe (gleiche Reihenfolge). Prüft Projektzugehörigkeit, Bereich und Plan-Rechte."""
-    is_b = effective_mission_builder(db, user, pid)
+    is_b = is_manager(user)
     ids: dict[str, set[str]] = {t: set() for t in ("doc", "task", "plan", "note", "img", "annotation")}
     for typ, tid in refs:
         if typ in ids and _HEX32.match(tid):
@@ -136,7 +135,7 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
         mids = {p.map_id for p in plans if p.map_id}
         mnames = {m.id: m.name for m in db.scalars(select(Map).where(Map.id.in_(mids)))} if mids else {}
         for p in plans:
-            if effective_level(db, user, p) is not None:
+            if level_of(user, p) is not None:
                 found[("plan", p.id)] = _item("plan", p.id, p.name, mnames.get(p.map_id or "", ""),
                                               f"#/plans/{p.id}")
     if ids["note"]:
@@ -163,12 +162,13 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
             .where(Plan.project_id == pid, Plan.deleted_at.is_(None), Annotation.id.in_(ids["annotation"]))).all())
         pids_ = {a.phase_id for a, _ in rows if a.phase_id}
         planes = dict(db.execute(select(Phase.id, Phase.plane).where(Phase.id.in_(pids_))).all()) if pids_ else {}
+        trashed = set(db.scalars(select(Phase.id).where(Phase.id.in_(pids_), Phase.deleted_at.is_not(None))))
         levels: dict[str, bool] = {}
         for a, p in rows:
-            if planes.get(a.phase_id or "") == "builder" and not is_b:
+            if a.phase_id in trashed or (planes.get(a.phase_id or "", "player") != "player" and not is_b):
                 continue
             if p.id not in levels:
-                levels[p.id] = effective_level(db, user, p) is not None
+                levels[p.id] = level_of(user, p) is not None
             if levels[p.id]:
                 found[("annotation", a.id)] = _item("annotation", a.id, f"{p.name} (Karte)", "Karten-Verweis", f"#/plans/{p.id}")
 
@@ -251,7 +251,7 @@ def search(
     want = [x for x in (types or "").split(",") if x] or list(_SEARCH_TYPES)
     if any(x not in _SEARCH_TYPES for x in want):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Typ")
-    is_b = effective_mission_builder(db, user, pid)
+    is_b = is_manager(user)
     if space == "builder" and not is_b:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
     pat = _like(q)
@@ -300,7 +300,7 @@ def search(
                 .order_by(Plan.name)):
             if n_ok >= limit:
                 break
-            if effective_level(db, user, p) is not None:
+            if level_of(user, p) is not None:
                 n_ok += 1
                 add(title_hits, {"type": "plan", "id": p.id, "label": p.name, "sub": "Plan",
                                  "href": f"#/plans/{p.id}", "snippet": ""})
@@ -343,30 +343,27 @@ def map_notes(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
     """Liste "Auf der Karte": alle Kartennotizen und Stern-Pins aller Pläne des Projekts
     (nur Missionsbauer; nur Pläne mit Zugriff). ``mb`` = liegt auf dem Layer "Missionsbau-Notizen"."""
     _ctx(db, user, pid)
-    if not effective_mission_builder(db, user, pid):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
     plans = {
         p.id: p for p in db.scalars(select(Plan).where(Plan.project_id == pid, Plan.deleted_at.is_(None)))
     }
-    plans = {k: p for k, p in plans.items() if effective_level(db, user, p) is not None}
+    plans = {k: p for k, p in plans.items() if level_of(user, p) is not None}
     if not plans:
         return []
     rows = list(db.execute(
-        select(Annotation, Phase.role, User.display_name, User.username)
+        select(Annotation, Phase.plane, User.display_name, User.username)
         .outerjoin(Phase, Phase.id == Annotation.phase_id)
         .outerjoin(User, User.id == Annotation.updated_by)
-        .where(Annotation.plan_id.in_(plans))
+        .where(Annotation.plan_id.in_(plans), Phase.deleted_at.is_(None))
     ))
     out = []
-    for a, role, display, username in rows:
+    for a, plane, display, username in rows:
         ts = a.updated_at
         out.append({
             "id": a.id, "plan_id": a.plan_id, "plan_name": plans[a.plan_id].name,
-            "text": a.text or "", "title": _title_of(a.text or ""), "mb": role == "notes",
+            "text": a.text or "", "title": _title_of(a.text or ""), "mb": plane in ("mb", "zeus", "planning"), "layer": plane,
             "world_x": a.world_x, "world_y": a.world_y,
-            "zeus_released": annotation_zeus_open(a),
-            "zeus_until": (a.zeus_until.isoformat() if a.zeus_until is not None else None)
-            if annotation_zeus_open(a) else None,
             "updated_at": ts.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if ts.tzinfo
             else ts.isoformat() + "Z",
             "updated_by_label": (display or username or "") if (display or username) else "",
@@ -383,7 +380,7 @@ def timeline(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
     nur für Missionsbauer."""
     _ctx(db, user, pid)
     q = select(ProjectTimelineEntry).where(ProjectTimelineEntry.project_id == pid)
-    if not effective_mission_builder(db, user, pid):
+    if not is_manager(user):
         q = q.where(ProjectTimelineEntry.space == "public")
     rows = list(db.scalars(q))
     names = {d.id: d.name for d in db.scalars(select(ProjectDoc).where(

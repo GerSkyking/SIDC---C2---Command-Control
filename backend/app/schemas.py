@@ -16,22 +16,16 @@ class UserOut(BaseModel):
     id: str
     username: str
     display_name: str = ""
-    role: str
-    can_create_plans: bool
-    is_mission_builder: bool = False
-    is_zeus: bool = False
-    is_technician: bool = False
-    can_manage_maps: bool = False
 
 
 class MeOut(UserOut):
-    can_create_plans_effective: bool
-    is_mission_builder_effective: bool = False
-    is_zeus_effective: bool = False
-    is_staff: bool = False  # Admin oder Techniker (Speicher/Einstellungen/Benutzer lesen)
-    is_technician_effective: bool = False
-    can_manage_maps_effective: bool = False
-    can_grant_rights: bool = False  # lokaler Admin: darf Rechte/Rollen vergeben
+    roles: list[str] = []  # alle Rollen, Unterrollen samt Grundrolle
+    can_create_plans: bool = False
+    is_manager: bool = False  # Missionsplaner oder Admin
+    is_admin: bool = False
+    is_local_admin: bool = False
+    can_manage_settings: bool = False  # Admin oder Techniker
+    grantable_roles: list[str] = []
     name_locked: bool = False  # Anzeigename kommt aus OIDC
     ui_settings: dict = {}
 
@@ -104,7 +98,7 @@ class PlanCreateIn(BaseModel):
     map_id: str
     folder_id: str | None = None
     project_id: str | None = None
-    acl: list[ACLEntryIn] = Field(default_factory=list)
+    released: list[str] = Field(default_factory=list)
 
 
 class PlanProjectIn(BaseModel):
@@ -114,6 +108,10 @@ class PlanProjectIn(BaseModel):
 class PlanPatchIn(BaseModel):
     name: str | None = None
     h_hour: datetime | None = None
+
+
+class PlanReleaseIn(BaseModel):
+    released: list[str] = Field(default_factory=list, max_length=3)
 
 
 class PlanOut(BaseModel):
@@ -127,6 +125,14 @@ class PlanOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     h_hour: datetime | None = None
+    released: list[str] = Field(default_factory=list)
+    archived_at: datetime | None = None
+    created_by: str | None = None
+
+    @field_validator("released", mode="before")
+    @classmethod
+    def _list(cls, v):
+        return v or []
 
 
 class PlanMoveIn(BaseModel):
@@ -155,30 +161,9 @@ class PlanProjectListItem(PlanListItem):
     project_name: str = ""
 
 
-class ACLEntryIn(BaseModel):
-    subject_type: str = Field(pattern=r"^(user|group)$")
-    subject_id: str
-    level: str = Field(pattern=r"^(viewer|editor|owner)$")
-    can_place: bool = True
-    can_move: bool = True
-    can_delete: bool = True
-    can_draw: bool = True
-
-
-class ACLOut(ACLEntryIn):
-    model_config = ConfigDict(from_attributes=True)
-    id: str
-
-
-class ACLCandidate(BaseModel):
-    subject_type: str
-    subject_id: str
-    name: str
-
-
 class PlanCloneIn(BaseModel):
     name: str
-    copy_acl: bool = False
+    copy_release: bool = False
     folder_id: str | None = None
 
 

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import audit
 from ..deps import CurrentUser, DbDep
 from ..models import GroupMember, Project, ProjectFolder, ProjectMember, User
-from ..permissions import effective_mission_builder, subjects_of
+from ..rights import is_manager, subjects_of
 from ..schemas import ProjectFolderIn, ProjectFolderPatchIn
 
 router = APIRouter(prefix="/project-folders", tags=["projects"])
@@ -21,6 +21,8 @@ def _out(f: ProjectFolder) -> dict:
 
 def visible_project_ids(db: Session, user: User) -> set[str]:
     """Projekte, in denen der Nutzer Mitglied ist (auch über Gruppen/„public“). Admins haben keine Sonderrechte."""
+    if not is_manager(user):
+        return set()
     subj = subjects_of(db, user)
     return {m.project_id for m in db.scalars(select(ProjectMember)) if (m.subject_type, m.subject_id) in subj}
 
@@ -28,6 +30,8 @@ def visible_project_ids(db: Session, user: User) -> set[str]:
 def visible_folder_ids(db: Session, user: User) -> set[str]:
     """Admin: alle. Sonst Ordner mit sichtbaren Projekten (auch indirekt), deren Vorfahren,
     plus selbst angelegte Ordner (samt Vorfahren)."""
+    if not is_manager(user):
+        return set()
     folders = {f.id: f for f in db.scalars(select(ProjectFolder))}
     if user.is_admin:
         return set(folders)
@@ -49,7 +53,7 @@ def can_use_folder(db: Session, user: User, folder_id: str) -> bool:
     """Darf der Nutzer ein Projekt/einen Ordner in diesen Ordner legen/verschieben?"""
     if db.get(ProjectFolder, folder_id) is None:
         return False
-    return effective_mission_builder(db, user) or folder_id in visible_folder_ids(db, user)
+    return is_manager(user) or folder_id in visible_folder_ids(db, user)
 
 
 def _is_descendant(db: Session, folder_id: str, maybe_ancestor_id: str) -> bool:
@@ -82,7 +86,7 @@ def list_folders(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_folder(body: ProjectFolderIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    if not effective_mission_builder(db, user):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsbauer dürfen Projekt-Ordner anlegen")
     name = body.name.strip()
     if not name:

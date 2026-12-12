@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import defer
 
-from .. import audit, oidc_access
+from .. import audit, oidc_access, rights
 from ..config import get_settings
 from ..deps import CurrentUser, DbDep
 from ..models import (
@@ -34,7 +34,6 @@ from ..models import (
     Marker,
     OidcIdentity,
     Plan,
-    PlanACL,
     PlanImage,
     PlanVersion,
     PublicShare,
@@ -42,7 +41,6 @@ from ..models import (
     User,
     now,
 )
-from ..permissions import can_create_plans
 from ..ratelimit import check_and_hit, reset
 from ..schemas import LoginIn, MeOut
 from ..security import (
@@ -201,12 +199,8 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
         "id": user.id,
         "username": user.username,
         "display_name": user.display_name,
-        "role": user.role,
+        "roles": [{"role": g.role, "source": g.source} for g in user.grants],
         "can_create_plans": user.can_create_plans,
-        "is_mission_builder": user.is_mission_builder,
-        "is_zeus": user.is_zeus,
-        "is_technician": user.is_technician,
-        "can_manage_maps": user.can_manage_maps,
         "is_active": user.is_active,
         "created_at": _iso(user.created_at),
         "ui_settings": user.ui_settings or {},
@@ -219,13 +213,6 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
             "channel": f.channel, "created_at": _iso(f.created_at),
         }
         for f in db.scalars(select(Favorite).where(Favorite.user_id == user.id))
-    ]
-
-    plan_access = [
-        {
-            "plan_id": a.plan_id, "plan_name": plan_names.get(a.plan_id, "—"), "level": a.level,
-        }
-        for a in db.scalars(select(PlanACL).where(PlanACL.subject_type == "user", PlanACL.subject_id == user.id))
     ]
 
     plans_created = [
@@ -266,7 +253,6 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("profile.json", json.dumps(profile, ensure_ascii=False, indent=2))
         zf.writestr("favorites.json", json.dumps(favorites, ensure_ascii=False, indent=2))
-        zf.writestr("plan_access.json", json.dumps(plan_access, ensure_ascii=False, indent=2))
         zf.writestr("plans_created.json", json.dumps(plans_created, ensure_ascii=False, indent=2))
         zf.writestr(
             "created_content.json",
@@ -316,17 +302,14 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
     if is_protected_admin(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Lokales Admin-Konto ist geschützt und nicht löschbar")
     if user.is_admin:
-        others = db.scalar(
-            select(User.id).where(User.role == "admin", User.is_active.is_(True), User.id != user.id)
-        )
-        if others is None:
+        others = [u for u in rights.users_with_role(db, "admin") if u != user.id]
+        if not others:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 "Letzter aktiver Administrator — Konto kann nicht gelöscht werden.",
             )
 
     audit.record(db, "user.self_delete", user_id=user.id, target_type="user", target_id=user.id, request=request)
-    db.query(PlanACL).filter(PlanACL.subject_type == "user", PlanACL.subject_id == user.id).delete()
     db.delete(user)
     db.commit()
     response.delete_cookie(SESSION_COOKIE, path="/")
@@ -334,28 +317,18 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
 
 
 def _me(db: DbDep, user: User) -> MeOut:
-    from ..permissions import (
-        effective_map_manager, effective_mission_builder, effective_technician, effective_zeus, is_local_admin, is_staff,
-    )
-
     return MeOut(
         id=user.id,
         username=user.username,
         display_name=user.display_name,
-        role=user.role,
-        can_create_plans=user.can_create_plans,
-        is_mission_builder=user.is_mission_builder,
-        is_zeus=user.is_zeus,
-        is_technician=user.is_technician,
-        can_manage_maps=user.can_manage_maps,
-        is_staff=is_staff(db, user),
-        is_technician_effective=effective_technician(db, user),
-        can_manage_maps_effective=effective_map_manager(db, user),
-        can_grant_rights=is_local_admin(db, user),
+        roles=sorted(rights.roles_of(user)),
+        can_create_plans=rights.can_create_plans(user),
+        is_manager=rights.is_manager(user),
+        is_admin=rights.is_admin(user),
+        is_local_admin=rights.is_local_admin(user),
+        can_manage_settings=rights.can_manage_settings(user),
+        grantable_roles=sorted(rights.grantable_roles(user)),
         name_locked=name_locked(db, user),
-        can_create_plans_effective=can_create_plans(db, user),
-        is_mission_builder_effective=effective_mission_builder(db, user),
-        is_zeus_effective=effective_zeus(db, user),
         ui_settings=user.ui_settings or {},
     )
 
@@ -529,13 +502,11 @@ def _oidc_sign_in(
         user = target
     elif identity is None:
         username = _unique_username(db, oidc_access.username_base(claims, subject))
-        user = User(username=username, role="user", can_create_plans=False)
+        user = User(username=username)
         db.add(user)
         db.flush()
         db.add(OidcIdentity(user_id=user.id, issuer=issuer, subject=subject))
-        from ..permissions import assign_default_group
-
-        assign_default_group(db, user.id)
+        rights.assign_default_group(db, user.id)
         db.commit()
         log.info("OIDC-User '%s' angelegt", username)
         audit.record(db, "oidc.user_create", user_id=user.id, target_type="user", target_id=user.id, request=request)

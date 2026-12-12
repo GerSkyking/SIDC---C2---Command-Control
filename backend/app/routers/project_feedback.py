@@ -33,7 +33,7 @@ from ..models import (
     User,
     now,
 )
-from ..permissions import effective_level, effective_mission_builder, rank
+from ..rights import is_manager, level_of, rank
 from ..ratelimit import hit_limit
 from ..schemas import CommentIn
 from ..services import doc_versions as versions_svc
@@ -92,13 +92,13 @@ class FeedbackPatchIn(BaseModel):
 
 def _feedback_out(db, user: User, rows: list[ProjectFeedback]) -> list[dict]:
     """Bezüge auf Missionsbau-Dateien und nicht sichtbare Pläne werden für den Nutzer ausgeblendet."""
-    is_b = effective_mission_builder(db, user, rows[0].project_id if rows else None)
+    is_b = is_manager(user)
     labels = _labels(db, [r.handled_by for r in rows])
     plan_ids = {r.plan_id for r in rows if r.plan_id}
     doc_ids = {r.doc_id for r in rows if r.doc_id}
     plans = {p.id: p for p in db.scalars(select(Plan).where(Plan.id.in_(plan_ids)))} if plan_ids else {}
     docs = {d.id: d for d in db.scalars(select(ProjectDoc).where(ProjectDoc.id.in_(doc_ids)))} if doc_ids else {}
-    ok_plan = {i for i, p in plans.items() if p.deleted_at is None and effective_level(db, user, p) is not None}
+    ok_plan = {i for i, p in plans.items() if p.deleted_at is None and level_of(user, p) is not None}
     out = []
     for r in rows:
         d = docs.get(r.doc_id or "")
@@ -142,7 +142,7 @@ def _notify_doc_mentions(db, pid: str, doc: ProjectDoc, actor: User, mentions: l
     try:
         rec = mentions_svc.mention_recipients(db, pid, mentions, exclude=actor.id)
         if rec and doc.space == "builder":
-            rec = {u.id for u in db.scalars(select(User).where(User.id.in_(rec))) if effective_mission_builder(db, u, pid)}
+            rec = {u.id for u in db.scalars(select(User).where(User.id.in_(rec))) if is_manager(u)}
         notify.send(db, rec, "doc_mention", actor=actor, title=doc.name, text=text, project_id=pid, plan_id=doc.id)
         db.commit()
     except Exception:  # noqa: BLE001

@@ -105,44 +105,16 @@ def test_plan_without_project_has_no_index(world):
     assert _back(b, w["pid"], "doc", doc["id"]) == []
 
 
-def test_rights_plan_acl_and_builder_plane(world):
-    w = world
-    b, ed, vw, pid = w["builder"], w["ed"], w["vw"], w["pid"]
-    doc, plan = _setup(w)
-    code = "{{doc:%s}}" % doc["id"]
-    bph = next(p for p in b.get(f"/plans/{plan['id']}/phases").json() if p["plane"] == "builder")
-    pph = next(p for p in b.get(f"/plans/{plan['id']}/phases").json() if p["plane"] == "player")
-    _db_ann(plan["id"], pph["id"], code)  # Altbestand auf der Spieler-Phase
-    _ws_ann(b, plan["id"], text=code, phase_id=bph["id"])  # Missionsbau-Phase (nur Missionsbau)
-    assert len(_back(b, pid, "doc", doc["id"])) == 2  # eine Zeile je Annotation
-    # Projektmitglieder ohne Plan-ACL sehen keinen Rückverweis
-    assert _back(ed, pid, "doc", doc["id"]) == []
-    acl = _acl_plus(b, plan["id"], w["eid"])
-    assert b.put(f"/plans/{plan['id']}/acl", json=acl).status_code == 200
-    res = _back(ed, pid, "doc", doc["id"])
-    assert len(res) == 1  # nur die Spieler-Annotation (Nicht-Missionsbauer)
-    assert _back(vw, pid, "doc", doc["id"]) == []  # vw hat weiterhin keine Plan-ACL
-    # Nur Builder-Annotation vorhanden -> Nicht-Builder sieht nichts
-    plan2 = b.post("/plans", json={"name": "Beta", "map_id": "m1", "project_id": pid}).json()
-    bph2 = next(p for p in b.get(f"/plans/{plan2['id']}/phases").json() if p["plane"] == "builder")
-    _db_ann(plan2["id"], bph2["id"], code)
-    acl2 = _acl_plus(b, plan2["id"], w["eid"])
-    assert b.put(f"/plans/{plan2['id']}/acl", json=acl2).status_code == 200
-    labels = [r["label"] for r in _back(ed, pid, "doc", doc["id"])]
-    assert labels == ["Alpha (Karte)"]
-    assert sorted(r["label"] for r in _back(b, pid, "doc", doc["id"])) == ["Alpha (Karte)", "Alpha (Karte)", "Beta (Karte)"]
-
-
 def test_plan_delete_and_phase_delete(world):
     w = world
     b, pid = w["builder"], w["pid"]
     doc, plan = _setup(w)
     code = "{{doc:%s}}" % doc["id"]
     extra = b.post(f"/plans/{plan['id']}/phases", json={"name": "Zwei"}).json()
-    bph = b.post(f"/plans/{plan['id']}/phases", json={"name": "B2", "plane": "builder", "parent_id": extra["id"]}).json()
+    bph = b.post(f"/plans/{plan['id']}/phases", json={"name": "B2", "plane": "mb"}).json()
     _db_ann(plan["id"], bph["id"], code)
     assert len(_back(b, pid, "doc", doc["id"])) == 1
-    assert b.delete(f"/plans/{plan['id']}/phases/{extra['id']}").status_code == 200  # Missionsbau-Inhalte gehen mit
+    assert b.delete(f"/plans/{plan['id']}/phases/{bph['id']}").status_code == 200  # Inhalt geht mit in den Papierkorb
     assert _back(b, pid, "doc", doc["id"]) == []
     _ws_ann(b, plan["id"], text=code)
     assert len(_back(b, pid, "doc", doc["id"])) == 1

@@ -33,7 +33,7 @@ def _local_user(admin, **extra) -> tuple[str, str, str]:
 def test_local_login_ok(client):
     r = client.post("/auth/login", json={"username": "admin", "password": "test-admin-pass-123"})
     assert r.status_code == 200
-    assert r.json()["username"] == "admin" and r.json()["role"] == "admin"
+    assert r.json()["username"] == "admin" and "admin" in r.json()["roles"]
     assert client.get("/auth/me").json()["username"] == "admin"
     with SessionLocal() as db:
         assert db.scalar(select(AuditLog).where(AuditLog.action == "login.ok", AuditLog.user_id == r.json()["id"]))
@@ -96,9 +96,8 @@ def test_oidc_new_user_is_created(client, oidc):
 
     me = client.get("/auth/me").json()
     assert me["username"] == name
-    assert me["role"] == "user"
+    assert me["roles"] == ["player"]
     assert me["can_create_plans"] is False
-    assert me["is_mission_builder"] is False and me["is_zeus"] is False
     assert me["display_name"] == ""  # heute wird kein Anzeigename aus dem Token übernommen
 
     u = _user(name)
@@ -173,14 +172,14 @@ def test_oidc_new_user_gets_default_group(admin, oidc, monkeypatch):
     from app.config import get_settings
 
     gname = _name("alle")
-    gid = admin.post("/api/admin/groups", json={"name": gname, "can_create_plans": True}).json()["id"]
+    gid = admin.post("/api/admin/groups", json={"name": gname}).json()["id"]
     monkeypatch.setattr(get_settings(), "default_user_group", gname)
 
     name = _name("mitgruppe")
     with TestClient(app) as c:
         oidc.callback(c, sub=uuid.uuid4().hex, preferred_username=name)
         me = c.get("/auth/me").json()
-        assert me["can_create_plans"] is False and me["can_create_plans_effective"] is True
+        assert me["can_create_plans"] is False
     with SessionLocal() as db:
         assert db.scalar(select(GroupMember).where(GroupMember.group_id == gid, GroupMember.user_id == me["id"]))
 
@@ -199,5 +198,5 @@ def test_oidc_login_keeps_manually_granted_rights(admin, oidc):
     with TestClient(app) as c:
         oidc.callback(c, sub=sub, preferred_username=name, name="Aus dem Token", groups=["irgendwas"])
         me = c.get("/auth/me").json()
-        assert me["role"] == "admin" and me["is_mission_builder"] and me["is_zeus"] and me["can_create_plans"]
+        assert {"admin", "mb", "zeus"} <= set(me["roles"]) and me["can_create_plans"]
         assert me["display_name"] == "Von Hand"

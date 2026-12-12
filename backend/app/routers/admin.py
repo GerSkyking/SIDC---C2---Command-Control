@@ -13,9 +13,8 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select, text
 
-from .. import audit, oidc_access
-from ..deps import AdminUser, DbDep, StaffUser
-from ..permissions import is_local_admin
+from .. import audit, oidc_access, rights
+from ..deps import AdminUser, CurrentUser, DbDep, LocalAdmin, StaffUser
 from ..config import get_settings
 from ..models import ApiToken, AuditLog, Group, GroupMember, Map, Plan, PlanImage, Project, ProjectDoc, User
 from ..models import now as _now
@@ -48,21 +47,13 @@ class UserCreate(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(max_length=256)
     display_name: str = Field(default="", max_length=64)
-    role: str = Field(default="user", pattern=r"^(admin|user)$")
+    roles: list[str] = Field(default_factory=list, max_length=16)
     can_create_plans: bool = False
-    is_mission_builder: bool = False
-    is_zeus: bool = False
-    is_technician: bool = False
-    can_manage_maps: bool = False
 
 
 class UserPatch(BaseModel):
-    role: str | None = Field(default=None, pattern=r"^(admin|user)$")
+    roles: list[str] | None = Field(default=None, max_length=16)  # nur die von Hand vergebenen
     can_create_plans: bool | None = None
-    is_mission_builder: bool | None = None
-    is_zeus: bool | None = None
-    is_technician: bool | None = None
-    can_manage_maps: bool | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, max_length=256)
     display_name: str | None = Field(default=None, max_length=64)
@@ -72,19 +63,15 @@ class UserRow(BaseModel):
     id: str
     username: str
     display_name: str = ""
-    role: str
+    roles: list[str] = []       # von Hand vergeben
+    oidc_roles: list[str] = []  # aus der Anmeldung (hier nicht änderbar)
     can_create_plans: bool
-    is_mission_builder: bool = False
-    is_zeus: bool = False
-    is_technician: bool = False
-    can_manage_maps: bool = False
+    can_create_plans_effective: bool = False
     is_active: bool
     is_local: bool  # hat ein Passwort (kein reiner OIDC-User)
     protected: bool = False  # lokaler Bootstrap-Admin: nicht löschbar, Rechte/Passwort nur über die Server-Konfiguration
     has_oidc: bool = False  # mit einer OIDC-Identität verbunden
     is_bootstrap: bool = False  # Start-Admin (lokaler Notfallzugang, nicht verknüpfbar)
-    # Rechte, die bei diesem Konto aus der Anmeldung kommen und hier gesperrt sind (AUTH-R-008).
-    managed_fields: list[str] = []
 
 
 def is_protected_admin(u: User) -> bool:
@@ -93,87 +80,99 @@ def is_protected_admin(u: User) -> bool:
     return bool(u.is_bootstrap) or (bool(u.password_hash) and u.username == get_settings().bootstrap_admin_user)
 
 
-# Rechte-Felder: nur lokale Admins dürfen sie vergeben (OIDC-Admins/Techniker nie).
-RIGHT_FIELDS = ("role", "can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps")
-_RIGHTS_MSG = "Rechte und Rollen darf nur ein lokaler Admin vergeben"
-
-
-def _require_local_admin(db, actor: User) -> None:
-    if not is_local_admin(db, actor):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, _RIGHTS_MSG)
-
-
 _PROTECTED_MSG = "Lokales Admin-Konto ist geschützt (Verwaltung nur über die Server-Konfiguration)"
 
 
-_MANAGED_MSG = (
-    "Dieses Recht kommt aus der Anmeldung (Gruppen des Anmeldedienstes) "
-    "und kann hier nicht geändert werden."
-)
+def _forbid(msg: str) -> None:
+    raise HTTPException(status.HTTP_403_FORBIDDEN, msg)
+
+
+def _require_user_admin(actor: User, target: User) -> None:
+    """Konten verwalten: Admin für alle Nicht-Admins, Local-Admin für alle."""
+    if not rights.is_admin(actor):
+        _forbid("Nur ein Admin darf Konten verwalten")
+    if target.is_admin and target.id != actor.id and not rights.is_local_admin(actor):
+        _forbid("Admin-Konten verwaltet nur der Local-Admin")
+
+
+def _set_roles(actor: User, target: User, wanted: list[str]) -> list[str]:
+    """Von Hand vergebene Rollen setzen. Jede Änderung muss in der Vergabe-Tabelle stehen."""
+    want = set(wanted)
+    unknown = want - set(rights.ROLES)
+    if unknown:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Unbekannte Rolle: {', '.join(sorted(unknown))}")
+    have = {g.role for g in target.grants if g.source == "manual"}
+    changed = want ^ have
+    if changed - rights.grantable_roles(actor):
+        _forbid("Diese Rolle darfst du nicht vergeben oder entziehen")
+    for role in want - have:
+        target.add_role(role)
+    for role in have - want:
+        target.remove_role(role)
+    return sorted(changed)
 
 
 def _row(u: User, has_oidc: bool) -> UserRow:
     return UserRow(
-        id=u.id, username=u.username, display_name=u.display_name, role=u.role,
-        can_create_plans=u.can_create_plans, is_mission_builder=u.is_mission_builder,
-        is_zeus=u.is_zeus, is_technician=u.is_technician, can_manage_maps=u.can_manage_maps,
+        id=u.id, username=u.username, display_name=u.display_name,
+        roles=sorted({g.role for g in u.grants if g.source == "manual"}),
+        oidc_roles=sorted({g.role for g in u.grants if g.source == "oidc"}),
+        can_create_plans=u.can_create_plans, can_create_plans_effective=rights.can_create_plans(u),
         is_active=u.is_active, is_local=bool(u.password_hash),
         protected=is_protected_admin(u),
-        has_oidc=has_oidc, is_bootstrap=bool(u.is_bootstrap), managed_fields=oidc_access.managed_fields() if has_oidc else [],
+        has_oidc=has_oidc, is_bootstrap=bool(u.is_bootstrap),
     )
 
 
 @router.get("/users", response_model=list[UserRow])
-def list_users(admin: StaffUser, db: DbDep) -> list[UserRow]:
+def list_users(actor: CurrentUser, db: DbDep) -> list[UserRow]:
+    if not rights.grantable_roles(actor):  # Planer (vergeben HQ), Admin, Local-Admin
+        _forbid("Keine Berechtigung für die Benutzerliste")
     linked = oidc_access.user_ids_with_identity(db)
     return [_row(u, u.id in linked) for u in db.scalars(select(User).order_by(User.username))]
 
 
 @router.post("/users", response_model=UserRow, status_code=status.HTTP_201_CREATED)
-def create_user(body: UserCreate, request: Request, admin: AdminUser, db: DbDep) -> UserRow:
+def create_user(body: UserCreate, request: Request, admin: LocalAdmin, db: DbDep) -> UserRow:
     if len(body.password) < MIN_PASSWORD_LEN:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Passwort min. {MIN_PASSWORD_LEN} Zeichen")
-    if body.role != "user" or any(getattr(body, f) for f in RIGHT_FIELDS if f != "role"):
-        _require_local_admin(db, admin)
     if db.scalar(select(User.id).where(User.username == body.username)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Benutzername vergeben")
     u = User(
         username=body.username, password_hash=hash_password(body.password),
-        display_name=body.display_name.strip()[:64],
-        role=body.role, can_create_plans=body.can_create_plans,
-        is_mission_builder=body.is_mission_builder, is_zeus=body.is_zeus,
-        is_technician=body.is_technician, can_manage_maps=body.can_manage_maps,
+        display_name=body.display_name.strip()[:64], can_create_plans=body.can_create_plans,
     )
     db.add(u)
     db.flush()
-    from ..permissions import assign_default_group
-
-    assign_default_group(db, u.id)
+    _set_roles(admin, u, body.roles)
+    rights.assign_default_group(db, u.id)
     db.commit()
     audit.record(db, "user.create", user_id=admin.id, target_type="user", target_id=u.id,
-                 request=request, username=u.username, role=u.role)
+                 request=request, username=u.username, roles=body.roles)
     return _row(u, False)
 
 
 @router.patch("/users/{user_id}", response_model=UserRow)
-def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> UserRow:
+def patch_user(user_id: str, body: UserPatch, request: Request, actor: CurrentUser, db: DbDep) -> UserRow:
     u = db.get(User, user_id)
     if u is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if any(getattr(body, f, None) is not None for f in RIGHT_FIELDS):
-        _require_local_admin(db, admin)
-    if is_protected_admin(u) and any(
-        getattr(body, f, None) is not None
-        for f in ("password", "is_active", *RIGHT_FIELDS)
-    ):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, _PROTECTED_MSG)
+    account_change = any(
+        getattr(body, f) is not None for f in ("can_create_plans", "is_active", "password", "display_name")
+    )
+    if is_protected_admin(u) and (body.roles is not None or body.password is not None
+                                  or body.is_active is not None or body.can_create_plans is not None):
+        _forbid(_PROTECTED_MSG)
+    if account_change:
+        _require_user_admin(actor, u)
     has_oidc = oidc_access.has_identity(db, u.id)
-    if has_oidc:
-        # AUTH-R-008: Angebundene Rechte setzt der Abgleich beim Login, nicht die Verwaltung.
-        for field in oidc_access.managed_fields():
-            wanted = getattr(body, field)
-            if wanted is not None and wanted != getattr(u, field):
-                raise HTTPException(status.HTTP_409_CONFLICT, _MANAGED_MSG)
+    if body.roles is not None:
+        changed = _set_roles(actor, u, body.roles)
+        if u.id == actor.id and not rights.is_admin(u) and "admin" in changed:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigene Adminrolle nicht entziehbar")
+        if changed:
+            audit.record(db, "user.roles", user_id=actor.id, target_type="user", target_id=u.id,
+                         request=request, username=u.username, changed=changed, roles=body.roles)
     if body.password is not None:
         if len(body.password) < MIN_PASSWORD_LEN:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Passwort min. {MIN_PASSWORD_LEN} Zeichen")
@@ -181,20 +180,8 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
         u.session_epoch = (u.session_epoch or 0) + 1  # bestehende Sessions ungültig machen
         for tok in db.scalars(select(ApiToken).where(ApiToken.user_id == u.id, ApiToken.revoked_at.is_(None))):
             tok.revoked_at = _now()  # API-Tokens überleben keinen Passwort-Reset
-    if body.role is not None:
-        if u.id == admin.id and body.role != "admin":
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigene Adminrolle nicht entziehbar")
-        u.role = body.role
     if body.can_create_plans is not None:
         u.can_create_plans = body.can_create_plans
-    if body.is_mission_builder is not None:
-        u.is_mission_builder = body.is_mission_builder
-    if body.is_zeus is not None:
-        u.is_zeus = body.is_zeus
-    if body.is_technician is not None:
-        u.is_technician = body.is_technician
-    if body.can_manage_maps is not None:
-        u.can_manage_maps = body.can_manage_maps
     if body.display_name is not None:
         from .auth import name_locked
 
@@ -202,12 +189,14 @@ def patch_user(user_id: str, body: UserPatch, admin: AdminUser, db: DbDep) -> Us
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Anzeigename kommt aus dem Identity-Provider")
         u.display_name = "".join(c for c in body.display_name.strip() if c.isprintable())[:64]
     if body.is_active is not None:
-        if u.id == admin.id and not body.is_active:
+        if u.id == actor.id and not body.is_active:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigenes Konto nicht deaktivierbar")
         if body.is_active != u.is_active:
             # Entscheidung des Admins; der Abgleich hebt sie nicht auf (AUTH-R-009). Ein mitgeschickter,
             # unveränderter Wert ist keine Entscheidung und lässt die Markierung stehen.
             u.deactivated_by_sync = False
+            audit.record(db, "user.active", user_id=actor.id, target_type="user", target_id=u.id,
+                         request=request, username=u.username, active=body.is_active)
         u.is_active = body.is_active
     db.commit()
     return _row(u, has_oidc)
@@ -220,7 +209,7 @@ class LinkCodeOut(BaseModel):
 
 
 @router.post("/users/{user_id}/oidc-link", response_model=LinkCodeOut, status_code=status.HTTP_201_CREATED)
-def create_oidc_link(user_id: str, request: Request, admin: AdminUser, db: DbDep) -> LinkCodeOut:
+def create_oidc_link(user_id: str, request: Request, admin: LocalAdmin, db: DbDep) -> LinkCodeOut:
     """AUTH-R-014: Einmal-Link, mit dem die Person ihre Anmeldung über den Provider an dieses
     bestehende Konto hängt. Der Code steht nur in dieser Antwort, nie im Protokoll."""
     from .auth import oidc_ready
@@ -249,6 +238,7 @@ def delete_user(user_id: str, request: Request, admin: AdminUser, db: DbDep) -> 
         raise HTTPException(status.HTTP_403_FORBIDDEN, _PROTECTED_MSG)
     if u.id == admin.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigenes Konto nicht löschbar")
+    _require_user_admin(admin, u)
     uname = u.username
     db.delete(u)
     db.commit()
@@ -297,7 +287,7 @@ def list_audit(
 # ─── Speicherauswertung pro Projekt ────────────────────────────────────────
 
 @router.get("/projects/storage")
-def projects_storage(admin: StaffUser, db: DbDep) -> list[dict]:
+def projects_storage(admin: AdminUser, db: DbDep) -> list[dict]:
     img = dict(db.execute(
         select(PlanImage.project_id, func.coalesce(func.sum(PlanImage.byte_size), 0))
         .where(PlanImage.project_id.is_not(None)).group_by(PlanImage.project_id)
@@ -322,7 +312,7 @@ def projects_storage(admin: StaffUser, db: DbDep) -> list[dict]:
 
 
 @router.get("/maps/storage")
-async def maps_storage(admin: StaffUser, db: DbDep) -> list[dict]:
+async def maps_storage(admin: AdminUser, db: DbDep) -> list[dict]:
     """Plattenverbrauch je Karte, größte zuerst. Die Größe wird beim Import in ``Map.meta['bytes']``
     festgehalten; für ältere Karten wird sie einmalig nachgemessen und gespeichert."""
     base = get_settings().maps_dir
@@ -350,7 +340,7 @@ class DbStorage(BaseModel):
 
 
 @router.get("/db/storage", response_model=DbStorage)
-def db_storage(admin: StaffUser, db: DbDep) -> DbStorage:
+def db_storage(admin: AdminUser, db: DbDep) -> DbStorage:
     """Größe der Datenbank und ihrer größten Tabellen (inkl. Indizes und TOAST). Unter SQLite nur die Dateigröße."""
     if db.bind.dialect.name == "postgresql":
         total = int(db.execute(text("SELECT pg_database_size(current_database())")).scalar() or 0)
@@ -373,7 +363,7 @@ class StorageFilesystem(BaseModel):
 
 
 @router.get("/system/storage", response_model=list[StorageFilesystem])
-def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
+def system_storage(admin: AdminUser) -> list[StorageFilesystem]:
     settings = get_settings()
     filesystems: dict[int, StorageFilesystem] = {}
     paths = (("maps", settings.maps_dir), ("uploads", settings.uploads_dir))
@@ -398,39 +388,20 @@ def system_storage(admin: StaffUser) -> list[StorageFilesystem]:
 # ─── Gruppen ───────────────────────────────────────────────────────────────
 
 class GroupIn(BaseModel):
+    """Gruppen dienen nur dem Chat; sie geben keine Rechte."""
+
     name: str = Field(min_length=1, max_length=64)
-    can_create_plans: bool = False
-    is_mission_builder: bool = False
-    is_zeus: bool = False
-    is_technician: bool = False
-    can_manage_maps: bool = False
 
 
 class GroupRow(BaseModel):
     id: str
     name: str
-    can_create_plans: bool
-    is_mission_builder: bool = False
-    is_zeus: bool = False
-    is_technician: bool = False
-    can_manage_maps: bool = False
     is_system: bool = False
     member_ids: list[str]
 
 
-GROUP_RIGHTS = ("can_create_plans", "is_mission_builder", "is_zeus", "is_technician", "can_manage_maps")
-
-
 def _grow(g: Group, member_ids: list[str]) -> GroupRow:
-    return GroupRow(
-        id=g.id, name=g.name, can_create_plans=g.can_create_plans, is_mission_builder=g.is_mission_builder,
-        is_zeus=g.is_zeus, is_technician=g.is_technician, can_manage_maps=g.can_manage_maps,
-        is_system=g.is_system, member_ids=member_ids,
-    )
-
-
-def _has_rights(g: Group) -> bool:
-    return any(getattr(g, f) for f in GROUP_RIGHTS)
+    return GroupRow(id=g.id, name=g.name, is_system=g.is_system, member_ids=member_ids)
 
 
 def _no_system(g: Group) -> None:
@@ -438,14 +409,8 @@ def _no_system(g: Group) -> None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Systemgruppe ist nicht änderbar")
 
 
-def _guard_members(db, actor: User, g: Group) -> None:
-    """Mitglieder von Gruppen mit Rechten ändern nur lokale Admins (sonst Selbst-Eskalation); rechtelose Gruppen: Staff."""
-    if _has_rights(g):
-        _require_local_admin(db, actor)
-
-
 @router.get("/groups", response_model=list[GroupRow])
-def list_groups(admin: StaffUser, db: DbDep) -> list[GroupRow]:
+def list_groups(admin: AdminUser, db: DbDep) -> list[GroupRow]:
     out = []
     for g in db.scalars(select(Group).order_by(Group.name)):
         mids = list(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == g.id)))
@@ -454,14 +419,10 @@ def list_groups(admin: StaffUser, db: DbDep) -> list[GroupRow]:
 
 
 @router.post("/groups", response_model=GroupRow, status_code=status.HTTP_201_CREATED)
-def create_group(body: GroupIn, request: Request, admin: StaffUser, db: DbDep) -> GroupRow:
-    if any(getattr(body, f) for f in GROUP_RIGHTS):
-        _require_local_admin(db, admin)
+def create_group(body: GroupIn, request: Request, admin: AdminUser, db: DbDep) -> GroupRow:
     if db.scalar(select(Group.id).where(Group.name == body.name)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
-    g = Group(name=body.name, can_create_plans=body.can_create_plans, is_mission_builder=body.is_mission_builder,
-              is_zeus=body.is_zeus,
-              is_technician=body.is_technician, can_manage_maps=body.can_manage_maps)
+    g = Group(name=body.name)
     db.add(g)
     db.commit()
     audit.record(db, "group.create", user_id=admin.id, target_type="group", target_id=g.id,
@@ -470,34 +431,25 @@ def create_group(body: GroupIn, request: Request, admin: StaffUser, db: DbDep) -
 
 
 @router.patch("/groups/{group_id}", response_model=GroupRow)
-def patch_group(group_id: str, body: GroupIn, admin: StaffUser, db: DbDep) -> GroupRow:
+def patch_group(group_id: str, body: GroupIn, admin: AdminUser, db: DbDep) -> GroupRow:
     g = db.get(Group, group_id)
     if g is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     _no_system(g)
-    if any(getattr(body, f) != getattr(g, f) for f in GROUP_RIGHTS):
-        # Gruppenrechte: nur lokaler Admin (Mitgliedschaft in der Gruppe ist nicht nötig)
-        _require_local_admin(db, admin)
     if db.scalar(select(Group.id).where(Group.name == body.name, Group.id != group_id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Gruppenname vergeben")
     g.name = body.name
-    g.can_create_plans = body.can_create_plans
-    g.is_mission_builder = body.is_mission_builder
-    g.is_zeus = body.is_zeus
-    g.is_technician = body.is_technician
-    g.can_manage_maps = body.can_manage_maps
     db.commit()
     mids = list(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == g.id)))
     return _grow(g, mids)
 
 
 @router.put("/groups/{group_id}/members", response_model=GroupRow)
-def set_members(group_id: str, user_ids: list[str], admin: StaffUser, db: DbDep) -> GroupRow:
+def set_members(group_id: str, user_ids: list[str], admin: AdminUser, db: DbDep) -> GroupRow:
     g = db.get(Group, group_id)
     if g is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     _no_system(g)
-    _guard_members(db, admin, g)
     db.query(GroupMember).filter(GroupMember.group_id == group_id).delete()
     valid = set(db.scalars(select(User.id).where(User.id.in_(user_ids))))
     for uid in valid:
@@ -507,11 +459,10 @@ def set_members(group_id: str, user_ids: list[str], admin: StaffUser, db: DbDep)
 
 
 @router.delete("/groups/{group_id}")
-def delete_group(group_id: str, admin: StaffUser, db: DbDep) -> dict:
+def delete_group(group_id: str, admin: AdminUser, db: DbDep) -> dict:
     g = db.get(Group, group_id)
     if g is not None:
         _no_system(g)
-        _guard_members(db, admin, g)
         db.delete(g)
         db.commit()
     return {"ok": True}

@@ -12,7 +12,7 @@ BOT = {"Authorization": "Bearer bridge-test-token"}
 
 
 def _user(admin, name):
-    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "role": "user"})
+    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "roles": ["planner"]})  # Projekte: nur Planer/Admin
     assert r.status_code == 201, r.text
     c = TestClient(app)
     assert c.post("/auth/login", json={"username": name, "password": PW}).status_code == 200
