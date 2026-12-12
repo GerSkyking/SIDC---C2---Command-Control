@@ -5,12 +5,14 @@ import { t } from "../i18n";
 import { formDialog, toast } from "../notify";
 import { mimeExt, renderMapCanvas, wireShotOpts } from "../screenshot";
 import { openVersionPanel } from "../versions";
+import type { Layer } from "../api";
+import { layerLabel } from "./model";
 import type { PlanCtx } from "./ctx";
 import { imgToJpeg } from "./geo";
 
 export function initExport(ctx: PlanCtx): void {
-  const { map, root, planId, snap, markers, images, phases, isMB, canEdit, myPlan, sig, baseLayerVisible } = ctx;
-  const { isNotesPhase } = ctx.model;
+  const { map, root, planId, snap, markers, images, phases, access, canEdit, sig, baseLayerVisible } = ctx;
+  const { viewLayers, layerPhases, currentLayer } = ctx.model;
   // ── Datum/Zeit (DTG = H-Stunde) ──────────────────────────────────────
   const dtgInput = root.querySelector<HTMLInputElement>("#dtg")!;
   const DTG_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -62,23 +64,22 @@ export function initExport(ctx: PlanCtx): void {
   });
 
   // ── Briefing-PDF: je Phase eine Seite (Karte auf Phasen-Marker gerahmt) ──
-  const briefingPlaneChoice = (): Promise<"player" | "builder" | null> =>
+  const briefingLayerChoice = (layers: Layer[]): Promise<Layer | null> =>
     new Promise((resolve) => {
+      const pre = layers.includes(currentLayer()) ? currentLayer() : layers[0];
       const { dialog, form, close } = formDialog({
         title: t("briefing.planeTitle"),
         okLabel: t("briefing.make"),
         okIcon: "present",
-        body: `<fieldset class="plan-create-options">
-          <div class="plan-create-list">
-            <label class="plan-create-choice" title="${t("tip.brief.player")}"><input type="radio" name="bf-pl" value="player" checked /><span>${t("mb.player")}</span></label>
-            <label class="plan-create-choice" title="${t("tip.brief.builder")}"><input type="radio" name="bf-pl" value="builder" /><span>${t("mb.builder")}</span></label>
-          </div></fieldset>`,
+        body: `<fieldset class="plan-create-options"><div class="plan-create-list">${layers
+          .map((l) => `<label class="plan-create-choice"><input type="radio" name="bf-pl" value="${l}" ${l === pre ? "checked" : ""} /><span>${layerLabel(l)}</span></label>`)
+          .join("")}</div></fieldset>`,
       });
-      let result: "player" | "builder" | null = null;
+      let result: Layer | null = null;
       dialog.addEventListener("close", () => resolve(result));
       form.addEventListener("submit", (e) => {
         e.preventDefault();
-        result = (form.querySelector<HTMLInputElement>("input[name=bf-pl]:checked")?.value as "player" | "builder") ?? "player";
+        result = (form.querySelector<HTMLInputElement>("input[name=bf-pl]:checked")?.value as Layer) ?? pre;
         close();
       });
     });
@@ -101,17 +102,15 @@ export function initExport(ctx: PlanCtx): void {
         if (map.loaded() && !map.isMoving()) return res();
         map.once("idle", () => res());
       });
-    // Missionsbauer wählt, für welche Ebene das Briefing gilt.
-    let plane: "player" | "builder" = "player";
-    if (isMB) {
-      const choice = await briefingPlaneChoice();
-      if (choice === null) {
-        briefingBtn.disabled = false;
-        return;
-      }
-      plane = choice;
+    // Bei mehreren Ebenen mit Phasen wählen, für welche das PDF gilt
+    const layers = viewLayers().filter((l) => layerPhases(l).length);
+    let layer: Layer | null = layers[0] ?? currentLayer();
+    if (layers.length > 1) layer = await briefingLayerChoice(layers);
+    if (layer === null) {
+      briefingBtn.disabled = false;
+      return;
     }
-    const briefPhases = phases.filter((p) => (p.plane ?? "player") === plane && !isNotesPhase(p));
+    const briefPhases = layerPhases(layer);
 
     try {
       const { jsPDF } = await import("jspdf");
@@ -285,6 +284,6 @@ export function initExport(ctx: PlanCtx): void {
   root
     .querySelector("#versions")
     ?.addEventListener("click", () =>
-      openVersionPanel(planId, canEdit, myPlan?.level === "owner", () => void captureThumb()),
+      openVersionPanel(planId, canEdit, access.owner, () => void captureThumb()),
     );
 }

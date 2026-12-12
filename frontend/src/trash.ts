@@ -13,7 +13,7 @@ const fill = (text: string, values: Record<string, string | number>): string =>
 export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
   app.innerHTML = `
    <div class="shell workspace-shell">
-    ${sidebar("trash", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
+    ${sidebar("trash", { ...navAdmin(me), username: me.display_name || me.username })}
     <div class="shell-main">
     <div class="topbar">
       <strong>${t("nav.trash")}</strong>

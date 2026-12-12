@@ -15,8 +15,9 @@ import { hexToPacked, packedToHex } from "./geo";
 import { AREA_CLOSE_PX, AREA_COL, AREA_MAX_POINTS, type Annot, type AnnotArea, type Marker, type PlanCtx } from "./ctx";
 
 export function initAreas(ctx: PlanCtx): void {
-  const { map, socket, root, annots, markers, canEdit, caps, isMB, sig } = ctx;
-  const { isNotesAnnot, annotOpacity, phaseOpacity } = ctx.model;
+  const { map, socket, root, annots, markers, canEdit, caps, sig } = ctx;
+  const { annotOpacity, phaseOpacity, layerOfPhase, canWriteObj } = ctx.model;
+  const isMbNote = (a: Annot): boolean => layerOfPhase(a.phase_id) === "mb";
   // Besitzer eines Bereichs: Missionsbau-Stern (Annotation) oder Marker — beide haben ein Feld ``area``.
   const ownerOf = (id: string | null | undefined): Annot | Marker | undefined => (id ? annots.get(id) ?? markers.get(id) : undefined);
   const isAnnotId = (id: string): boolean => annots.has(id);
@@ -110,7 +111,7 @@ export function initAreas(ctx: PlanCtx): void {
   // Stern/Notiz: Farbe des Sterns, sonst Gelb bzw. Pink für Missionsbau-Notizen
   const lineDefaultHex = packedToHex((ctx.lineColors.find((c) => c.isDefault) ?? ctx.lineColors[0]).packedColor);
   const areaDefaultColor = (o: Annot | Marker | undefined): string => {
-    if (o && "text" in o) return o.color || (isNotesAnnot(o) ? AREA_COL.mb : AREA_COL.all);
+    if (o && "text" in o) return o.color || (isMbNote(o) ? AREA_COL.mb : AREA_COL.all);
     return o ? lineDefaultHex : AREA_COL.all;
   };
   const areaColorOf = (o: Annot | Marker | undefined): string => o?.area?.color || areaDefaultColor(o);
@@ -130,7 +131,7 @@ export function initAreas(ctx: PlanCtx): void {
       const pk = normPattern(ar.pattern);
       const props = {
         aid: a.id,
-        mb: "text" in a && isNotesAnnot(a),
+        mb: "text" in a && isMbNote(a),
         op,
         sel: a.id === ctx.editAreaId,
         color: col,
@@ -401,8 +402,8 @@ export function initAreas(ctx: PlanCtx): void {
   }
   const canEditArea = (o: Annot | Marker | undefined): boolean => {
     if (!o || !canEdit || !caps.move) return false;
-    if ("text" in o) return isMB || !isNotesAnnot(o);
-    return !o.locked;
+    if (!canWriteObj(o)) return false;
+    return "text" in o || !o.locked;
   };
   function startAreaDraw(aid: string): void {
     if (!canEditArea(ownerOf(aid))) return;

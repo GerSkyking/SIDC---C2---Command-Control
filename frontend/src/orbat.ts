@@ -49,7 +49,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
   const fromExplorer = !!document.activeElement?.closest(".orbat-explorer");
   app.innerHTML = `
    <div class="shell workspace-shell">
-    ${sidebar("orbat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: true })}
+    ${sidebar("orbat", { ...navAdmin(me), username: me.display_name || me.username })}
     <div class="shell-main">
     <div class="topbar">
       <strong>${t("nav.orbat")}</strong>

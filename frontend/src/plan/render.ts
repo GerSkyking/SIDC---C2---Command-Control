@@ -765,7 +765,9 @@ export function initRender(ctx: PlanCtx): void {
     (map.getSource("strokeverts") as GeoJSONSource)?.setData({ type: "FeatureCollection", features: feats });
   };
   const setEditStroke = (id: string | null) => {
-    ctx.editStrokeId = id;
+    // Nur auswählen, was man auch ändern darf
+    const picked = id ? ctx.strokes.get(id) : undefined;
+    ctx.editStrokeId = picked && !ctx.model.canWriteObj(picked) ? null : id;
     refreshStrokeVerts();
     ctx.ui.positionLineDone();
   };

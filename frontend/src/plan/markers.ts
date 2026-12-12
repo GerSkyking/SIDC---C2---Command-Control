@@ -17,10 +17,10 @@ import { wireEditTabs } from "./editTabs";
 import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
-  const { map, socket, root, markers, caps, isMB, sig } = ctx;
-  const { zeusBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
+  const { map, socket, root, markers, caps, sig } = ctx;
+  const { writeBlocked, canWriteObj, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
-    if (zeusBlocked()) return;
+    if (writeBlocked()) return;
     const data: Record<string, unknown> = {
       sidc: tpl.sidc,
       world_x: pos[0],
@@ -57,7 +57,7 @@ export function initMarkers(ctx: PlanCtx): void {
   /** Geklonte Marker-Linie (Phase Line) als Ganzes setzen: neue Gruppe, alle Punkte um den Klickpunkt. */
   function placeChainClone(pos: [number, number], tpl: MarkerTemplate): void {
     const cc = tpl.clone_chain;
-    if (!cc || zeusBlocked()) return;
+    if (!cc || writeBlocked()) return;
     const group = Math.floor(Math.random() * 1e9);
     cc.points.forEach((pt, i) => {
       const data: Record<string, unknown> = {
@@ -193,7 +193,7 @@ export function initMarkers(ctx: PlanCtx): void {
     inf.addEventListener("blur", () => setInfo(false));
     acts.append(inf);
     tip.append(acts);
-    if (!m.released) {
+    if (!m.released && canWriteObj(m)) {
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
       const ed = mkBtn("settings", t("common.edit"), caps.move);
       del.addEventListener("click", async () => {
@@ -292,7 +292,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && (midBtn || leftOnSel)));
     if (!wantDrag) return;
     const m = id ? markers.get(id) : undefined;
-    if (!m || m.locked) return;
+    if (!m || m.locked || !canWriteObj(m)) return;
     e.preventDefault();
     e.originalEvent.preventDefault(); // Mittelklick-Autoscroll unterdrücken
     const dragFromX = m.world_x;
@@ -355,7 +355,7 @@ export function initMarkers(ctx: PlanCtx): void {
     if (e.originalEvent.button !== 2 || !caps.move || ctx.mode !== "move" || onLineOnly(e)) return;
     const id = e.features?.[0]?.properties?.id as string;
     const m = id ? markers.get(id) : undefined;
-    if (!m || m.locked) return;
+    if (!m || m.locked || !canWriteObj(m)) return;
     e.preventDefault();
     const c = map.project([m.world_x, m.world_y]);
     const rect = map.getCanvas().getBoundingClientRect();
@@ -451,11 +451,12 @@ export function initMarkers(ctx: PlanCtx): void {
 
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
-    if (isMB) await ctx.ui.ensureOrbatCache();
+    const orbatOk = !ctx.pub && canWriteObj(m);
+    if (orbatOk) await ctx.ui.ensureOrbatCache();
     root.querySelector("#editModal")?.remove(); // Doppelklick: zweiter Aufruf ist während des await dazugekommen
     const m0 = { ...m }; // Stand beim Öffnen des Formulars
     // ORBAT-Verknüpfung nur bei Einheiten-/Gerätesymbolen; bestehende Verknüpfung bleibt lösbar
-    const showOrbat = isMB && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
+    const showOrbat = orbatOk && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
     const orbatNodeOpts = showOrbat
       ? ctx.planOrbatCache
           .flatMap((o) => (o.nodes ?? []).map((n) => ({ id: n.id, label: `${o.name} · ${n.name}` })))
@@ -530,7 +531,7 @@ export function initMarkers(ctx: PlanCtx): void {
               ${selectablePhases()
                 .map(
                   (ph) =>
-                    `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                    `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${esc(ctx.model.phaseLabel(ph))}</option>`,
                 )
                 .join("")}
             </select></div>

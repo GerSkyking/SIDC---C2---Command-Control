@@ -22,7 +22,7 @@ const SYSTEM = "system";
 export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Promise<void> {
   app.innerHTML = `
    <div class="shell workspace-shell">
-    ${sidebar("chat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
+    ${sidebar("chat", { ...navAdmin(me), username: me.display_name || me.username })}
     <div class="shell-main">
      <div class="topbar"><strong>${t("nav.chat")}</strong><span class="grow"></span>
        ${userMenu(me)}</div>

@@ -34,10 +34,14 @@
   --timeline-bg: var(--surface);
   --timeline-ruler: var(--surface-2);
   /* Ebenenfarben für Missionsbau und Zeus (Schalter, Spur-Beschriftung, aktive Balken); Spieler bleibt im Akzent */
-  --layer-builder: #3b6998;
+  --layer-mb: #3b6998;
+  --layer-planning: #a5642a;
+  --layer-global: #3d7f5c;
   --layer-zeus: #7c5cbf;
-  --layer-builder-text: #5b8ac0; /* Beschriftung auf dunklem Grund etwas heller als die Fläche */
+  --layer-mb-text: #5b8ac0; /* Beschriftung auf dunklem Grund etwas heller als die Fläche */
   --layer-zeus-text: #9378d0;
+  --layer-planning-text: #c9854a;
+  --layer-global-text: #5ca67f;
   --layer-fg: #fff;
   --tl-grid: #262930;
 
@@ -71,7 +75,9 @@
   /* Griff/Anheften der verschiebbaren Panels: auf hellen Flächen im Ruhezustand voll deckend (sonst kaum zu sehen) */
   --mv-bar-rest: 1;
   --tl-grid: color-mix(in srgb, var(--border) 65%, transparent);
-  --layer-builder-text: var(--layer-builder);
+  --layer-mb-text: var(--layer-mb);
+  --layer-planning-text: #8c5220;
+  --layer-global-text: #2f684a;
   --layer-zeus-text: #6d4db0;
   --mv-grip-dot: 3;
 }
@@ -381,7 +387,6 @@ h4.palette-row { display: flex; align-items: center; gap: .4rem; }
 .tl-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); }
 .tl-tick span { position: absolute; left: 2px; top: 1px; font-size: 0.62rem; color: var(--muted); white-space: nowrap; }
 .tl-lane { position: relative; min-height: 30px; }
-.tl-lane.tl-player { margin-bottom: 1px; }
 .tl-bar { position: absolute; height: 22px; box-sizing: border-box; border: 1px solid var(--border);
   border-radius: var(--r-sm); background: var(--panel); display: flex; align-items: center; overflow: hidden;
   cursor: grab; font-size: 0.72rem; user-select: none; }
@@ -402,7 +407,6 @@ h4.palette-row { display: flex; align-items: center; gap: .4rem; }
 .tl-actions .tl-zoom button:last-child { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: -1px; }
 .tl-actions .tl-zoom button:focus-visible { position: relative; z-index: 1; }
 .tl-subadd { padding: 0 0.4rem; font-size: 0.85rem; }
-#timeline #sub-add { position: absolute; right: 6px; bottom: 6px; z-index: 3; }
 
 /* Kompass in der Topbar */
 .compass .ic { transform: rotate(var(--rot, 0deg)); transition: transform 0.15s linear; }
@@ -1377,7 +1381,7 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 .tl-mobsel { display: none; }
 @media (max-width: 760px) {
   .tl-mobsel { display: block; }
-  .tl .tl-scroll, .tl .tl-actions, .tl .tl-subadd, .tl .tl-layer-label { display: none; }
+  .tl .tl-scroll, .tl .tl-actions, .tl .tl-labels { display: none; }
 }
 /* Touch-Geräte (auch Querformat): Seite fest, kein Scrollen/Zoomen der Seite — nur die Karte bewegt sich */
 @media (pointer: coarse) {
@@ -2880,30 +2884,28 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 
 /* Plan-Zeitstrahl: volle Breite (die allgemeine .tl-Regel weiter oben begrenzt auf 56rem) */
 #timeline { min-width: 0; max-width: 100%; }
-#timeline .tl { --timeline-label-width: 6rem; --timeline-actions-width: 60px; max-width: none; width: 100%; min-width: 0; gap: 0.2rem; }
-#timeline .tl:has(.tl-subadd) { --timeline-actions-width: 90px; }
+#timeline .tl { --timeline-label-width: 7.5rem; --timeline-actions-width: 60px; max-width: none; width: 100%; min-width: 0; gap: 0.2rem; }
+.tl-labels { position: absolute; left: 0; top: 0; width: var(--timeline-label-width); }
+.tl-label-ruler { display: block; height: 16px; border-block: 1px solid transparent; }
 .tl-layer-label {
-  position: absolute;
-  left: 0;
   display: flex;
   align-items: center;
-  width: var(--timeline-label-width);
+  gap: .3rem;
+  box-sizing: border-box;
   padding-inline: .35rem;
   color: var(--muted);
   font-size: .75rem;
   font-weight: 600;
 }
-.tl-layer-upper { top: 0; }
-.tl-layer-lower { bottom: 0; }
-/* Ebenenfarbe für Spur, Beschriftung und Ebenen-Schalter */
-:is(#timeline [data-layer="builder"], .mb-actas [data-as="builder"]) { --layer: var(--layer-builder); }
-:is(#timeline [data-layer="zeus"], .mb-actas [data-as="zeus"]) { --layer: var(--layer-zeus); }
-.tl-layer-label[aria-current="true"] { color: var(--accent); }
-.tl-layer-label[aria-current="true"]:is([data-layer="builder"], [data-layer="zeus"]) { color: var(--layer); }
-.tl-layer-label[aria-current="true"][data-layer="builder"] { color: var(--layer-builder-text, var(--layer)); }
-.tl-layer-label[aria-current="true"][data-layer="zeus"] { color: var(--layer-zeus-text, var(--layer)); }
-#timeline :is([data-layer="builder"], [data-layer="zeus"]) .tl-bar.active { background: var(--layer); border-color: var(--layer); color: var(--layer-fg); }
-.mb-actas .seg-btn.active:is([data-as="builder"], [data-as="zeus"]) { background: var(--layer); color: var(--layer-fg); }
+.tl-layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Ebenenfarbe für Spur, Beschriftung und Ansichts-Schalter (Spieler = Akzentfarbe) */
+:is(#timeline [data-layer="mb"], .mb-actas [data-as="mb"]) { --layer: var(--layer-mb); --layer-text: var(--layer-mb-text); }
+:is(#timeline [data-layer="zeus"], .mb-actas [data-as="zeus"]) { --layer: var(--layer-zeus); --layer-text: var(--layer-zeus-text); }
+:is(#timeline [data-layer="planning"], .mb-actas [data-as="planning"]) { --layer: var(--layer-planning); --layer-text: var(--layer-planning-text); }
+#timeline [data-layer="global"] { --layer: var(--layer-global); --layer-text: var(--layer-global-text); }
+.tl-layer-label[aria-current="true"] { color: var(--layer-text, var(--accent)); }
+#timeline :is([data-layer="mb"], [data-layer="zeus"], [data-layer="planning"], [data-layer="global"]) .tl-bar.active { background: var(--layer); border-color: var(--layer); color: var(--layer-fg); }
+.mb-actas .seg-btn.active:is([data-as="mb"], [data-as="zeus"], [data-as="planning"]) { background: var(--layer); color: var(--layer-fg); }
 /* Senkrechte Hilfslinien im Zeitstrahl, im Takt der Beschriftung, über beide Spuren */
 .tl-grid { position: absolute; inset: 0; pointer-events: none; }
 .tl-gridline { position: absolute; top: 0; bottom: 0; inline-size: 1px; background: var(--tl-grid); }
@@ -3133,8 +3135,7 @@ a.login-oidc:hover { background: var(--elevated); }
   border-color: var(--layer, var(--accent));
   opacity: 1;
 }
-#timeline .tl-player .tl-bar { margin-top: 6px; }
-#timeline .tl-builder .tl-bar { margin-top: 5px; }
+#timeline .tl-lane .tl-bar { margin-top: 5px; }
 /* Plan-Kopfleiste in der Arbeitsflächen-Palette (.ws-palette), Maße wie die Kopfleiste der Arbeitsseiten */
 #app > .plan-topbar.ws-palette { background: var(--surface); color: var(--fg); --shell-control-size: 2.2rem; }
 .plan-topbar .pt-head > .icon-btn { inline-size: var(--shell-control-size); block-size: var(--shell-control-size); }
@@ -4149,3 +4150,40 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
   .task-win .tw-tab { flex: none; width: auto; grid-template-columns: 1rem auto auto; white-space: nowrap; }
   .task-win .kb-dlg-grid { grid-template-columns: 1fr; }
 }
+
+/* „gerade von X geändert“ in der Plan-Ansicht */
+.live-hint { position: fixed; left: 50%; bottom: 3.5rem; transform: translateX(-50%); z-index: 20; pointer-events: none;
+  padding: .25rem .7rem; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel); color: var(--muted); font-size: .75rem; }
+.live-hint[hidden] { display: none; }
+
+/* Briefing (OPORD): Bausteine und Druckansicht */
+.plan-create.brief-card { width: min(52rem, calc(100% - 2rem)); }
+.plan-create-body.brief-body { display: grid; gap: .6rem; align-content: start; min-height: 0; padding-top: .75rem; }
+.brief-block { display: grid; gap: .4rem; min-width: 0; margin: 0; padding: .4rem .6rem .6rem; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.brief-block legend { color: var(--muted); font-size: .75rem; }
+.brief-row { display: flex; gap: .25rem; align-items: center; }
+.brief-row input { flex: 1 1 auto; min-width: 0; }
+.brief-block textarea { width: 100%; resize: vertical; }
+.brief-info { margin-right: auto; font-size: .75rem; }
+.brief-doc img { max-width: 100%; }
+#briefPrint { display: none; }
+@page brief-land { size: A4 landscape; }
+@media print {
+  body.brief-printing > *:not(#briefPrint) { display: none !important; }
+  body.brief-printing, html:has(body.brief-printing) { height: auto; overflow: visible; background: #fff; }
+  body.brief-printing #briefPrint { display: block; color: #000; font-size: 11pt; line-height: 1.4; }
+  #briefPrint.land { page: brief-land; }
+  #briefPrint .brief-head { display: flex; gap: 12pt; align-items: center; border-bottom: 1.5pt solid #000; margin-bottom: 10pt; }
+  #briefPrint .brief-head img { max-height: 48pt; }
+  #briefPrint h1 { font-size: 16pt; margin: 0; }
+  #briefPrint h2 { font-size: 13pt; border-bottom: .5pt solid #000; break-after: avoid; }
+  #briefPrint h3, #briefPrint h4 { font-size: 11pt; margin-bottom: 2pt; break-after: avoid; }
+  #briefPrint a { color: inherit; }
+  #briefPrint .brief-break { break-after: page; }
+}
+
+/* Listen auf der Startseite */
+.dash { display: grid; gap: .75rem; margin-top: 1.25rem; }
+.dash:empty { display: none; }
+.dash-section summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
+.dash-section a.tree-name { color: inherit; }

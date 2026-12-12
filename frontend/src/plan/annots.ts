@@ -9,13 +9,12 @@ import { phaseMultiHtml, readPhaseMulti } from "../sidc/layerui";
 import { cid } from "../ws";
 import { api } from "../api";
 import { formDialog, toast, toastError } from "../notify";
-import { STAR_SVG, ZEUS_DEFAULT_H, type Annot, type PlanCtx } from "./ctx";
-import { fmtInput, parseUtc } from "./geo";
+import { STAR_SVG, type Annot, type PlanCtx } from "./ctx";
 import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 
 export function initAnnots(ctx: PlanCtx): void {
-  const { map, socket, root, planId, annots, canEdit, caps, isMB, projectId, sig, phaseListeners } = ctx;
-  const { annotZeusOpen, isNotesAnnot, annotOpacity, selectablePhases, samePlanePhases, wireNoteImageRefs, wireRefs } = ctx.model;
+  const { map, socket, root, planId, annots, canEdit, caps, projectId, sig, phaseListeners } = ctx;
+  const { annotOpacity, selectablePhases, samePlanePhases, phaseLabel, canWriteObj, writeBlocked, wireNoteImageRefs, wireRefs } = ctx.model;
   // ── Annotationen (platzierbare Markdown-Textfelder) ───────────────────
   const annotsEl = root.querySelector<HTMLDivElement>("#annots")!;
   let annotDragId: string | null = null;
@@ -67,82 +66,27 @@ export function initAnnots(ctx: PlanCtx): void {
     }
   }
 
-  // ── Sichtbarkeit einer Notiz/eines Stern-Pins ──
-  // Projekt-Plan + Missionsbau: „Alle" (normale Notiz in einer Phase) oder „Nur Missionsbau" (Layer
-  // Missionsbau-Notizen, optional für Zeus freigegeben). Alle anderen wählen wie gewohnt die Phase.
-  function annotVisHtml(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }, mke = false): string {
-    const mb = a.mb ?? isNotesAnnot(a as Annot);
-    if (mke) return annotVisMke(a, mb);
-    const pid = mb ? ctx.currentPhaseId : a.phase_id ?? ctx.currentPhaseId;
-    const zOpen = annotZeusOpen(a as Annot);
-    const phaseBlock =
-      `<div data-avphase ${mb && isMB && projectId ? "hidden" : ""}>` +
+  // ── Phase einer Notiz/eines Stern-Pins (die Ebene ergibt sich aus der Phase) ──
+  const phaseOptions = (pid: string): string =>
+    selectablePhases()
+      .map((ph) => `<option value="${esc(ph.id)}" ${ph.id === pid ? "selected" : ""}>${esc(phaseLabel(ph))}</option>`)
+      .join("");
+  function annotVisHtml(a: Pick<Annot, "phase_id" | "extra_phase_ids">, mke = false): string {
+    const pid = a.phase_id ?? ctx.currentPhaseId;
+    if (mke)
+      return (
+        `<div class="mke-stack">` +
+        `<div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>` +
+        `<select data-aphase aria-label="${t("phase.assign")}">${phaseOptions(pid)}</select></div>` +
+        `<div class="mke-f"><label>${t("phase.extra")}</label>` +
+        `<div data-ax>${phaseMultiHtml("data-xphases", samePlanePhases(pid), a.extra_phase_ids ?? [], pid, true)}</div></div>` +
+        `</div>`
+      );
+    return (
       `<label style="margin-top:.4rem">${t("phase.assign")}</label>` +
-      `<select data-aphase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">${selectablePhases()
-        .map(
-          (ph) =>
-            `<option value="${esc(ph.id)}" ${ph.id === pid ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-        )
-        .join("")}</select>` +
+      `<select data-aphase title="${t("tip.draw.phase")}" aria-label="${t("phase.assign")}">${phaseOptions(pid)}</select>` +
       `<label style="margin-top:.4rem">${t("phase.extra")}</label>` +
-      `<div data-ax>${phaseMultiHtml("data-xphases", samePlanePhases(pid), mb ? [] : a.extra_phase_ids ?? [], pid)}</div>` +
-      `</div>`;
-    if (!(isMB && projectId)) return phaseBlock;
-    return (
-      `<label style="margin-top:.4rem">${t("annot.visibleFor")}</label>` +
-      `<div class="segmented" data-avis role="group" aria-label="${t("annot.visibleFor")}">` +
-      `<button type="button" class="seg-btn ${mb ? "" : "active"}" data-v="all" title="${t("tip.annot.visAll")}">${t("annot.visAll")}</button>` +
-      `<button type="button" class="seg-btn vis-mb ${mb ? "active" : ""}" data-v="mb" title="${t("annot.visMbHint")}">${t("annot.visMb")}</button>` +
-      `</div>` +
-      `<div data-avmb ${mb ? "" : "hidden"}>` +
-      `<p class="muted" style="margin:.3rem 0 0;font-size:.78rem">${t("annot.visMbHint")}</p>` +
-      `<label style="margin-top:.4rem">${t("zeus.release")}</label>` +
-      `<select data-azeus title="${t("tip.annot.zeus")}" aria-label="${t("zeus.release")}">` +
-      `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
-      `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
-        a.zeus_until ? ` (${t("zeus.until")} ${fmtInput(new Date(parseUtc(a.zeus_until)))})` : ""
-      }</option>` +
-      `<option value="${ZEUS_DEFAULT_H}">${ZEUS_DEFAULT_H} h</option>` +
-      `<option value="unl">${t("zeus.unlimited")}</option>` +
-      `</select></div>` +
-      phaseBlock
-    );
-  }
-  /** Sichtbarkeit/Phasen im Bearbeiten-Dialog (.mk-edit): gleiche data-Attribute, Felder als .mke-f. */
-  function annotVisMke(a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until">, mb: boolean): string {
-    const pid = mb ? ctx.currentPhaseId : a.phase_id ?? ctx.currentPhaseId;
-    const zOpen = annotZeusOpen(a as Annot);
-    const phaseBlock =
-      `<div class="mke-stack" data-avphase ${mb && isMB && projectId ? "hidden" : ""}>` +
-      `<div class="mke-f" title="${t("tip.draw.phase")}"><label>${t("phase.assign")}</label>` +
-      `<select data-aphase aria-label="${t("phase.assign")}">${selectablePhases()
-        .map(
-          (ph) =>
-            `<option value="${esc(ph.id)}" ${ph.id === pid ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
-        )
-        .join("")}</select></div>` +
-      `<div class="mke-f"><label>${t("phase.extra")}</label>` +
-      `<div data-ax>${phaseMultiHtml("data-xphases", samePlanePhases(pid), mb ? [] : a.extra_phase_ids ?? [], pid, true)}</div></div>` +
-      `</div>`;
-    if (!(isMB && projectId)) return phaseBlock;
-    return (
-      `<div class="mke-f"><label>${t("annot.visibleFor")}</label>` +
-      `<div class="segmented mke-seg" data-avis role="group" aria-label="${t("annot.visibleFor")}">` +
-      `<button type="button" class="seg-btn ${mb ? "" : "active"}" data-v="all" title="${t("tip.annot.visAll")}">${t("annot.visAll")}</button>` +
-      `<button type="button" class="seg-btn vis-mb ${mb ? "active" : ""}" data-v="mb" title="${t("annot.visMbHint")}">${t("annot.visMb")}</button>` +
-      `</div></div>` +
-      `<div class="mke-stack" data-avmb ${mb ? "" : "hidden"}>` +
-      `<p class="mke-hint">${t("annot.visMbHint")}</p>` +
-      `<div class="mke-f" title="${t("tip.annot.zeus")}"><label>${t("zeus.release")}</label>` +
-      `<select data-azeus aria-label="${t("zeus.release")}">` +
-      `<option value="off" ${zOpen ? "" : "selected"}>${t("annot.zeusOff")}</option>` +
-      `<option value="keep" ${zOpen ? "selected" : "hidden"}>${t("annot.zeusOn")}${
-        a.zeus_until ? ` (${t("zeus.until")} ${fmtInput(new Date(parseUtc(a.zeus_until)))})` : ""
-      }</option>` +
-      `<option value="${ZEUS_DEFAULT_H}">${ZEUS_DEFAULT_H} h</option>` +
-      `<option value="unl">${t("zeus.unlimited")}</option>` +
-      `</select></div></div>` +
-      phaseBlock
+      `<div data-ax>${phaseMultiHtml("data-xphases", samePlanePhases(pid), a.extra_phase_ids ?? [], pid)}</div>`
     );
   }
   function wireAnnotVis(host: HTMLElement): void {
@@ -152,34 +96,13 @@ export function initAnnots(ctx: PlanCtx): void {
         "data-xphases", samePlanePhases(asel.value), readPhaseMulti(host, "data-xphases"), asel.value, !!host.querySelector(".mk-edit"),
       );
     });
-    host.querySelectorAll<HTMLButtonElement>("[data-avis] [data-v]").forEach((b) =>
-      b.addEventListener("click", () => {
-        const mb = b.dataset.v === "mb";
-        host.querySelectorAll("[data-avis] [data-v]").forEach((x) => x.classList.toggle("active", x === b));
-        host.querySelector<HTMLElement>("[data-avmb]")!.hidden = !mb;
-        host.querySelector<HTMLElement>("[data-avphase]")!.hidden = mb;
-      }),
-    );
   }
-  /** Felder für annotation.create/modify aus dem Sichtbarkeits-Block (``a`` = bisheriger Stand oder null). */
-  function readAnnotVis(host: HTMLElement, a: Annot | null): Record<string, unknown> {
-    const out: Record<string, unknown> = {};
-    const visBtn = host.querySelector<HTMLElement>("[data-avis] .active");
-    const mb = !!visBtn && visBtn.dataset.v === "mb";
-    if (visBtn) out.mb_layer = mb;
-    if (mb) {
-      const z = host.querySelector<HTMLSelectElement>("[data-azeus]")?.value ?? "off";
-      if (z !== "keep") {
-        out.zeus_released = z !== "off";
-        if (z !== "off" && z !== "unl") out.zeus_hours = Number(z);
-      }
-    } else {
-      const ps = host.querySelector<HTMLSelectElement>("[data-aphase]");
-      out.phase_id = ps?.value || ctx.currentPhaseId || null;
-      out.extra_phase_ids = readPhaseMulti(host, "data-xphases");
-      if (a && isNotesAnnot(a) && a.zeus_released) out.zeus_released = false;
-    }
-    return out;
+  /** Felder für annotation.create/modify aus dem Phasen-Block. */
+  function readAnnotVis(host: HTMLElement, _a: Annot | null): Record<string, unknown> {
+    return {
+      phase_id: host.querySelector<HTMLSelectElement>("[data-aphase]")?.value || ctx.currentPhaseId || null,
+      extra_phase_ids: readPhaseMulti(host, "data-xphases"),
+    };
   }
 
   const isStarText = (s: string): boolean => !!splitStar(s);
@@ -256,7 +179,7 @@ export function initAnnots(ctx: PlanCtx): void {
     </div>`;
     document.body.appendChild(back);
     const ta = back.querySelector<HTMLTextAreaElement>(".annot-edit")!;
-    attachMdToolbar(ta, { projectId: projectId ?? undefined, isBuilder: isMB });
+    attachMdToolbar(ta, { projectId: projectId ?? undefined, isBuilder: ctx.access.manage });
     // Formatier-Umschalter in die Werkzeugzeile des Rahmens (wie Phasen-Notizen)
     const tools = back.querySelector<HTMLElement>(".ann-tools")!;
     const tg = back.querySelector<HTMLElement>(".mdtb-toggle");
@@ -492,8 +415,9 @@ export function initAnnots(ctx: PlanCtx): void {
       let body: string;
       if (star) {
         // Stern-Pin: auffälliges Symbol am Ort, daneben die verknüpften Ziele, Beschreibung beim Überfahren
-        el.className = "annot annot-star" + (isNotesAnnot(a) ? " star-mb" : "") + (collapsed ? " annot-collapsed" : "");
-        el.title = isNotesAnnot(a) ? t("star.mbHint") : "";
+        const mbNote = ctx.model.layerOfPhase(a.phase_id) === "mb";
+        el.className = "annot annot-star" + (mbNote ? " star-mb" : "") + (collapsed ? " annot-collapsed" : "");
+        el.title = mbNote ? t("star.mbHint") : "";
         if (a.color) {
           el.style.setProperty("--star", a.color);
           el.style.setProperty("--star-mb", a.color);
@@ -516,13 +440,10 @@ export function initAnnots(ctx: PlanCtx): void {
         (star
           ? `<button class="icon-btn" data-acoll title="${t(collapsed ? "annot.expand" : "annot.collapse")}">${icon(collapsed ? "chevron" : "chevronDown", 14)}</button>`
           : "") +
-        (canEdit && isMB && projectId && isNotesAnnot(a)
-          ? `<button class="icon-btn annot-zeus ${annotZeusOpen(a) ? "on" : ""}" data-azq title="${t(annotZeusOpen(a) ? "annot.zeusTipOn" : "annot.zeusTipOff")}">${icon("eye", 14)}</button>`
-          : "") +
         (star && ctx.ui.canEditArea(a)
           ? `<button class="icon-btn" data-aarea title="${t(a.area ? "area.edit" : "area.draw")}">${icon("line", 14)}</button>`
           : "") +
-        (canEdit
+        (canEdit && canWriteObj(a)
           ? `<button class="icon-btn" data-aedit title="${t("common.edit")}" aria-label="${t("common.edit")}">${icon("edit", 14)}</button>` +
             `<button class="icon-btn annot-del" data-adel title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon(star ? "x" : "trash", 14)}</button>`
           : "") +
@@ -537,11 +458,6 @@ export function initAnnots(ctx: PlanCtx): void {
         collapsed ? collapsedAnnots.delete(a.id) : collapsedAnnots.add(a.id);
         saveCollapsed();
         renderAnnots();
-      });
-      el.querySelector("[data-azq]")?.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        const rel = !annotZeusOpen(a);
-        socket.send({ type: "annotation.modify", id: a.id, data: rel ? { zeus_released: true, zeus_hours: ZEUS_DEFAULT_H } : { zeus_released: false } });
       });
       el.querySelector("[data-aedit]")?.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -613,15 +529,13 @@ export function initAnnots(ctx: PlanCtx): void {
         text: "",
         width: 220,
         phase_id: ctx.currentPhaseId || null,
-        // Missionsbau in der Missionsbau-Ansicht: neue Notiz zuerst auf den Layer „Missionsbau-Notizen“ (im Editor änderbar)
-        ...(projectId && isMB && ctx.actAs === "builder" ? { mb_layer: true } : {}),
         ref_zoom: map.getZoom(),
       },
     });
   }
   ctx.tools.text = {
     click: (e) => {
-      if (!caps.place) return;
+      if (!caps.place || writeBlocked()) return;
       createAnnotAt([e.lngLat.lng, e.lngLat.lat]);
       ctx.ui.setMode("move");
     },

@@ -248,7 +248,7 @@ export function initToolbar(ctx: PlanCtx): void {
         if (!m || m.released) return;
         clipboardMarker = markerToTpl(m);
         // Ausschneiden nur mit Löschrecht und ohne Sperre, sonst bleibt es beim Kopieren
-        const cut = a === "cut" && caps.delete && !m.locked;
+        const cut = a === "cut" && caps.delete && !m.locked && ctx.model.canWriteObj(m);
         const msg = cut ? "hot.cutDone" : a === "cut" ? "hot.cutLocked" : "hot.copyDone";
         toast(t(msg), { kind: a === "cut" && !cut ? "info" : "success", timeout: a === "cut" && !cut ? 2500 : 1200 });
         // Marker-Linie (Phase Line): Ausschneiden entfernt alle Punkte

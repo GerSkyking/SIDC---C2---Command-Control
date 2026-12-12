@@ -8,7 +8,8 @@ import { toastError } from "../notify";
 import type { PlanCtx } from "./ctx";
 
 export function initOrbatPanel(ctx: PlanCtx): void {
-  const { root, planId, canEdit, isMB } = ctx;
+  const { root, planId, canEdit, access } = ctx;
+  const canAttach = canEdit && !ctx.pub; // ORBATs an den Plan hängen: wer schreiben darf
   // ── ORBAT-Panel (Kräfteübersicht im Plan) ─────────────────────────────
   const orbatPanel = root.querySelector<HTMLDivElement>("#orbatPanel")!;
   const orbatBtn = root.querySelector<HTMLButtonElement>("#orbatBtn")!;
@@ -26,7 +27,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
     } catch {
       /* keine */
     }
-    if (isMB) orbatAvail = await api.orbats().catch(() => []);
+    if (canAttach) orbatAvail = await api.orbats().catch(() => []);
     renderOrbatPanel();
   }
   // Reines Rendern aus dem Cache — Baum auf-/zuklappen läuft ohne Netz.
@@ -68,7 +69,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
                 : `<span class="orb-tw"></span>`) +
               `</span><span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>` +
               `<span class="orb-qty">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}</span><span class="orb-sub-sum">${ch.length ? `+${descSum(n.id)}` : ""}</span>${st(n.status)}` +
-              (isMB && canEdit && !o.released
+              (canAttach && !o.released
                 ? `<button class="icon-btn" data-oplace="${esc(n.id)}" data-osidc="${esc(n.sidc ?? "")}" data-oname="${esc(n.name ?? "")}" title="${t("orbat.placeOnMap")}">${icon("marker", 12)}</button>`
                 : "") +
               `</div>` +
@@ -87,7 +88,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             `<span class="badge aff-${o.affiliation}">${t("orbat.aff." + o.affiliation)}</span>` +
             `<strong class="grow">${esc(o.name)}</strong>` +
             (o.released ? `<span class="muted">${t("plan.readonly")}</span>` : "") +
-            (isMB ? `<button class="icon-btn" data-orm="${o.id}" title="${t("common.delete")}">${icon("x", 14)}</button>` : "") +
+            (canAttach ? `<button class="icon-btn" data-orm="${o.id}" title="${t("common.delete")}">${icon("x", 14)}</button>` : "") +
             `</div>${nodeRows(o)}` +
             (() => {
               const ns = o.nodes ?? [];
@@ -100,13 +101,13 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             `</div>`,
         )
         .join("") +
-      (isMB && avail.length
+      (canAttach && avail.length
         ? `<div class="row" style="margin-top:.5rem"><select id="orb-pick" title="${t("tip.orb.pick")}" aria-label="${t("tip.orb.pick")}">${avail
             .filter((a) => !linked.some((l) => l.id === a.id))
             .map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`)
             .join("")}</select><button id="orb-link">${t("orbat.addToPlan")}</button></div>`
         : "") +
-      (isMB ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
+      (access.manage ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
 
     orbatPanel.querySelectorAll<HTMLButtonElement>("[data-otw]").forEach((b) =>
       b.addEventListener("click", () => {

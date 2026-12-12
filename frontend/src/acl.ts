@@ -1,38 +1,29 @@
-// Freigabe-Editor für einen Plan (nur Owner): Subjekte (User/Gruppe) → Rolle +
-// feingranulare Rechte (setzen / bewegen / löschen / malen).
+// Freigaben eines Plans: für Rollen freigeben, öffentliche Links – und der Auswahl-Assistent
+// „Person/Gruppe + Rolle“ für Projektmitglieder.
 import { esc } from "./esc";
-import { api, ApiError, type AclCandidate, type AclEntry, type Phase, type PublicShareRow, type ShareOpts } from "./api";
+import { api, ApiError, type Access, type AclCandidate, type Phase, type Release, type ShareLink, type ShareOpts } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { confirmDialog } from "./notify";
-import { creationChoice, hoverHint } from "./ui";
+import { confirmDialog, formDialog, toast, toastError } from "./notify";
+import { creationChoice } from "./ui";
 
-type Row = Omit<AclEntry, "id">;
-const permissions = [
-  { field: "can_place", label: "acl.place" },
-  { field: "can_move", label: "acl.move" },
-  { field: "can_delete", label: "acl.deletePerm" },
-  { field: "can_draw", label: "acl.draw" },
-] as const;
+export type AclRow = { subject_type: AclCandidate["subject_type"]; subject_id: string; level: "viewer" | "editor" | "owner" };
 const roles = ["viewer", "editor", "owner"] as const;
-const subjectTypes = ["user", "group"] as const;
+const RELEASES: Release[] = ["player", "mb", "zeus"];
 
 export interface ChooseOpts {
-  /** Dritter Schritt „Einzelrechte“ bei Rolle Bearbeiten (Pläne); Projekte kennen nur die Rolle. */
-  withRights?: boolean;
   roleLabel?: (role: string) => string;
   defaultRole?: string;
 }
 
-export function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_type"], candidates: AclCandidate[], onAdd: (row: Row) => void, opts: ChooseOpts = {}): void {
-  const withRights = opts.withRights ?? true;
+export function choosePermission(host: HTMLDialogElement, type: AclCandidate["subject_type"], candidates: AclCandidate[], onAdd: (row: AclRow) => void, opts: ChooseOpts = {}): void {
   const roleLabel = opts.roleLabel ?? ((r: string) => t("acl.role." + r));
   const defaultRole = opts.defaultRole ?? "viewer";
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create acl-add-wizard ws-palette";
   const title = t("acl.add." + type);
   dialog.setAttribute("aria-label", title);
-  const steps = [t("acl.subject." + type), t("acl.role"), t("acl.individual")];
+  const steps = [t("acl.subject." + type), t("acl.role")];
   dialog.innerHTML = `<form class="plan-create-form">
     <header class="plan-create-head">
       <h2>${title}</h2>
@@ -59,12 +50,6 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
           </div>
         </fieldset>
       </section>
-      <fieldset class="plan-create-options" data-rights hidden>
-        <legend class="visually-hidden">${steps[2]}</legend>
-        <div class="plan-create-list">
-          ${permissions.map(({ field, label }) => `<label class="plan-create-choice"><input type="checkbox" name="${field}" checked><span>${t(label)}</span></label>`).join("")}
-        </div>
-      </fieldset>
     </div>
     <footer class="plan-create-foot">
       <button type="button" data-back></button>
@@ -79,22 +64,19 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
   const normalizeName = (name: string) => name.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const names = candidates.map(({ name }) => normalizeName(name));
   const rolePanel = form.querySelector<HTMLElement>("[data-role-panel]")!;
-  const rightsPanel = form.querySelector<HTMLElement>("[data-rights]")!;
   const subjectName = form.querySelector<HTMLElement>("[data-subject-name]")!;
-  const panels = [subjectPanel, rolePanel, rightsPanel];
+  const panels = [subjectPanel, rolePanel];
   const progress = [...form.querySelectorAll("li")];
   const next = form.querySelector<HTMLButtonElement>("[type=submit]")!;
   const back = form.querySelector<HTMLButtonElement>("[data-back]")!;
   const selectedSubject = () => form.querySelector<HTMLInputElement>('input[name="subject"]:checked');
   const selectedRole = () => form.querySelector<HTMLInputElement>('input[name="role"]:checked')!;
   let stepIndex = 0;
-  let accepted: Row | undefined;
-  const isEditor = () => withRights && selectedRole().value === "editor";
-  const hasNext = () => stepIndex === 0 || (stepIndex === 1 && isEditor());
+  let accepted: AclRow | undefined;
+  const hasNext = () => stepIndex === 0;
   const paint = () => {
     panels.forEach((panel, i) => { panel.hidden = i !== stepIndex; });
     subjectName.hidden = stepIndex === 0;
-    progress[2].hidden = !isEditor();
     progress.forEach((step, i) => {
       step.classList.toggle("complete", i < stepIndex);
       if (i === stepIndex) step.setAttribute("aria-current", "step");
@@ -126,14 +108,10 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
       stepIndex++;
       subjectName.textContent = name;
       paint();
-      const focus = stepIndex === 1 ? selectedRole() : rightsPanel.querySelector<HTMLInputElement>("input");
-      focus?.focus({ preventScroll: true });
+      selectedRole().focus({ preventScroll: true });
       return;
     }
-    const checked = (field: string) => form.querySelector<HTMLInputElement>(`[name="${field}"]`)!.checked;
-    accepted = { subject_id, subject_type, level: selectedRole().value as Row["level"],
-      can_place: checked("can_place"), can_move: checked("can_move"),
-      can_delete: checked("can_delete"), can_draw: checked("can_draw") };
+    accepted = { subject_id, subject_type, level: selectedRole().value as AclRow["level"] };
     dialog.close();
   });
   back.addEventListener("click", () => {
@@ -153,129 +131,45 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
   dialog.showModal();
 }
 
-async function openPermissions(planId: string, planName: string, onClose?: () => void): Promise<void> {
-  const [entries, candidates] = await Promise.all([api.planAcl(planId), api.planAclCandidates(planId)]);
-  const rows: Row[] = entries.map((entry) => ({ ...entry }));
-  const dialog = document.createElement("dialog");
-  dialog.className = "plan-create acl-permissions ws-palette";
-  dialog.setAttribute("aria-labelledby", "acl-permissions-title");
-  dialog.innerHTML = `<form class="plan-create-form">
-    <header class="plan-create-head">
-      <div class="acl-title"><div class="acl-title-line"><h2 id="acl-permissions-title">${t("rb.permissions")}</h2></div><p class="muted">${esc(planName)}</p></div>
-      <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
-    </header>
-    <div class="plan-create-body acl-permissions-body">
-      <div class="acl-permissions-tools">
-        ${subjectTypes.map((type) =>
-          `<button type="button" data-add="${type}" aria-label="${t("acl.add." + type)}">${icon("plus", 16)}${t("acl.subject." + type)}</button>`).join("")}
-      </div>
-      <div class="acl-permissions-table">
-        <table class="acl-tbl">
-          <thead><tr>
-            <th scope="col">${t("acl.who")}</th><th scope="col">${t("acl.role")}</th>
-            ${permissions.map(({ label }) => `<th scope="col">${t(label)}</th>`).join("")}
-            <th scope="col"><span class="visually-hidden">${t("common.actions")}</span></th>
-          </tr></thead>
-          <tbody></tbody>
-        </table>
-      </div>
-      <p class="error" role="alert"></p>
-    </div>
-    <footer class="plan-create-foot">
-      <button type="button" data-close>${t("common.cancel")}</button>
-      <button class="primary" type="submit">${t("common.save")}</button>
-    </footer>
-  </form>`;
-  const form = dialog.querySelector("form")!;
-  const addButtons = subjectTypes.map((type) => ({
-    type, button: dialog.querySelector<HTMLButtonElement>(`[data-add="${type}"]`)!,
-  }));
-  const tableBody = dialog.querySelector("tbody")!;
-  const error = dialog.querySelector<HTMLElement>(".error")!;
-  const save = dialog.querySelector<HTMLButtonElement>("[type=submit]")!;
-  const nameOf = (row: Row) =>
-    candidates.find((candidate) => candidate.subject_type === row.subject_type && candidate.subject_id === row.subject_id)?.name ??
-    row.subject_id.slice(0, 8);
-  dialog.querySelector(".acl-title-line")!.append(hoverHint(t("acl.legend")));
-
-  const available = (type: AclCandidate["subject_type"]) => candidates.filter((c) =>
-    c.subject_type === type && !rows.some((r) => r.subject_type === type && r.subject_id === c.subject_id));
-  const render = () => {
-    addButtons.forEach(({ type, button }) => { button.disabled = available(type).length === 0; });
-    tableBody.innerHTML = rows.length ? rows.map((row, index) => {
-      const name = esc(nameOf(row));
-      return `<tr data-index="${index}">
-        <th scope="row"><span class="acl-subject">${icon(row.subject_type === "group" ? "users" : "user", 16)}<span>${name}</span></span></th>
-        <td><select data-role aria-label="${t("acl.role")} · ${name}">
-          ${roles.map((role) =>
-            `<option value="${role}" ${row.level === role ? "selected" : ""}>${t("acl.role." + role)}</option>`).join("")}
-        </select></td>
-        ${permissions.map(({ field }) => `<td><input type="checkbox" data-permission="${field}"
-          title="${t("tip.acl." + field)}" aria-label="${t("tip.acl." + field)} · ${name}"
-          ${row[field] ? "checked" : ""} ${row.level !== "editor" ? "disabled" : ""}></td>`).join("")}
-        <td><button type="button" class="icon-btn danger" data-remove title="${t("common.delete")}" aria-label="${t("common.delete")} · ${name}">${icon("trash", 16)}</button></td>
-      </tr>`;
-    }).join("") : `<tr><td colspan="7" class="muted">${t("acl.empty")}</td></tr>`;
-  };
-  tableBody.addEventListener("change", (event) => {
-    const control = event.target as HTMLInputElement | HTMLSelectElement;
-    const tr = control.closest<HTMLTableRowElement>("tr[data-index]")!;
-    const row = rows[Number(tr.dataset.index)];
-    if (control instanceof HTMLSelectElement) {
-      row.level = control.value as Row["level"];
-      tr.querySelectorAll<HTMLInputElement>("[data-permission]").forEach((input) => {
-        input.disabled = row.level !== "editor";
-      });
-    } else {
-      row[control.dataset.permission as typeof permissions[number]["field"]] = control.checked;
-    }
+/** Für welche Rollen der Plan geöffnet ist – und Archivieren. Nur Owner (Missionsplaner, Admin, Ersteller). */
+export function openRelease(planId: string, planName: string, released: Release[], access: { manage: boolean }, onClose?: () => void): void {
+  const { dialog, form, close } = formDialog({
+    title: t("release.title"),
+    okLabel: t("common.save"),
+    okIcon: "check",
+    body: `<p class="muted">${esc(planName)} · ${t("release.hint")}</p>
+      <fieldset class="plan-create-options"><div class="plan-create-list">${RELEASES.map(
+        (r) => `<label class="plan-create-choice"><input type="checkbox" name="rel" value="${r}" ${released.includes(r) ? "checked" : ""} /><span>${t("release." + r)}</span></label>`,
+      ).join("")}</div></fieldset>
+      ${access.manage ? `<div class="set-danger"><button type="button" data-archive>${t("archive.do")}</button><p class="muted">${t("archive.hint")}</p></div>` : ""}`,
   });
-  tableBody.addEventListener("click", async (event) => {
-    const button = (event.target as Element).closest<HTMLButtonElement>("[data-remove]");
-    if (!button) return;
-    const row = rows[Number(button.closest<HTMLTableRowElement>("tr")!.dataset.index)];
-    button.focus({ preventScroll: true });
-    const confirmed = await confirmDialog(t("acl.confirmRemove").replace("{name}", () => nameOf(row)), {
-      danger: true, trash: true, okLabel: t("common.delete"),
-    });
-    const index = rows.indexOf(row);
-    if (!confirmed || !dialog.open || index < 0) return;
-    rows.splice(index, 1);
-    render();
-    const next = tableBody.querySelector<HTMLButtonElement>(`[data-index="${Math.min(index, rows.length - 1)}"] [data-remove]`);
-    (next ?? addButtons.find(({ button }) => !button.disabled)?.button)?.focus();
-  });
-  addButtons.forEach(({ type, button }) => button.addEventListener("click", () => {
-    choosePermission(dialog, type, available(type), (row) => {
-      rows.push(row);
-      render();
-      tableBody.querySelector<HTMLSelectElement>("tr:last-child select")?.focus();
-    });
-  }));
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (save.disabled) return;
-    save.disabled = true;
-    error.textContent = "";
+  dialog.addEventListener("close", () => onClose?.());
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const list = [...form.querySelectorAll<HTMLInputElement>("input[name=rel]:checked")].map((i) => i.value as Release);
     try {
-      await api.putPlanAcl(planId, rows);
-      dialog.close();
+      await api.setRelease(planId, list);
+      released.splice(0, released.length, ...list);
+      toast(t("release.saved"), { kind: "success" });
+      close();
     } catch (err) {
-      error.textContent = err instanceof ApiError ? err.message : t("common.error");
-    } finally {
-      save.disabled = false;
+      toastError(err);
     }
   });
-  dialog.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => dialog.close()));
-  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
-  dialog.addEventListener("close", () => {
-    dialog.remove();
-    onClose?.();
+  dialog.querySelector("[data-archive]")?.addEventListener("click", async () => {
+    if (!(await confirmDialog(t("archive.confirm").replace("{name}", () => planName), { okLabel: t("archive.do") }))) return;
+    try {
+      await api.archivePlan(planId);
+      close();
+      location.reload();
+    } catch (err) {
+      toastError(err);
+    }
   });
-  render();
-  document.body.append(dialog);
-  dialog.showModal();
 }
+
+export const linkStateText = (l: { state: string; state_by: string }): string =>
+  t("link.state." + l.state) + (l.state_by ? ` · ${t("link.by").replace("{name}", () => l.state_by)}` : "");
 
 const slugify = (s: string): string =>
   s
@@ -288,23 +182,23 @@ export const shareUrl = (token: string, label?: string): string => {
   return `${location.origin}/#/p/${token}${sl ? "~" + sl : ""}`;
 };
 
-export async function openAclEditor(
+/** Öffentliche Links eines Plans (wer keine Planer-Rechte hat, sieht nur die eigenen). */
+export async function openLinks(
   planId: string,
   planName: string,
-  mode: "permissions" | "sharing",
+  access: Pick<Access, "read" | "write">,
+  currentPhaseId = "",
   onClose?: () => void,
-  isMB = false,
 ): Promise<void> {
-  if (mode === "permissions") return openPermissions(planId, planName, onClose);
-  const title = t("rb.share");
   const phases = await api.planPhases(planId).catch(() => [] as Phase[]);
+  const layers = RELEASES.filter((r) => access.read.includes(r));
 
   const dialog = document.createElement("dialog");
   dialog.className = "plan-create acl-sharing ws-palette";
   dialog.setAttribute("aria-labelledby", "acl-sharing-title");
   dialog.innerHTML = `<form class="plan-create-form">
     <header class="plan-create-head">
-      <div class="acl-title"><h2 id="acl-sharing-title">${title}</h2><p class="muted">${esc(planName)}</p></div>
+      <div class="acl-title"><h2 id="acl-sharing-title">${t("rb.share")}</h2><p class="muted">${esc(planName)}</p></div>
       <button type="button" class="icon-btn" data-close autofocus aria-label="${t("common.close")}">${icon("x", 18)}</button>
     </header>
     <div class="plan-create-body acl-sharing-body">
@@ -364,25 +258,24 @@ export async function openAclEditor(
   create.addEventListener("click", () => openShareForm(null));
 
   async function renderShares(): Promise<void> {
-    const shares = (await api.planShares(planId)).filter((s) => !s.revoked);
+    const shares = await api.planShares(planId);
     box.classList.toggle("acl-share-list", shares.length > 0);
-    const badge = (on: boolean | undefined, txt: string, tip: string) =>
-      on ? `<span class="badge" style="background:var(--accent-weak)" title="${tip}">${txt}</span>` : "";
     box.innerHTML = shares.length
       ? shares
           .map((s) => {
             const url = shareUrl(s.token, s.label);
-            const scope = s.phase_ids?.length
-              ? `${s.phase_ids.length} ${t("phase.heading")}`
-              : s.date_from || s.date_to
-                ? `${(s.date_from || "").slice(0, 10)}…${(s.date_to || "").slice(0, 10)}`
-                : t("acl.allPhases");
+            const scope = s.all_phases ? t("acl.allPhases") : `${s.phase_ids.length} ${t("phase.heading")}`;
+            const expiry = s.expires_at ? t("link.expires").replace("{date}", new Date(s.expires_at).toLocaleDateString()) : t(s.until_archive ? "link.untilArchive" : "link.noExpiry");
             return `<div class="acl-share-row">
               <div class="acl-share-summary">
                 <strong>${esc(s.label || t("acl.linkUnnamed"))}</strong>
                 <div class="acl-share-badges">
-                  ${s.can_edit && s.include_builder ? badge(true, t("mb.builder"), t("tip.share.builder")) : s.can_edit ? badge(true, t("acl.role.editor"), t("tip.share.edit")) : badge(true, t("acl.shareRead"), t("tip.share.read"))}
-                  <span class="badge" title="${t("tip.share.scope")}">${esc(scope)}</span>
+                  <span class="badge">${esc(s.layers.map((l) => t("layer." + l)).join(", "))}</span>
+                  <span class="badge">${t(s.can_write ? "link.write" : "link.read")}</span>
+                  <span class="badge">${esc(scope)}</span>
+                  <span class="badge">${esc(expiry)}</span>
+                  ${s.state === "active" ? "" : `<span class="badge">${esc(linkStateText(s))}</span>`}
+                  ${s.creator ? `<span class="muted">${esc(s.creator)}</span>` : ""}
                 </div>
                 <div class="acl-share-actions">
                   <button type="button" class="icon-btn" data-edit="${esc(s.token)}" title="${t("tip.share.editLink")}" aria-label="${t("tip.share.editLink")}">${icon("edit", 16)}</button>
@@ -410,98 +303,74 @@ export async function openAclEditor(
       }),
     );
     box.querySelectorAll<HTMLButtonElement>("[data-edit]").forEach((b) =>
-      b.addEventListener("click", () =>
-        openShareForm(shares.find((x) => x.token === b.dataset.edit) ?? null),
-      ),
+      b.addEventListener("click", () => openShareForm(shares.find((x) => x.token === b.dataset.edit) ?? null)),
     );
   }
 
-  function openShareForm(s: PublicShareRow | null): void {
-    const selectedPhases = new Set(s?.phase_ids ?? []);
-    const phaseChecks = (withBuilder: boolean): string =>
-      phases
-        .filter((p) => withBuilder || (p.plane ?? "player") !== "builder")
-        .map(
-          (p) =>
-            `<label class="plan-create-choice"><input type="checkbox" data-ph="${esc(p.id)}" ${selectedPhases.has(p.id) ? "checked" : ""}>
-              <span>${esc(p.name)}${p.plane === "builder" ? ` · ${t("mb.builder")}` : ""}</span></label>`,
-        )
-        .join("");
-    // Rechte: Lesen < Bearbeiten < Missionsbau (Missionsbau schließt Bearbeiten ein)
-    const level = s?.can_edit ? (s.include_builder ? "builder" : "edit") : "read";
-    const scope = s?.phase_ids?.length ? "phases" : s?.date_from || s?.date_to ? "date" : "all";
+  function openShareForm(s: ShareLink | null): void {
+    const picked = new Set(s ? s.phase_ids : currentPhaseId ? [currentPhaseId] : []);
+    const chosenLayers = s?.layers ?? [layers.find((l) => l === phases.find((p) => p.id === currentPhaseId)?.plane) ?? layers[0]];
+    const check = (name: string, value: string, label: string, on: boolean, hint = "") =>
+      `<label class="plan-create-choice" title="${esc(hint)}"><input type="checkbox" name="${name}" value="${esc(value)}" ${on ? "checked" : ""}><span>${esc(label)}</span></label>`;
     editor.innerHTML = `<h3>${t(s ? "tip.share.editLink" : "acl.createLink")}</h3>
       <div class="acl-share-fields">
         <label>${t("acl.linkLabel")}<input data-f="label" value="${esc(s?.label ?? "")}"></label>
-        <label>${t("acl.linkDays")}<input type="number" min="0" step="1" data-f="expires_days" placeholder="${esc(s ? t("acl.keepExpiry") : "0")}"></label>
+        <label>${t("acl.linkDays")}<input type="number" min="0" step="1" data-f="days" value="${s ? "" : "7"}" placeholder="${esc(s ? t("acl.keepExpiry") : "0")}"></label>
       </div>
-      <fieldset class="plan-create-options">
-        <legend>${t("rb.permissions")}</legend>
-        <div class="plan-create-list acl-share-permissions">
-          ${creationChoice("shrt", "read", t("acl.shareRead"), level === "read", `title="${esc(t("tip.share.read"))}"`)}
-          ${creationChoice("shrt", "edit", t("acl.role.editor"), level === "edit", `title="${esc(t("tip.share.edit"))}"`)}
-          ${isMB ? creationChoice("shrt", "builder", t("mb.builder"), level === "builder", `title="${esc(t("tip.share.builder"))}"`) : ""}
-        </div>
+      <fieldset class="plan-create-options"><legend>${t("link.layers")}</legend>
+        <div class="plan-create-list">${layers.map((l) => check("layer", l, t("layer." + l), chosenLayers.includes(l))).join("")}</div>
       </fieldset>
-      <fieldset class="plan-create-options">
-        <legend>${t("acl.scope")}</legend>
-        <div class="plan-create-list">
-          ${creationChoice("shsc", "all", t("acl.allPhases"), scope === "all")}
-          ${creationChoice("shsc", "phases", t("acl.pickPhases"), scope === "phases", phases.length ? "" : "disabled")}
-          ${creationChoice("shsc", "date", t("acl.dateRange"), scope === "date")}
+      <fieldset class="plan-create-options"><legend>${t("acl.scope")}</legend>
+        <div class="plan-create-list">${check("all", "1", t("link.allPhases"), !!s?.all_phases, t("link.allPhasesHint"))}</div>
+        <div class="plan-create-list acl-share-scope-details" data-phases></div>
+      </fieldset>
+      <fieldset class="plan-create-options"><legend>${t("rb.permissions")}</legend>
+        <div class="plan-create-list acl-share-permissions">
+          ${creationChoice("mode", "read", t("link.read"), !s?.can_write)}
+          ${creationChoice("mode", "write", t("link.write"), !!s?.can_write, layers.some((l) => access.write.includes(l)) ? "" : "disabled")}
         </div>
-        <div data-scope="phases" class="plan-create-list acl-share-scope-details" aria-label="${t("acl.pickPhases")}">${phaseChecks(!!s?.include_builder)}</div>
-        <div data-scope="date" class="acl-share-fields acl-share-scope-details">
-          <label>${t("acl.shareFrom")}<input type="datetime-local" data-f="date_from" title="${t("tip.share.from")}" value="${esc(s?.date_from?.slice(0, 16) ?? "")}"></label>
-          <label>${t("acl.shareTo")}<input type="datetime-local" data-f="date_to" title="${t("tip.share.to")}" value="${esc(s?.date_to?.slice(0, 16) ?? "")}"></label>
-        </div>
+        <div class="plan-create-list">${check("until", "1", t("link.untilArchive"), !!s?.until_archive)}</div>
       </fieldset>`;
-    const phaseList = editor.querySelector<HTMLElement>('[data-scope="phases"]')!;
-    const dateFields = editor.querySelector<HTMLElement>('[data-scope="date"]')!;
-    const field = (name: string) => editor.querySelector<HTMLInputElement>(`[data-f="${name}"]`);
-    const selectedScope = () => editor.querySelector<HTMLInputElement>('input[name="shsc"]:checked')?.value;
-    const syncScope = () => {
-      phaseList.hidden = selectedScope() !== "phases";
-      dateFields.hidden = selectedScope() !== "date";
+    const checked = (name: string) => [...editor.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((i) => i.value);
+    const field = (name: string) => editor.querySelector<HTMLInputElement>(`[data-f="${name}"]`)!;
+    const phaseBox = editor.querySelector<HTMLElement>("[data-phases]")!;
+    const drawPhases = () => {
+      const on = checked("layer");
+      phaseBox.hidden = checked("all").length > 0;
+      phaseBox.innerHTML = phases
+        .filter((p) => on.includes(p.plane))
+        .map((p) => check("phase", p.id, `${p.name} · ${t("layer." + p.plane)}`, picked.has(p.id)))
+        .join("");
     };
-    editor.querySelectorAll('input[name="shsc"]').forEach((r) => r.addEventListener("change", syncScope));
-    syncScope();
-    phaseList.addEventListener("change", (event) => {
+    drawPhases();
+    editor.onchange = (event) => {
       const input = event.target as HTMLInputElement;
-      const id = input.dataset.ph!;
-      if (input.checked) selectedPhases.add(id);
-      else selectedPhases.delete(id);
-    });
-    field("include_builder")?.addEventListener("change", (event) => {
-      phaseList.innerHTML = phaseChecks((event.target as HTMLInputElement).checked);
-    });
+      if (input.name === "phase") {
+        if (input.checked) picked.add(input.value);
+        else picked.delete(input.value);
+      } else if (input.name === "layer" || input.name === "all") drawPhases();
+      // „bis zum Archivieren“ heißt: kein Ablaufdatum
+      else if (input.name === "until") field("days").value = input.checked ? "0" : s ? "" : "7";
+    };
     setEditing(true);
-    field("label")!.focus();
+    field("label").focus();
     form.onsubmit = async (event) => {
       event.preventDefault();
       if (save.disabled) return;
-      const scope = selectedScope();
-      const phaseIds = scope === "phases"
-        ? [...phaseList.querySelectorAll<HTMLInputElement>("[data-ph]:checked")].map((input) => input.dataset.ph!)
-        : [];
-      const dateFrom = scope === "date" ? field("date_from")!.value || null : null;
-      const dateTo = scope === "date" ? field("date_to")!.value || null : null;
-      if (scope === "phases" && !phaseIds.length) return setError(t("acl.phaseRequired"));
-      if (scope === "date" && (!dateFrom && !dateTo || dateFrom && dateTo && dateFrom > dateTo)) {
-        return setError(t("acl.dateRequired"));
-      }
-      const rights = editor.querySelector<HTMLInputElement>('input[name="shrt"]:checked')?.value ?? "read";
-      const expires = field("expires_days")!.value;
+      const all = checked("all").length > 0;
+      const chosen = checked("layer") as Release[];
+      const phaseIds = checked("phase");
+      if (!chosen.length) return setError(t("link.layerRequired"));
+      if (!all && !phaseIds.length) return setError(t("acl.phaseRequired"));
+      const days = field("days").value;
       const opts: ShareOpts = {
-        label: field("label")!.value.trim(),
-        can_point: rights !== "read",
-        can_move: rights !== "read",
-        can_edit: rights !== "read",
-        include_builder: rights === "builder",
-        expires_days: expires || !s ? Number(expires) : undefined,
-        phase_ids: phaseIds,
-        date_from: dateFrom,
-        date_to: dateTo,
+        label: field("label").value.trim(),
+        layers: chosen,
+        all_phases: all,
+        phase_ids: all ? [] : phaseIds,
+        can_write: checked("mode")[0] === "write",
+        until_archive: checked("until").length > 0,
+        expires_days: days || !s ? Number(days) : undefined,
       };
       save.disabled = true;
       setError("");
@@ -523,4 +392,44 @@ export async function openAclEditor(
   void renderShares().catch(showError);
 }
 
-export type AclRow = Row;
+/** Archivierte Pläne (Missionsplaner/Admin): öffnen oder zurückholen. */
+export async function openArchive(onChanged: () => void): Promise<void> {
+  const { dialog } = formDialog({ title: t("archive.title"), body: `<div data-list></div>` });
+  const box = dialog.querySelector<HTMLElement>("[data-list]")!;
+  const render = async (): Promise<void> => {
+    let plans;
+    try {
+      plans = await api.archivedPlans();
+    } catch (e) {
+      toastError(e);
+      return;
+    }
+    box.innerHTML = plans.length
+      ? plans
+          .map(
+            (p) => `<div class="set-row">
+        <span><a href="#/plans/${p.id}" data-open><strong>${esc(p.name)}</strong></a>
+          <span class="muted">${p.archived_at ? new Date(p.archived_at).toLocaleDateString() : ""}</span></span>
+        <button type="button" data-restore="${p.id}">${t("archive.restore")}</button></div>`,
+          )
+          .join("")
+      : `<p class="muted">${t("archive.empty")}</p>`;
+    box.querySelectorAll("[data-open]").forEach((a) => a.addEventListener("click", () => dialog.close()));
+    box.querySelectorAll<HTMLButtonElement>("[data-restore]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const id = b.dataset.restore!;
+        try {
+          const info = await api.archiveInfo(id);
+          // Vererbung wiederherstellen oder den archivierten Stand behalten?
+          const relink = info.can_relink && (await confirmDialog(t("archive.relink"), { okLabel: t("archive.relinkYes"), cancelLabel: t("archive.relinkNo") }));
+          await api.unarchivePlan(id, relink);
+          onChanged();
+          await render();
+        } catch (e) {
+          toastError(e);
+        }
+      }),
+    );
+  };
+  await render();
+}

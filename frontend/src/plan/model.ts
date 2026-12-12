@@ -1,7 +1,7 @@
 // Abgeleitete Hilfsfunktionen der Plan-Ansicht: Phasen-/Ebenen-Logik, Sichtbarkeit (Deckkraft),
 // Marker-Beschriftung, Notiz-Verweise. Liest den veränderlichen Zustand immer frisch aus ctx.
 import type * as maplibregl from "maplibre-gl";
-import { api } from "../api";
+import { api, type Layer, type View } from "../api";
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
@@ -14,19 +14,28 @@ import { describe } from "../sidc/catalog";
 import { phaseMultiHtml, readPhaseMulti, type PhaseOpt, type TplCtx } from "../sidc/layerui";
 import { isTextMarker } from "../sidc/sidc";
 import type { Annot, Marker, PhaseT, PlanCtx, TacAuto } from "./ctx";
-import { parseUtc } from "./geo";
+import { parseNaive } from "./geo";
 
 export type PlanModel = ReturnType<typeof createModel>;
 
+/** Ansicht → eigene Ebene und alle angezeigten Ebenen (wie VIEWS in backend/app/rights.py). */
+export const VIEW_HOME: Record<View, Layer> = { player: "player", mb: "mb", zeus: "zeus", planning: "planning" };
+export const VIEW_LAYERS: Record<View, Layer[]> = {
+  player: ["player", "global"],
+  mb: ["mb", "global"],
+  zeus: ["zeus", "mb", "player", "global"],
+  planning: ["planning", "player", "mb", "zeus", "global"],
+};
+export const layerLabel = (l: Layer): string => t("layer." + l);
+
 export function createModel(ctx: PlanCtx) {
-  const { planId, phases, images, peers, isMB, projectId, tacState } = ctx;
+  const { planId, phases, images, peers, access, projectId, tacState } = ctx;
 
   // Bild-Wähler für „Bild in Notiz einfügen“: Bilder der Phase zuerst, dann die übrigen des Plans;
   // neues Bild direkt hochladen und einfügen. Missionsbau-Bilder nur für Missionsbauer.
   const pickPlanImage = (phaseId: string = ctx.currentPhaseId): Promise<string | null> =>
     new Promise((resolve) => {
-      const builderIds = new Set(phases.filter((p) => p.plane === "builder").map((p) => p.id));
-      const list = [...images.values()].filter((i) => isMB || !i.phase_id || !builderIds.has(i.phase_id));
+      const list = [...images.values()];
       const here = list.filter((i) => i.phase_id === (phaseId || null) || i.phase_id == null);
       const other = list.filter((i) => !here.includes(i));
       const tile = (i: (typeof list)[number]) =>
@@ -163,41 +172,44 @@ export function createModel(ctx: PlanCtx) {
     peers.set(uid, { name, lng, lat, t: Date.now(), color: peerColor(uid), hl: hlUntil, arrow });
   };
 
-  const isNotesPhase = (p: PhaseT | undefined): boolean => p?.role === "notes";
-  const isBuilderPhase = (id: string | null | undefined): boolean =>
-    !!id && phases.some((p) => p.id === id && p.plane === "builder");
-  // Die an eine gesperrte Spieler-Phase (aktuell nur "Base") gekoppelte Missionsbau-
-  // "Spiegel"-Phase ist für ALLE dauerhaft sichtbar (Server liefert sie non-MB-Usern
-  // ohnehin mit) — Bearbeiten bleibt server- wie clientseitig Missionsbauern vorbehalten.
-  const isReleasedBuilderPhase = (id: string | null | undefined): boolean => {
-    const p = id ? phases.find((x) => x.id === id) : undefined;
-    if (!p || p.plane !== "builder") return false;
-    if (p.player_released) return true;
-    const parent = phases.find((x) => x.id === p.parent_id);
-    return !!parent?.locked;
+  // ── Rechte & Ebenen ──
+  const rememberInherited = (o: { phase_id?: string | null; inherited?: Layer }): void => {
+    if (o.inherited && o.phase_id) ctx.inheritedPhases.set(o.phase_id, o.inherited);
   };
-  const playerPhases = (): PhaseT[] => phases.filter((p) => (p.plane ?? "player") === "player");
-  const builderChildren = (playerId: string): PhaseT[] =>
-    phases
-      .filter((p) => p.plane === "builder" && p.parent_id === playerId)
-      .sort((a, b) => (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0));
-
-  // Zeus-Freigabe einer Missionsbau-Phase: aktiv, solange keine Frist gesetzt ist oder sie noch nicht abgelaufen ist.
-  const zeusOpen = (id: string | null | undefined): boolean => {
-    const ph = id ? phases.find((x) => x.id === id) : undefined;
-    return !!ph && ph.plane === "builder" && !!ph.zeus_released && (!ph.zeus_until || parseUtc(ph.zeus_until) > Date.now());
+  const phaseById = (id: string | null | undefined): PhaseT | undefined =>
+    id ? phases.find((p) => p.id === id) : undefined;
+  const layerOfPhase = (id: string | null | undefined): Layer | undefined =>
+    id ? ctx.inheritedPhases.get(id) ?? phaseById(id)?.plane : undefined;
+  const viewLayers = (): Layer[] => VIEW_LAYERS[ctx.view].filter((l) => access.read.includes(l));
+  /** Darf in diese Phase geschrieben werden? Geerbtes nur Planer/Admin. Ohne Phase wählt der Server. */
+  const canWritePhase = (id: string | null | undefined): boolean => {
+    if (!id) return access.write.length > 0;
+    if (ctx.inheritedPhases.has(id) && !access.manage) return false;
+    const layer = layerOfPhase(id);
+    return !!layer && access.write.includes(layer);
   };
-  const zeusChildren = (playerId: string): PhaseT[] => builderChildren(playerId).filter((p) => zeusOpen(p.id));
-  // Zeus-Ansicht: in Spieler-Phasen wird nichts gesetzt.
-  const zeusBlocked = (): boolean => {
-    if (ctx.actAs !== "zeus" || isBuilderPhase(ctx.currentPhaseId)) return false;
-    toast(t("zeus.noPlayerPhase"), { kind: "error" });
+  const canWriteObj = (o: { phase_id?: string | null }): boolean => canWritePhase(o.phase_id);
+  /** Setzen/Zeichnen in der aktuellen Phase nicht erlaubt → Hinweis zeigen. */
+  const writeBlocked = (): boolean => {
+    if (canWritePhase(ctx.currentPhaseId)) return false;
+    toast(t("rights.noWrite"), { kind: "error" });
     return true;
   };
-  const activePlayerId = (): string => {
-    const cur = phases.find((p) => p.id === ctx.currentPhaseId);
-    return cur?.plane === "builder" ? cur.parent_id ?? "" : ctx.currentPhaseId;
+  const span = (p: PhaseT): { s: number; e: number } => {
+    const s = p.start_at ? parseNaive(p.start_at).getTime() : 0;
+    return { s, e: p.end_at ? parseNaive(p.end_at).getTime() : s + 3600e3 };
   };
+  /** Nahtlos aneinander anschließende Phasen überschneiden sich nicht. */
+  const overlaps = (a: PhaseT, b: PhaseT): boolean => span(a).s < span(b).e && span(b).s < span(a).e;
+  /** Phasen einer Ebene in zeitlicher Folge. */
+  const layerPhases = (l: Layer): PhaseT[] =>
+    phases.filter((p) => p.plane === l).sort((a, b) => span(a).s - span(b).s || a.ordering - b.ordering);
+  /** Ebene, in der man sich gerade bewegt (die der aktuellen Phase). */
+  const currentLayer = (): Layer => phaseById(ctx.currentPhaseId)?.plane ?? VIEW_HOME[ctx.view];
+  const defaultPhaseId = (): string =>
+    [VIEW_HOME[ctx.view], ...viewLayers()].map((l) => layerPhases(l)[0]?.id).find(Boolean) ?? "";
+  const phaseLabel = (p: PhaseT): string =>
+    viewLayers().length > 2 ? `${layerLabel(p.plane)} · ${p.name}` : p.name;
   const unitAiOpacityExpr = (on: boolean): maplibregl.ExpressionSpecification =>
     on ? ["get", "opacity"] : ["*", ["get", "opacity"], ["match", ["get", "labelcat"], "default", 0, 1]];
 
@@ -218,16 +230,14 @@ export function createModel(ctx: PlanCtx) {
     const a = sidc ? autoLayerOf(sidc) : null;
     return (a ? tacVis("auto:" + a) : 1) * (layerId && ctx.tacLayers.some((l) => l.id === layerId) ? tacVis(layerId) : 1);
   };
-  // Phasen derselben Ebene (Spieler/Missionsbau) zur Mehrfach-Auswahl
+  // Phasen derselben Ebene zur Mehrfach-Auswahl
   const samePlanePhases = (pid: string | null | undefined): PhaseOpt[] => {
-    const b = isBuilderPhase(pid);
-    return phases
-      .filter((p) => !isNotesPhase(p) && (p.plane === "builder") === b && (ctx.actAs !== "zeus" || !b || zeusOpen(p.id)))
-      .map((p) => ({ id: p.id, name: p.name, builder: p.plane === "builder" }));
+    const layer = layerOfPhase(pid) ?? currentLayer();
+    return selectablePhases().filter((p) => p.plane === layer).map((p) => ({ id: p.id, name: p.name }));
   };
-  // Phasen, die ich zuordnen darf: Spieler-Phasen, für Missionsbauer alles, für Zeus die freigegebenen
+  // Phasen, die ich zuordnen darf: beschreibbare Phasen der gezeigten Ebenen
   const selectablePhases = (): PhaseT[] =>
-    phases.filter((p) => !isNotesPhase(p) && (p.plane !== "builder" || isMB || zeusOpen(p.id)));
+    phases.filter((p) => viewLayers().includes(p.plane) && access.write.includes(p.plane));
   // Mehrfach-Phasen-Auswahl in einem Container: folgt der gewählten Hauptphase, speichert über set()
   const bindXPhases = (
     host: HTMLElement,
@@ -255,48 +265,39 @@ export function createModel(ctx: PlanCtx) {
     layerId: ctx.activeLayerId, // Vorauswahl aus dem Panel „Taktischer Layer“
     phases: samePlanePhases(ctx.currentPhaseId),
     phaseId: ctx.currentPhaseId,
-    allPhases: selectablePhases().map((p) => ({ id: p.id, name: p.name, builder: p.plane === "builder" })),
+    allPhases: selectablePhases().map((p) => ({ id: p.id, name: phaseLabel(p) })),
     planePhases: samePlanePhases,
   });
 
-  const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | "crossOpacity" => {
+  // Deckkraft-Quelle: 1 = voll, 0 = unsichtbar, sonst der Regler (fremde Phasen bzw. fremde Ebene)
+  const phaseOpacitySource = (phaseId: string | null | undefined): number | "outOpacity" | Layer => {
     if (phaseId == null) return 1;
-    const mB = isBuilderPhase(phaseId);
-    // Freigegebene Base-Missionsbau-Phase: immer voll sichtbar, auch in der
-    // echten Spieler-Vorschau — unabhängig von der aktuell gewählten Phase.
-    if (mB && isReleasedBuilderPhase(phaseId)) return 1;
-    // Feste Ebene „Karten-Notizen“: ohne Phasen-Abdunklung, solange sie in der aktuellen Ansicht überhaupt sichtbar ist
-    if (isNotesPhase(phases.find((x) => x.id === phaseId))) {
-      if (ctx.actAs === "zeus") return zeusOpen(phaseId) ? 1 : 0;
-      return isMB && ctx.actAs === "builder" ? 1 : 0;
-    }
-    // Zeus-Ansicht: Spieler-Inhalt (nur ansehen) + für Zeus freigegebene Missionsbau-Phasen
-    if (ctx.actAs === "zeus") {
-      if (mB) return zeusOpen(phaseId) ? (phaseId === ctx.currentPhaseId ? 1 : "outOpacity") : 0;
-      return phaseId === activePlayerId() || phaseId === ctx.currentPhaseId ? 1 : "outOpacity";
-    }
-    if (mB && !isMB) return 0; // Zeus-freigegebene Phasen nur in der Zeus-Ansicht
-    // Missionsbau in Spieler-Ansicht = echte Spieler-Vorschau: Missionsbau-Inhalte weg.
-    if (mB && isMB && ctx.actAs === "player") return 0;
-    const curB = isBuilderPhase(ctx.currentPhaseId);
-    if (mB !== curB) return "crossOpacity"; // andere Ebene
-    if (phaseId === ctx.currentPhaseId) return 1;
-    return "outOpacity"; // Fremdphase (gleiche Ebene)
+    const layer = layerOfPhase(phaseId);
+    if (!layer || !viewLayers().includes(layer)) return 0;
+    const home = currentLayer();
+    if (ctx.inheritedPhases.has(phaseId)) return layer === home ? 1 : layer;
+    if (layer === home) return phaseId === ctx.currentPhaseId ? 1 : "outOpacity";
+    if (layer === "global") return "global";
+    // Zeus und Planer sehen andere Ebenen nur, wenn sie zeitlich zur aktuellen Phase passen
+    const cur = phaseById(ctx.currentPhaseId);
+    const other = phaseById(phaseId);
+    if (cur && other && !overlaps(cur, other)) return 0;
+    return layer;
   };
   const phaseOpacityOf = (phaseId: string | null | undefined): number => {
     const source = phaseOpacitySource(phaseId);
-    return typeof source === "number" ? source : Math.max(0, Math.min(100, ctx[source])) / 100;
+    if (typeof source === "number") return source;
+    const percent = source === "outOpacity" ? ctx.outOpacity : ctx.layerOpacity[source];
+    return Math.max(0, Math.min(100, percent)) / 100;
   };
   const phaseOpacity = (m: Marker): number =>
     Math.max(phaseOpacityOf(m.phase_id), ...(m.extra_phase_ids ?? []).map((x) => phaseOpacityOf(x))) *
     (m.released ? 0.6 : 1) *
     tacOpacity(m.sidc, m.layer_id);
   const phaseNameOf = (id: string | null): string => {
-    const ph = id ? phases.find((p) => p.id === id) : undefined;
     if (!id) return t("phase.global");
-    // Für Spieler freigegebene Missionsbau-Phase: erscheint als die Spieler-Phase darüber
-    if (ph && ph.plane === "builder" && !isMB) return phases.find((p) => p.id === ph.parent_id)?.name ?? ph.name;
-    return ph?.name ?? "—";
+    if (ctx.inheritedPhases.has(id)) return layerLabel(ctx.inheritedPhases.get(id)!);
+    return phaseById(id)?.name ?? "—";
   };
   // Hotkey-Hinweis " (Taste)" für Tooltips, aus den (änderbaren) Nutzer-Keybinds.
   const hk = (action: HotAction): string => {
@@ -307,21 +308,7 @@ export function createModel(ctx: PlanCtx) {
   const measureVisible = (ml: { phase_id: string | null; extra_phase_ids: string[]; layer_id: string | null }): boolean =>
     multiPhaseOpacity(ml.phase_id, ml.extra_phase_ids) * tacOpacity(null, ml.layer_id) > 0;
 
-  // Einzelfreigabe für Zeus: aktiv, solange keine Frist gesetzt ist oder sie noch nicht abgelaufen ist.
-  const annotZeusOpen = (a: Annot): boolean =>
-    !!a.zeus_released && (!a.zeus_until || parseUtc(a.zeus_until) > Date.now());
-  // Karten-Notiz = Pin auf der festen Ebene; Zeus kennt die Ebene selbst nicht (nur die freigegebenen Pins).
-  const isNotesAnnot = (a: Annot): boolean =>
-    isNotesPhase(phases.find((x) => x.id === a.phase_id)) ||
-    (!!a.phase_id && !phases.some((x) => x.id === a.phase_id) && !!a.zeus_released);
-  const annotOpacity = (a: Annot): number => {
-    if (isNotesAnnot(a)) {
-      // Layer „Missionsbau-Notizen“: der Missionsbau sieht ihn in jeder Ansicht (pink markiert, im Layer-Menü abschaltbar)
-      if (ctx.actAs === "zeus") return annotZeusOpen(a) ? 1 : 0;
-      return isMB ? tacVis("mbnotes") : 0;
-    }
-    return multiPhaseOpacity(a.phase_id, a.extra_phase_ids);
-  };
+  const annotOpacity = (a: Annot): number => multiPhaseOpacity(a.phase_id, a.extra_phase_ids);
 
   return {
     pickPlanImage,
@@ -331,14 +318,18 @@ export function createModel(ctx: PlanCtx) {
     markerModifierLabels,
     markerLabel,
     upsertPeer,
-    isNotesPhase,
-    isBuilderPhase,
-    playerPhases,
-    builderChildren,
-    zeusOpen,
-    zeusChildren,
-    zeusBlocked,
-    activePlayerId,
+    rememberInherited,
+    phaseById,
+    layerOfPhase,
+    viewLayers,
+    canWritePhase,
+    canWriteObj,
+    writeBlocked,
+    overlaps,
+    layerPhases,
+    currentLayer,
+    defaultPhaseId,
+    phaseLabel,
     unitAiOpacityExpr,
     tacVis,
     tacOpacity,
@@ -353,8 +344,6 @@ export function createModel(ctx: PlanCtx) {
     phaseNameOf,
     hk,
     measureVisible,
-    annotZeusOpen,
-    isNotesAnnot,
     annotOpacity,
   };
 }

@@ -75,35 +75,19 @@ const matchScore = (hay: string, q: string): number => {
 const REF_RE = /\{\{(\w+):([^{}\n]+)\}\}/g;
 
 export function initSearch(ctx: PlanCtx): void {
-  const { root, map, markers, strokes, annots, images, placements, phases, isMB, sig } = ctx;
+  const { root, map, markers, strokes, annots, images, placements, phases, sig } = ctx;
   const m = ctx.model;
 
   // ── Sichtbarkeit ──
-  const isReleasedBuilder = (id: string): boolean => {
-    const p = phases.find((x) => x.id === id);
-    if (!p || p.plane !== "builder") return false;
-    return !!p.player_released || !!phases.find((x) => x.id === p.parent_id)?.locked;
-  };
   /** Darf die aktuelle Ansicht Inhalte dieser Phase überhaupt zeigen (egal welche Phase gewählt ist)? */
   const phaseAllowed = (pid: string | null | undefined): boolean => {
     if (pid == null) return true;
-    const p = phases.find((x) => x.id === pid);
-    if (!p) return false;
-    if (m.isNotesPhase(p)) return false; // Missionsbau-Notizen: eigene Regel (siehe Notizen in candidates)
-    if (p.plane !== "builder") return true;
-    if (isReleasedBuilder(pid)) return true;
-    if (ctx.actAs === "zeus") return m.zeusOpen(pid);
-    return isMB && ctx.actAs === "builder";
+    const layer = m.layerOfPhase(pid);
+    return !!layer && m.viewLayers().includes(layer);
   };
   /** Ist eine der Phasen schon in der aktuellen Phasenwahl voll zu sehen? */
   const inCurrent = (pids: (string | null)[]): boolean =>
-    pids.some(
-      (p) =>
-        p == null ||
-        p === ctx.currentPhaseId ||
-        isReleasedBuilder(p) || // für alle dauerhaft sichtbar
-        (!m.isBuilderPhase(p) && ctx.actAs !== "player" && p === m.activePlayerId()),
-    );
+    pids.some((p) => p == null || m.phaseOpacityOf(p) >= 1);
   /** Ziel-Phase für den Sprung: aktuelle bevorzugt, sonst Hauptphase, sonst erste erlaubte Zusatzphase. */
   const targetPhase = (pid: string | null, extras: string[] | undefined): string | null | false => {
     const all = [pid, ...(extras ?? [])].filter((p) => phaseAllowed(p));
@@ -201,14 +185,7 @@ export function initSearch(ctx: PlanCtx): void {
     // Notizen + Stern-Pins (werden nur mit Bearbeiten-Recht auf der Karte gezeigt, siehe plan.ts)
     if (ctx.canEdit)
       for (const a of annots.values()) {
-        let jp: string | null | false;
-        let hid: [string, string] | null = null;
-        if (m.isNotesAnnot(a)) {
-          // Layer „Missionsbau-Notizen“: Missionsbau in jeder Ansicht, Zeus nur freigegebene Pins
-          if (ctx.actAs === "zeus") jp = m.annotZeusOpen(a) ? null : false;
-          else jp = isMB ? null : false;
-          if (jp === null && ctx.actAs !== "zeus" && m.tacVis("mbnotes") <= 0) hid = ["mbnotes", t("tac.mbNotes")];
-        } else jp = targetPhase(a.phase_id, a.extra_phase_ids);
+        const jp = targetPhase(a.phase_id, a.extra_phase_ids);
         if (jp === false) continue;
         const star = isStar(a);
         const [lbl, txt] = annotText(a, star);
@@ -218,16 +195,14 @@ export function initSearch(ctx: PlanCtx): void {
           kind: star ? "star" : "note",
           id: a.id,
           label,
-          sub: m.isNotesAnnot(a)
-            ? [t("tac.mbNotes"), hid ? t("search.hiddenLayer").replace("{layer}", hid[1]) : ""].filter(Boolean).join(" · ")
-            : subLine(a.phase_id, "", jp, null),
+          sub: subLine(a.phase_id, "", jp, null),
           fields: [
             [label, 0],
             [txt, 1],
           ],
           phase: jp,
-          layerKey: hid?.[0] ?? null,
-          layerName: hid?.[1] ?? "",
+          layerKey: null,
+          layerName: "",
           pts,
           area: pts.length > 1,
           domSel: `#annots [data-aid="${a.id}"]`,
@@ -297,14 +272,12 @@ export function initSearch(ctx: PlanCtx): void {
       });
     // Phasen (wie im Zeitstrahl der aktuellen Ansicht)
     for (const p of phases) {
-      if (m.isNotesPhase(p)) continue;
-      const b = p.plane === "builder";
-      if (b && !(ctx.actAs === "zeus" ? m.zeusOpen(p.id) : isMB && ctx.actAs === "builder")) continue;
+      if (!m.viewLayers().includes(p.plane)) continue;
       out.push({
         kind: "phase",
         id: p.id,
-        label: (b ? "⚑ " : "") + p.name,
-        sub: [b ? t("search.kind.subphase") : "", p.id === ctx.currentPhaseId ? t("search.curPhase") : ""].filter(Boolean).join(" · "),
+        label: m.phaseLabel(p),
+        sub: p.id === ctx.currentPhaseId ? t("search.curPhase") : "",
         fields: [[p.name, 0]],
         phase: p.id,
         layerKey: null,
@@ -509,10 +482,7 @@ export function initSearch(ctx: PlanCtx): void {
 
   // ── Auswahl: Phase/Layer umschalten, hinfliegen, hervorheben ──
   function switchPhase(pid: string): void {
-    const p = phases.find((x) => x.id === pid);
-    if (!p) return;
-    if (p.plane === "builder" || ctx.actAs === "player") ctx.ui.selectPhase(pid);
-    else ctx.ui.selectPlayerPhase(pid); // Missionsbau/Zeus: Spieler-Phase als aktive Ebene darunter
+    if (phases.some((x) => x.id === pid)) ctx.ui.selectPhase(pid);
   }
   function pick(h: Hit): void {
     close();

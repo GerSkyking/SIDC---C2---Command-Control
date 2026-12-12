@@ -55,7 +55,7 @@ export function wireColorBox(box: HTMLElement, colors: LineColor[], get: () => n
 
 export function initDots(ctx: PlanCtx): void {
   const { root, strokes, lineColors, caps, phaseListeners } = ctx;
-  const { zeusBlocked, selectablePhases, samePlanePhases } = ctx.model;
+  const { writeBlocked, selectablePhases, samePlanePhases } = ctx.model;
 
   // ── Panel-Zustand (nur dieses Modul) ──
   const saved = ((): { color?: number; size?: number } => {
@@ -113,7 +113,7 @@ export function initDots(ctx: PlanCtx): void {
 
   // ── Punkt setzen ──
   const placeDot = (pos: LngLat2) => {
-    if (!caps.draw || zeusBlocked()) return;
+    if (!caps.draw || writeBlocked()) return;
     ctx.ui.commitStroke({
       kind: DOT_KIND,
       points: [[pos[0], pos[1]]],
@@ -161,7 +161,7 @@ export function initDots(ctx: PlanCtx): void {
             <select data-sphase aria-label="${t("phase.assign")}">${selectablePhases()
               .map(
                 (ph) =>
-                  `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                  `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${esc(ctx.model.phaseLabel(ph))}</option>`,
               )
               .join("")}</select></div>
           <div class="mke-f" title="${t("tip.draw.layer")}"><label>${t("wiz.layer")}</label>${layerSelectHtml("data-slayer", ctx.tacLayers, s.layer_id ?? null)}</div>

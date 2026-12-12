@@ -1,23 +1,29 @@
-// Zeitstrahl / Phasen: Spieler- und Missionsbau-Spur, Ziehen/Dauer ändern, Ansicht (Spieler/Missionsbau/Zeus),
-// Phase anlegen/löschen, H-Stunde (DTG-Feld), Deckkraft fremder Phasen und der Präsentationsmodus.
-import { api } from "../api";
+// Zeitstrahl / Phasen: eine Spur je Ebene, Ziehen/Dauer ändern, Ansicht (Spieler/Missionsbau/Zeus/Planung),
+// Phase anlegen/löschen, H-Stunde (DTG-Feld), Deckkraft fremder Phasen/Ebenen und der Präsentationsmodus.
+import { api, type Layer, type View } from "../api";
 import { t } from "../i18n";
 import { icon } from "../icons";
 import { confirmDialog, promptDialog, toast, toastError } from "../notify";
-import type { ActAs, PhaseT, PlanCtx, Span } from "./ctx";
+import type { PhaseT, PlanCtx, Span } from "./ctx";
 import { esc0, fmtInput, parseNaive } from "./geo";
+import { layerLabel } from "./model";
+import { openBriefing } from "./briefing";
+import { openInherit, openPhaseTrash } from "./phaseDialogs";
 import { openPhaseEdit } from "./phaseEdit";
 
 export function initTimeline(ctx: PlanCtx): void {
-  const { map, root, planId, snap, markers, annots, images, phases, phaseListeners, isMB, canZeus, sig } = ctx;
-  const canEdit = ctx.canEdit && !ctx.pub; // Phasen anlegen/ändern gehört nicht zu öffentlichen Links
-  const { playerPhases, builderChildren, zeusChildren, zeusOpen, activePlayerId, isNotesPhase, hk } = ctx.model;
+  const { map, root, planId, snap, phases, phaseListeners, access, sig } = ctx;
+  const { viewLayers, layerPhases, currentLayer, defaultPhaseId, phaseById, hk } = ctx.model;
+  // Phasen anlegen/ändern gehört nicht zu öffentlichen Links und geht nur in den erlaubten Ebenen
+  const canPhase = (layer: Layer): boolean => !ctx.pub && access.phase_create.includes(layer);
+  const anyPhaseRight = !ctx.pub && access.phase_create.length > 0;
   const dtgInput = root.querySelector<HTMLInputElement>("#dtg")!;
   dtgInput.title = t("phase.hHour");
   {
     const raw = snap.plan.h_hour as string | null | undefined;
     if (raw) dtgInput.value = fmtInput(parseNaive(raw));
   }
+  dtgInput.disabled = !anyPhaseRight;
   dtgInput.addEventListener("change", () => {
     opStart = dtgInput.value ? new Date(dtgInput.value) : defaultHHour();
     void api.patchPlan(planId, { h_hour: dtgInput.value ? opStart.toISOString() : null }).catch((e) => toastError(e));
@@ -80,30 +86,12 @@ export function initTimeline(ctx: PlanCtx): void {
       if (!(e > s)) e = s + 15 * 60000;
       return { s, e };
     };
-    const players = phases
-      .filter((p) => (p.plane ?? "player") === "player")
-      .sort((a, b) => a.ordering - b.ordering);
-    let cursor = H;
-    for (const p of players) {
-      const sp = mk(p, cursor);
-      out.set(p.id, sp);
-      cursor = sp.e;
-    }
-    const byParent = new Map<string, PhaseT[]>();
-    for (const b of phases.filter((p) => p.plane === "builder")) {
-      const k = b.parent_id ?? "";
-      (byParent.get(k) ?? byParent.set(k, []).get(k)!).push(b);
-    }
-    for (const [pid, subs] of byParent) {
-      const parent = out.get(pid);
-      subs.sort((a, b) => (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0));
-      let bc = parent ? parent.s : H;
-      for (const b of subs) {
-        let sp: Span;
-        if (!b.start_at && !b.end_at && subs.length === 1 && parent) sp = { ...parent };
-        else sp = mk(b, bc);
-        out.set(b.id, sp);
-        bc = sp.e;
+    for (const layer of new Set(phases.map((p) => p.plane))) {
+      let cursor = H;
+      for (const p of layerPhases(layer)) {
+        const sp = mk(p, cursor);
+        out.set(p.id, sp);
+        cursor = sp.e;
       }
     }
     return out;
@@ -134,13 +122,13 @@ export function initTimeline(ctx: PlanCtx): void {
     return `${p(d.getDate())}.${p(d.getMonth() + 1)}.`;
   };
   // Phase per Server + lokal aktualisieren, dann neu zeichnen.
-  const patchPhaseTimes = (id: string, s: number | null, e: number | null): void => {
+  const patchPhaseTimes = (id: string, s: number, e: number): void => {
     const p = phases.find((x) => x.id === id);
     if (!p) return;
     const oldS = p.start_at;
     const oldE = p.end_at;
-    p.start_at = s == null ? null : new Date(s).toISOString();
-    p.end_at = e == null ? null : new Date(e).toISOString();
+    p.start_at = new Date(s).toISOString();
+    p.end_at = new Date(e).toISOString();
     void api.patchPhase(planId, id, { start_at: p.start_at, end_at: p.end_at }).catch((err) => {
       // Rollback, sonst zeigt die UI Zeiten, die der Server nie bekommen hat
       p.start_at = oldS;
@@ -168,21 +156,14 @@ export function initTimeline(ctx: PlanCtx): void {
     ctx.currentPhaseId = id;
     applyPhase();
   }
-  function selectPlayerPhase(pid: string): void {
-    ctx.currentPhaseId =
-      ctx.actAs === "builder" ? builderChildren(pid)[0]?.id ?? pid : ctx.actAs === "zeus" ? zeusChildren(pid)[0]?.id ?? pid : pid;
-    applyPhase();
-  }
-  function setActAs(next: ActAs): void {
-    ctx.actAs = next;
+  function setView(next: View): void {
+    ctx.view = next;
     try {
-      localStorage.setItem(`sidc_actas_${planId}`, next);
+      localStorage.setItem(`sidc_view_${planId}`, next);
     } catch {
       /* ignore */
     }
-    const pid = activePlayerId();
-    ctx.currentPhaseId =
-      next === "builder" ? builderChildren(pid)[0]?.id ?? pid : next === "zeus" ? zeusChildren(pid)[0]?.id ?? pid : pid;
+    ctx.currentPhaseId = defaultPhaseId();
     applyPhase();
   }
 
@@ -190,16 +171,16 @@ export function initTimeline(ctx: PlanCtx): void {
   let presentBar: HTMLElement | null = null;
   function updatePresentBar(): void {
     if (!presentBar) return;
-    const list = playerPhases();
-    const idx = list.findIndex((p) => p.id === activePlayerId());
+    const list = layerPhases(currentLayer());
+    const idx = list.findIndex((p) => p.id === ctx.currentPhaseId);
     presentBar.querySelector(".pb-name")!.textContent =
       `${list[idx]?.name ?? "—"}  (${idx + 1}/${list.length})`;
   }
   function stepPhase(dir: number): void {
-    const list = playerPhases();
-    const idx = list.findIndex((p) => p.id === activePlayerId());
+    const list = layerPhases(currentLayer());
+    const idx = list.findIndex((p) => p.id === ctx.currentPhaseId);
     const next = list[(idx + dir + list.length) % list.length];
-    if (next) selectPlayerPhase(next.id);
+    if (next) selectPhase(next.id);
   }
   function exitPresent(): void {
     root.classList.remove("presenting");
@@ -238,47 +219,39 @@ export function initTimeline(ctx: PlanCtx): void {
   }
 
   function addLocalPhase(p: PhaseT): void {
-    phases.push({ ...p, notes: p.notes ?? "", plane: p.plane ?? "player" });
-    phases.sort((a, b) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0));
+    if (!phases.some((x) => x.id === p.id)) phases.push({ ...p, notes: p.notes ?? "" });
+    phases.sort((a, b) => a.ordering - b.ordering);
   }
 
-  // Neue Spieler-Phase (Top-Level) anlegen — von Zeitstrahl-Leiste, Spieler-Lane-"+"
-  // und Notiz-Fenster gemeinsam genutzt.
-  async function addPlayerPhase(): Promise<void> {
-    const name = await promptDialog(t("phase.namePrompt"), { value: `Phase ${playerPhases().length}` });
+  /** Neue Phase in einer Ebene; sie beginnt am Ende der gewählten Phase, andere bleiben stehen. */
+  async function addPhase(layer: Layer): Promise<void> {
+    if (!canPhase(layer)) return;
+    const name = await promptDialog(t("phase.namePrompt"), { value: `Phase ${layerPhases(layer).length + 1}` });
     if (!name) return;
-    const p = await api.createPhase(planId, name);
-    addLocalPhase(p as PhaseT);
-    if (isMB) {
-      // die server-seitig gepaarte Builder-Phase nachladen
-      for (const ph of await api.planPhases(planId))
-        if (!phases.some((x) => x.id === ph.id)) addLocalPhase(ph as PhaseT);
+    const sel = phaseById(ctx.currentPhaseId);
+    const start = sel ? computeSpans().get(sel.id)?.e : undefined;
+    try {
+      const p = await api.createPhase(planId, {
+        name, plane: layer,
+        ...(start != null ? { start_at: new Date(start).toISOString(), end_at: new Date(start + DUR * 60000).toISOString() } : {}),
+      });
+      addLocalPhase(p);
+      if (viewLayers().includes(p.plane)) selectPhase(p.id);
+      else renderTimeline();
+      const link = p.suggest_link;
+      if (link && (await confirmDialog(t("phase.addToLink").replace("{name}", () => link.label || link.token.slice(0, 8)), { okLabel: t("phase.addToLinkOk") })))
+        await api.addSharePhase(planId, link.token, p.id);
+    } catch (e) {
+      toastError(e);
     }
-    selectPlayerPhase(p.id);
-  }
-
-  // Neue Missionsbau-Zwischenphase unter parentId — von Zeitstrahl-Leiste (Builder-
-  // Lane-"+") und Notiz-Fenster gemeinsam genutzt.
-  async function addSubPhase(parentId: string): Promise<void> {
-    if (!parentId) return;
-    const name = await promptDialog(t("mb.subPhaseName"), {
-      value: `${playerPhases().findIndex((p) => p.id === parentId) + 1}.${builderChildren(parentId).length}`,
-    });
-    if (!name) return;
-    const p = await api.createPhase(planId, name, { plane: "builder", parent_id: parentId });
-    addLocalPhase(p as PhaseT);
-    selectPhase(p.id);
   }
 
   let tlFirstPaint = true;
   let tlKeepScroll = -1;
   function removePhaseLocal(delId: string): void {
-    const gone = new Set([delId, ...phases.filter((p) => p.parent_id === delId).map((p) => p.id)]);
-    for (let i = phases.length - 1; i >= 0; i--) if (gone.has(phases[i].id)) phases.splice(i, 1);
-    for (const m of markers.values()) if (m.phase_id && gone.has(m.phase_id)) m.phase_id = null;
-    for (const a of annots.values()) if (a.phase_id && gone.has(a.phase_id)) a.phase_id = null;
-    for (const i of images.values()) if (i.phase_id && gone.has(i.phase_id)) i.phase_id = null;
-    if (gone.has(ctx.currentPhaseId)) ctx.currentPhaseId = playerPhases()[0]?.id ?? "";
+    const i = phases.findIndex((p) => p.id === delId);
+    if (i >= 0) phases.splice(i, 1);
+    if (ctx.currentPhaseId === delId) ctx.currentPhaseId = defaultPhaseId();
     applyPhase();
     ctx.ui.renderAnnots();
     ctx.ui.renderMapImages();
@@ -291,7 +264,6 @@ export function initTimeline(ctx: PlanCtx): void {
     }
   }
   function renderTimeline(): void {
-    const apid = activePlayerId();
     const prevScroll = timelineEl.querySelector<HTMLElement>(".tl-scroll")?.scrollLeft ?? -1;
     const spans = computeSpans();
     const step = tickMin();
@@ -317,17 +289,16 @@ export function initTimeline(ctx: PlanCtx): void {
     const xOf = (t: number) => ((t - dom0) / 60000) * tlPxPerMin;
     const W = Math.max(200, xOf(dom1));
 
-    const players = phases.filter((p) => (p.plane ?? "player") === "player").map((p) => p.id);
-    // Missionsbau-Notizen sind ein Layer, keine Phase: nicht im Zeitstrahl
-    const builders = phases
-      .filter((p) => p.plane === "builder" && !isNotesPhase(p) && (ctx.actAs !== "zeus" || zeusOpen(p.id)))
-      .map((p) => p.id);
-    const rowP = assignRows(players, spans);
-    const rowB = assignRows(builders, spans);
-    const maxRow = (m: Map<string, number>) => Math.max(0, ...[...m.values()].map((r) => r + 1));
-    // Mindesthöhe = Höhe mit einer Balkenreihe, damit eine leere Spur (z. B. Zeus ohne freigegebene Phasen) nicht springt
-    const laneH = (n: number) => Math.max(32, n * 26 + 6);
-
+    // Spuren: Ebenen der Ansicht, die Phasen haben oder in denen ich welche anlegen darf
+    const lanes = viewLayers()
+      .filter((l) => layerPhases(l).length || (l !== "global" && canPhase(l)))
+      .map((layer) => {
+        const ids = layerPhases(layer).map((p) => p.id);
+        const rows = assignRows(ids, spans);
+        const n = Math.max(0, ...[...rows.values()].map((r) => r + 1));
+        // Mindesthöhe = Höhe mit einer Balkenreihe, damit eine leere Spur nicht springt
+        return { layer, ids, rows, height: Math.max(32, n * 26 + 6) };
+      });
     const ticks: string[] = [];
     const gridLines: string[] = [];
     for (let t = Math.ceil(dom0 / stepMs) * stepMs; t <= dom1; t += stepMs) {
@@ -336,31 +307,25 @@ export function initTimeline(ctx: PlanCtx): void {
       );
       gridLines.push(`<div class="tl-gridline" style="left:${xOf(t)}px"></div>`);
     }
-    const bar = (id: string, plane: "player" | "builder", row: number): string => {
+    const bar = (id: string, row: number): string => {
       const sp = spans.get(id)!;
       const p = phases.find((x) => x.id === id)!;
       const explicit = !!(p.start_at || p.end_at);
-      const fixedRole = isNotesPhase(p);
+      const edit = canPhase(p.plane);
       const left = xOf(sp.s);
       const w = Math.max(26, xOf(sp.e) - left);
       const dur = Math.round((sp.e - sp.s) / 60000);
       const durTxt = dur >= 1440 ? `${(dur / 1440).toFixed(1)} d` : dur >= 60 ? `${(dur / 60).toFixed(dur % 60 ? 1 : 0)} h` : `${dur} min`;
       return (
-        `<div class="tl-bar ${id === ctx.currentPhaseId ? "active" : ""} ${explicit ? "" : "tl-auto"} ${fixedRole ? "tl-notes" : ""} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
-        `data-pick="${id}" data-plane="${plane}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
-        `title="${esc0(p.name)} · ${fixedRole ? t("notes.layerHint") : durTxt}
-${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " · " + t("tip.tl.barDrag") : ""}">` +
-        (canEdit && (plane === "player" || isMB) && !fixedRole ? `<span class="tl-edge tl-edge-l" data-edge="l" data-id="${id}" title="${t("tip.tl.edgeL")}"></span>` : "") +
-        (p.locked ? `<span class="tl-lock" title="${t("phase.lockedHint")}">${icon("lock", 10)}</span>` : "") +
-        `<span class="tl-bar-name">${fixedRole ? "⚑ " : ""}${esc0(p.name)}</span>` +
-        (plane === "builder" && isMB && zeusOpen(id) ? `<span class="tl-zeus" title="${t("zeus.badge")}">Z</span>` : fixedRole && isMB ? `<span class="tl-zeus tl-zeus-off" title="${t("zeus.statusOff")}">Z</span>` : "") +
-        (canEdit && (plane === "player" || isMB) && !fixedRole
-          ? `<button type="button" class="tl-editbtn" data-edit="${id}" title="${t("phase.editTitle")}" aria-label="${t("phase.editTitle")}">${icon("edit", 13)}</button>`
-          : "") +
-        (canEdit && (plane === "player" || isMB) && !fixedRole
-          ? (p.locked
-              ? ""
-              : `<button type="button" class="tl-del" data-del="${id}" title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 13)}</button>`) +
+        `<div class="tl-bar ${id === ctx.currentPhaseId ? "active" : ""} ${explicit ? "" : "tl-auto"} ${ctx.model.phaseOpacitySource(id) === "outOpacity" ? "tl-foreign" : ""}" ` +
+        `data-pick="${id}" style="left:${left}px;width:${w}px;top:${row * 26}px" ` +
+        `title="${esc0(p.name)} · ${durTxt}
+${t("tip.tl.bar")}${edit ? " · " + t("tip.tl.barDrag") : ""}">` +
+        (edit ? `<span class="tl-edge tl-edge-l" data-edge="l" data-id="${id}" title="${t("tip.tl.edgeL")}"></span>` : "") +
+        `<span class="tl-bar-name">${esc0(p.name)}</span>` +
+        (edit
+          ? `<button type="button" class="tl-editbtn" data-edit="${id}" title="${t("phase.editTitle")}" aria-label="${t("phase.editTitle")}">${icon("edit", 13)}</button>` +
+            `<button type="button" class="tl-del" data-del="${id}" title="${t("common.delete")}" aria-label="${t("common.delete")}">${icon("x", 13)}</button>` +
             `<span class="tl-edge tl-edge-r" data-edge="r" data-id="${id}" title="${t("tip.tl.edgeR")}"></span>`
           : "") +
         `</div>`
@@ -368,26 +333,23 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     };
 
     // Phasen-Auswahl im Start-Band, auf dem Handy statt des Zeitstrahls.
-    // Nur die Phasen der gewählten Ebene: Spieler = obere Spur, Missionsbau = untere Spur, Zeus = beides (freigegeben).
-    // Die Ebene wählt die Spur, die Auswahl den Abschnitt darin. Die aktuelle Phase bleibt immer wählbar.
-    const laneIds = ctx.actAs === "builder" ? builders : ctx.actAs === "zeus" ? [...players, ...builders] : players;
-    const selIds = laneIds.includes(ctx.currentPhaseId) || !phases.some((x) => x.id === ctx.currentPhaseId) ? laneIds : [ctx.currentPhaseId, ...laneIds];
+    // Die Ebene wählt die Spur, die Auswahl den Abschnitt darin.
     const phaseSel =
       `<select class="tl-phasesel" title="${t("phase.heading")}" aria-label="${t("phase.heading")}">` +
-      selIds
+      lanes
+        .flatMap((l) => l.ids)
         .map((id) => {
           const p = phases.find((x) => x.id === id)!;
-          const flag = ctx.actAs === "zeus" && p.plane === "builder" ? "⚑ " : "";
-          return `<option value="${id}" ${id === ctx.currentPhaseId ? "selected" : ""}>${flag}${esc0(p.name)}</option>`;
+          return `<option value="${id}" ${id === ctx.currentPhaseId ? "selected" : ""}>${esc0(ctx.model.phaseLabel(p))}</option>`;
         })
         .join("") +
       `</select>`;
     const planeSeg =
-      isMB || canZeus
+      access.views.length > 1
         ? `<span class="segmented mb-actas" role="group" aria-label="${t("mb.actAs")}">` +
-          `<button class="seg-btn ${ctx.actAs === "player" ? "active" : ""}" data-as="player" title="${t("tip.actAs.player")}">${t("mb.player")}</button>` +
-          (isMB ? `<button class="seg-btn ${ctx.actAs === "builder" ? "active" : ""}" data-as="builder" title="${t("tip.actAs.builder")}">${t("mb.builder")}</button>` : "") +
-          (canZeus ? `<button class="seg-btn ${ctx.actAs === "zeus" ? "active" : ""}" data-as="zeus" title="${t("tip.actAs.zeus")}">${t("mb.zeus")}</button>` : "") +
+          access.views
+            .map((v) => `<button class="seg-btn ${ctx.view === v ? "active" : ""}" data-as="${v}" title="${t("tip.view." + v)}">${t("view." + v)}</button>`)
+            .join("") +
           `</span>`
         : "";
     const rbBig = (id: string, ic: string, label: string, title: string) =>
@@ -399,48 +361,53 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     };
     const planeSlot = slot("rb-plane", planeSeg);
     planeSlot?.closest<HTMLElement>(".rb-grp")?.toggleAttribute("hidden", !planeSeg);
+    const here = currentLayer();
     slot("rb-phases-ctl",
       `<div class="tl-mobsel">${phaseSel}</div>` +
-      (canEdit ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
-      (isMB && !ctx.pub ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
-      rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")));
+      (canPhase(here) ? rbBig("ph-add", "plus", t("rb.addPhase"), t("phase.add")) : "") +
+      (anyPhaseRight ? rbBig("ph-copy", "clone", t("rb.copyPhase"), t("phase.copyHint")) : "") +
+      (anyPhaseRight ? rbBig("ph-trash", "trash", t("rb.phaseTrash"), t("phase.trash")) : "") +
+      (access.manage && !ctx.pub ? rbBig("ph-inherit", "link", t("rb.inherit"), t("inherit.title")) : "") +
+      rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")) +
+      (ctx.pub ? "" : rbBig("ph-briefing", "doc", t("rb.briefing"), t("brief.title"))));
+    // Regler: fremde Phasen der eigenen Ebene, dazu je weitere gezeigte Ebene (nicht in der Spieler-Ansicht)
+    const slider = (id: string, label: string, hint: string, value: number) =>
+      `<label class="rb-slider" title="${hint}"><span>${label}</span>` +
+      `<span class="rb-slider-row"><input type="range" id="${id}" min="0" max="100" step="5" value="${value}" aria-label="${label}"/><span id="${id}-v">${value}%</span></span></label>`;
+    const others = ctx.view === "player" ? [] : viewLayers().filter((l) => l !== here);
     slot("rb-opacity",
-      `<label class="rb-slider" title="${t("phase.outOpacityHint")}"><span>${t("phase.outOpacity")}</span>` +
-      `<span class="rb-slider-row"><input type="range" id="ph-op" min="0" max="100" step="5" value="${ctx.outOpacity}" aria-label="${t("phase.outOpacity")}"/><span id="ph-op-v">${ctx.outOpacity}%</span></span></label>` +
-      (isMB
-        ? `<label class="rb-slider" title="${t("mb.crossOpacityHint")}"><span>${t("mb.crossOpacity")}</span>` +
-          `<span class="rb-slider-row"><input type="range" id="cross-op" min="0" max="100" step="5" value="${ctx.crossOpacity}" aria-label="${t("mb.crossOpacity")}"/><span id="cross-op-v">${ctx.crossOpacity}%</span></span></label>`
-        : ""));
+      slider("ph-op", t("phase.outOpacity"), t("phase.outOpacityHint"), ctx.outOpacity) +
+      others.map((l) => slider("layer-op-" + l, layerLabel(l), t("layer.opacityHint"), ctx.layerOpacity[l])).join(""));
     const zoomOutHint = t("tl.zoomOut");
     const zoomInHint = t("tl.zoomIn");
-    const playerHeight = laneH(maxRow(rowP));
-    const builderHeight = laneH(maxRow(rowB));
-    const lowerLayer = ctx.actAs === "zeus" ? "zeus" : "builder";
-    const showLowerLane = isMB || ctx.actAs === "zeus";
-    const laneLabel = (layer: ActAs, position: "upper" | "lower", height: number) =>
-      `<span class="tl-layer-label tl-layer-${position}" data-layer="${layer}" style="height:${height}px" ${ctx.actAs === layer ? 'aria-current="true"' : ""}>${t("mb." + layer)}</span>`;
+    const laneHtml = (l: (typeof lanes)[number]) =>
+      `<div class="tl-lane" data-layer="${l.layer}" style="height:${l.height}px">` +
+      l.ids.map((id) => bar(id, l.rows.get(id) ?? 0)).join("") +
+      `</div>`;
+    const labelHtml = (l: (typeof lanes)[number]) =>
+      `<span class="tl-layer-label" data-layer="${l.layer}" style="height:${l.height}px" ${here === l.layer ? 'aria-current="true"' : ""}>` +
+      `<span class="tl-layer-name">${layerLabel(l.layer)}</span>` +
+      (l.layer !== "global" && canPhase(l.layer)
+        ? `<button type="button" class="tl-subadd" data-add="${l.layer}" title="${t("phase.add")}" aria-label="${t("phase.add")}: ${layerLabel(l.layer)}">+</button>`
+        : "") +
+      `</span>`;
+    // Das Lineal sitzt unter der obersten Spur; die Beschriftungsspalte hält dort denselben Abstand
+    const [top, ...rest] = lanes;
     timelineEl.innerHTML =
       `<div class="tl">` +
-      laneLabel("player", "upper", playerHeight) +
-      (showLowerLane ? laneLabel(lowerLayer, "lower", builderHeight) : "") +
+      `<div class="tl-labels">` +
+      (top ? labelHtml(top) : "") + `<span class="tl-label-ruler"></span>` + rest.map(labelHtml).join("") +
+      `</div>` +
       `<div class="tl-scroll" tabindex="0" role="region" aria-label="${t("rb.g.timeline")}"><div class="tl-canvas" style="width:${W}px">` +
       `<div class="tl-grid" aria-hidden="true">${gridLines.join("")}</div>` +
-      `<div class="tl-lane tl-player" data-layer="player" style="height:${playerHeight}px">` +
-      players.map((id) => bar(id, "player", rowP.get(id) ?? 0)).join("") +
-      `</div>` +
+      (top ? laneHtml(top) : "") +
       `<div class="tl-ruler">${ticks.join("")}</div>` +
-      (showLowerLane
-        ? `<div class="tl-lane tl-builder" data-layer="${lowerLayer}" style="height:${builderHeight}px">` +
-          builders.map((id) => bar(id, "builder", rowB.get(id) ?? 0)).join("") +
-          `</div>`
-        : "") +
+      rest.map(laneHtml).join("") +
       `</div></div>` +
       `<div class="tl-actions"><div class="tl-zoom" role="group" aria-label="${t("rb.g.timeline")}">` +
       `<button type="button" id="tl-zout" title="${zoomOutHint}" aria-label="${zoomOutHint}">${icon("zoomOut", 14)}</button>` +
       `<button type="button" id="tl-zin" title="${zoomInHint}" aria-label="${zoomInHint}">${icon("zoomIn", 14)}</button></div>` +
-      (canEdit ? `<button id="player-add" class="tl-subadd" title="${t("phase.add")}" aria-label="${t("phase.add")}">+</button>` : "") +
       `</div>` +
-      (canEdit && isMB ? `<button id="sub-add" class="tl-subadd" title="${t("tip.tl.subAdd")}" aria-label="${t("tip.tl.subAdd")}">+</button>` : "") +
       `</div>`;
 
     root.querySelectorAll<HTMLSelectElement>(".tl-phasesel").forEach((sel) =>
@@ -496,25 +463,14 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     }
 
     root.querySelector("#ph-notes")?.addEventListener("click", () => ctx.ui.toggleNotesWin());
+    root.querySelector("#ph-briefing")?.addEventListener("click", () => void openBriefing(ctx).catch(toastError));
     root.querySelectorAll<HTMLButtonElement>("#rb-plane [data-as]").forEach((b) =>
-      b.addEventListener("click", () => setActAs(b.dataset.as as ActAs)),
+      b.addEventListener("click", () => setView(b.dataset.as as View)),
     );
 
     // Balken: klicken = wählen, ziehen = verschieben, Kanten = Dauer ändern
     const pickPhase = (id: string): void => {
-      const p = phases.find((x) => x.id === id);
-      if (!p) return;
-      if (isMB && ctx.actAs !== "zeus") {
-        const want = p.plane === "builder" ? "builder" : "player";
-        if (ctx.actAs !== want) {
-          ctx.actAs = want;
-          try {
-            localStorage.setItem(`sidc_actas_${planId}`, ctx.actAs);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
+      if (!phases.some((x) => x.id === id)) return;
       ctx.currentPhaseId = id;
       applyPhase();
     };
@@ -532,7 +488,8 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       const id = el.dataset.pick!;
       const startDrag = (ev: MouseEvent, edge: "" | "l" | "r") => {
         if (ev.button !== 0) return;
-        if (!canEdit || (el.dataset.plane === "builder" && !isMB) || isNotesPhase(phases.find((x) => x.id === id))) {
+        const layer = phaseById(id)?.plane;
+        if (!layer || !canPhase(layer)) {
           if (!edge) clickPhase(id, ev);
           return;
         }
@@ -585,17 +542,24 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       el.querySelector<HTMLButtonElement>(".tl-del")?.addEventListener("click", async (e) => {
         e.stopPropagation();
         if (!(await confirmDialog(t("phase.confirmDelete"), { danger: true, trash: true }))) return;
-        await api.deletePhase(planId, id);
-        removePhaseLocal(id);
+        try {
+          await api.deletePhase(planId, id);
+          removePhaseLocal(id);
+        } catch (err) {
+          toastError(err);
+        }
       });
     });
 
-    root.querySelector("#ph-add")?.addEventListener("click", () => void addPlayerPhase());
+    root.querySelector("#ph-add")?.addEventListener("click", () => void addPhase(currentLayer()));
     root.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
-    timelineEl.querySelector("#player-add")?.addEventListener("click", () => void addPlayerPhase());
-    timelineEl.querySelector("#sub-add")?.addEventListener("click", () => void addSubPhase(apid));
+    root.querySelector("#ph-trash")?.addEventListener("click", () => void openPhaseTrash(ctx));
+    root.querySelector("#ph-inherit")?.addEventListener("click", () => void openInherit(ctx));
+    timelineEl.querySelectorAll<HTMLButtonElement>("[data-add]").forEach((b) =>
+      b.addEventListener("click", () => void addPhase(b.dataset.add as Layer)),
+    );
 
-    const bindOpacity = (id: string, key: "outOpacity" | "crossOpacity", storageKey: string) => {
+    const bindOpacity = (id: string, set: (v: number) => void, storageKey: string, isOut = false) => {
       const slider = root.querySelector<HTMLInputElement>(`#${id}`);
       if (!slider) return;
       const output = root.querySelector<HTMLSpanElement>(`#${id}-v`)!;
@@ -603,41 +567,31 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         const percent = `${slider.value}%`;
         slider.style.setProperty("--rb-fill", percent);
         output.textContent = percent;
-        if (key === "outOpacity") timelineEl.style.setProperty("--tl-foreign-opacity", percent);
+        if (isOut) timelineEl.style.setProperty("--tl-foreign-opacity", percent);
       };
       sync();
       slider.addEventListener("input", () => {
-        ctx[key] = slider.valueAsNumber;
+        set(slider.valueAsNumber);
         sync();
-        if (key === "outOpacity") {
+        if (isOut) {
           timelineEl.classList.add("tl-show-foreign");
           window.clearTimeout(foreignPhaseHintTimer);
           foreignPhaseHintTimer = window.setTimeout(() => timelineEl.classList.remove("tl-show-foreign"), 900);
         }
         localStorage.setItem(storageKey, slider.value);
         void ctx.ui.refreshMarkers();
+        ctx.ui.refreshStrokes();
         ctx.ui.renderAnnots();
       });
     };
-    bindOpacity("ph-op", "outOpacity", "sidc_phaseopacity");
-    bindOpacity("cross-op", "crossOpacity", "sidc_crossopacity");
+    bindOpacity("ph-op", (v) => (ctx.outOpacity = v), "sidc_phaseopacity", true);
+    for (const l of others) bindOpacity("layer-op-" + l, (v) => (ctx.layerOpacity[l] = v), "sidc_layerop_" + l);
   }
-  // Ende der letzten Spielerphase eines Plans (dieser Plan: wie im Zeitstrahl berechnet; anderer Plan:
-  // ab der ersten festen Zeit fortgeschrieben, ohne feste Zeiten unbekannt → null)
-  async function lastPlayerEnd(pid: string): Promise<number | null> {
-    if (pid === planId) {
-      const sp = computeSpans();
-      let end: number | null = null;
-      for (const p of phases) if ((p.plane ?? "player") === "player") end = Math.max(end ?? -Infinity, sp.get(p.id)?.e ?? -Infinity);
-      return end != null && Number.isFinite(end) ? end : null;
-    }
-    const list = (await api.phases(pid)) as { plane: string; ordering: number; start_at?: string | null; end_at?: string | null }[];
-    let cursor: number | null = null;
-    for (const p of list.filter((x) => x.plane === "player").sort((a, b) => a.ordering - b.ordering)) {
-      const s: number | null = p.start_at ? parseNaive(p.start_at).getTime() : cursor;
-      cursor = p.end_at ? parseNaive(p.end_at).getTime() : s != null ? s + DUR * 60000 : null;
-    }
-    return cursor;
+  // Ende der letzten Phase einer Ebene in einem Plan (für den Anschluss einer kopierten Phase)
+  async function layerEnd(pid: string, layer: Layer): Promise<number | null> {
+    const list = pid === planId ? phases : await api.planPhases(pid);
+    const ends = list.filter((p) => p.plane === layer && p.end_at).map((p) => parseNaive(p.end_at as string).getTime());
+    return ends.length ? Math.max(...ends) : null;
   }
   // ── Inhalt der aktuellen Phase in eine Phase (dieses oder eines anderen Plans) kopieren ──
   async function openCopyPhase(): Promise<void> {
@@ -709,13 +663,12 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       phSel.innerHTML = `<option value="">${t("phase.copyNew")}</option>`;
       if (!nameTouched) nameIn.value = copyName(planSel.value);
       try {
-        const list = await api.phases(planSel.value);
-        const nameOf = (id: string | null) => list.find((p) => p.id === id)?.name ?? "";
+        const list = await api.planPhases(planSel.value);
         phSel.innerHTML +=
           list
-            // Quelle selbst und die feste Ebene „Missionsbau-Notizen“ sind keine sinnvollen Ziele
-            .filter((p) => !(planSel.value === planId && p.id === src.id) && (p as { role?: string | null }).role !== "notes")
-            .map((p) => `<option value="${p.id}">${p.plane === "builder" ? "⚑ " : ""}${esc0(p.name)}${p.plane === "builder" && nameOf(p.parent_id) ? " (" + esc0(nameOf(p.parent_id)) + ")" : ""}</option>`)
+            // Die Quelle selbst ist kein sinnvolles Ziel
+            .filter((p) => !(planSel.value === planId && p.id === src.id))
+            .map((p) => `<option value="${p.id}">${esc0(layerLabel(p.plane))} · ${esc0(p.name)}</option>`)
             .join("");
       } catch {
         /* nur "neue Phase" */
@@ -741,8 +694,8 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
       try {
         const isNew = !phSel.value;
         const tgtPlan = planSel.value;
-        // Startpunkt (Ende der letzten Spielerphase im Ziel) vor dem Kopieren bestimmen
-        const startAt = isNew ? await lastPlayerEnd(tgtPlan) : null;
+        // Startpunkt (Ende der letzten Phase der Ebene im Ziel) vor dem Kopieren bestimmen
+        const startAt = isNew ? await layerEnd(tgtPlan, src.plane) : null;
         const r = await api.copyPhase(planId, src.id, {
           target_plan_id: tgtPlan,
           target_phase_id: phSel.value || null,
@@ -752,15 +705,10 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
         const srcSpan = computeSpans().get(src.id);
         if (isNew && startAt != null && srcSpan) {
           try {
-            const list = await api.phases(r.plan_id);
-            const dst = list.find((p) => p.id === r.phase_id);
-            const pid = dst?.plane === "builder" ? dst.parent_id : dst?.id;
-            if (pid) {
-              await api.patchPhase(r.plan_id, pid, {
-                start_at: new Date(startAt).toISOString(),
-                end_at: new Date(startAt + (srcSpan.e - srcSpan.s)).toISOString(),
-              });
-            }
+            await api.patchPhase(r.plan_id, r.phase_id, {
+              start_at: new Date(startAt).toISOString(),
+              end_at: new Date(startAt + (srcSpan.e - srcSpan.s)).toISOString(),
+            });
           } catch (err) {
             toastError(err);
           }
@@ -802,11 +750,8 @@ ${t("tip.tl.bar")}${canEdit && (plane === "player" || isMB) && !fixedRole ? " ·
     renderTimeline,
     applyPhase,
     selectPhase,
-    selectPlayerPhase,
     stepPhase,
     startPresent,
-    addPlayerPhase,
-    addSubPhase,
     patchPhaseTimes,
     computeSpans,
   });

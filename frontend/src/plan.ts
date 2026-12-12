@@ -5,14 +5,14 @@
 // die Feature-Module unter plan/ in fester Reihenfolge (die Reihenfolge bestimmt, in welcher Reihenfolge
 // Karten-/Dokument-Listener registriert werden — siehe Kommentare bei den init-Aufrufen).
 import * as maplibregl from "maplibre-gl";
-import { openAclEditor } from "./acl";
-import { api, type ImagePlacement, type Me, type PlanImage } from "./api";
+import { openLinks, openRelease } from "./acl";
+import { api, type Access, type ImagePlacement, type Layer, type Me, type PlanImage, type View } from "./api";
 import { loadAllMarkers, loadModifiers, loadPhaseLineStyle, loadTranslations, translate } from "./sidc/catalog";
 import type { Calibration } from "./sidc/sidc";
 import { openHelp } from "./help";
 import { t } from "./i18n";
 import { icon } from "./icons";
-import { promptDialog, toastError } from "./notify";
+import { formDialog, toastError } from "./notify";
 import { hoverHint, iconBtn, themeSwitch, userMenu, wireThemeSwitch, wireUserMenu } from "./ui";
 import { mapAssetUrl, pubMode } from "./pubmode";
 import { mountScaleBar } from "./scalebar";
@@ -25,7 +25,6 @@ import { rbBig, rbGroup, rbScrollButtons, rbTabs, wireRibbon } from "./ribbon";
 import {
   createUi,
   IS_MOBILE,
-  type ActAs,
   type Annot,
   type Marker,
   type Peer,
@@ -34,7 +33,9 @@ import {
   type Stroke,
   type TacLayer,
 } from "./plan/ctx";
-import { createModel, type PlanModel } from "./plan/model";
+import { createModel, VIEW_LAYERS, type PlanModel } from "./plan/model";
+import { fmtInput } from "./plan/geo";
+import { askGuestName, guestId } from "./publicview";
 import { initRender } from "./plan/render";
 import { initLive } from "./plan/live";
 import { initUndo } from "./plan/undo";
@@ -70,19 +71,57 @@ const GUEST: Me = {
   id: "pub-guest",
   username: "gast",
   display_name: "Gast",
-  role: "user",
-  can_create_plans_effective: false,
-  is_mission_builder_effective: false,
+  roles: [],
+  can_create_plans: false,
+  is_manager: false,
+  is_admin: false,
+  is_local_admin: false,
+  can_manage_settings: false,
+  grantable_roles: [],
 };
+
+/** Neuer Plan beim ersten Öffnen: Missionsbeginn festlegen (daraus entstehen die ersten Phasen). */
+function askStart(planId: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(19, 0, 0, 0);
+    const { dialog, form, close } = formDialog({
+      title: t("start.title"),
+      okLabel: t("start.ok"),
+      okIcon: "check",
+      body: `<p class="muted">${t("start.hint")}</p>
+        <div class="mke-f"><label for="start-at">${t("start.at")}</label><input id="start-at" type="datetime-local" required value="${fmtInput(d)}" /></div>`,
+    });
+    let done = false;
+    dialog.addEventListener("close", () => resolve(done));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const v = form.querySelector<HTMLInputElement>("#start-at")!.value;
+      if (!v) return;
+      try {
+        await api.startPlan(planId, new Date(v).toISOString());
+        done = true;
+        close();
+      } catch (error) {
+        toastError(error);
+      }
+    });
+  });
+}
+
 export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen): Promise<void> {
-  const me: Me = meArg ?? (pub?.name ? { ...GUEST, display_name: pub.name } : GUEST);
+  const me: Me = meArg ?? (pub?.snap.user
+    ? { ...GUEST, id: pub.snap.user.id, display_name: pub.snap.user.label }
+    : { ...GUEST, id: "pub-" + guestId(), display_name: pub?.name ?? GUEST.display_name });
   if (pub) {
     pubMode.token = pub.token;
     pubMode.name = pub.name ?? "";
-    pubMode.rights = { edit: !!pub.snap.rights?.edit, builder: !!pub.snap.rights?.builder };
     window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
   }
-  const snap = pub ? pub.snap : await api.snapshot(planIdArg);
+  let snap = pub ? pub.snap : await api.snapshot(planIdArg);
+  if (!pub && snap.needs_start && (await askStart(planIdArg))) snap = await api.snapshot(planIdArg);
+  const access: Access = snap.access;
   const planId: string = pub ? (snap.plan.id as string) : planIdArg;
   const mapId: string = snap.plan.map_id;
   const cal: Calibration | null = snap.map_meta?.calibration ?? null;
@@ -106,16 +145,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   // Projekt-Verweise: gehört der Plan zu einem Projekt, werden {{…}}-Codes in Textfeldern/Phasen-Notizen
   // zu Chips (siehe model.wireRefs); sonst bleiben sie inaktiv.
   const projectId: string | null = snap.plan.project_id ?? null;
-  // `/plans` listet nur Pläne ohne Projekt; Projekt-Pläne stehen in `/plans/in-projects`.
-  const myPlan = pub
-    ? undefined
-    : projectId
-      ? (await api.plansInProjects()).find((p) => p.id === planId)
-      : (await api.plans()).find((p) => p.id === planId);
-  // Öffentliche Links: die Rechte des Links (Zeigen / Verschieben / Bearbeiten) bestimmen, welche Werkzeuge es gibt;
-  // die Oberfläche ist dieselbe wie im Plan, der Server setzt die Rechte durch.
-  const pr = pubMode.rights;
-  const canEdit = pub ? pr.edit : myPlan?.level === "editor" || myPlan?.level === "owner";
+  const canEdit = access.write.length > 0;
   const lineStyle = await loadPhaseLineStyle();
   const modCat = await loadModifiers();
   // SIDC (Symbolset + Entity) → subCategory, um die Modifikatoren eines
@@ -138,19 +168,26 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   ];
   const lineWidths = lineStyle?.widths ?? [{ width: 2, isDefault: true }, { width: 4, isDefault: false }];
   const peers = new Map<string, Peer>();
-  const caps = pub
-    ? { place: pr.edit, move: pr.edit, delete: pr.edit, draw: pr.edit }
-    : { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
-
-  const isMB: boolean = pub ? pr.builder : !!me.is_mission_builder_effective;
-  const phases: PhaseT[] = [...(snap.phases ?? [])].sort(
-    (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),
-  );
-  const canZeus = isMB || !!me.is_zeus_effective;
+  // Werkzeuge gibt es, wenn man irgendeine Ebene beschreiben darf; ob es in der aktuellen Phase geht, prüft das Modell
+  const caps = { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
+  const phases: PhaseT[] = [...(snap.phases ?? [])];
+  const viewKey = `sidc_view_${planId}`;
+  let view: View = access.views[0] ?? "player";
+  try {
+    const saved = localStorage.getItem(viewKey) as View | null;
+    if (saved && access.views.includes(saved)) view = saved;
+    else if (access.views.includes("planning")) view = "planning";
+    else view = access.views[access.views.length - 1] ?? "player";
+  } catch {
+    /* Speicher gesperrt */
+  }
   let outOpacity = Number(localStorage.getItem("sidc_phaseopacity") ?? "20"); // % fremde Phasen
   if (!Number.isFinite(outOpacity)) outOpacity = 20;
-  let crossOpacity = Number(localStorage.getItem("sidc_crossopacity") ?? "20"); // % andere Ebene
-  if (!Number.isFinite(crossOpacity)) crossOpacity = 20;
+  const layerOpacity = { player: 30, mb: 30, zeus: 30, planning: 30, global: 100 } as Record<Layer, number>;
+  for (const l of VIEW_LAYERS.planning) {
+    const v = Number(localStorage.getItem("sidc_layerop_" + l) ?? NaN);
+    if (Number.isFinite(v)) layerOpacity[l] = v;
+  }
   let personalScale = Number(localStorage.getItem("sidc_marker_scale") ?? "1"); // nur für mich
   if (!Number.isFinite(personalScale) || personalScale <= 0) personalScale = 1;
   let textScale = Number(localStorage.getItem("sidc_text_scale") ?? "1"); // nur für mich
@@ -185,10 +222,9 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     placements,
     phases,
     projectId,
-    myPlan,
+    access,
     canEdit,
-    isMB,
-    canZeus,
+    inheritedPhases: new Map(),
     caps,
     lineColors,
     lineWidths,
@@ -198,8 +234,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     langKeyBySidc,
     sig,
     map: null as unknown as maplibregl.Map, // wird direkt nach dem Seitenaufbau gesetzt
-    socket: pub ? new PlanSocket(planId, `/public/plans/${pub.token}/live?name=${encodeURIComponent(pub.name ?? "")}`) : new PlanSocket(planId),
-    pub: pub ? { token: pub.token, rights: pubMode.rights } : null,
+    socket: pub ? new PlanSocket(planId, `/public/plans/${pub.token}/live?name=${encodeURIComponent(pub.name ?? "")}&gid=${encodeURIComponent(guestId())}`) : new PlanSocket(planId),
+    pub: pub ? { token: pub.token } : null,
     peers,
     phaseListeners,
     layerListeners,
@@ -211,7 +247,6 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
       const ready = new Promise<void>((r) => (done = r));
       return { ready, done: () => done() };
     })(),
-    pendingStarZeus: new Map(),
     pendingStarArea: new Set(),
     pendingMarkerArea: new Set(),
     model: null as unknown as PlanModel, // direkt darunter gesetzt
@@ -222,14 +257,11 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     pending: null,
     is3D: false,
     currentPhaseId: "",
-    actAs: (() => {
-      const v = localStorage.getItem(`sidc_actas_${planId}`);
-      return v === "builder" && isMB ? "builder" : v === "zeus" && canZeus ? "zeus" : "player";
-    })() as ActAs,
+    view,
     lineColor: (lineColors.find((c) => c.isDefault) ?? lineColors[0]).packedColor,
     lineWidth: (lineWidths.find((w) => w.isDefault) ?? lineWidths[0]).width,
     outOpacity,
-    crossOpacity,
+    layerOpacity,
     personalScale,
     textScale,
     // Einheits-/Zusatztext ein-/ausblenden — Control-Measure-Beschriftung (cm/line)
@@ -264,14 +296,14 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     imgResizingId: null,
   };
   ctx.model = createModel(ctx);
-  const { playerPhases, selectablePhases, hk } = ctx.model;
-  ctx.currentPhaseId = playerPhases()[0]?.id ?? phases[0]?.id ?? "";
+  const { defaultPhaseId, phaseById, viewLayers, rememberInherited, hk } = ctx.model;
+  for (const list of [markers, strokes, annots, images, placements])
+    for (const o of list.values()) rememberInherited(o);
+  ctx.currentPhaseId = defaultPhaseId();
   try {
     const saved = sessionStorage.getItem(`sidc_active_phase_${planId}`);
-    if (saved && selectablePhases().some((p) => p.id === saved && (p.plane !== "builder" ||
-      ctx.actAs === "builder" || (ctx.actAs === "zeus" && ctx.model.zeusOpen(p.id))))) {
-      ctx.currentPhaseId = saved;
-    }
+    const phase = phaseById(saved);
+    if (phase && viewLayers().includes(phase.plane)) ctx.currentPhaseId = phase.id;
   } catch {
     // Session storage may be unavailable.
   }
@@ -286,13 +318,15 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
           <div class="pt-identity">
             ${logoSvg(22)}
             <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
-            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(pr.builder ? "plan.publicBuilder" : pr.edit ? "plan.publicEdit" : "plan.public") : esc(myPlan?.level ?? "?")}</span>
+            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(canEdit ? "plan.publicEdit" : "plan.public") : esc(access.roles.filter((r) => r !== "player").map((r) => t("role." + r)).join(", ") || t("role.player"))}</span>
+            ${snap.map_missing ? `<span class="badge" title="${t("plan.mapMissingHint")}">${t("plan.mapMissing")}</span>` : ""}
+            ${snap.plan.archived_at ? `<span class="badge">${t("archive.badge")}</span>` : ""}
           </div>
           <div class="pt-controls">
             <span class="presence" id="presence" ${pub ? "hidden" : ""}></span>
             ${iconBtn("search", { id: "planSearchBtn", title: t("search.openKey") })}
             ${iconBtn("help", { id: "help", title: t("help.open") })}
-            ${pub ? `<button type="button" class="user-menu-btn" id="pubName" title="${esc(t("pub.nameChange"))}" aria-label="${esc(t("pub.nameChange"))}: ${esc(me.display_name || "")}">${icon("users", 16)}<span class="user-menu-name">${esc(me.display_name || "")}</span>${icon("edit", 14)}</button>` + themeSwitch() : userMenu(me)}
+            ${pub ? `<button type="button" class="user-menu-btn" id="pubName" title="${esc(t("pub.nameChange"))}" aria-label="${esc(t("pub.nameChange"))}: ${esc(me.display_name || "")}">${icon("users", 16)}<span class="user-menu-name">${esc(me.display_name || "")}</span>${snap.user ? "" : icon("edit", 14)}</button>` + `<button type="button" class="icon-btn" data-open-settings="display" title="${t("settings.title")}" aria-label="${t("settings.title")}">${icon("settings", 16)}</button>` + themeSwitch() : userMenu(me)}
           </div>
         </div>
       </div>
@@ -327,9 +361,9 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
         ${rbGroup("rb.screenshot",
           rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
           `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
-        ${myPlan?.level === "owner" ? rbGroup("rb.g.sharing",
-          rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) +
-          rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") })) : ""}
+        ${!pub && (access.owner || access.can_link) ? rbGroup("rb.g.sharing",
+          (access.owner ? rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) : "") +
+          (access.can_link ? rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") }) : "")) : ""}
       </div>
       ${rbScrollButtons()}
       </div>
@@ -351,7 +385,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
             (caps.place ? iconBtn("textbox", { data: { mode: "text" }, title: t("tool.text") + hk("text") }) : "") +
             (caps.place ? iconBtn("marker", { id: "tool-marker", title: t("tool.marker") + hk("place") }) : "") +
             // Verweise setzen braucht nur der Missionsbau, daher eigene Gruppe; ohne Projekt gesperrt
-            (isMB
+            (access.manage
               ? `<span class="tb-sep"></span>` +
                 iconBtn("spot", { id: "tool-ref", title: projectId ? t("tool.ref") : t("tool.refNoProject") })
               : "") +
@@ -448,20 +482,18 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   if (pub) {
     wireThemeSwitch(root);
     root.querySelector("#pubName")?.addEventListener("click", async () => {
-      const v = await promptDialog(t("pub.nameAsk"), { title: t("pub.nameTitle"), value: me.display_name ?? "", okLabel: t("common.save"), required: true });
-      const name = (v ?? "").replace(/\s+/g, " ").trim().slice(0, 24);
-      if (!name || name === me.display_name) return;
-      try { sessionStorage.setItem("pubname:" + pub.token, name); } catch { /* ignore */ }
-      location.reload(); // Name gilt für Zeiger und neue Objekte: Verbindung mit neuem Namen aufbauen
+      if (snap.user) return; // angemeldet: Name kommt aus dem Konto
+      const name = await askGuestName(me.display_name ?? "");
+      if (name && name !== me.display_name) location.reload(); // Verbindung mit neuem Namen aufbauen
     });
   }
   else wireUserMenu(topbarEl);
-  const wireAccessButton = (id: string, mode: "permissions" | "sharing") => {
+  const wireAccessButton = (id: string, open: () => Promise<void>) => {
     const button = topbarEl.querySelector<HTMLButtonElement>(`#${id}`);
     button?.addEventListener("click", async () => {
       button.disabled = true;
       try {
-        await openAclEditor(planId, snap.plan.name, mode, () => button.focus(), isMB);
+        await open();
       } catch (error) {
         toastError(error);
       } finally {
@@ -469,8 +501,9 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
       }
     });
   };
-  wireAccessButton("plan-permissions", "permissions");
-  wireAccessButton("plan-sharing", "sharing");
+  const released = [...(snap.plan.released ?? [])];
+  wireAccessButton("plan-permissions", async () => openRelease(planId, snap.plan.name, released, access));
+  wireAccessButton("plan-sharing", () => openLinks(planId, snap.plan.name, access, ctx.currentPhaseId));
   const topbarRO = new ResizeObserver(syncTopbarH);
   topbarRO.observe(topbarEl);
   topbarRO.observe(root.querySelector("#timeline")!);

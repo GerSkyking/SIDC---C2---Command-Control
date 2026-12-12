@@ -1,5 +1,5 @@
 // Mitglieder eines Projekts: Dialog im Stil der Plan-Berechtigungen (acl.ts), aufgerufen aus dem Projektmenü.
-// Nutzer/Gruppen mit Rolle viewer < editor < owner; zusätzlich der Missionsbau-Schalter je Eintrag.
+// Nutzer/Gruppen mit Rolle viewer < editor < owner (Projekte sehen nur Missionsplaner und Admin).
 // Verwalten dürfen nur Owner, alle anderen sehen die Liste schreibgeschützt.
 import { api, ApiError, type ProjectCandidate, type ProjectMember, type ProjectRole } from "./api";
 import { choosePermission } from "./acl";
@@ -20,7 +20,6 @@ export async function openMembersDialog(ctx: ProjCtx, projectName: string): Prom
   ]);
   let members = loaded.map((m) => ({ ...m }));
   const canManage = ctx.isOwner;
-  const canBuilder = canManage && !!ctx.me.is_mission_builder_effective;
   const nameOf = (m: { subject_type: string; subject_id: string; name?: string }): string =>
     m.name || cands.find((c) => c.subject_type === m.subject_type && c.subject_id === m.subject_id)?.name || m.subject_id.slice(0, 8);
 
@@ -39,7 +38,6 @@ export async function openMembersDialog(ctx: ProjCtx, projectName: string): Prom
         <table class="acl-tbl">
           <thead><tr>
             <th scope="col">${t("acl.who")}</th><th scope="col">${t("acl.role")}</th>
-            <th scope="col" title="${esc(t("proj.members.builderHint"))}">${t("admin.missionBuilder")}</th>
             ${canManage ? `<th scope="col"><span class="visually-hidden">${t("common.actions")}</span></th>` : ""}
           </tr></thead>
           <tbody></tbody>
@@ -71,12 +69,10 @@ export async function openMembersDialog(ctx: ProjCtx, projectName: string): Prom
             <td>${canManage
               ? `<select data-role aria-label="${t("acl.role")} · ${name}">${ROLES.map((r) => `<option value="${r}" ${r === m.role ? "selected" : ""}>${t("proj.role." + r)}</option>`).join("")}</select>`
               : esc(t("proj.role." + m.role))}</td>
-            <td><input type="checkbox" class="sw" role="switch" data-builder ${m.is_builder ? "checked" : ""} ${canBuilder ? "" : "disabled"}
-              title="${esc(t("proj.members.builderHint"))}" aria-label="${t("admin.missionBuilder")} · ${name}"></td>
             ${canManage ? `<td><button type="button" class="icon-btn danger" data-remove title="${t("proj.members.remove")}" aria-label="${t("proj.members.remove")} · ${name}">${icon("trash", 16)}</button></td>` : ""}
           </tr>`;
         }).join("")
-      : `<tr><td colspan="4" class="muted">${t("proj.members.empty")}</td></tr>`;
+      : `<tr><td colspan="3" class="muted">${t("proj.members.empty")}</td></tr>`;
   };
 
   body.addEventListener("change", (event) => {
@@ -85,7 +81,6 @@ export async function openMembersDialog(ctx: ProjCtx, projectName: string): Prom
     if (!tr) return;
     const m = members[Number(tr.dataset.index)];
     if (control instanceof HTMLSelectElement) m.role = control.value as ProjectRole;
-    else m.is_builder = control.checked;
   });
   body.addEventListener("click", async (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>("[data-remove]");
@@ -108,7 +103,7 @@ export async function openMembersDialog(ctx: ProjCtx, projectName: string): Prom
       members.push({ subject_type: row.subject_type, subject_id: row.subject_id, name: c?.name ?? "", role: row.level as ProjectRole });
       render();
       body.querySelector<HTMLSelectElement>("tr:last-child select")?.focus();
-    }, { withRights: false, roleLabel: (r) => t("proj.role." + r), defaultRole: "editor" });
+    }, { roleLabel: (r) => t("proj.role." + r), defaultRole: "editor" });
   }));
 
   dialog.querySelector("form")!.addEventListener("submit", async (event) => {

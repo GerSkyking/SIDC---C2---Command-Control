@@ -1,7 +1,7 @@
 // Rechte, ausklappbare Bild-Sidebar für die Planansicht. Listet die Bilder der
 // aktuellen Phase/Ebene, erlaubt Upload, Beschriftung, Platzieren und Löschen
 // (Phase, Beschreibung und Skalierung ändert man am platzierten Bild auf der Karte). Klick aufs Thumbnail öffnet die Lightbox.
-import { api, type ImagePlacement, type PlanImage } from "./api";
+import { api, type ImagePlacement, type Layer, type PlanImage } from "./api";
 import { t } from "./i18n";
 import { icon } from "./icons";
 import { esc } from "./esc";
@@ -17,7 +17,8 @@ export interface ImageRailCtx {
   images: Map<string, PlanImage>;
   placements: Map<string, ImagePlacement>;
   phases: ImgPanelPhase[];
-  isMB: boolean;
+  viewLayers: () => Layer[];
+  layerOf: (phaseId: string | null | undefined) => Layer | undefined;
   canEdit: boolean;
   imageMaxMb: number;
   getCurrentPhaseId: () => string;
@@ -110,11 +111,13 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
     }
   });
 
-  // Alle für den Nutzer sichtbaren Bilder (Missionsbau-Phasen bleiben für
-  // Nicht-Missionsbauer weiterhin unsichtbar — Sicherheitsgrenze bleibt bestehen).
+  // Alle Bilder, deren Phase in der aktuellen Ansicht vorkommt (der Server liefert nur Lesbares)
   function visibleImages(): PlanImage[] {
-    const builderIds = new Set(ctx.phases.filter((p) => p.plane === "builder").map((p) => p.id));
-    return [...ctx.images.values()].filter((i) => ctx.isMB || !i.phase_id || !builderIds.has(i.phase_id));
+    const layers = ctx.viewLayers();
+    return [...ctx.images.values()].filter((i) => {
+      const layer = ctx.layerOf(i.phase_id);
+      return !layer || layers.includes(layer);
+    });
   }
 
   function currentList(): PlanImage[] {
@@ -122,21 +125,19 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
     return visibleImages().filter((i) => i.phase_id === (pid || null) || i.phase_id == null);
   }
 
-  function otherLists(): { builder: PlanImage[]; player: PlanImage[] } {
+  /** Bilder anderer Phasen, nach Ebene gruppiert (in der Reihenfolge der Ansicht). */
+  function otherGroups(): { layer: Layer; items: PlanImage[] }[] {
     const pid = ctx.getCurrentPhaseId();
-    const builderIds = new Set(ctx.phases.filter((p) => p.plane === "builder").map((p) => p.id));
     const other = visibleImages().filter((i) => i.phase_id && i.phase_id !== (pid || null));
-    return {
-      builder: other.filter((i) => builderIds.has(i.phase_id!)),
-      player: other.filter((i) => !builderIds.has(i.phase_id!)),
-    };
+    return ctx.viewLayers()
+      .map((layer) => ({ layer, items: other.filter((i) => ctx.layerOf(i.phase_id) === layer) }))
+      .filter((g) => g.items.length);
   }
 
   // Reihenfolge, in der die Lightbox beim Klick "vor/zurück" blättert — alle
   // sichtbaren Bilder über alle Gruppen hinweg, in Anzeige-Reihenfolge.
   function flatOrder(): PlanImage[] {
-    const other = otherLists();
-    return [...currentList(), ...other.builder, ...other.player];
+    return [...currentList(), ...otherGroups().flatMap((g) => g.items)];
   }
 
   function phaseName(id: string | null): string {
@@ -208,22 +209,18 @@ export function mountImageRail(root: HTMLElement, ctx: ImageRailCtx): ImageRail 
   function render(): void {
     if (!open) return;
     const current = currentList();
-    const other = otherLists();
-    if (!current.length && !other.builder.length && !other.player.length) {
+    const groups = otherGroups();
+    if (!current.length && !groups.length) {
       listEl.innerHTML = `<p class="muted" style="padding:.6rem">${t("imgrail.empty")}</p>`;
       return;
     }
     const sections: string[] = [];
     sections.push(current.map((i) => rowHtml(i, false)).join(""));
-    if (other.builder.length || other.player.length) {
+    if (groups.length) {
       sections.push(`<div class="ir-sep"><span>${t("imgrail.otherPhases")}</span></div>`);
-      if (other.builder.length) {
-        sections.push(`<div class="ir-group-title">${t("imgrail.groupBuilder")}</div>`);
-        sections.push(other.builder.map((i) => rowHtml(i, true)).join(""));
-      }
-      if (other.player.length) {
-        sections.push(`<div class="ir-group-title">${t("imgrail.groupPlayer")}</div>`);
-        sections.push(other.player.map((i) => rowHtml(i, true)).join(""));
+      for (const g of groups) {
+        sections.push(`<div class="ir-group-title">${t("layer." + g.layer)}</div>`);
+        sections.push(g.items.map((i) => rowHtml(i, true)).join(""));
       }
     }
     listEl.innerHTML = sections.join("");

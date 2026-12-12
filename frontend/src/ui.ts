@@ -2,6 +2,7 @@
 import { icon } from "./icons";
 import { logoSvg } from "./logo";
 import { getPalette, getTheme, PALETTES, setPalette, setTheme, type Palette, type ThemeChoice } from "./theme";
+import type { Me } from "./api";
 import { t } from "./i18n";
 import { esc } from "./esc";
 import { api } from "./api";
@@ -130,13 +131,13 @@ export const LOGGED_OUT_KEY = "sidc_logged_out";
 const REPO_URL = "https://github.com/GerSkyking/SIDC---C2---Command-Control";
 
 /** Benutzermenü oben rechts: Name, Konto, Einstellungen, Abmelden. */
-export function userMenu(me: { username: string; display_name?: string | null; role: string }): string {
+export function userMenu(me: { username: string; display_name?: string | null; roles: string[] }): string {
   const name = me.display_name || me.username;
   return `<div class="user-menu">
     <button type="button" class="user-menu-btn" aria-haspopup="menu" aria-expanded="false" title="${t("settings.openAccount")}"
       aria-label="${t("settings.openAccount")}: ${esc(name)}">${icon("users", 16)}<span class="user-menu-name">${esc(name)}</span>${icon("chevronDown", 14)}</button>
     <div class="tree-menu user-menu-pop" popover role="menu" aria-label="${t("settings.openAccount")}">
-      <div class="user-menu-head"><strong>${esc(name)}</strong><span class="muted">${esc(me.username)} · ${esc(me.role)}</span></div>
+      <div class="user-menu-head"><strong>${esc(name)}</strong><span class="muted">${esc(me.username)} · ${esc(roleText(me.roles))}</span></div>
       <button type="button" role="menuitem" data-open-account>${icon("users", 16)}<span>${t("settings.tabAccount")}</span></button>
       <button type="button" role="menuitem" data-open-settings>${icon("settings", 16)}<span>${t("settings.title")}</span></button>
       <button type="button" role="menuitem" class="danger" data-logout>${icon("logout", 16)}<span>${t("auth.logout")}</span></button>
@@ -190,21 +191,30 @@ export async function logoutAndReload(): Promise<void> {
 
 export type NavSection = "plans" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
 
-/** Sichtbarkeit des Admin-Bereichs je Rolle: Staff (Admin/Techniker) sieht Benutzer + Speicher, nur Admin das Log,
- *  Kartenverwalter nur die Konfiguration (Karten). */
-export function navAdmin(me: { role: string; is_staff?: boolean; can_manage_maps_effective?: boolean }): {
-  isAdmin: boolean;
-  isStaff: boolean;
-  isFullAdmin: boolean;
-} {
-  const isStaff = !!me.is_staff || me.role === "admin";
-  return { isAdmin: isStaff || !!me.can_manage_maps_effective, isStaff, isFullAdmin: me.role === "admin" };
+export interface NavRights {
+  /** Benutzerliste: wer Rollen vergeben darf */
+  users: boolean;
+  /** Log und Speicher */
+  admin: boolean;
+  /** Konfiguration und Karten: Admin und Techniker */
+  settings: boolean;
+  /** Missionsplaner oder Admin: ORBAT-Bibliothek, Projekte */
+  manager: boolean;
 }
+
+/** Welche Teile der Navigation eine Person sieht. */
+export function navAdmin(me: Me): NavRights {
+  return { users: me.grantable_roles.length > 0, admin: me.is_admin, settings: me.can_manage_settings, manager: me.is_manager };
+}
+
+/** Rollen einer Person als Text („Missionsbau, HQ“; ohne besondere Rolle „Spieler“). */
+export const roleText = (roles: string[]): string =>
+  roles.filter((r) => r !== "player").map((r) => t("role." + r)).join(", ") || t("role.player");
 
 /** Linke Navigationsleiste für die Nicht-Karten-Ansichten. */
 export function sidebar(
   active: NavSection | null,
-  opts: { isAdmin: boolean; isStaff?: boolean; isFullAdmin?: boolean; username: string; isMissionBuilder?: boolean },
+  opts: NavRights & { username: string },
 ): string {
   const collapsed = localStorage.getItem("sidc_sidebar") === "1";
   const item = (id: NavSection, ic: string, label: string, href: string, sub = false) =>
@@ -216,22 +226,22 @@ export function sidebar(
     </div>
     <div class="sb-nav">
       ${item("plans", "map", t("nav.plans"), "#/")}
-      ${item("projects", "folder", t("nav.projects"), "#/projects")}
+      ${opts.manager ? item("projects", "folder", t("nav.projects"), "#/projects") : ""}
       ${item("chat", "channel", t("nav.chat"), "#/chat")}
       ${item("trash", "trash", t("nav.trash"), "#/trash")}
       ${
-        opts.isMissionBuilder
+        opts.manager
           ? `<div class="sb-group">${t("mb.section")}</div>` +
             item("orbat", "groups", t("nav.orbat"), "#/orbat", true)
           : ""
       }
       ${
-        opts.isAdmin
+        opts.users || opts.admin || opts.settings
           ? `<div class="sb-group">${t("nav.admin")}</div>` +
-            (opts.isStaff ? item("users", "users", t("admin.usersGroups"), "#/admin/users", true) : "") +
-            (opts.isFullAdmin ? item("log", "audit", t("admin.log"), "#/admin/log", true) : "") +
-            (opts.isStaff ? item("storage", "download", t("admin.storage"), "#/admin/storage", true) : "") +
-            item("config", "settings", t("admin.config"), "#/admin/config", true)
+            (opts.users ? item("users", "users", t("admin.usersGroups"), "#/admin/users", true) : "") +
+            (opts.admin ? item("log", "audit", t("admin.log"), "#/admin/log", true) : "") +
+            (opts.admin ? item("storage", "download", t("admin.storage"), "#/admin/storage", true) : "") +
+            (opts.settings ? item("config", "settings", t("admin.config"), "#/admin/config", true) : "")
           : ""
       }
     </div>

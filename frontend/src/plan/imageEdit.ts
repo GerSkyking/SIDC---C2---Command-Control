@@ -8,17 +8,19 @@ import { icon } from "../icons";
 import type { PlacementLike } from "../imagePanel";
 import { confirmDialog } from "../notify";
 import { phaseMultiHtml, readPhaseMulti, type PhaseOpt } from "../sidc/layerui";
+import type { PhaseT } from "./ctx";
 import { editPaneOpen, editTabsHtml, wireEditTabs } from "./editTabs";
 
 export interface ImageEditCtx {
   /** Phasen, die der Nutzer zuordnen darf (Spieler-Phasen, für Missionsbauer auch deren Phasen). */
-  selectablePhases: () => { id: string; name: string; plane?: string }[];
+  selectablePhases: () => PhaseT[];
   /** Phasen derselben Ebene wie die gewählte Hauptphase (für „Weitere Phasen“). */
   samePlanePhases: (pid: string | null | undefined) => PhaseOpt[];
   send: (m: { type: string; [k: string]: unknown }) => void;
   getMapZoom: () => number;
   /** Nach „Übernehmen“ oder Entfernen: Karte und Bildleiste neu zeichnen. */
   onChanged: () => void;
+  phaseLabel: (p: PhaseT) => string;
 }
 
 export function openImageEdit(p: PlacementLike, img: PlanImage, ctx: ImageEditCtx): void {
@@ -28,7 +30,7 @@ export function openImageEdit(p: PlacementLike, img: PlanImage, ctx: ImageEditCt
   const title = t("img.editTitle");
   const phaseOpts = ctx
     .selectablePhases()
-    .map((ph) => `<option value="${esc(ph.id)}" ${ph.id === p.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`)
+    .map((ph) => `<option value="${esc(ph.id)}" ${ph.id === p.phase_id ? "selected" : ""}>${esc(ctx.phaseLabel(ph))}</option>`)
     .join("");
   back.innerHTML = `<div class="edit-panel mk-edit ws-palette img-edit" role="dialog" aria-modal="true" aria-labelledby="ie-title">
     <div class="mke-head">

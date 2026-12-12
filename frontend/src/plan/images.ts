@@ -13,7 +13,7 @@ import { appendTipRows } from "./tipRows";
 import type { PlanCtx } from "./ctx";
 
 export function initImages(ctx: PlanCtx): void {
-  const { map, socket, root, planId, images, placements, phases, isMB, canEdit, sig, phaseListeners } = ctx;
+  const { map, socket, root, planId, images, placements, phases, canEdit, sig, phaseListeners } = ctx;
   const { phaseNameOf } = ctx.model;
   let imageRail: { refresh: () => void } | null = null;
   let imgClickSuppressed = false;
@@ -47,6 +47,7 @@ export function initImages(ctx: PlanCtx): void {
     if (!p || !img) return;
     openImageEdit(p, img, {
       selectablePhases: () => ctx.model.selectablePhases(),
+      phaseLabel: (p) => ctx.model.phaseLabel(p),
       samePlanePhases: (pid) => ctx.model.samePlanePhases(pid),
       send: (m) => socket.send(m),
       getMapZoom: () => map.getZoom(),
@@ -321,7 +322,8 @@ export function initImages(ctx: PlanCtx): void {
     images,
     placements,
     phases,
-    isMB,
+    viewLayers: () => ctx.model.viewLayers(),
+    layerOf: (id) => ctx.model.layerOfPhase(id),
     canEdit: canEdit && (!ctx.pub || ctx.caps.place), // Links ohne Bearbeiten-Recht: Leiste nur zum Ansehen
     imageMaxMb: IMAGE_MAX_MB,
     getCurrentPhaseId: () => ctx.currentPhaseId,

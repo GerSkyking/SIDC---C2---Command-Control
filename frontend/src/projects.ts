@@ -30,7 +30,7 @@ const TABS: { id: Tab; ic: string; key: string; g: number }[] = [
 function shell(me: Me, title: string, body: string, crumbs = "", workspace = false): string {
   return `
    <div class="shell${workspace ? " workspace-shell" : ""}">
-    ${sidebar("projects", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
+    ${sidebar("projects", { ...navAdmin(me), username: me.display_name || me.username })}
     <div class="shell-main">
     <div class="topbar">
       ${crumbs || (title ? `<strong>${esc(title)}</strong>` : "")}
@@ -54,8 +54,8 @@ export async function renderProjects(app: HTMLElement, me: Me, id?: string, tab?
 // ─── Projektliste ─────────────────────────────────────────────────────────
 
 async function renderList(app: HTMLElement, me: Me): Promise<void> {
-  const isAdmin = me.role === "admin";
-  const canCreate = me.is_mission_builder_effective;
+  const isAdmin = me.is_manager;
+  const canCreate = me.is_manager;
   let list: ProjectItem[] = [];
   let folders: ProjectFolder[] = [];
   let loadRequest = 0;
@@ -508,7 +508,7 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
   renderPlanTree(host.querySelector<HTMLElement>("#ppTree")!, plans, folders, ctx.canEdit, {
     projectId: ctx.id,
     emptyRootText: t("proj.plans.empty"),
-    user: { id: ctx.me.id, isAdmin: ctx.me.role === "admin" },
+    user: { id: ctx.me.id, isAdmin: ctx.me.is_manager },
     mapName: (mid) => maps.find((m) => m.id === mid)?.name ?? mid,
     onChanged: reload,
     onDeletePlan: async (p) => {
@@ -521,7 +521,7 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
         }
       }
     },
-    isMissionBuilder: ctx.me.is_mission_builder_effective,
+    isManager: ctx.me.is_manager,
     onDetachPlan: ctx.canEdit
       ? async (p) => {
           if (!(await confirmDialog(t("proj.plans.detachConfirm"), { okLabel: t("proj.plans.detach") }))) return;
@@ -535,7 +535,7 @@ async function mountPlans(host: HTMLElement, ctx: ProjCtx): Promise<void> {
       : undefined,
   });
   host.querySelector("#pp-new")?.addEventListener("click", () =>
-    openPlanCreate(host.closest<HTMLElement>(".workspace-shell") ?? document.body, maps, folders, ctx.me.id, ctx.id),
+    openPlanCreate(host.closest<HTMLElement>(".workspace-shell") ?? document.body, maps, folders, ctx.id),
   );
   host.querySelector("#pp-move")?.addEventListener("click", () => movePlanDialog(ctx, reload));
 }

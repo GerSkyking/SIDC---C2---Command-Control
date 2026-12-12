@@ -4,6 +4,8 @@ import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
 import { renderAdmin, type AdminSection } from "./admin";
 import { renderPlanTree } from "./planTree";
+import { openArchive } from "./acl";
+import { renderDashboard } from "./dashboard";
 import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
 import { langSelect, t, wireLangSelect } from "./i18n";
@@ -105,7 +107,7 @@ async function route(): Promise<void> {
     return renderTrash(app, me);
   }
   const projMatch = location.hash.match(/^#\/projects(?:\/([0-9a-f]{32})(?:\/([a-z]+))?)?(?:\?[^#]*)?$/); // optionaler Deep-Link (?doc=, ?task=, ?note=, ?img=) – liest der jeweilige Tab selbst
-  if (projMatch) {
+  if (projMatch && me.is_manager) { // Projekte sehen nur Missionsplaner und Admin
     const { renderProjects } = await import("./projects");
     return renderProjects(app, me, projMatch[1], projMatch[2]);
   }
@@ -115,14 +117,14 @@ async function route(): Promise<void> {
     return renderChat(app, me, chatMatch[1]);
   }
   const orbatMatch = location.hash.match(/^#\/orbat(?:\/([0-9a-f]{32}))?$/);
-  if (orbatMatch && me.is_mission_builder_effective) {
+  if (orbatMatch && me.is_manager) {
     const { renderOrbatLibrary } = await import("./orbat");
     return renderOrbatLibrary(app, me, orbatMatch[1]);
   }
 
   const adminMatch = location.hash.match(/^#\/admin(?:\/(users|log|config|storage))?$/);
   const configMatch = location.hash.match(/^#\/admin\/config\/(catalogs|system)$/);
-  if ((adminMatch || configMatch) && (me.is_staff || me.role === "admin" || me.can_manage_maps_effective)) {
+  if ((adminMatch || configMatch) && (me.grantable_roles.length || me.is_admin || me.can_manage_settings)) {
     if (configMatch) return renderAdmin(app, "config", configMatch[1] === "system" ? "system" : "catalogs");
     return renderAdmin(app, (adminMatch?.[1] as AdminSection) || "users");
   }
@@ -373,10 +375,10 @@ async function renderPlanList(): Promise<void> {
     api.folders().catch(() => []),
     api.plansInProjects().catch((): ProjectPlanItem[] => []),
   ]);
-  const canCreate = me!.can_create_plans_effective && maps.some((m) => m.status === "ready");
+  const canCreate = me!.can_create_plans && maps.some((m) => m.status === "ready");
   app.innerHTML = `
    <div class="shell workspace-shell">
-    ${sidebar("plans", { ...navAdmin(me!), username: me!.display_name || me!.username, isMissionBuilder: me!.is_mission_builder_effective })}
+    ${sidebar("plans", { ...navAdmin(me!), username: me!.display_name || me!.username })}
     <div class="shell-main">
     <div class="topbar">
       <strong>${t("plans.heading")}</strong>
@@ -386,19 +388,22 @@ async function renderPlanList(): Promise<void> {
     <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
       <header class="plan-workspace-heading">
         <h1 id="planWorkspaceTitle">${t("common.overview")}</h1>
+        ${me!.is_manager ? `<button type="button" id="planArchiveOpen">${t("archive.title")}</button>` : ""}
         ${canCreate ? `<button type="button" class="primary plan-create-open" id="planCreateOpen">${icon("plus", 16)} ${t("plans.new")}</button>` : ""}
       </header>
       ${
-        canCreate ? "" : `<p class="plan-workspace-notice muted">${me!.can_create_plans_effective ? t("plans.noMap") : t("plans.noPerm")}</p>`
+        canCreate ? "" : `<p class="plan-workspace-notice muted">${me!.can_create_plans ? t("plans.noMap") : t("plans.noPerm")}</p>`
       }
       <div class="plan-tree" id="planTree"></div>
+      <div class="dash" id="dashboard"></div>
     </main>
     </div>
    </div>`;
   wireSidebar(app);
+  void renderDashboard(app.querySelector<HTMLDivElement>("#dashboard")!);
 
-  renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans_effective, {
-    user: { id: me!.id, isAdmin: me!.role === "admin" },
+  renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans, {
+    user: { id: me!.id, isAdmin: me!.is_manager },
     projectPlans,
     emptyRootText: t(canCreate ? "folder.emptyRoot" : "plans.emptyList"),
     mapName: (id) => maps.find((m) => m.id === id)?.name ?? id,
@@ -409,12 +414,13 @@ async function renderPlanList(): Promise<void> {
         renderPlanList();
       }
     },
-    isMissionBuilder: me!.is_mission_builder_effective,
+    isManager: me!.is_manager,
   });
 
+  app.querySelector("#planArchiveOpen")?.addEventListener("click", () => void openArchive(() => renderPlanList()));
   const create = app.querySelector<HTMLButtonElement>("#planCreateOpen");
   create?.addEventListener("click", () => {
-    openPlanCreate(create.closest<HTMLElement>(".workspace-shell")!, maps, folders, me!.id);
+    openPlanCreate(create.closest<HTMLElement>(".workspace-shell")!, maps, folders);
   });
 }
 

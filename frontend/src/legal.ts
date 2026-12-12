@@ -20,7 +20,7 @@ export async function renderLegal(app: HTMLElement, page: "imprint" | "privacy")
   if (me) {
     app.innerHTML = `
      <div class="shell workspace-shell">
-      ${sidebar(null, { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: me.is_mission_builder_effective })}
+      ${sidebar(null, { ...navAdmin(me), username: me.display_name || me.username })}
       <div class="shell-main">
         <div class="topbar"><strong>${title}</strong><span class="grow"></span>${userMenu(me)}</div>
         <main class="plan-workspace legal-workspace" aria-labelledby="legalTitle">
