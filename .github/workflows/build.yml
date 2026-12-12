@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, Rework]  # Rework: Test-Image :Rework, ohne Release
     tags: ["v*"]
   pull_request:
 
