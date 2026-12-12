@@ -48,8 +48,10 @@ Briefing. Die vorhandene Oberfläche bleibt, Neues sieht genauso aus.
 
 - Bisherige Missionsbauer erhalten die Rolle *Missionsbau* (nicht Missionsplaner).
 - Admins aus OIDC-Gruppen werden dauerhafte, von Hand verwaltete Admins.
-- Bisherige Bearbeiter einzelner Pläne verlieren ihr Schreibrecht, wenn sie keine passende Rolle bekommen (z. B. HQ).
-- Freigegeben für Spieler sind nur Pläne, die vorher mit der Gruppe *public* geteilt waren.
+- **Freigaben an einzelne Personen oder Gruppen wirken nicht mehr.** Freigegeben für Spieler sind nur Pläne, die vorher mit
+  der Gruppe *public* geteilt waren. Alle anderen sehen nur Missionsplaner, Admin und wer sie angelegt hat, bis sie pro
+  Rolle freigegeben werden.
+- Schreiben darf nur noch, wer die passende Rolle hat (z. B. HQ für die Spieler-Ebene), auch wenn er vorher Bearbeiter war.
 - Öffentliche Links, die auf einen Zeitraum eingegrenzt waren, werden widerrufen.
 - Die feste Ebene „Missionsbau-Notizen“ in Projekt-Plänen entfällt.
 
