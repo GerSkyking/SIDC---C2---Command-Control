@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..deps import CurrentUser, DbDep
-from ..models import GroupMember, Project, ProjectFolder, ProjectMember, User
-from ..rights import is_manager, subjects_of
+from ..models import GroupMember, Project, ProjectFolder, User
+from ..rights import is_manager
 from ..schemas import ProjectFolderIn, ProjectFolderPatchIn
 
 router = APIRouter(prefix="/project-folders", tags=["projects"])
@@ -20,40 +20,19 @@ def _out(f: ProjectFolder) -> dict:
 
 
 def visible_project_ids(db: Session, user: User) -> set[str]:
-    """Projekte, in denen der Nutzer Mitglied ist (auch über Gruppen/„public“). Admins haben keine Sonderrechte."""
-    if not is_manager(user):
-        return set()
-    subj = subjects_of(db, user)
-    return {m.project_id for m in db.scalars(select(ProjectMember)) if (m.subject_type, m.subject_id) in subj}
+    """Projekte sehen nur Missionsplaner und Admin (dann alle)."""
+    return set(db.scalars(select(Project.id))) if is_manager(user) else set()
 
 
 def visible_folder_ids(db: Session, user: User) -> set[str]:
-    """Admin: alle. Sonst Ordner mit sichtbaren Projekten (auch indirekt), deren Vorfahren,
-    plus selbst angelegte Ordner (samt Vorfahren)."""
-    if not is_manager(user):
-        return set()
-    folders = {f.id: f for f in db.scalars(select(ProjectFolder))}
-    if user.is_admin:
-        return set(folders)
-    vis_proj = visible_project_ids(db, user)
-    seeds: set[str] = set()
-    if vis_proj:
-        seeds = {p.folder_id for p in db.scalars(select(Project).where(Project.id.in_(vis_proj))) if p.folder_id}
-    seeds |= {f.id for f in folders.values() if f.created_by == user.id}
-    out: set[str] = set()
-    for fid in seeds:
-        cur = fid
-        while cur and cur in folders and cur not in out:
-            out.add(cur)
-            cur = folders[cur].parent_id
-    return out
+    return set(db.scalars(select(ProjectFolder.id))) if is_manager(user) else set()
 
 
 def can_use_folder(db: Session, user: User, folder_id: str) -> bool:
     """Darf der Nutzer ein Projekt/einen Ordner in diesen Ordner legen/verschieben?"""
     if db.get(ProjectFolder, folder_id) is None:
         return False
-    return is_manager(user) or folder_id in visible_folder_ids(db, user)
+    return is_manager(user)
 
 
 def _is_descendant(db: Session, folder_id: str, maybe_ancestor_id: str) -> bool:

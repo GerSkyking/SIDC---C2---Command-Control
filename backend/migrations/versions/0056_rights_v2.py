@@ -3,7 +3,7 @@
 Übernimmt vorhandene Daten so weit wie möglich:
 - Admin / Missionsbau / Zeus / Techniker (auch aus Gruppen) -> ``role_grants``
 - Missionsbau-Ebene ``builder`` -> ``mb``; jede Phase bekommt eine Zeit, jedes Objekt eine Phase
-- Plan mit weiteren Berechtigten -> für Spieler freigegeben
+- Plan, der für die Gruppe „public“ freigegeben war -> für Spieler freigegeben; alle anderen bleiben zu
 - öffentliche Links -> Ebenen/Schreibrecht (Links mit Datumsbereich werden gesperrt)
 Missionsplaner gibt es neu und muss ein Admin zuweisen.
 
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 from app.config import get_settings
-from app.models import InheritLink, RecentOpen, RoleGrant
+from app.models import Briefing, InheritLink, RecentOpen, RoleGrant
 
 revision = "0056_rights_v2"
 down_revision = "0055_chat_hidden"
@@ -49,7 +49,7 @@ def _add(bind, table: str, column: sa.Column) -> None:
 
 def upgrade() -> None:
     bind = op.get_bind()
-    for model in (RoleGrant, InheritLink, RecentOpen):
+    for model in (RoleGrant, InheritLink, RecentOpen, Briefing):
         model.__table__.create(bind, checkfirst=True)
 
     ts = sa.DateTime(timezone=True)
@@ -188,29 +188,34 @@ def _phases(bind) -> None:
 
 
 def _releases(bind) -> None:
-    creators = {p["id"]: p["created_by"] for p in _rows(bind, "SELECT id, created_by FROM plans")}
+    """Nur was für alle freigegeben war (Gruppe „public“), ist danach für Spieler freigegeben.
+    An einzelne Personen verteilte Pläne bleiben zu, bis ein Planer sie freigibt: lieber zu eng
+    als plötzlich für alle sichtbar."""
+    public = {g["id"] for g in _rows(bind, "SELECT id, is_system FROM groups") if g["is_system"]}
     shared = {
         a["plan_id"] for a in _rows(bind, "SELECT plan_id, subject_type, subject_id FROM plan_acl")
-        if not (a["subject_type"] == "user" and a["subject_id"] == creators.get(a["plan_id"]))
+        if a["subject_type"] == "group" and a["subject_id"] in public
     }
+    plans = sa.table("plans", sa.column("id"), sa.column("released", sa.JSON()))
     for plan_id in shared:
-        bind.execute(sa.text("UPDATE plans SET released = :r WHERE id = :p"),
-                     {"r": json.dumps(["player"]), "p": plan_id})
+        bind.execute(sa.update(plans).where(plans.c.id == plan_id).values(released=["player"]))
 
 
 def _shares(bind) -> None:
+    shares = sa.table(
+        "public_shares", sa.column("token"), sa.column("layers", sa.JSON()), sa.column("can_write", sa.Boolean()),
+        sa.column("all_phases", sa.Boolean()), sa.column("revoked", sa.Boolean()),
+    )
     for s in _rows(bind, "SELECT * FROM public_shares"):
         phase_ids = s.get("phase_ids")
         if isinstance(phase_ids, str):
             phase_ids = json.loads(phase_ids or "[]")
         dated = bool(s.get("date_from") or s.get("date_to"))
-        bind.execute(sa.text(
-            "UPDATE public_shares SET layers = :l, can_write = :w, all_phases = :a, revoked = :r WHERE token = :t"
-        ), {
-            "l": json.dumps(["player", "mb"] if s.get("include_builder") else ["player"]),
-            "w": bool(s.get("can_edit")), "a": not phase_ids and not dated,
-            "r": bool(s.get("revoked")) or dated, "t": s["token"],
-        })
+        bind.execute(sa.update(shares).where(shares.c.token == s["token"]).values(
+            layers=["player", "mb"] if s.get("include_builder") else ["player"],
+            can_write=bool(s.get("can_edit")), all_phases=not phase_ids and not dated,
+            revoked=bool(s.get("revoked")) or dated,
+        ))
 
 
 def downgrade() -> None:

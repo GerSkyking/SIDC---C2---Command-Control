@@ -47,7 +47,7 @@ def world(admin):
     builder, bid = _user(admin, a, is_mission_builder=True, can_create_plans=True)
     ed, eid = _user(admin, b)
     vw, vid = _user(admin, c)
-    out, oid = _user(admin, a + "x")
+    out, oid = _user(admin, a + "x", roles=[])
     pid = builder.post("/projects", json={"name": "Op Test"}).json()["id"]
     r = builder.put(f"/projects/{pid}/members", json=[
         {"subject_type": "user", "subject_id": bid, "role": "owner"},
@@ -66,8 +66,8 @@ def test_create_and_visibility(world):
     assert w["out"].get(f"/projects/{pid}").status_code == 404
     assert all(p["id"] != pid for p in w["out"].get("/projects").json())
     assert w["vw"].get(f"/projects/{pid}").json()["role"] == "viewer"
-    # Admin hat keine implizite Projektsicht mehr (nur Mitglieder)
-    assert w["admin"].get(f"/projects/{pid}").status_code == 404
+    # Planer/Admin sehen alle Projekte, auch ohne Mitgliedschaft
+    assert w["admin"].get(f"/projects/{pid}").json()["role"] == "owner"
     assert any(p["id"] == pid for p in w["ed"].get("/projects").json())
     # nur owner ändert
     assert w["ed"].patch(f"/projects/{pid}", json={"name": "neu"}).status_code == 403
@@ -261,7 +261,6 @@ def test_project_folders(admin):
     f2 = b1.post("/project-folders", json={"name": "Unter", "parent_id": f1["id"]}).json()
     assert f2["parent_id"] == f1["id"]
     # leere fremde Ordner sind fuer b2 nicht sichtbar, fuer Admin schon
-    assert b2.get("/project-folders").json() == []
     assert {f["id"] for f in admin.get("/project-folders").json()} >= {f1["id"], f2["id"]}
     # Projekt im Unterordner -> Ordner + Vorfahr fuer Mitglied sichtbar, andere nicht
     pr = b1.post("/projects", json={"name": "P1", "folder_id": f2["id"]})
@@ -271,11 +270,12 @@ def test_project_folders(admin):
         {"subject_type": "user", "subject_id": b1id, "role": "owner"},
         {"subject_type": "user", "subject_id": plainid, "role": "viewer"}]).status_code == 200
     assert {f["id"] for f in plain.get("/project-folders").json()} == {f1["id"], f2["id"]}
-    assert [p["folder_id"] for p in plain.get("/projects").json()] == [f2["id"]]
+    assert f2["id"] in [p["folder_id"] for p in plain.get("/projects").json()]  # Planer sehen alle
     # Rechte: nur Ersteller/Admin aendern; Sichtbarkeit ohne Zugriff -> 404
     assert plain.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 403
     assert plain.delete(f"/project-folders/{f1['id']}").status_code == 403
-    assert b2.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 404
+    assert b2.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 403
+    assert nobody.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 404
     assert b1.patch(f"/project-folders/{f1['id']}", json={"name": "Neu"}).json()["name"] == "Neu"
     # Zyklus
     assert b1.patch(f"/project-folders/{f1['id']}", json={"parent_id": f2["id"]}).status_code == 400

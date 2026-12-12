@@ -43,7 +43,7 @@ from ..models import (
     User,
     now,
 )
-from ..rights import is_manager, level_of, project_role, rank, subjects_of
+from ..rights import is_manager, level_of, project_role, rank
 from ..schemas import (
     CommentIn,
     DocCreateIn,
@@ -170,11 +170,7 @@ def _project_out(db: Session, p: Project, role: str, user: User) -> dict:
 @router.get("")
 def list_projects(user: CurrentUser, db: DbDep) -> list[dict]:
     projects = list(db.scalars(select(Project).order_by(Project.updated_at.desc())))
-    roles: dict[str, str] = {}
-    subj = subjects_of(db, user) if is_manager(user) else []  # Projekte: nur Missionsplaner und Admin
-    for m in db.scalars(select(ProjectMember)):
-        if (m.subject_type, m.subject_id) in subj and rank(m.role) > rank(roles.get(m.project_id)):
-            roles[m.project_id] = m.role
+    roles: dict[str, str] = {p.id: role for p in projects if (role := project_role(db, user, p.id))}
     plan_cnt: dict[str, int] = {}  # nur Pläne, die der Nutzer per Plan-ACL sehen darf
     if roles:
         for pl in db.scalars(select(Plan).where(Plan.project_id.in_(list(roles)), Plan.deleted_at.is_(None))):

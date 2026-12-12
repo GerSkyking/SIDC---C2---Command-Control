@@ -28,7 +28,7 @@ def world(admin):
     builder, bid = _user(admin, a, is_mission_builder=True, can_create_plans=True)
     ed, eid = _user(admin, b)
     vw, vid = _user(admin, c)
-    out, _ = _user(admin, a + "x")
+    out, _ = _user(admin, a + "x", roles=[])
     pid = builder.post("/projects", json={"name": "Op Feedback"}).json()["id"]
     r = builder.put(f"/projects/{pid}/members", json=[
         {"subject_type": "user", "subject_id": bid, "role": "owner"},

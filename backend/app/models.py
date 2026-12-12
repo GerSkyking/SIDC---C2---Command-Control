@@ -255,6 +255,18 @@ class Phase(Base):
     copy_of: Mapped[str | None] = mapped_column(String(32))
 
 
+class Briefing(Base):
+    """Briefing (OPORD) eines Plans: eine Liste von Bausteinen je Art (siehe ``rights.BRIEFINGS``)."""
+
+    __tablename__ = "briefings"
+
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    blocks: Mapped[list] = mapped_column(JSON, default=list)
+    updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class InheritLink(Base):
     """Vererbung: Phase eines anderen Plans erscheint (lebend) in ``plan_id``."""
 

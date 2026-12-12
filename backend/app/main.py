@@ -46,6 +46,8 @@ from .routers import (
     public,
     shares,
     tiles,
+    briefings,
+    home,
 )
 from .services import dispatcher
 from .services.realtime import hub
@@ -137,6 +139,8 @@ app.include_router(plans.router)
 app.include_router(plans.folders_router)
 app.include_router(plan_images.router)
 app.include_router(phases.router)
+app.include_router(briefings.router)
+app.include_router(home.router)
 app.include_router(shares.router)
 app.include_router(shares.mine_router)
 app.include_router(project_folders.router)

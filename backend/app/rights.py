@@ -84,6 +84,14 @@ VIEWS: dict[str, tuple[str, tuple[str, ...]]] = {
 }
 
 
+# Briefings (OPORD): wer liest, wer schreibt. "player" hat jeder, der den Plan öffnen darf.
+BRIEFINGS: dict[str, dict[str, tuple[str, ...]]] = {
+    "opord": {"read": ("player",), "write": ("hq", "planner", "admin")},
+    "mb": {"read": ("mb", "zeus", "planner", "admin"), "write": ("mb_lead", "planner", "admin")},
+    "zeus": {"read": ("zeus", "planner", "admin"), "write": ("zeus_lead", "planner", "admin")},
+}
+
+
 # ─── Globale Rechte ─────────────────────────────────────────────────────────
 
 def expand(roles: set[str]) -> set[str]:
@@ -257,8 +265,8 @@ def level_of(user: User | None, plan: Plan) -> str | None:
 # ─── Projekte ───────────────────────────────────────────────────────────────
 
 def project_role(db: Session, user: User | None, project_id: str | None) -> str | None:
-    """Rolle im Projekt (viewer < editor < owner) aus der Mitgliedschaft. Projekte sind derzeit
-    nur für Missionsplaner und Admin sichtbar; alle anderen haben keine Rolle."""
+    """Projekte sehen nur Missionsplaner und Admin, und zwar alle. Wer als Mitglied eingetragen ist,
+    hat die eingetragene Rolle (viewer < editor < owner), alle übrigen Planer/Admin sind owner."""
     if not project_id or not is_manager(user):
         return None
     subjects = subjects_of(db, user)
@@ -266,7 +274,7 @@ def project_role(db: Session, user: User | None, project_id: str | None) -> str 
     for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == project_id)):
         if (m.subject_type, m.subject_id) in subjects and rank(m.role) > rank(best):
             best = m.role
-    return best
+    return best or "owner"
 
 
 # ─── Gruppen (nur noch Chat) ────────────────────────────────────────────────

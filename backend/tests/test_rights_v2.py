@@ -4,7 +4,7 @@ import itertools
 from fastapi.testclient import TestClient
 
 from app.main import app
-from conftest import anon_get, anon_socket
+from conftest import _post, anon_get, anon_socket
 
 PW = "pw-1234567890"
 SIDC = "100310000011010000000000000000"
@@ -216,3 +216,52 @@ def test_archive(admin):
     assert _marker(admin, pid, _phase(admin, pid, "player")["id"])["type"] == "reject"
     assert admin.post(f"/plans/{pid}/unarchive", json={"relink": False}).status_code == 200
     assert hq.get(f"/plans/{pid}/snapshot").status_code == 200
+
+
+def test_new_plan_needs_start(admin):
+    """Ohne die Automatik der Testhilfe: erst der Missionsbeginn legt die Phasen an."""
+    _map(admin)
+    pid = _post(admin, "/plans", json={"name": "Neu", "map_id": "rv"}).json()["id"]
+    snap = admin.get(f"/plans/{pid}/snapshot").json()
+    assert snap["needs_start"] is True and snap["phases"] == []
+    with admin.websocket_connect(f"/plans/{pid}/live") as ws:
+        ws.send_json({"type": "marker.create", "cid": "c", "data": {"sidc": SIDC, "world_x": 1, "world_y": 1}})
+        msg = ws.receive_json()
+        while msg["type"] in ("hello", "presence.join"):
+            msg = ws.receive_json()
+        assert msg["type"] == "reject"
+    r = admin.post(f"/plans/{pid}/start", json={"at": "2026-03-01T19:00:00Z"})
+    assert r.status_code == 201, r.text
+    snap = admin.get(f"/plans/{pid}/snapshot").json()
+    assert snap["needs_start"] is False
+    assert sorted(p["plane"] for p in snap["phases"]) == ["mb", "planning", "player", "zeus"]
+
+    hq, uid = _user(admin, "hq")
+    assert admin.patch(f"/api/admin/users/{uid}", json={"can_create_plans": True}).status_code == 200
+    own = _post(hq, "/plans", json={"name": "HQ", "map_id": "rv"}).json()["id"]
+    assert hq.post(f"/plans/{own}/start", json={"at": "2026-03-01T19:00:00Z"}).status_code == 201
+    assert [p["plane"] for p in hq.get(f"/plans/{own}/phases").json()] == ["player"]
+
+
+def test_briefing_and_home(admin):
+    pid = _plan(admin, "Briefing")
+    hq, _ = _user(admin, "hq")
+    player, _ = _user(admin)
+    zeus, _ = _user(admin, "zeus")
+    _release(admin, pid, "player", "zeus")
+
+    assert [b["kind"] for b in player.get(f"/plans/{pid}/briefings").json()] == ["opord"]
+    assert player.get(f"/plans/{pid}/briefings/zeus").status_code == 404
+    assert player.put(f"/plans/{pid}/briefings/opord", json={"blocks": []}).status_code == 403
+    assert zeus.get(f"/plans/{pid}/briefings/zeus").status_code == 200
+    assert zeus.put(f"/plans/{pid}/briefings/zeus", json={"blocks": []}).status_code == 403
+    first = player.get(f"/plans/{pid}/briefings/opord").json()
+    assert first["saved"] is False and first["blocks"]
+    r = hq.put(f"/plans/{pid}/briefings/opord", json={"blocks": [{"type": "field", "title": "Feind", "text": "x"}]})
+    assert r.status_code == 200, r.text
+    assert player.get(f"/plans/{pid}/briefings/opord").json()["blocks"][0]["text"] == "x"
+
+    player.get(f"/plans/{pid}/snapshot")
+    home = player.get("/home").json()
+    assert pid in [x["plan_id"] for x in home["recent"]] and pid in [x["plan_id"] for x in home["shared"]]
+    assert home["stale"] == []
