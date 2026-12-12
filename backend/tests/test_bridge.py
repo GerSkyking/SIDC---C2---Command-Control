@@ -26,8 +26,9 @@ def test_bridge_roundtrip(admin, monkeypatch):
     assert a.get("/bridge/me").json()["enabled"] is True
     assert TestClient(app).get("/bridge/outbox", params={"provider": "discord"}).status_code == 401
 
+    assert admin.patch(f"/api/admin/users/{aid}", json={"roles": ["admin", "planner"]}).status_code == 200
     g = a.post("/chat/conversations", json={"kind": "group", "name": "Bruecke", "member_ids": [bid]}).json()
-    assert b.post("/bridge/code", json={"kind": "conv", "conversation_id": g["id"]}).status_code == 403  # nur Ersteller
+    assert b.post("/bridge/code", json={"kind": "conv", "conversation_id": g["id"]}).status_code == 403  # nur Admin
     code = a.post("/bridge/code", json={"kind": "conv", "conversation_id": g["id"]}).json()["code"]
 
     bot = TestClient(app)

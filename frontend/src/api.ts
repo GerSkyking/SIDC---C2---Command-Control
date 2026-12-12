@@ -327,7 +327,7 @@ export interface ChatConversation {
   id: string;
   kind: "dm" | "group";
   name: string;
-  source_type: "group" | "project" | null;
+  source_type: "group" | "project" | "role" | null;
   source_id: string | null;
   other_user_id: string | null;
   member_count: number;
@@ -396,11 +396,12 @@ export interface ChatNotification {
 }
 export interface ChatPeople {
   users: { id: string; label: string; username: string }[];
+  roles: Role[];
   groups: { id: string; name: string }[];
   projects: { id: string; name: string }[];
 }
 export interface Mentionable {
-  type: "user" | "group" | "project";
+  type: "user" | "role" | "group" | "project";
   id: string;
   handle: string;
   label: string;
@@ -911,7 +912,7 @@ export const api = {
   chatConversations: () => req<ChatConversation[]>("GET", "/chat/conversations"),
   chatUnread: () => req<{ chats: number; notifications: number; total: number }>("GET", "/chat/unread"),
   chatUsers: () => req<ChatPeople>("GET", "/chat/users"),
-  createChat: (b: { kind: "dm" | "group"; user_id?: string; name?: string; member_ids?: string[]; source_type?: "group" | "project"; source_id?: string }) =>
+  createChat: (b: { kind: "dm" | "group"; user_id?: string; name?: string; member_ids?: string[]; source_type?: "group" | "project" | "role"; source_id?: string }) =>
     req<ChatConversation>("POST", "/chat/conversations", b),
   chatRename: (id: string, name: string) => req<ChatConversation>("PATCH", `/chat/conversations/${id}`, { name }),
   chatMembers: (id: string) => req<{ user_id: string; label: string; is_owner: boolean }[]>("GET", `/chat/conversations/${id}/members`),

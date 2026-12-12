@@ -142,7 +142,7 @@ export async function renderChat(app: HTMLElement, me: Me, selIn?: string): Prom
       stopMain = mountConversation(mainEl, c, () => void loadList().then(bump), () => void select(null), async () => {
         await loadList();
         await select(null);
-      });
+      }, me.is_admin);
     }
   }
 
@@ -184,6 +184,7 @@ function mountConversation(
   changed: () => void,
   back: () => void,
   left: () => Promise<void>,
+  canBridge: boolean,
 ): () => void {
   let msgs: ChatMessage[] = [];
   let cands: Mentionable[] = [];
@@ -194,7 +195,7 @@ function mountConversation(
   host.innerHTML = `
     <header class="chat-head"><button class="icon-btn chat-back" title="${t("nav.back")}" aria-label="${t("nav.back")}">${icon("back", 18)}</button>
       <strong class="grow">${esc(conv.name)}</strong>
-      ${conv.kind === "group" && conv.is_owner ? `<button class="icon-btn" data-bridge title="${t("brg.title")}" aria-label="${t("brg.title")}">${icon("channel", 16)}</button>` : ""}
+      ${conv.kind === "group" && canBridge ? `<button class="icon-btn" data-bridge title="${t("brg.title")}" aria-label="${t("brg.title")}">${icon("channel", 16)}</button>` : ""}
       ${conv.kind === "group" ? `<button class="icon-btn" data-members title="${t("chat.members")}" aria-label="${t("chat.members")}">${icon("users", 16)}<span class="chat-count">${conv.member_count}</span></button>` : ""}
     </header>
     <div class="chat-msgs" aria-live="polite"></div>
@@ -490,7 +491,7 @@ function chatDialog(id: string, title: string, body: string, foot: string): { dl
 }
 
 async function openNewDialog(done: (cid: string) => Promise<void>): Promise<void> {
-  const data = await api.chatUsers().catch(() => ({ users: [], groups: [], projects: [] }));
+  const data = await api.chatUsers().catch(() => ({ users: [], roles: [], groups: [], projects: [] }));
   const { dlg: back, close } = chatDialog("chat-new-title", t("chat.new"), `
     <div class="proj-tabs chat-dialog-tabs" role="tablist" aria-label="${t("chat.new")}">
       <button type="button" data-tab="dm" class="proj-tab active" role="tab" aria-selected="true" title="${t("tip.chat.tabDm")}">${t("chat.tab.dm")}</button>
@@ -502,9 +503,10 @@ async function openNewDialog(done: (cid: string) => Promise<void>): Promise<void
       <div class="chat-pick" id="gList">${data.users.map((u) => `<label><input type="checkbox" value="${esc(u.id)}" /> ${esc(u.label)} <span class="muted">@${esc(u.username)}</span></label>`).join("")}</div></div>
     <div data-pane="src" role="tabpanel" hidden>
       <p class="muted chat-dialog-hint">${t("chat.srcHint")}</p>
-      <div class="chat-pick">${data.groups.map((g) => `<button type="button" data-src="group:${esc(g.id)}">${icon("groups", 14)} ${esc(g.name)} <span class="muted">${t("chat.srcGroup")}</span></button>`).join("")}
+      <div class="chat-pick">${data.roles.map((r) => `<button type="button" data-src="role:${esc(r)}">${icon("groups", 14)} ${t("role." + r)} <span class="muted">${t("chat.srcRole")}</span></button>`).join("")}
+        ${data.groups.map((g) => `<button type="button" data-src="group:${esc(g.id)}">${icon("groups", 14)} ${esc(g.name)} <span class="muted">${t("chat.srcGroup")}</span></button>`).join("")}
         ${data.projects.map((p) => `<button type="button" data-src="project:${esc(p.id)}">${icon("folder", 14)} ${esc(p.name)} <span class="muted">${t("chat.srcProject")}</span></button>`).join("")}
-        ${data.groups.length + data.projects.length ? "" : `<p class="muted">${t("chat.srcNone")}</p>`}</div></div>`,
+        ${data.roles.length + data.groups.length + data.projects.length ? "" : `<p class="muted">${t("chat.srcNone")}</p>`}</div></div>`,
     `<button type="button" data-c>${t("common.cancel")}</button><button type="button" class="primary" data-ok hidden>${t("chat.create")}</button>`);
   back.querySelector<HTMLInputElement>("#nq")!.focus();
   const ok = back.querySelector<HTMLButtonElement>("[data-ok]")!;
@@ -565,7 +567,8 @@ async function openNewDialog(done: (cid: string) => Promise<void>): Promise<void
   back.querySelectorAll<HTMLElement>("[data-src]").forEach((b) =>
     b.addEventListener("click", () => {
       const [type, id] = b.dataset.src!.split(":");
-      void go(() => api.createChat({ kind: "group", source_type: type as "group" | "project", source_id: id }));
+      const name = type === "role" ? t("role." + id) : undefined;
+      void go(() => api.createChat({ kind: "group", name, source_type: type as "group" | "project" | "role", source_id: id }));
     }),
   );
 }
@@ -578,7 +581,7 @@ async function openMembersDialog(conv: ChatConversation, left: () => Promise<voi
   const own = conv.is_owner && !conv.source_type;
   const have = new Set(members.map((m) => m.user_id));
   const { dlg: back, close } = chatDialog("chat-members-title", conv.name, `
-    ${conv.source_type ? `<p class="muted chat-dialog-hint">${t(conv.source_type === "group" ? "chat.boundGroup" : "chat.boundProject")}</p>` : ""}
+    ${conv.source_type ? `<p class="muted chat-dialog-hint">${t(conv.source_type === "group" ? "chat.boundGroup" : conv.source_type === "role" ? "chat.boundRole" : "chat.boundProject")}</p>` : ""}
     <ul class="chat-members">${members
       .map((m) => `<li><span class="chat-member-name">${icon("users", 14)} ${esc(m.label)}${m.is_owner ? ` <span class="muted">(${t("chat.owner")})</span>` : ""}</span>${own && !m.is_owner ? `<button type="button" class="icon-btn" data-rm="${esc(m.user_id)}" title="${t("common.delete")}" aria-label="${t("common.delete")}: ${esc(m.label)}">${icon("x", 14)}</button>` : ""}</li>`)
       .join("")}</ul>

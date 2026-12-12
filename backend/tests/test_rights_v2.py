@@ -265,3 +265,15 @@ def test_briefing_and_home(admin):
     home = player.get("/home").json()
     assert pid in [x["plan_id"] for x in home["recent"]] and pid in [x["plan_id"] for x in home["shared"]]
     assert home["stale"] == []
+
+
+def test_role_chats_and_mentions(admin):
+    plain, _ = _user(admin)
+    zeus, zid = _user(admin, "zeus_lead")  # Unterrolle zählt zur Grundrolle
+    assert "zeus" in plain.get("/chat/users").json()["roles"]
+    r = plain.post("/chat/conversations", json={"kind": "group", "name": "Zeus", "source_type": "role", "source_id": "zeus"})
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    assert zid in [m["user_id"] for m in zeus.get(f"/chat/conversations/{cid}/members").json()]
+    msg = plain.post(f"/chat/conversations/{cid}/messages", json={"text": "Hallo @zeus"}).json()
+    assert [(m["type"], m["id"]) for m in msg["mentions"]] == [("role", "zeus")]

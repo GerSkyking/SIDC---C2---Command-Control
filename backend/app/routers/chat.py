@@ -61,7 +61,7 @@ class ConvCreateIn(BaseModel):
     user_id: str | None = None                     # dm
     name: str = Field(default="", max_length=80)    # group
     member_ids: list[str] = Field(default_factory=list, max_length=_MAX_MEMBERS)
-    source_type: Literal["group", "project"] | None = None
+    source_type: Literal["group", "project", "role"] | None = None
     source_id: str | None = None
 
 
@@ -90,6 +90,8 @@ def _source_user_ids(db: Session, conv: Conversation) -> set[str] | None:
         ids = set(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == conv.source_id)))
     elif conv.source_type == "project":
         ids = mentions_svc.project_user_ids(db, conv.source_id)
+    elif conv.source_type == "role":
+        ids = mentions_svc.role_user_ids(db, conv.source_id) | {conv.created_by}  # wer die Rolle anschreibt, bleibt dabei
     else:
         return None
     return set(db.scalars(select(User.id).where(User.id.in_(ids), User.is_active.is_(True)))) if ids else set()
@@ -202,6 +204,7 @@ def chat_users(user: CurrentUser, db: DbDep, q: str = "") -> dict:
             projects.append({"id": p.id, "name": p.name})
     return {
         "users": [{"id": u.id, "label": u.label, "username": u.username} for u in users[:100]],
+        "roles": list(mentions_svc.ROLE_HANDLES),
         "groups": [{"id": g.id, "name": g.name} for g in sorted(groups, key=lambda g: g.name.lower())],
         "projects": sorted(projects, key=lambda p: p["name"].lower()),
     }
@@ -237,6 +240,10 @@ def create_conversation(body: ConvCreateIn, user: CurrentUser, db: DbDep) -> dic
         if g is None or not (user.is_admin or any(x.id == g.id for x in user.groups)):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Gruppe nicht verfügbar")
         src_name = g.name
+    elif body.source_type == "role":
+        if body.source_id not in mentions_svc.ROLE_HANDLES:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Rolle nicht verfügbar")
+        src_name = mentions_svc.ROLE_HANDLES[body.source_id][0].title()
     elif body.source_type == "project":
         p = db.get(Project, body.source_id) if body.source_id else None
         if p is None or project_role(db, user, p.id) is None:
@@ -393,22 +400,11 @@ def post_message(cid: str, body: MessageIn, user: CurrentUser, db: DbDep) -> dic
     conv.updated_at = now()
     mem.last_read_at = now()
     if ments:
-        rec = mentions_svc.mention_recipients(db, pid, ments, exclude=user.id) if pid else _chat_recipients(db, ments, user.id)
+        rec = mentions_svc.mention_recipients(db, pid, ments, exclude=user.id) if pid else mentions_svc.mention_recipients(db, None, ments, exclude=user.id)
         rec &= _member_ids(db, cid)
         notify.send(db, rec, "chat_mention", actor=user, title=conv.name or "", text=text, conversation_id=cid)
     db.commit()
     return _msg_out(m, _labels(db, [user.id]), user)
-
-
-def _chat_recipients(db: Session, ments: list[dict], exclude: str) -> set[str]:
-    ids: set[str] = set()
-    for x in ments:
-        if x["type"] == "user":
-            ids.add(x["id"])
-        elif x["type"] == "group":
-            ids.update(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == x["id"])))
-    ids.discard(exclude)
-    return ids
 
 
 def _own_message(db: Session, user: User, cid: str, mid: str) -> Message:

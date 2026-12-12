@@ -4,7 +4,7 @@ import { esc } from "./esc";
 import { t } from "./i18n";
 
 export interface MentionRef {
-  type: "user" | "group" | "project";
+  type: "user" | "role" | "group" | "project";
   id: string;
   token: string;
 }
@@ -30,7 +30,7 @@ export function attachMentions(ta: HTMLTextAreaElement, getCandidates: () => Men
   const paint = () => {
     pop.innerHTML = items
       .map((c, i) => {
-        const icon = c.type === "group" ? "👥" : c.type === "project" ? "📁" : "@";
+        const icon = c.type === "group" || c.type === "role" ? "👥" : c.type === "project" ? "📁" : "@";
         const lbl = c.type === "project" ? t("mention.project") : c.label;
         return `<button type="button" role="option" class="mention-i${i === sel ? " sel" : ""}" data-i="${i}">
           <span class="mention-ic">${icon}</span><span>${esc(lbl)}</span><span class="muted">@${esc(c.handle)}</span></button>`;
