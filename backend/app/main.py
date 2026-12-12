@@ -11,6 +11,7 @@ import contextlib
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
@@ -106,9 +107,15 @@ app.add_middleware(
 
 # Content-Security-Policy: mit MapLibre-GL kompatibel (Worker aus blob:, SVG-Icons
 # als data:). Kein externes Script/CSS — alles wird gebündelt ausgeliefert.
+def _logo_origin() -> str:
+    """Ein Verbandslogo (Briefing-PDF) von einer anderen Adresse muss die CSP erlauben."""
+    url = urlsplit(get_settings().unit_logo_url)
+    return f" {url.scheme}://{url.netloc}" if url.scheme in ("http", "https") and url.netloc else ""
+
+
 _CSP = (
     "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
-    "form-action 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; "
+    "form-action 'self'; img-src 'self' data: blob:" + _logo_origin() + "; worker-src 'self' blob:; "
     "child-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
     "connect-src 'self'; font-src 'self' data:"
 )

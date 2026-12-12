@@ -86,8 +86,8 @@ def share_out(db: Session, s: PublicShare) -> dict:
         "phase_ids": list(s.phase_ids or []), "all_phases": bool(s.all_phases), "can_write": bool(s.can_write),
         "until_archive": bool(s.until_archive), "state": state, "state_by": by, "created_by": s.created_by,
         "creator": _label(db, s.created_by),
-        "created_at": s.created_at.isoformat(),
-        "expires_at": s.expires_at.isoformat() if s.expires_at else None,
+        "created_at": scene.utc(s.created_at).isoformat(),
+        "expires_at": scene.utc(s.expires_at).isoformat() if s.expires_at else None,
     }
 
 
