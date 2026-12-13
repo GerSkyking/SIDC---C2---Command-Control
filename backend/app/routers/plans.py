@@ -229,7 +229,7 @@ def set_plan_project(
 
 def _set_release(db: Session, user: User, plan: Plan, wanted: list[str]) -> None:
     """Freigabe pro Rollenfamilie; wer neu dazukommt, wird benachrichtigt. Ändern darf man nur die
-    Familien, die man führt (Planer/Admin alle)."""
+    Familien, die man führt (Planer, Admin und Ersteller alle)."""
     new = [r for r in RELEASES if r in wanted]
     if (set(new) ^ released_of(plan)) - access_for(user, plan).release:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Freigeben darf man nur für die Rollen, die man führt")
@@ -630,8 +630,8 @@ def clone_plan(body: PlanCloneIn, request: Request, ctx: PlanCtx, user: CurrentU
     if access.manage:  # Vererbung mitnehmen
         for link, _phase, _source in scene.links_into(db, plan.id):
             db.add(InheritLink(plan_id=clone.id, source_phase_id=link.source_phase_id, created_by=user.id))
-    if body.copy_release and access.release:
-        _set_release(db, user, clone, [r for r in released_of(plan) if r in access.release])
+    if body.copy_release and access.owner:
+        _set_release(db, user, clone, list(released_of(plan)))
     db.commit()
     audit.record(db, "plan.clone", user_id=user.id, target_type="plan", target_id=clone.id,
                  request=request, source=plan.id, name=body.name)

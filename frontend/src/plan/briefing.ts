@@ -75,16 +75,45 @@ function render(ctx: PlanCtx, doc: BriefingDoc, data: PlanData): string {
   }).join("");
 }
 
+/** Kopf und Inhalt, wie sie gedruckt werden. */
+function pageHtml(ctx: PlanCtx, doc: BriefingDoc, data: PlanData, title: string): string {
+  const unit = doc.unit;
+  return `<header class="brief-head">
+      ${unit.logo_url ? `<img src="${esc(unit.logo_url)}" alt=""/>` : ""}
+      <div><h1>${esc(title)}</h1><p>${esc([unit.name, unit.url].filter(Boolean).join(" · "))}</p></div>
+    </header>${render(ctx, doc, data)}`;
+}
+
+/** Ansicht auf weißen Seiten, auch mit noch nicht gespeicherten Änderungen. Getrennt wird an den
+ * Seitenumbruch-Bausteinen; zu lange Seiten bricht erst der Drucker um. */
+function preview(ctx: PlanCtx, doc: BriefingDoc, data: PlanData, title: string, onPrint: () => void): void {
+  const dlg = document.createElement("dialog");
+  dlg.className = "plan-create brief-preview";
+  const paper = doc.kind === "zeus" ? "brief-paper land" : "brief-paper";
+  dlg.innerHTML = `<div class="plan-create-form">
+      <header class="plan-create-head"><div><h2>${t("brief.preview")}</h2><p class="muted">${t("brief.previewHint")}</p></div>
+        <button type="button" class="icon-btn" data-close aria-label="${t("common.close")}">${icon("x", 18)}</button></header>
+      <div class="plan-create-body brief-sheets">${pageHtml(ctx, doc, data, title)
+        .split('<div class="brief-break"></div>')
+        .map((sheet) => `<article class="${paper}">${sheet}</article>`).join("")}</div>
+      <footer class="plan-create-foot">
+        <button type="button" data-close>${t("common.close")}</button>
+        <button type="button" class="primary" data-print>${t("brief.print")}</button>
+      </footer>
+    </div>`;
+  dlg.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dlg.close()));
+  dlg.querySelector("[data-print]")!.addEventListener("click", () => { dlg.close(); onPrint(); });
+  dlg.addEventListener("close", () => dlg.remove());
+  (document.querySelector(".workspace-shell") ?? document.body).append(dlg);
+  dlg.showModal();
+}
+
 async function print(ctx: PlanCtx, doc: BriefingDoc, data: PlanData, title: string): Promise<void> {
   document.querySelector("#briefPrint")?.remove();
   const root = document.createElement("div");
   root.id = "briefPrint";
   root.className = doc.kind === "zeus" ? "brief-doc land" : "brief-doc";
-  const unit = doc.unit;
-  root.innerHTML = `<header class="brief-head">
-      ${unit.logo_url ? `<img src="${esc(unit.logo_url)}" alt=""/>` : ""}
-      <div><h1>${esc(title)}</h1><p>${esc([unit.name, unit.url].filter(Boolean).join(" · "))}</p></div>
-    </header>${render(ctx, doc, data)}`;
+  root.innerHTML = pageHtml(ctx, doc, data, title);
   document.body.append(root);
   await Promise.all([...root.querySelectorAll("img")].map((i) => i.decode().catch(() => undefined)));
   document.body.classList.add("brief-printing");
@@ -151,6 +180,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
       ${doc.can_write ? `<select data-add aria-label="${t("brief.add")}"><option value="">${t("brief.add")}</option>${TYPES.map((x) => `<option value="${x}">${t("brief.type." + x)}</option>`).join("")}</select>
         <button type="button" data-templates>${t("brief.tpl.title")}</button>` : ""}
       <button type="button" data-cancel>${t("common.cancel")}</button>
+      <button type="button" data-preview>${t("brief.preview")}</button>
       <button type="button" data-print>${t("brief.print")}</button>
       ${doc.can_write ? `<button type="button" class="primary" data-save>${t("common.save")}</button>` : ""}`;
   };
@@ -231,6 +261,9 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
             return true;
           },
         });
+      } else if (el.matches("[data-preview]")) {
+        preview(ctx, doc, data, `${t("brief.kind." + doc.kind)} – ${planName}`,
+          () => foot.querySelector<HTMLButtonElement>("[data-print]")!.click());
       } else if (el.matches("[data-print]")) {
         if (dirty) {
           await api.saveBriefing(ctx.planId, doc.kind, doc.blocks); // Gedrucktes soll auch gespeichert sein

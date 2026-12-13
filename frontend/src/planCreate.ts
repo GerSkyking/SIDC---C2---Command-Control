@@ -77,14 +77,6 @@ export function openPlanCreate(
       </footer>
     </form>`;
   host.append(dialog);
-  // Freigeben darf man nur für die Rollen, die man führt (Planer/Admin für alle)
-  void api.me().then((me) => {
-    const all = me.roles.includes("planner") || me.roles.includes("admin");
-    const lead: Record<Release, string> = { player: "hq", mb: "mb_lead", zeus: "zeus_lead" };
-    dialog.querySelectorAll<HTMLInputElement>('input[name="release"]').forEach((box) => {
-      box.disabled = !all && !me.roles.includes(lead[box.value as Release] as never);
-    });
-  });
 
   const form = dialog.querySelector("form")!;
   form.querySelector("[data-name-label]")!.append(hoverHint(t("plans.nameHint")));
@@ -140,7 +132,7 @@ export function openPlanCreate(
     }
     saving = true;
     showError();
-    form.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input:not([name="release"])')
+    form.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")
       .forEach((control) => { control.disabled = true; });
     next.textContent = t("plans.wizardSaving");
     try {
@@ -151,7 +143,7 @@ export function openPlanCreate(
     } catch (err) {
       showError(err instanceof ApiError ? err.message : t("common.error"));
       saving = false;
-      form.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input:not([name="release"])')
+      form.querySelectorAll<HTMLButtonElement | HTMLInputElement>("button, input")
         .forEach((control) => { control.disabled = false; });
       next.textContent = t("plans.create");
       next.focus();

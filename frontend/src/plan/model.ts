@@ -53,7 +53,8 @@ export function viewAccess(access: Access, view: View): Access {
     readOnly,
     owner: access.owner && !access.manage,
     can_link: access.can_link && lead,
-    release: lead ? access.release.filter((r) => r === rule.layer) : [],
+    // Ersteller geben ihren Plan in jeder Ansicht frei, Führungen nur ihre Rolle in ihrer Ansicht
+    release: access.owner && !access.manage ? access.release : lead ? access.release.filter((r) => r === rule.layer) : [],
   };
 }
 export const layerLabel = (l: Layer): string => t("layer." + l);

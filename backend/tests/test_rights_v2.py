@@ -493,8 +493,7 @@ def test_notes_need_a_lead_role(admin):
 
 
 def test_release_and_links_need_a_lead_role(admin):
-    """Freigeben und Links: nur Planer/Admin und Führungen, Führungen nur für ihre Rolle.
-    Selbst angelegte Pläne machen niemanden zum HQ."""
+    """Freigeben: Planer/Admin, Führungen nur für ihre Rolle, Ersteller für seinen Plan."""
     pid = _plan(admin)
     _release(admin, pid, "player", "mb", "zeus")
     for role, family in (("hq", "player"), ("mb_lead", "mb"), ("zeus_lead", "zeus")):
@@ -507,15 +506,14 @@ def test_release_and_links_need_a_lead_role(admin):
         assert lead.put(f"/plans/{pid}/release", json={"released": foreign}).status_code == 403
     for role in ((), ("mb",), ("zeus",)):
         member, uid = _user(admin, *role)
-        assert admin.patch(f"/api/admin/users/{uid}", json={"can_create_plans": True}).status_code == 200
-        own = member.post("/plans", json={"name": "Eigen", "map_id": _map(admin)})
-        assert own.status_code == 201, own.text
-        for plan_id in (pid, own.json()["id"]):
-            access = member.get(f"/plans/{plan_id}/snapshot").json()["access"]
-            assert "hq" not in access["roles"] and access["release"] == [] and access["can_link"] is False
-            assert "player" not in access["write"]
-            assert member.put(f"/plans/{plan_id}/release", json={"released": []}).status_code == 403
-            assert member.post(f"/plans/{plan_id}/shares", json={"all_phases": True}).status_code == 403
-        listed = next(p for p in member.get("/plans").json() if p["id"] == own.json()["id"])
+        access = member.get(f"/plans/{pid}/snapshot").json()["access"]
+        assert access["release"] == [] and access["can_link"] is False and "player" not in access["write"]
+        assert member.put(f"/plans/{pid}/release", json={"released": []}).status_code == 403
+        assert member.post(f"/plans/{pid}/shares", json={"all_phases": True}).status_code == 403
+        listed = next(p for p in member.get("/plans").json() if p["id"] == pid)
         assert listed["release"] == [] and listed["can_link"] is False
-    assert member.post("/plans", json={"name": "Offen", "map_id": _map(admin), "released": ["player"]}).status_code == 403
+    assert admin.patch(f"/api/admin/users/{uid}", json={"can_create_plans": True}).status_code == 200
+    own = member.post("/plans", json={"name": "Eigen", "map_id": _map(admin), "released": ["player"]})
+    assert own.status_code == 201, own.text
+    access = member.get(f"/plans/{own.json()['id']}/snapshot").json()["access"]
+    assert "hq" in access["roles"] and access["release"] == ["mb", "player", "zeus"] and access["can_link"] is True

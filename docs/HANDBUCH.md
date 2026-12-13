@@ -206,6 +206,8 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 - **Eigene Vorlagen** (*Vorlagen* im Briefing): den Aufbau unter einem Namen speichern, wahlweise mit den Texten. Die Liste
   zeigt Ersteller und Datum. Wer das Briefing schreiben darf, kann speichern und laden; überschreiben und löschen kann man
   eigene Vorlagen, Missionsplaner und Admin alle. Bilder gehören zum Plan und werden nicht mitgespeichert.
+- **Vorschau:** Der Knopf im OPORD-Fenster zeigt das Dokument auf weißen Seiten, auch mit noch nicht gespeicherten
+  Änderungen. Von dort geht es direkt zu *PDF / Drucken*.
 - **PDF-Briefing** (Export & Freigabe): je Phase eine Seite mit Kartenausschnitt, Phasen-Notizen und Bildern.
 - **Screenshot** (Kamera): nur Karteninhalt, Auflösung/Format wählbar, militärischer DTG unten links.
 - **Präsentationsmodus**: Vollbild ohne Bedienelemente für die Besprechung.
@@ -234,7 +236,7 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 | Phasen anlegen/ändern | HQ (Spieler), Missionsbau-Führung, Zeus-Führung; Missionsplaner und Admin überall |
 | Links erzeugen | HQ, Missionsbau-/Zeus-Führung, Missionsplaner, Admin – nie mehr, als man selbst darf |
 | Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin |
-| Freigeben (*Berechtigungen*) | Missionsplaner und Admin für alle Rollen; HQ nur für Spieler, die Führungen nur für Missionsbau bzw. Zeus |
+| Freigeben (*Berechtigungen*) | Missionsplaner, Admin und wer den Plan angelegt hat für alle Rollen; HQ nur für Spieler, die Führungen nur für Missionsbau bzw. Zeus |
 | Pläne erstellen | Rollen aus `CREATE_PLAN_ROLES` (Standard HQ, Missionsplaner, Admin) oder Häkchen am Konto |
 | Projekte | nur Missionsplaner und Admin sehen den Bereich |
 | ORBAT | siehe unten |
