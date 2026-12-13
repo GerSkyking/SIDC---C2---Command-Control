@@ -12,10 +12,10 @@ import { layerLabel } from "./model";
 
 export function initPhaseNotes(ctx: PlanCtx): void {
   const { root, planId, phases, phaseListeners, access, projectId, sig } = ctx;
-  const canEdit = !ctx.pub && ctx.access.phase_create.length > 0;
+  const canEdit = !ctx.pub && ctx.access.write.length > 0;
   const { pickPlanImage, wireNoteImageRefs, wireRefs, viewLayers, layerPhases, layerOfPhase } = ctx.model;
-  // Notizen ändern darf, wer die Phasen der Ebene verwaltet
-  const canEditPhase = (id: string): boolean => canEdit && access.phase_create.includes(layerOfPhase(id)!);
+  // Notizen ändern darf, wer in der Ebene der Phase schreibt
+  const canEditPhase = (id: string): boolean => canEdit && access.write.includes(layerOfPhase(id)!);
   // ── Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase ────
   const notesWin = document.createElement("div");
   notesWin.className = "notes-win ws-palette";

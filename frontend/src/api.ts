@@ -533,7 +533,7 @@ export interface ShareOpts {
   layers?: Release[];
   phase_ids?: string[];
   all_phases?: boolean;
-  can_write?: boolean;
+  write_layers?: Release[];
   until_archive?: boolean;
   expires_days?: number;
 }
@@ -547,6 +547,7 @@ export interface ShareLink {
   phase_ids: string[];
   all_phases: boolean;
   can_write: boolean;
+  write_layers: Release[];
   until_archive: boolean;
   state: LinkState;
   state_by: string;

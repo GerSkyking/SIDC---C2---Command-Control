@@ -228,11 +228,10 @@ def set_plan_project(
 # ─── Freigabe und Archiv ───────────────────────────────────────────────────
 
 def _set_release(db: Session, user: User, plan: Plan, wanted: list[str]) -> None:
-    """Freigabe pro Rollenfamilie; wer neu dazukommt, wird benachrichtigt. Ändern darf man nur die
-    Familien, die man führt (Planer, Admin und Ersteller alle)."""
+    """Freigabe pro Rollenfamilie (Planer, Admin, Ersteller); wer neu dazukommt, wird benachrichtigt."""
     new = [r for r in RELEASES if r in wanted]
     if (set(new) ^ released_of(plan)) - access_for(user, plan).release:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Freigeben darf man nur für die Rollen, die man führt")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Planer, Admin oder Ersteller geben frei")
     added = set(new) - released_of(plan)
     plan.released = new
     if not added:
@@ -249,7 +248,7 @@ def _set_release(db: Session, user: User, plan: Plan, wanted: list[str]) -> None
 @router.put("/{plan_id}/release", response_model=PlanOut)
 def set_release(body: PlanReleaseIn, request: Request, plan: ViewerPlan, user: CurrentUser, db: DbDep) -> Plan:
     if not access_for(user, plan).release:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Planer, Admin und Führungen geben frei")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Planer, Admin oder Ersteller geben frei")
     _set_release(db, user, plan, body.released)
     db.commit()
     audit.record(db, "plan.release", user_id=user.id, target_type="plan", target_id=plan.id,

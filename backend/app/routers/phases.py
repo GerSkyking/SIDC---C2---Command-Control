@@ -69,6 +69,16 @@ def _own_phase(db: Session, ctx: PlanContext, phase_id: str, *, deleted: bool = 
     return p
 
 
+def _note_phase(db: Session, ctx: PlanContext, phase_id: str) -> Phase:
+    """Phase dieses Plans, deren Notizen man schreiben darf: wer in der Ebene schreibt."""
+    p = db.get(Phase, phase_id)
+    if p is None or p.plan_id != ctx.plan.id or p.deleted_at is not None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Phase nicht gefunden")
+    if p.plane not in ctx.access.write:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "In dieser Ebene darfst du nicht schreiben")
+    return p
+
+
 def _require_manage(ctx: PlanContext) -> None:
     if not ctx.access.manage:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsplaner oder Admin")
@@ -143,7 +153,10 @@ def create_phase(body: PhaseBody, request: Request, ctx: PlanCtx, user: CurrentU
 
 @router.patch("/phases/{phase_id}")
 def patch_phase(phase_id: str, body: PhaseBody, ctx: PlanCtx, db: DbDep) -> dict:
-    p = _own_phase(db, ctx, phase_id)
+    # Nur Notizen: Schreibrecht genügt. Name, Zeit, Reihenfolge: wer die Phasen der Ebene verwaltet.
+    only_notes = body.notes is not None and all(
+        v is None for v in (body.name, body.ordering, body.start_at, body.end_at))
+    p = (_note_phase if only_notes else _own_phase)(db, ctx, phase_id)
     if body.name is not None and body.name.strip():
         p.name = body.name.strip()
     if body.ordering is not None:

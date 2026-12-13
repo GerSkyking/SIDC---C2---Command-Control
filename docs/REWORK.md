@@ -95,7 +95,9 @@ Stand nach der Prüfung Punkt für Punkt.
 | OPORD: eigene Vorlagen speichern/laden mit Ersteller, *Abbrechen* | umgesetzt | **abweichend** von §2 „Vorlagen verwalten: Missionsplaner, Admin“: speichern darf, wer das Briefing schreibt |
 | Archiv als eigener Reiter | umgesetzt | |
 | ORBAT-Freigaben an Rollen/Gruppen, *Lesen* und *Bewegen* | umgesetzt | ORBAT-Seite auch für Freigegebene sichtbar; Bewegen nur in beschreibbaren Ebenen |
-| Freigeben durch Führungen (nur für die eigene Rolle), dazu Planer, Admin und Ersteller | umgesetzt | |
+| Freigeben nur durch Planer, Admin und Ersteller | umgesetzt | |
+| Phasen-Notizen nach dem Schreibrecht der Ebene | umgesetzt | |
+| Öffentliche Links: Lesen/Schreiben je Ebene | umgesetzt | Migration 0059 |
 | Alte ORBAT-Freigaben mit Bewegen-Häkchen | wirken wieder | vor dem Update unter *Zugriff / Freigaben* prüfen |
 | ORBAT im Plan bearbeiten | umgesetzt | nur in der Planer-Ansicht; das Zahnrad am ORBAT-Marker öffnet das Einheiten-Fenster |
 | Ansicht *Spieler* für Planer/Admin nur lesen | umgesetzt | **abweichend** von §6 („Spieler plus HQ“): das gilt nur noch für HQ ohne Planerrecht |

@@ -72,8 +72,6 @@ PHASE_CREATE: dict[str, tuple[str, ...]] = {
 LINK_ROLES = {"hq", "mb_lead", "zeus_lead", "planner", "admin"}
 LINK_LAYERS = RELEASES
 
-# Wer eine Führung hat, darf den Plan für genau seine Rollenfamilie freigeben (Planer, Admin, Ersteller für alle)
-RELEASE_BY = {"hq": "player", "mb_lead": "mb", "zeus_lead": "zeus"}
 
 # Welche Freigabe braucht eine Rolle, damit der Plan für sie geöffnet ist
 RELEASE_FOR = {
@@ -238,11 +236,12 @@ def access_for(user: User | None, plan: Plan) -> Access:
         roles=frozenset(roles), read=frozenset(read), write=frozenset(write),
         phase_create=frozenset(create), manage=manage, owner=manage or creator,
         can_link=bool(roles & LINK_ROLES), views=views,
-        release=frozenset(RELEASES) if manage or creator else frozenset(RELEASE_BY[r] for r in roles if r in RELEASE_BY),
+        # Freigeben nicht für Führungen: sie könnten sich sonst selbst aussperren
+        release=frozenset(RELEASES) if manage or creator else frozenset(),
     )
 
 
-def link_access(creator: User | None, plan: Plan, layers: list[str], can_write: bool) -> Access:
+def link_access(creator: User | None, plan: Plan, layers: list[str], write_layers: list[str]) -> Access:
     """Rechte eines öffentlichen Links: nie mehr, als die Person, die ihn erstellt hat, JETZT darf."""
     own = access_for(creator, plan)
     if not own.can_link:
@@ -251,7 +250,7 @@ def link_access(creator: User | None, plan: Plan, layers: list[str], can_write: 
     read = wanted & own.read & released_of(plan)  # ohne Freigabe ruht der Link
     if not read:
         return NO_ACCESS
-    write = (read & own.write) if can_write else set()
+    write = read & own.write & set(write_layers or [])
     return Access(roles=frozenset(), read=frozenset(read | set(ALWAYS_READ)), write=frozenset(write))
 
 

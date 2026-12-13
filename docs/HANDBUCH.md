@@ -42,8 +42,8 @@ Inhalte der **Missionsplanung** sieht jeder, der den Plan öffnen darf, auch üb
 eigenen Plan, den du niemandem freigibst.
 
 Die **Ansicht** oben im Plan gibt dir die Rechte der gewählten Rolle. Die Ansicht *Spieler* ist für HQ die Arbeitsansicht
-(Spieler plus HQ); Missionsplaner und Admin sehen dort nur zu und schreiben in der Planer-Ansicht. Notizen schreiben nur
-HQ, die Führungen und Planer/Admin. ORBAT-Marker setzen und ändern nur Missionsplaner und Admin, und zwar in der
+(Spieler plus HQ); Missionsplaner und Admin sehen dort nur zu und schreiben in der Planer-Ansicht. Notizen schreibt, wer in der
+Ebene der Phase schreiben darf. ORBAT-Marker setzen und ändern nur Missionsplaner und Admin, und zwar in der
 Planer-Ansicht. Ein **Local-Admin** hat alle Rollen.
 
 ## A3. Begriffe
@@ -236,7 +236,9 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 | Phasen anlegen/ändern | HQ (Spieler), Missionsbau-Führung, Zeus-Führung; Missionsplaner und Admin überall |
 | Links erzeugen | HQ, Missionsbau-/Zeus-Führung, Missionsplaner, Admin – nie mehr, als man selbst darf |
 | Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin |
-| Freigeben (*Berechtigungen*) | Missionsplaner, Admin und wer den Plan angelegt hat für alle Rollen; HQ nur für Spieler, die Führungen nur für Missionsbau bzw. Zeus |
+| Freigeben (*Berechtigungen*) | Missionsplaner, Admin und wer den Plan angelegt hat (Führungen nicht, sie könnten sich sonst selbst aussperren) |
+| Phasen-Notizen schreiben | wer in der Ebene schreiben darf (HQ bei Spieler, Missionsbau, Zeus, Planer/Admin) |
+| Schreiben über einen Link | je Ebene wählbar, nur in Ebenen, in denen der Ersteller selbst schreibt |
 | Pläne erstellen | Rollen aus `CREATE_PLAN_ROLES` (Standard HQ, Missionsplaner, Admin) oder Häkchen am Konto |
 | Projekte | nur Missionsplaner und Admin sehen den Bereich |
 | ORBAT | siehe unten |

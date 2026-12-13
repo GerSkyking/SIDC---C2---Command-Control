@@ -53,8 +53,8 @@ export function viewAccess(access: Access, view: View): Access {
     readOnly,
     owner: access.owner && !access.manage,
     can_link: access.can_link && lead,
-    // Ersteller geben ihren Plan in jeder Ansicht frei, Führungen nur ihre Rolle in ihrer Ansicht
-    release: access.owner && !access.manage ? access.release : lead ? access.release.filter((r) => r === rule.layer) : [],
+    // Freigeben: Planer/Admin in der Planer-Ansicht, Ersteller in jeder
+    release: access.manage ? [] : access.release,
   };
 }
 export const layerLabel = (l: Layer): string => t("layer." + l);

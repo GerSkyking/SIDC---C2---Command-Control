@@ -510,6 +510,8 @@ class PublicShare(Base):
     phase_ids: Mapped[list] = mapped_column(JSON, default=list)
     all_phases: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # auch künftige
     can_write: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Ebenen, in denen der Link schreibt; None = Link von früher (dann alle Ebenen, wenn can_write)
+    write_layers: Mapped[list | None] = mapped_column(JSON)
     until_archive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

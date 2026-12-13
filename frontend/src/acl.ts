@@ -131,7 +131,7 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
   dialog.showModal();
 }
 
-/** Für welche Rollen der Plan geöffnet ist (Führungen nur für ihre Rolle) – und Archivieren (Planer/Admin). */
+/** Für welche Rollen der Plan geöffnet ist (Planer, Admin, Ersteller) – und Archivieren (Planer/Admin). */
 export function openRelease(planId: string, planName: string, released: Release[], access: { manage: boolean; release: Release[] }, onClose?: () => void): void {
   const { dialog, form, close } = formDialog({
     title: t("release.title"),
@@ -270,8 +270,7 @@ export async function openLinks(
               <div class="acl-share-summary">
                 <strong>${esc(s.label || t("acl.linkUnnamed"))}</strong>
                 <div class="acl-share-badges">
-                  <span class="badge">${esc(s.layers.map((l) => t("layer." + l)).join(", "))}</span>
-                  <span class="badge">${t(s.can_write ? "link.write" : "link.read")}</span>
+                                    ${s.layers.map((l) => `<span class="badge">${esc(t("layer." + l))}: ${t(s.write_layers.includes(l) ? "link.write" : "link.read")}</span>`).join("")}
                   <span class="badge">${esc(scope)}</span>
                   <span class="badge">${esc(expiry)}</span>
                   ${s.state === "active" ? "" : `<span class="badge">${esc(linkStateText(s))}</span>`}
@@ -318,17 +317,17 @@ export async function openLinks(
         <label>${t("acl.linkDays")}<input type="number" min="0" step="1" data-f="days" value="${s ? "" : "7"}" placeholder="${esc(s ? t("acl.keepExpiry") : "0")}"></label>
       </div>
       <fieldset class="plan-create-options"><legend>${t("link.layers")}</legend>
-        <div class="plan-create-list">${layers.map((l) => check("layer", l, t("layer." + l), chosenLayers.includes(l))).join("")}</div>
+        <div class="plan-create-list">${layers.map((l) => `<div class="acl-share-layer">
+          ${check("layer", l, `${t("layer." + l)}: ${t("link.read")}`, chosenLayers.includes(l))}
+          <label class="plan-create-choice" title="${esc(access.write.includes(l) ? "" : t("link.noWrite"))}"><input type="checkbox" name="write" value="${l}"
+            ${s?.write_layers.includes(l) ? "checked" : ""} ${access.write.includes(l) ? "" : "disabled"}><span>${t("link.writeBox")}</span></label>
+        </div>`).join("")}</div>
       </fieldset>
       <fieldset class="plan-create-options"><legend>${t("acl.scope")}</legend>
         <div class="plan-create-list">${check("all", "1", t("link.allPhases"), !!s?.all_phases, t("link.allPhasesHint"))}</div>
         <div class="plan-create-list acl-share-scope-details" data-phases></div>
       </fieldset>
-      <fieldset class="plan-create-options"><legend>${t("rb.permissions")}</legend>
-        <div class="plan-create-list acl-share-permissions">
-          ${creationChoice("mode", "read", t("link.read"), !s?.can_write)}
-          ${creationChoice("mode", "write", t("link.write"), !!s?.can_write, layers.some((l) => access.write.includes(l)) ? "" : "disabled")}
-        </div>
+      <fieldset class="plan-create-options"><legend>${t("link.validity")}</legend>
         <div class="plan-create-list">${check("until", "1", t("link.untilArchive"), !!s?.until_archive)}</div>
       </fieldset>`;
     const checked = (name: string) => [...editor.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((i) => i.value);
@@ -349,6 +348,11 @@ export async function openLinks(
         if (input.checked) picked.add(input.value);
         else picked.delete(input.value);
       } else if (input.name === "layer" || input.name === "all") drawPhases();
+      // Schreiben setzt Lesen voraus
+      if (input.name === "write" && input.checked) {
+        const read = editor.querySelector<HTMLInputElement>(`input[name="layer"][value="${input.value}"]`)!;
+        if (!read.checked) { read.checked = true; drawPhases(); }
+      }
       // „bis zum Archivieren“ heißt: kein Ablaufdatum
       else if (input.name === "until") field("days").value = input.checked ? "0" : s ? "" : "7";
     };
@@ -368,7 +372,7 @@ export async function openLinks(
         layers: chosen,
         all_phases: all,
         phase_ids: all ? [] : phaseIds,
-        can_write: checked("mode")[0] === "write",
+        write_layers: (checked("write") as Release[]).filter((l) => chosen.includes(l)),
         until_archive: checked("until").length > 0,
         expires_days: days || !s ? Number(days) : undefined,
       };

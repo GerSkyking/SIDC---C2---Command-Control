@@ -28,7 +28,8 @@ class ShareIn(BaseModel):
     layers: list[str] | None = None
     phase_ids: list[str] | None = Field(default=None, max_length=256)
     all_phases: bool | None = None
-    can_write: bool | None = None
+    can_write: bool | None = None  # ohne write_layers: in allen gewählten Ebenen, in denen man selbst schreibt
+    write_layers: list[str] | None = None
     until_archive: bool | None = None
     expires_days: int | None = Field(default=None, ge=0, le=3650)  # 0 = kein Ablauf
 
@@ -42,6 +43,12 @@ class SharePhaseIn(BaseModel):
 def _label(db: Session, uid: str | None) -> str:
     u = db.get(User, uid) if uid else None
     return u.label if u else ""
+
+
+def write_layers_of(share: PublicShare) -> list[str]:
+    if share.write_layers is not None:
+        return list(share.write_layers)
+    return list(share.layers or []) if share.can_write else []
 
 
 def share_phases(db: Session, share: PublicShare, access: Access) -> set[str]:
@@ -71,7 +78,7 @@ def share_state(db: Session, share: PublicShare) -> tuple[str, str, Access]:
     creator = db.get(User, share.created_by) if share.created_by else None
     if not set(share.layers or []) & released_of(plan):
         return "unreleased", "", none
-    access = link_access(creator, plan, list(share.layers or []), share.can_write)
+    access = link_access(creator, plan, list(share.layers or []), write_layers_of(share))
     if not access:
         return "no_access", "", none
     if not share.all_phases and not share_phases(db, share, access) & set(share.phase_ids or []):
@@ -83,7 +90,7 @@ def share_out(db: Session, s: PublicShare) -> dict:
     state, by, _ = share_state(db, s)
     return {
         "token": s.token, "plan_id": s.plan_id, "label": s.label, "layers": list(s.layers or []),
-        "phase_ids": list(s.phase_ids or []), "all_phases": bool(s.all_phases), "can_write": bool(s.can_write),
+        "phase_ids": list(s.phase_ids or []), "all_phases": bool(s.all_phases), "can_write": bool(s.can_write), "write_layers": write_layers_of(s),
         "until_archive": bool(s.until_archive), "state": state, "state_by": by, "created_by": s.created_by,
         "creator": _label(db, s.created_by),
         "created_at": scene.utc(s.created_at).isoformat(),
@@ -118,8 +125,18 @@ def _apply(db: Session, ctx: PlanContext, s: PublicShare, body: ShareIn) -> None
         s.phase_ids = [x for x in body.phase_ids if x in ok]
     if body.all_phases is not None:
         s.all_phases = body.all_phases
-    if body.can_write is not None:
-        s.can_write = body.can_write
+    # Schreiben je Ebene: nie in einer Ebene, in der man selbst nicht schreiben darf
+    if body.write_layers is not None:
+        if not set(body.write_layers) <= set(s.layers or []) & ctx.access.write:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Schreiben nur in Ebenen, in denen du selbst schreiben darfst")
+        s.write_layers = [x for x in LINK_LAYERS if x in body.write_layers]
+    elif body.can_write is not None:
+        s.write_layers = [x for x in (s.layers or []) if x in ctx.access.write] if body.can_write else []
+        if body.can_write and not s.write_layers:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "In diesen Ebenen darfst du selbst nicht schreiben")
+    elif body.layers is not None and s.write_layers is not None:
+        s.write_layers = [x for x in s.write_layers if x in s.layers]
+    s.can_write = bool(write_layers_of(s)) if s.write_layers is not None else bool(s.can_write)
     if body.until_archive is not None:
         s.until_archive = body.until_archive
     if body.expires_days is not None:
@@ -128,8 +145,6 @@ def _apply(db: Session, ctx: PlanContext, s: PublicShare, body: ShareIn) -> None
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Ebene gewählt")
     if not s.all_phases and not s.phase_ids:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine Phase gewählt")
-    if s.can_write and not set(s.layers) & ctx.access.write:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "In diesen Ebenen darfst du selbst nicht schreiben")
 
 
 @router.get("")
@@ -158,7 +173,7 @@ def create_share(body: ShareIn, request: Request, ctx: PlanCtx, user: CurrentUse
     db.add(s)
     db.commit()
     audit.record(db, "plan.share.create", user_id=user.id, target_type="plan", target_id=ctx.plan.id,
-                 request=request, link=s.token[:8], layers=s.layers, write=s.can_write)
+                 request=request, link=s.token[:8], layers=s.layers, write=write_layers_of(s))
     return share_out(db, s)
 
 

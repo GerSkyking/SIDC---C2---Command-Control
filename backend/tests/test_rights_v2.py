@@ -475,45 +475,49 @@ def test_orbat_seven_affiliations(admin):
     assert admin.post("/api/orbats", json={"name": "x", "affiliation": "other"}).json()["affiliation"] == "friend"
 
 
-def test_notes_need_a_lead_role(admin):
-    """Notizen schreiben nur HQ und Führungen (und Planer), nicht Spieler oder einfache Missionsbauer."""
-    pid = _plan(admin, name="Notizen")
-    _release(admin, pid, "player", "mb")
-    player, _ = _user(admin)
-    mb, _ = _user(admin, "mb")
-    lead, _ = _user(admin, "mb_lead")
-    hq, _ = _user(admin, "hq")
-    mb_phase = _phase(admin, pid, "mb")["id"]
-    player_phase = _phase(admin, pid, "player")["id"]
-    patch = lambda who, ph: who.patch(f"/plans/{pid}/phases/{ph}", json={"notes": "x"}).status_code
-    assert patch(player, player_phase) == 403
-    assert patch(mb, mb_phase) == 403
-    assert patch(lead, mb_phase) == 200
-    assert patch(hq, player_phase) == 200
-
-
-def test_release_and_links_need_a_lead_role(admin):
-    """Freigeben: Planer/Admin, Führungen nur für ihre Rolle, Ersteller für seinen Plan."""
+def test_release_only_planner_admin_creator(admin):
+    """Freigeben: Planer/Admin und Ersteller; Führungen nicht (sie könnten sich aussperren)."""
     pid = _plan(admin)
     _release(admin, pid, "player", "mb", "zeus")
-    for role, family in (("hq", "player"), ("mb_lead", "mb"), ("zeus_lead", "zeus")):
-        lead, _ = _user(admin, role)
-        assert lead.get(f"/plans/{pid}/snapshot").json()["access"]["release"] == [family]
-        others = [r for r in ("player", "mb", "zeus") if r != family]
-        assert lead.put(f"/plans/{pid}/release", json={"released": others}).status_code == 200  # eigene zurücknehmen
-        _release(admin, pid, "player", "mb", "zeus")
-        foreign = [r for r in ("player", "mb", "zeus") if r != others[0]]
-        assert lead.put(f"/plans/{pid}/release", json={"released": foreign}).status_code == 403
-    for role in ((), ("mb",), ("zeus",)):
+    for role in ((), ("hq",), ("mb",), ("mb_lead",), ("zeus",), ("zeus_lead",)):
         member, uid = _user(admin, *role)
-        access = member.get(f"/plans/{pid}/snapshot").json()["access"]
-        assert access["release"] == [] and access["can_link"] is False and "player" not in access["write"]
+        assert member.get(f"/plans/{pid}/snapshot").json()["access"]["release"] == []
         assert member.put(f"/plans/{pid}/release", json={"released": []}).status_code == 403
-        assert member.post(f"/plans/{pid}/shares", json={"all_phases": True}).status_code == 403
         listed = next(p for p in member.get("/plans").json() if p["id"] == pid)
-        assert listed["release"] == [] and listed["can_link"] is False
+        assert listed["release"] == [] and listed["can_link"] is bool(role and role[0] in ("hq", "mb_lead", "zeus_lead"))
     assert admin.patch(f"/api/admin/users/{uid}", json={"can_create_plans": True}).status_code == 200
     own = member.post("/plans", json={"name": "Eigen", "map_id": _map(admin), "released": ["player"]})
     assert own.status_code == 201, own.text
     access = member.get(f"/plans/{own.json()['id']}/snapshot").json()["access"]
     assert "hq" in access["roles"] and access["release"] == ["mb", "player", "zeus"] and access["can_link"] is True
+
+
+def test_phase_notes_follow_write_right(admin):
+    pid = _plan(admin)
+    _release(admin, pid, "player", "mb", "zeus")
+    mine = {"hq": "player", "mb": "mb", "mb_lead": "mb", "zeus": "zeus", "zeus_lead": "zeus"}
+    for role in ("", "hq", "mb", "mb_lead", "zeus", "zeus_lead"):
+        c, _ = _user(admin, *([role] if role else []))
+        for layer in ("player", "mb", "zeus"):
+            ph = _phase(admin, pid, layer)["id"]
+            want = 200 if mine.get(role) == layer else 403
+            assert c.patch(f"/plans/{pid}/phases/{ph}", json={"notes": "x"}).status_code == want, (role, layer)
+    zeus, _ = _user(admin, "zeus")  # Name und Zeit bleiben Sache der Führung
+    ph = _phase(admin, pid, "zeus")["id"]
+    assert zeus.patch(f"/plans/{pid}/phases/{ph}", json={"notes": "y", "name": "Neu"}).status_code == 403
+
+
+def test_link_write_per_layer(admin):
+    pid = _plan(admin)
+    _release(admin, pid, "player", "mb")
+    lead, _ = _user(admin, "mb_lead")
+    body = {"layers": ["player", "mb"], "all_phases": True}
+    assert lead.post(f"/plans/{pid}/shares", json={**body, "write_layers": ["player"]}).status_code == 400
+    r = lead.post(f"/plans/{pid}/shares", json={**body, "write_layers": ["mb"]})
+    assert r.status_code == 201, r.text
+    tok = r.json()["token"]
+    assert r.json()["write_layers"] == ["mb"] and r.json()["can_write"] is True
+    access = TestClient(app).get(f"/public/plans/{tok}").json()["access"]
+    assert "mb" in access["write"] and "player" not in access["write"] and "player" in access["read"]
+    changed = lead.patch(f"/plans/{pid}/shares/{tok}", json={"layers": ["player"]}).json()
+    assert changed["write_layers"] == [] and changed["can_write"] is False

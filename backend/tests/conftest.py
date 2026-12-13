@@ -44,7 +44,7 @@ def _roles(body: dict) -> dict:
 def _compat_share(self, plan_url: str, body: dict) -> dict:
     """Links der älteren Tests (can_edit / include_builder, ohne Phasenwahl) in die neue Form bringen
     und den Plan dafür freigeben."""
-    new = {k: v for k, v in body.items() if k in ("label", "phase_ids", "expires_days", "layers", "all_phases", "can_write")}
+    new = {k: v for k, v in body.items() if k in ("label", "phase_ids", "expires_days", "layers", "all_phases", "can_write", "write_layers")}
     new.setdefault("layers", ["player", "mb"] if body.get("include_builder") else ["player"])
     new.setdefault("can_write", bool(body.get("can_edit")))
     if not new.get("phase_ids"):
