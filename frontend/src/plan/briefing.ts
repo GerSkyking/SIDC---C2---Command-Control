@@ -128,7 +128,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
   const planName = document.querySelector(".pt-name")?.textContent?.trim() || "Briefing";
   const allowed = await api.briefings(ctx.planId);
   // Ansicht „Spieler“ zeigt, was ein Spieler sieht: nur die Spieler-OPORD
-  const kinds = ctx.access.readOnly ? allowed.filter((k) => k.kind === "opord") : allowed;
+  const kinds = ctx.view === "player" && !ctx.pub ? allowed.filter((k) => k.kind === "opord") : allowed;
   if (!kinds.length) return void toast(t("brief.none"), { kind: "info" });
   const data: PlanData = {
     images: await api.planImages(ctx.planId).catch(() => []),
@@ -187,7 +187,8 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
 
   const load = async (kind: BriefingKind) => {
     doc = await api.briefing(ctx.planId, kind, getLang());
-    if (ctx.access.readOnly) doc.can_write = false;
+    // Außerhalb der Planer-Ansicht nur, wenn man die Ebene des Befehls hier auch beschreiben darf
+    if (ctx.view !== "planning" && !ctx.access.write.includes(LAYER_OF[doc.kind])) doc.can_write = false;
     doc.blocks = doc.blocks.map(full);
     dirty = false;
     tabs.innerHTML = kinds.map((k) => `<button type="button" class="proj-tab${k.kind === kind ? " active" : ""}" data-kind="${k.kind}">${t("brief.kind." + k.kind)}</button>`).join("");

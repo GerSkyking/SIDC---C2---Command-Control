@@ -332,7 +332,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
           <div class="pt-identity">
             ${logoSvg(22)}
             <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
-            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(canEdit ? "plan.publicEdit" : "plan.public") : esc(badgeRoles(access.readOnly ? [] : access.roles))}</span>
+            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(canEdit ? "plan.publicEdit" : "plan.public") : esc(badgeRoles(access.roles))}</span>
             ${snap.map_missing ? `<span class="badge" title="${t("plan.mapMissingHint")}">${t("plan.mapMissing")}</span>` : ""}
             ${snap.plan.archived_at ? `<span class="badge">${t("archive.badge")}</span>` : ""}
           </div>

@@ -58,7 +58,6 @@ export interface Access {
   /** ORBAT ändern und platzieren: nur in der Planer-Ansicht (nur im Browser gesetzt) */
   orbat?: boolean;
   /** Ansicht „Spieler“ bei Planer/Admin: alles nur lesen (nur im Browser gesetzt) */
-  readOnly?: boolean;
 }
 export interface Me {
   id: string;

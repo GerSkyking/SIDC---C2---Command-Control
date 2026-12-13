@@ -29,8 +29,9 @@ export const VIEW_LAYERS: Record<View, Layer[]> = {
 };
 /** Deckkraft anderer Phasen derselben Ebene, die sich mit der gewählten überschneiden. */
 export const OVERLAP_OPACITY = 0.9;
-/** Rechte je Ansicht: man hat nur die Rechte der gewählten Rolle. „Spieler“ heißt für HQ: Spieler plus HQ,
- * für Missionsplaner/Admin: nur lesen (schreiben können sie in der Planer-Ansicht).
+/** Rechte je Ansicht: man hat nur die Rechte der gewählten Rolle. „Spieler“ heißt für HQ: Spieler plus HQ.
+ * Missionsplaner/Admin sind in jeder Ansicht die Führung dieser Rolle (schreiben, Phasen, Links);
+ * alle anderen haben in einer fremden Ansicht nur, was sie dort wirklich dürfen.
  * ``lead`` ist die Rolle, mit der man in dieser Ansicht Phasen und Links anlegen darf. */
 const VIEW_RIGHTS: Record<Exclude<View, "planning">, { layer: Layer; writeNeeds?: Role; lead: Role }> = {
   player: { layer: "player", writeNeeds: "hq", lead: "hq" },
@@ -41,16 +42,14 @@ const VIEW_RIGHTS: Record<Exclude<View, "planning">, { layer: Layer; writeNeeds?
 export function viewAccess(access: Access, view: View): Access {
   if (view === "planning" || !access.views.length) return { ...access, orbat: access.manage };
   const rule = VIEW_RIGHTS[view];
-  const readOnly = view === "player" && access.manage;
-  const may = !readOnly && (!rule.writeNeeds || access.roles.includes(rule.writeNeeds));
-  const lead = !readOnly && access.roles.includes(rule.lead);
+  const may = access.manage || !rule.writeNeeds || access.roles.includes(rule.writeNeeds);
+  const lead = access.manage || access.roles.includes(rule.lead);
   return {
     ...access,
     write: may ? access.write.filter((l) => l === rule.layer) : [],
     phase_create: lead ? access.phase_create.filter((l) => l === rule.layer) : [],
     manage: false,
     orbat: false,
-    readOnly,
     owner: access.owner && !access.manage,
     can_link: access.can_link && lead,
     // Freigeben: Planer/Admin in der Planer-Ansicht, Ersteller in jeder

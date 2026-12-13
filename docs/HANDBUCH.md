@@ -42,7 +42,9 @@ Inhalte der **Missionsplanung** sieht jeder, der den Plan öffnen darf, auch üb
 eigenen Plan, den du niemandem freigibst.
 
 Die **Ansicht** oben im Plan gibt dir die Rechte der gewählten Rolle. Die Ansicht *Spieler* ist für HQ die Arbeitsansicht
-(Spieler plus HQ); Missionsplaner und Admin sehen dort nur zu und schreiben in der Planer-Ansicht. Notizen schreibt, wer in der
+(Spieler plus HQ). Missionsplaner und Admin sind in jeder Ansicht die Führung dieser Rolle und können dort schreiben,
+Phasen anlegen und Links erstellen. Alle anderen haben in einer fremden Ansicht nur, was sie dort dürfen: Missionsbau
+und Zeus lesen in der Ansicht *Spieler* nur. Der Wechsel baut die Ansicht neu auf, der Kartenausschnitt bleibt. Notizen schreibt, wer in der
 Ebene der Phase schreiben darf. ORBAT-Marker setzen und ändern nur Missionsplaner und Admin, und zwar in der
 Planer-Ansicht. Ein **Local-Admin** hat alle Rollen.
 
