@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import APIRouter
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..deps import CurrentUser, DbDep
 from ..models import Plan, PlanFolder, Project, PublicShare, RecentOpen, now
@@ -59,7 +59,8 @@ def home(user: CurrentUser, db: DbDep) -> dict:
     stale = []
     if is_manager(user):
         cut = now() - timedelta(days=STALE_DAYS)
-        seen = {o.plan_id: scene.utc(o.at) for o in opens if not o.share_token}
+        seen = {pid: scene.utc(at) for pid, at in db.execute(
+            select(RecentOpen.plan_id, func.max(RecentOpen.at)).group_by(RecentOpen.plan_id))}
         stale = [
             item(p, at=seen[p.id].isoformat() if p.id in seen else None)
             for p in visible.values()

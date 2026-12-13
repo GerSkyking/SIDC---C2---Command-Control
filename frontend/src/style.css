@@ -1514,6 +1514,10 @@ li.md-task input { margin-right: 0.45rem; vertical-align: middle; }
 .form-dialog .app-dialog-body .field > label { font-weight: 600; font-size: .9rem; }
 .form-dialog .app-dialog-body .chk { display: flex; align-items: center; gap: .6rem; font-weight: 400; }
 .form-dialog .plan-create-options { margin: 0; padding: 0; border: 0; min-width: 0; }
+/* Vererben: lange Zeilen umbrechen statt seitlich zu scrollen */
+.inherit-dlg { width: min(44rem, 94vw); max-width: 94vw; }
+.inherit-dlg .app-dialog-body { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+.inherit-dlg .chk span { min-width: 0; white-space: normal; }
 .wb-pick .plan-create-list { max-height: min(22rem, 50vh); overflow: auto; }
 .brg-dlg { width: min(32rem, calc(100% - 2rem)); }
 .brg-head { display: flex; align-items: center; gap: .35rem; }

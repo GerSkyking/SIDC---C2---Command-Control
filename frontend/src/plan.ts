@@ -133,7 +133,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   } catch {
     /* Speicher gesperrt */
   }
-  const access: Access = viewAccess(serverAccess, view);
+  // Ein öffentlicher Link hat keine Ansichten: dort gilt, was Link und eigene Rollen zusammen erlauben
+  const access: Access = pub ? serverAccess : viewAccess(serverAccess, view);
   const planId: string = pub ? (snap.plan.id as string) : planIdArg;
   const mapId: string = snap.plan.map_id;
   const cal: Calibration | null = snap.map_meta?.calibration ?? null;
@@ -228,6 +229,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     serverAccess,
     canEdit,
     inheritedPhases: new Map(),
+    inheritedSources: snap.inherited_sources ?? [],
+    originTarget: localStorage.getItem("sidc_origin_" + planId) ?? "",
     caps,
     lineColors,
     lineWidths,
@@ -587,6 +590,10 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
       initToolbar(ctx);
       initContextMenu(ctx);
     }
+    // Notizen, Bilder und Bereiche gehören zum Planinhalt: auch wer nur liest, muss sie sehen
+    initAreas(ctx);
+    initAnnots(ctx);
+    initImages(ctx);
     wirePanelView(root); // Ansicht → Bedienelemente (ohne Werkzeugleiste/Layer)
     return;
   }

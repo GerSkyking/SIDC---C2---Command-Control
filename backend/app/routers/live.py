@@ -184,6 +184,13 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
             raise Denied("Nicht im Link enthalten")
         before = (obj.phase_id, *old_extras)
         new_phase = obj.phase_id
+        if obj.plan_id != plan_id:
+            # Geerbtes bearbeiten: die Dialoge schicken als Vorgabe eine Phase des geöffneten Plans
+            # mit. Das ist kein Verschieben, das Objekt bleibt in seiner Ursprungsphase.
+            for key in ("phase_id", "extra_phase_ids"):
+                ids = [data[key]] if key == "phase_id" and data.get(key) else _clean_ids(data.get(key))
+                if key in data and any(getattr(db.get(Phase, x), "plan_id", None) == plan_id for x in ids):
+                    data.pop(key)
         if "phase_id" in data:
             if data["phase_id"]:
                 target = _resolve_phase(db, plan_id, data["phase_id"], access)

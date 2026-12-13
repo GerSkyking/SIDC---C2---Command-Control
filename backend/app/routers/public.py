@@ -25,7 +25,7 @@ from ..models import Layer, Map, Plan, PlanImage, PublicShare, User
 from ..ratelimit import hit_limit
 from ..rights import Access, access_for, merge, released_of
 from ..security import SESSION_COOKIE, origin_allowed, read_session
-from ..services import scene
+from ..services import placed, scene
 from ..services.maps_import import map_dir
 from ..services.realtime import hub
 from .live import _arrow, _create_image, _handle, _num
@@ -190,6 +190,21 @@ def public_image_raw(token: str, image_id: str, request: Request, db: DbDep) -> 
     if i is None or not scene.visible_image(db, v.plan, i, v.access.read, only_phases=v.phases):
         raise HTTPException(404)
     return Response(i.data, media_type=i.content_type, headers={"Cache-Control": "private, max-age=300"})
+
+
+@router.get("/{token}/content")
+def public_placed(token: str, request: Request, db: DbDep) -> list[dict]:
+    v = _visit(db, token, request.cookies)
+    return placed.listing(db, v.plan, v.access.read, only_phases=v.phases)
+
+
+@router.get("/{token}/content/{typ}/{tid}")
+def public_placed_item(token: str, typ: str, tid: str, request: Request, db: DbDep) -> dict:
+    v = _visit(db, token, request.cookies)
+    out = placed.item(db, v.plan, typ, tid, v.access.read, only_phases=v.phases)
+    if out is None:
+        raise HTTPException(404)
+    return out
 
 
 @router.get("/{token}/style.json")

@@ -100,7 +100,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
   if (!kinds.length) return void toast(t("brief.none"), { kind: "info" });
   const data: PlanData = {
     images: await api.planImages(ctx.planId).catch(() => []),
-    orbats: await api.planOrbats(ctx.planId).catch(() => []),
+    orbats: await api.planOrbats(ctx.planId, ctx.view === "player").catch(() => []),
   };
 
   const dialog = document.createElement("dialog");

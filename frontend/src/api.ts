@@ -8,6 +8,16 @@ export class ApiError extends Error {
   }
 }
 
+export interface PlacedRef {
+  type: string;
+  id: string;
+  label: string;
+}
+export interface PlacedItem extends PlacedRef {
+  text: string;
+  image: string;
+}
+
 export async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -753,7 +763,9 @@ export const api = {
   orbatAcl: (id: string) =>
     req<{ entries: any[]; candidates: AclCandidate[] }>("GET", `/api/orbats/${id}/acl`),
   putOrbatAcl: (id: string, entries: any[]) => req<any>("PUT", `/api/orbats/${id}/acl`, entries),
-  planOrbats: (planId: string) => req<Orbat[]>("GET", `/plans/${planId}/orbats`),
+  // player: die Ansicht „Spieler“ zeigt nur die freigegebene Stärke
+  planOrbats: (planId: string, player = false) =>
+    req<Orbat[]>("GET", `/plans/${planId}/orbats${player ? "?view=player" : ""}`),
   addPlanOrbat: (planId: string, orbat_id: string) =>
     req<void>("POST", `/plans/${planId}/orbats`, { orbat_id }),
   removePlanOrbat: (planId: string, orbatId: string) =>
@@ -859,6 +871,11 @@ export const api = {
     req<ShareLink>("POST", `/plans/${planId}/shares/${token}/phases`, { phase_id }),
   revokeShare: (planId: string, token: string) => req<{ ok: boolean }>("DELETE", `/plans/${planId}/shares/${token}`),
   publicSnapshot: (token: string) => req<any>("GET", `/public/plans/${token}`),
+  // Platzierte Projektinhalte, mit token über einen öffentlichen Link
+  placedList: (planId: string, token?: string) =>
+    req<PlacedRef[]>("GET", token ? `/public/plans/${token}/content` : `/plans/${planId}/content`),
+  placedItem: (planId: string, type: string, id: string, token?: string) =>
+    req<PlacedItem>("GET", `${token ? `/public/plans/${token}` : `/plans/${planId}`}/content/${type}/${encodeURIComponent(id)}`),
   clonePlan: (planId: string, name: string, copy_release: boolean, folder_id: string | null = null) =>
     req<PlanItem>("POST", `/plans/${planId}/clone`, { name, copy_release, folder_id }),
   movePlan: (planId: string, folder_id: string | null) =>

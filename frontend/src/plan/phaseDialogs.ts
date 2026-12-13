@@ -74,6 +74,7 @@ export async function openInherit(ctx: PlanCtx): Promise<void> {
     title: t("inherit.title"),
     okLabel: t("inherit.add"),
     okIcon: "plus",
+    cls: "inherit-dlg",
     body: `<p class="muted">${t("inherit.hint")}</p>
       <h3>${t("inherit.pick")}</h3><div data-phases></div>
       <h3>${t("inherit.targets")}</h3><div data-targets></div>

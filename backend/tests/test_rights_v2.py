@@ -327,3 +327,66 @@ def test_inherit_outgoing(admin):
     heirs = [h["plan_id"] for p in admin.get(f"/plans/{source}/inherit/outgoing").json()["phases"] for h in p["heirs"]]
     assert heirs == [target, target]
 
+
+
+def test_placed_project_content(admin, client):
+    """Zeus liest platzierte Projektinhalte über den Plan, ohne Zugriff auf das Projekt."""
+    proj = admin.post("/projects", json={"name": "Inhalte"}).json()["id"]
+    doc = admin.post(f"/projects/{proj}/docs", json={"space": "builder", "kind": "doc", "name": "Funkspruch"}).json()["id"]
+    hidden = admin.post(f"/projects/{proj}/docs", json={"space": "builder", "kind": "doc", "name": "Geheim"}).json()["id"]
+    pid = _plan(admin, "Platziert", project_id=proj)
+    admin.post(f"/plans/{pid}/start", json={"at": "2030-01-01T10:00:00Z"})
+    _release(admin, pid, "player", "zeus")
+    zeus, _ = _user(admin, "zeus")
+    player, _ = _user(admin)
+    phase = _phase(admin, pid, "zeus")["id"]
+    r = _send(admin, pid, {"type": "annotation.create", "cid": "a", "data": {
+        "world_x": 1, "world_y": 1, "phase_id": phase, "text": "{{doc:%s}}" % doc}})
+    assert r["type"] == "annotation.upsert", r
+
+    assert zeus.get(f"/projects/{proj}/docs/{doc}").status_code in (403, 404)
+    assert [x["label"] for x in zeus.get(f"/plans/{pid}/content").json()] == ["Funkspruch"]
+    assert zeus.get(f"/plans/{pid}/content/doc/{doc}").status_code == 200
+    assert zeus.get(f"/plans/{pid}/content/doc/{hidden}").status_code == 404
+    assert player.get(f"/plans/{pid}/content").json() == []  # Zeus-Ebene bleibt für Spieler zu
+
+    link = admin.post(f"/plans/{pid}/shares", json={"layers": ["zeus"], "all_phases": True}).json()["token"]
+    assert anon_get(client, f"/public/plans/{link}/content/doc/{doc}").status_code == 200
+
+
+def test_api_keys_and_player_view(admin):
+    player, uid = _user(admin)
+    assert player.post("/api/tokens", json={"name": "x"}).status_code == 403
+    mb, mid = _user(admin, "mb")
+    r = mb.post("/api/tokens", json={"name": "x"})
+    assert r.status_code == 201, r.text
+    head = {"Authorization": "Bearer " + r.json()["token"]}
+    anon = TestClient(app)
+    assert anon.get("/api/client/ping", headers=head).status_code == 200
+    assert admin.patch(f"/api/admin/users/{mid}", json={"roles": []}).status_code == 200
+    assert anon.get("/api/client/ping", headers=head).status_code == 401  # Rechte werden live geprüft
+
+    pid = _plan(admin, "Stärke")
+    orbat = admin.post("/api/orbats", json={"name": "Feind", "affiliation": "hostile"}).json()["id"]
+    admin.post(f"/api/orbats/{orbat}/nodes", json={"name": "Zug", "qty_planned": 30})
+    assert admin.post(f"/plans/{pid}/orbats", json={"orbat_id": orbat}).status_code == 201
+    assert len(admin.get(f"/plans/{pid}/orbats").json()[0]["nodes"]) == 1
+    assert admin.get(f"/plans/{pid}/orbats?view=player").json()[0]["nodes"] == []
+
+
+def test_edit_inherited_keeps_origin_phase(admin):
+    """Speichern eines geerbten Objekts schickt die aktuelle Phase mit; es bleibt im Ursprung."""
+    src = _plan(admin, "Ursprung")
+    dst = _plan(admin, "Erbt")
+    for p in (src, dst):
+        admin.post(f"/plans/{p}/start", json={"at": "2030-01-01T10:00:00Z"})
+    origin = _phase(admin, src, "planning")["id"]
+    assert admin.post(f"/plans/{dst}/inherit", json={"phase_ids": [origin]}).status_code in (200, 201)
+    made = _send(admin, dst, {"type": "annotation.create", "cid": "a", "data": {
+        "world_x": 1, "world_y": 1, "phase_id": origin, "text": ""}})
+    assert made["type"] == "annotation.upsert", made
+    r = _send(admin, dst, {"type": "annotation.modify", "id": made["annotation"]["id"], "data": {
+        "text": "Neu", "phase_id": _phase(admin, dst, "planning")["id"], "extra_phase_ids": []}})
+    assert r["type"] == "annotation.upsert", r
+    note = admin.get(f"/plans/{src}/snapshot").json()["annotations"][0]
+    assert note["text"] == "Neu" and note["phase_id"] == origin

@@ -32,10 +32,17 @@ OIDC-Gruppen. Eine Person kann mehrere Rollen haben.
 | **Spieler** | lesen | schreiben | lesen | lesen | schreiben |
 | **Missionsbau** | – | – | schreiben | lesen | schreiben |
 | **Zeus** | – | – | – | schreiben | schreiben |
-| **Planung** | – | – | – | – | schreiben |
+| **Planung** (Missionsplanung Global) | lesen | lesen | lesen | lesen | schreiben |
 
 Ein Plan ist für Spieler/HQ, Missionsbau und Zeus erst sichtbar, wenn er **für diese Rolle freigegeben** ist. Missionsplaner,
 Admin und wer den Plan angelegt hat, sehen ihn immer.
+
+Inhalte der **Missionsplanung** sieht jeder, der den Plan öffnen darf, auch über öffentliche Links. Er erscheint als
+*Missionsplanung Global* und lässt sich mit einem eigenen Regler abdunkeln. Interne Entwürfe gehören deshalb in einen
+eigenen Plan, den du niemandem freigibst.
+
+Die **Ansicht** oben im Plan gibt dir genau die Rechte der gewählten Rolle (Spieler = Spieler plus HQ). ORBAT-Marker setzen
+und ändern nur Missionsplaner und Admin, und zwar in der Planer-Ansicht.
 
 ## A3. Begriffe
 
@@ -115,12 +122,19 @@ Klonen, Als Favorit speichern.
 ## B3. Mit Phasen arbeiten
 
 - Der **Zeitstrahl** oben zeigt je Ebene eine Spur. Klick wählt eine Phase, Ziehen verschiebt sie, an den Kanten änderst du
-  die Dauer (mindestens 5 Minuten). **+** an der Spur legt eine Phase an; andere Phasen verschieben sich nie.
+  die Dauer (mindestens 5 Minuten). **+** an der Spur legt eine Phase an, die an die letzte Phase **derselben Spur**
+  anschließt; andere Phasen verschieben sich nie. Phasen derselben Spur, die sich zeitlich überschneiden, bleiben fast voll
+  sichtbar (90 %).
 - Neue Elemente landen in der **aktiven Phase**; über *Weitere Phasen* erscheint ein Element auch in anderen Phasen derselben Ebene.
 - **Ansicht** (Spieler · Missionsbau · Zeus · Planer) und die **Regler** bestimmen, wie stark andere Ebenen und Phasen durchscheinen.
 - **Phasen-Notizen** (`Y` oder Doppelklick auf einen Balken): Markdown-Text je Phase, auch mit Bildern.
 - Gelöschte Phasen liegen samt Inhalt im **Phasen-Papierkorb**; endgültig löschen nur Missionsplaner und Admin.
-- **Vererben** (Missionsplaner/Admin): Phasen aus anderen Plänen derselben Karte mitanzeigen; Änderungen am Ursprung wirken überall.
+- **Vererben** (Missionsplaner/Admin, Planer-Ansicht): Du wählst im **eigenen** Plan eine oder mehrere Phasen und die
+  Zielpläne (gleiche Karte); eine Vorschau sagt, wer den Inhalt dort sieht. Änderungen am Ursprung wirken überall.
+  Im Zielplan legst du unter **Neue Objekte in** fest, ob Neues in die aktuelle Phase oder in eine Ursprungsphase kommt.
+- **Projektinhalte platzieren:** Setzt ein Missionsplaner oder Admin einen Stern oder ein Textfeld mit einem Verweis auf
+  Datei, Aufgabe, Haftnotiz oder Bild in eine Phase, öffnet sich der Inhalt für alle, die die Notiz sehen (auch Zeus,
+  Missionsbau und öffentliche Links), in einem Fenster. Zugriff auf das Projekt braucht man dafür nicht.
 
 ## B4. Eine Mission bauen (Missionsbau)
 
@@ -215,7 +229,8 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 | Freigeben, Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin (Freigeben auch, wer den Plan angelegt hat) |
 | Pläne erstellen | Rollen aus `CREATE_PLAN_ROLES` (Standard HQ, Missionsplaner, Admin) oder Häkchen am Konto |
 | Projekte | nur Missionsplaner und Admin sehen den Bereich |
-| ORBAT | Bibliothek für Missionsplaner und Admin; Spieler sehen nur die freigegebene Feindstärke |
+| ORBAT | Bibliothek, Platzieren und Bearbeiten nur Missionsplaner und Admin; Spieler sehen nur die freigegebene Feindstärke |
+| API-Schlüssel | alle außer reine Spieler; ein Schlüssel gilt nur, solange sein Konto eine Rolle dafür hat |
 | Marker-Sperre | gesperrte Marker ändert/löscht nur der Plan-Owner |
 
 Alle Rechte prüft der Server bei jeder Aktion; Rechteänderungen wirken sofort, auch in offenen Plänen und Links.
@@ -255,6 +270,8 @@ Topbar-Größe, **Marker-Anzeige** (*Marker-Texte anzeigen*, *Ausführliche Mark
 Satellitenbild (Helligkeit/Kontrast/Sättigung), Straßenfarben, Benachrichtigungen, API-Tokens.
 
 ## C5. Projekt-Reiter
+
+Projekte sehen nur Missionsplaner und Admin.
 
 | Reiter | Inhalt |
 |---|---|

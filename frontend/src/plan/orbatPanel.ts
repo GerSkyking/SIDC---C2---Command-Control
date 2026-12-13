@@ -18,12 +18,12 @@ export function initOrbatPanel(ctx: PlanCtx): void {
   ctx.ui.ensureOrbatCache = ensureOrbatCache;
   async function ensureOrbatCache(): Promise<void> {
     if (ctx.planOrbatCache.length) return;
-    ctx.planOrbatCache = await api.planOrbats(planId).catch(() => []);
+    ctx.planOrbatCache = await api.planOrbats(planId, ctx.view === "player").catch(() => []);
   }
   // Daten laden (Netz), dann rendern.
   async function refreshOrbatPanel(): Promise<void> {
     try {
-      ctx.planOrbatCache = await api.planOrbats(planId);
+      ctx.planOrbatCache = await api.planOrbats(planId, ctx.view === "player");
     } catch {
       /* keine */
     }

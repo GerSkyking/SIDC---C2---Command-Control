@@ -55,6 +55,7 @@ from ..schemas import (
     VersionCreateIn,
 )
 from ..services import notify, scene
+from ..services import placed
 from ..services import refs as refs_svc
 from ..services.realtime import broadcast_from_thread
 
@@ -442,6 +443,20 @@ def get_thumbnail(plan: ViewerPlan) -> Response:
     if not p.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return Response(p.read_bytes(), media_type="image/png", headers={"Cache-Control": "max-age=60"})
+
+
+@router.get("/{plan_id}/content")
+def list_placed(ctx: PlanCtx, db: DbDep) -> list[dict]:
+    """In diesem Plan platzierte Projektinhalte, die man hier sehen darf."""
+    return placed.listing(db, ctx.plan, ctx.access.read)
+
+
+@router.get("/{plan_id}/content/{typ}/{tid}")
+def get_placed(typ: str, tid: str, ctx: PlanCtx, db: DbDep) -> dict:
+    out = placed.item(db, ctx.plan, typ, tid, ctx.access.read)
+    if out is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return out
 
 
 @router.get("/{plan_id}/snapshot")

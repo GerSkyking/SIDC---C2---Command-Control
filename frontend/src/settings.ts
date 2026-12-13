@@ -322,6 +322,7 @@ export function openSettings(tab: SettingsTab): void {
             placeholder="${esc(currentMe?.username ?? "")}" style="width:100%" ${currentMe?.name_locked ? 'disabled title="' + t("settings.displayNameLocked") + '"' : ""} />
           <p class="muted set-hint">${t("settings.displayNameHint")}</p>
           <div id="set-links"></div>
+          <div ${currentMe?.roles?.some((r) => r !== "player") ? "" : "hidden"}>
           <h4>${t("tok.title")}</h4>
           <p class="muted set-hint">${t("tok.hint")}</p>
           <div id="tokBox"></div>
@@ -334,6 +335,7 @@ export function openSettings(tab: SettingsTab): void {
               <option value="365">365 ${t("tok.days")}</option>
             </select>
             <button id="tok-create">${t("tok.create")}</button>
+          </div>
           </div>
           <div class="set-danger">
             <h4>${t("settings.myData")}</h4>
@@ -570,7 +572,7 @@ export function openSettings(tab: SettingsTab): void {
   });
 
   if (!guest) {
-    wireTokens(back);
+    if (currentMe?.roles?.some((r) => r !== "player")) wireTokens(back);
     mountNotifySettings(back.querySelector<HTMLElement>("#notifyBox")!);
   }
 

@@ -365,7 +365,8 @@ ${t("tip.tl.bar")}${edit ? " · " + t("tip.tl.barDrag") : ""}">` +
       (anyPhaseRight ? rbBig("ph-trash", "trash", t("rb.phaseTrash"), t("phase.trash")) : "") +
       (access.manage && !ctx.pub ? rbBig("ph-inherit", "link", t("rb.inherit"), t("inherit.title")) : "") +
       rbBig("ph-notes", "notes", t("rb.notes"), t("notes.open") + hk("notes")) +
-      (ctx.pub ? "" : rbBig("ph-briefing", "doc", t("rb.briefing"), t("brief.title"))));
+      (ctx.pub ? "" : rbBig("ph-briefing", "doc", t("rb.briefing"), t("brief.title"))) +
+      originSelect());
     // Regler: fremde Phasen der eigenen Ebene, dazu je weitere gezeigte Ebene (nicht in der Spieler-Ansicht)
     const slider = (id: string, label: string, hint: string, value: number) =>
       `<label class="rb-slider" title="${hint}"><span>${label}</span>` +
@@ -551,6 +552,10 @@ ${t("tip.tl.bar")}${edit ? " · " + t("tip.tl.barDrag") : ""}">` +
     root.querySelector("#ph-copy")?.addEventListener("click", () => void openCopyPhase());
     root.querySelector("#ph-trash")?.addEventListener("click", () => void openPhaseTrash(ctx));
     root.querySelector("#ph-inherit")?.addEventListener("click", () => void openInherit(ctx));
+    root.querySelector<HTMLSelectElement>("#ph-origin")?.addEventListener("change", (e) => {
+      ctx.originTarget = (e.target as HTMLSelectElement).value;
+      localStorage.setItem("sidc_origin_" + planId, ctx.originTarget);
+    });
     timelineEl.querySelectorAll<HTMLButtonElement>("[data-add]").forEach((b) =>
       b.addEventListener("click", () => void addPhase(b.dataset.add as Layer)),
     );
@@ -582,6 +587,14 @@ ${t("tip.tl.bar")}${edit ? " · " + t("tip.tl.barDrag") : ""}">` +
     };
     bindOpacity("ph-op", (v) => (ctx.outOpacity = v), "sidc_phaseopacity", true);
     for (const l of others) bindOpacity("layer-op-" + l, (v) => (ctx.layerOpacity[l] = v), "sidc_layerop_" + l);
+  }
+  // Planer/Admin mit geerbtem Inhalt: wohin kommt Neues? Aktuelle Phase oder eine Ursprungsphase.
+  function originSelect(): string {
+    if (ctx.pub || !access.manage || !ctx.inheritedSources.length) return "";
+    const options = ctx.inheritedSources.map((x) =>
+      `<option value="${esc0(x.phase_id)}" ${x.phase_id === ctx.originTarget ? "selected" : ""}>${esc0(`${x.plan_name} · ${x.phase_name} (${layerLabel(x.layer)})`)}</option>`);
+    return `<label class="rb-slider" title="${t("inherit.targetHint")}"><span>${t("inherit.target")}</span>` +
+      `<select id="ph-origin"><option value="">${t("inherit.targetCurrent")}</option>${options.join("")}</select></label>`;
   }
   // Ende der letzten Phase einer Ebene in einem Plan (für den Anschluss einer kopierten Phase)
   async function layerEnd(pid: string, layer: Layer): Promise<number | null> {

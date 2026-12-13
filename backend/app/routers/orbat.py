@@ -543,13 +543,15 @@ def _plan_editor(plan_id: str, user, db) -> Plan:
 
 
 @plan_orbat_router.get("")
-def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbDep) -> list[dict]:
+def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbDep,
+                     view: str = "") -> list[dict]:
     plan = db.get(Plan, plan_id)
     if plan is None or plan.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     if level_of(user, plan) is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN)
-    mb = "mb" in access_for(user, plan).read  # Missionsbau und Zeus sehen die volle Stärke
+    # Missionsbau und Zeus sehen die volle Stärke; die Ansicht „Spieler“ schränkt nur ein
+    mb = view != "player" and "mb" in access_for(user, plan).read
     ids = list(db.scalars(select(PlanOrbat.orbat_id).where(PlanOrbat.plan_id == plan_id)))
     out = []
     for oid in ids:

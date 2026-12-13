@@ -115,6 +115,11 @@ def has_role(user: User | None, *roles: str) -> bool:
     return bool(roles_of(user) & set(roles))
 
 
+def can_use_api(user: User | None) -> bool:
+    """API-Schlüssel: alle außer reinen Spielern (Rechte v2, Abschnitt 7)."""
+    return bool(roles_of(user) - {"player"})
+
+
 def is_manager(user: User | None) -> bool:
     """Missionsplaner oder Admin: Pläne, Freigaben, Papierkorb, ORBAT, Vorlagen, Projekte."""
     return has_role(user, *MANAGERS)

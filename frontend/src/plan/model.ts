@@ -9,6 +9,7 @@ import { openLightbox } from "../lightbox";
 import { IMAGE_MAX_MB, readDims } from "../imagerail";
 import { toast, toastError } from "../notify";
 import { wireRefChips, type WireOpts } from "../projectRefs";
+import { openPlaced, placedRefOpts } from "./placed";
 import { getKeybinds, keyLabel, type HotAction } from "../settings";
 import { describe } from "../sidc/catalog";
 import { phaseMultiHtml, readPhaseMulti, type PhaseOpt, type TplCtx } from "../sidc/layerui";
@@ -142,6 +143,7 @@ export function createModel(ctx: PlanCtx) {
       if (img) el.textContent = "🖼︎ " + (img.caption || img.filename);
       el.addEventListener("click", (e) => {
         e.preventDefault();
+        if (!img) return void openPlaced(ctx, "img", id); // Projektbild, das nur platziert ist
         openLightbox([
           { url: api.planImageUrl(planId, id), caption: img?.caption || img?.filename || "" },
         ]);
@@ -152,7 +154,9 @@ export function createModel(ctx: PlanCtx) {
   // zu Chips (Ziele öffnen in neuem Tab, damit hier nichts verloren geht); sonst bleiben sie inaktiv.
   const refOpts: WireOpts = { newTab: true, skipImg: true, onPlace: (m, n) => ctx.ui.flyToPlace(m, n) };
   const wireRefs = (el: HTMLElement): void => {
-    if (projectId) void wireRefChips(el, projectId, refOpts);
+    // Ohne Projektrechte (Zeus, Missionsbau, Link) laufen die Verweise über den Plan
+    if (ctx.pub || !access.manage) void wireRefChips(el, planId, placedRefOpts(ctx));
+    else if (projectId) void wireRefChips(el, projectId, refOpts);
   };
 
   const markerInfoText = (sidc: string): string =>
@@ -204,7 +208,8 @@ export function createModel(ctx: PlanCtx) {
     id ? phases.find((p) => p.id === id) : undefined;
   const layerOfPhase = (id: string | null | undefined): Layer | undefined =>
     id ? ctx.inheritedPhases.get(id) ?? phaseById(id)?.plane : undefined;
-  const viewLayers = (): Layer[] => VIEW_LAYERS[ctx.view].filter((l) => access.read.includes(l));
+  // Öffentlicher Link: alle Ebenen, die er zu lesen erlaubt (VIEW_LAYERS.planning nennt alle)
+  const viewLayers = (): Layer[] => VIEW_LAYERS[ctx.pub ? "planning" : ctx.view].filter((l) => access.read.includes(l));
   /** Ebenen mit eigener Spur: die Missionsplanung nur in der Planung, sonst ist sie immer da. */
   const laneLayers = (): Layer[] => viewLayers().filter((l) => ctx.view === "planning" || l !== "planning");
   /** Darf in diese Phase geschrieben werden? Geerbtes nur Planer/Admin. Ohne Phase wählt der Server. */

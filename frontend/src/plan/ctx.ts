@@ -336,6 +336,13 @@ export function createUi(): PlanUi {
 
 export type LineColor = PhaseLineStyle["colors"][number];
 
+export interface InheritedSource {
+  layer: Layer;
+  phase_id: string;
+  phase_name: string;
+  plan_name: string;
+}
+
 export interface PlanCtx {
   // ── feste Werte ──
   root: HTMLElement;
@@ -363,6 +370,9 @@ export interface PlanCtx {
   canEdit: boolean;
   /** phase_id → Ebene für geerbte Inhalte (deren Phasen liegen in anderen Plänen) */
   inheritedPhases: Map<string, Layer>;
+  /** Herkunft geerbter Phasen (nur Planer/Admin) und die gewählte Zielphase für Neues ("" = aktuelle Phase). */
+  inheritedSources: InheritedSource[];
+  originTarget: string;
   caps: { place: boolean; move: boolean; delete: boolean; draw: boolean };
   lineColors: LineColor[];
   lineWidths: { width: number; isDefault: boolean }[];

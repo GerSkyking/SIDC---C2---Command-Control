@@ -9,7 +9,7 @@ import type { WsMessage } from "../ws";
 import type { Annot, Marker, PhaseT, PlanCtx, Stroke } from "./ctx";
 
 export function initLive(ctx: PlanCtx): void {
-  const { root, me, planId, markers, strokes, annots, images, placements, phases, peers } = ctx;
+  const { root, me, planId, markers, strokes, annots, images, placements, phases, peers, access } = ctx;
   const { upsertPeer, rememberInherited, defaultPhaseId, phaseById } = ctx.model;
   // ── WebSocket ──────────────────────────────────────────────────────────
   const socket = ctx.socket;
@@ -65,19 +65,30 @@ export function initLive(ctx: PlanCtx): void {
 
   // Änderungen an geerbten Inhalten wirken im Ursprungsplan: beim ersten Mal je Phase sagen, wen das betrifft
   const warned = new Set<string>();
+  const warnAffected = (phase: string): void => {
+    if (warned.has(phase)) return;
+    warned.add(phase);
+    void api.inheritAffected(planId, phase)
+      .then((r) => toast(t("inherit.affects").replace("{n}", String(r.count)) + " " + r.plans.join(", "), { kind: "info", timeout: 8000 }))
+      .catch(() => {});
+  };
   const rawSend = socket.send.bind(socket);
   socket.send = (msg: WsMessage): boolean => {
+    // Neues in die gewählte Ursprungsphase lenken (nur Planer/Admin in der Planung)
+    if (/^(marker|annotation|placement)\.create$|^stroke\.commit$/.test(msg.type)) {
+      const origin = access.manage ? ctx.inheritedSources.find((x) => x.phase_id === ctx.originTarget) : undefined;
+      if (origin && msg.data) {
+        msg = { ...msg, data: { ...(msg.data as Record<string, unknown>), phase_id: origin.phase_id, extra_phase_ids: [] } };
+        ctx.inheritedPhases.set(origin.phase_id, origin.layer);
+        warnAffected(origin.phase_id);
+      }
+    }
     const id = msg.id as string | undefined;
     const obj = id && /\.(modify|delete|move)$/.test(msg.type)
       ? markers.get(id) ?? strokes.get(id) ?? annots.get(id) ?? images.get(id) ?? placements.get(id)
       : undefined;
     const phase = (obj as { phase_id?: string | null } | undefined)?.phase_id;
-    if (phase && ctx.inheritedPhases.has(phase) && !warned.has(phase)) {
-      warned.add(phase);
-      void api.inheritAffected(planId, phase)
-        .then((r) => toast(t("inherit.affects").replace("{n}", String(r.count)) + " " + r.plans.join(", "), { kind: "info", timeout: 8000 }))
-        .catch(() => {});
-    }
+    if (phase && ctx.inheritedPhases.has(phase)) warnAffected(phase);
     return rawSend(msg);
   };
 
@@ -198,6 +209,7 @@ export function initLive(ctx: PlanCtx): void {
     checkAccess(sn.access);
     phases.splice(0, phases.length, ...[...((sn.phases ?? []) as PhaseT[])].sort((a, b) => a.ordering - b.ordering));
     ctx.inheritedPhases.clear();
+    ctx.inheritedSources = sn.inherited_sources ?? [];
     for (const list of [sn.markers, sn.strokes, sn.annotations, sn.images, sn.image_placements])
       for (const o of list ?? []) rememberInherited(o);
     markers.clear();

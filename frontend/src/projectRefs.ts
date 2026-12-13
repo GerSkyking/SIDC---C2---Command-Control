@@ -192,6 +192,9 @@ export interface WireOpts {
   skipImg?: boolean;
   /** Ort-Chip: true = selbst behandelt (z. B. zum Ort fliegen), sonst Popover */
   onPlace?: (mapId: string, name: string) => boolean;
+  /** Ziele über einen anderen Weg auflösen und öffnen (platzierte Inhalte eines Plans) */
+  resolve?: (refs: { type: string; id: string }[]) => Promise<RefInfo[]>;
+  onOpen?: (type: string, id: string) => void;
 }
 const chipOpts = new WeakMap<HTMLElement, WireOpts>();
 
@@ -207,12 +210,13 @@ export async function wireRefChips(root: HTMLElement, pid: string, opts: WireOpt
   const chips = [...root.querySelectorAll<HTMLElement>(opts.skipImg ? ".ref-chip:not(.note-img-ref)" : ".ref-chip, .note-img-ref")];
   if (!chips.length) return;
   for (const el of chips) chipOpts.set(el, opts);
+  const scope = opts.resolve ? "placed:" + pid : pid;
   const now = Date.now();
   const need = new Map<string, { type: string; id: string }>();
   for (const el of chips) {
     const r = chipRef(el);
     if (!r.type || !r.id) continue;
-    const k = keyOf(pid, r.type, r.id);
+    const k = keyOf(scope, r.type, r.id);
     const c = cache.get(k);
     if (!c || now - c.at > CACHE_MS) need.set(k, r);
   }
@@ -221,11 +225,11 @@ export async function wireRefChips(root: HTMLElement, pid: string, opts: WireOpt
     for (let i = 0; i < list.length; i += 200) {
       const part = list.slice(i, i + 200);
       try {
-        const res = await refApi.resolve(pid, part);
+        const res = await (opts.resolve ? opts.resolve(part) : refApi.resolve(pid, part));
         const byKey = new Map(res.map((x) => [`${x.type}|${x.id}`, x]));
         part.forEach((r, j) => {
           const info = byKey.get(`${r.type}|${r.id}`) ?? (res.length === part.length ? res[j] : undefined);
-          cache.set(keyOf(pid, r.type, r.id), { at: Date.now(), info: info ?? { ...r, label: "", ok: false } });
+          cache.set(keyOf(scope, r.type, r.id), { at: Date.now(), info: info ?? { ...r, label: "", ok: false } });
         });
       } catch {
         /* Netzfehler: diese Chips bleiben im neutralen Zustand */
@@ -235,7 +239,7 @@ export async function wireRefChips(root: HTMLElement, pid: string, opts: WireOpt
   for (const el of chips) {
     if (!el.isConnected) continue;
     const r = chipRef(el);
-    const c = cache.get(keyOf(pid, r.type, r.id));
+    const c = cache.get(keyOf(scope, r.type, r.id));
     if (c) applyChip(el, c.info, pid);
   }
 }
@@ -266,7 +270,7 @@ function applyChip(el: HTMLElement, info: RefInfo | null, pid: string): void {
   } else {
     lbl(info.label || t("ref.type." + r.type));
     el.title = [t("ref.type." + r.type), info.sub].filter(Boolean).join(" · ");
-    const href = r.type === "place" ? "" : safeHref(info.href);
+    const href = r.type === "place" || chipOpts.get(el)?.onOpen ? "" : safeHref(info.href);
     if (href) {
       el.setAttribute("href", href);
       el.removeAttribute("role");
@@ -286,6 +290,11 @@ function applyChip(el: HTMLElement, info: RefInfo | null, pid: string): void {
       const i = r.id.indexOf(":");
       if (o.onPlace?.(r.id.slice(0, i), r.id.slice(i + 1).trim())) return;
       showPlacePopover(el, cur);
+      return;
+    }
+    if (o.onOpen) {
+      e.preventDefault();
+      o.onOpen(r.type, r.id);
       return;
     }
     const href = safeHref(cur.href);
