@@ -174,7 +174,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
       }
     });
   }
-  const mvOrbat = makeMovable(orbatPanel, { plan: planId, key: "orbat", pinnable: true, resizable: true });
+  const mvOrbat = makeMovable(orbatPanel, { signal: ctx.sig, plan: planId, key: "orbat", pinnable: true, resizable: true });
   orbatBtn.addEventListener("click", () => {
     orbatPanel.hidden = !orbatPanel.hidden;
     if (!orbatPanel.hidden) {

@@ -4,7 +4,7 @@
 // als Blatt über der Leiste. Bei reduzierter Bewegung ohne Animation.
 const GAP = 8;
 
-export function anchorToolPanel(panel: HTMLElement, button: HTMLElement, toolbar: HTMLElement): void {
+export function anchorToolPanel(panel: HTMLElement, button: HTMLElement, toolbar: HTMLElement, signal?: AbortSignal): void {
   const mobile = () => window.matchMedia("(max-width: 760px)").matches;
   const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -64,7 +64,7 @@ export function anchorToolPanel(panel: HTMLElement, button: HTMLElement, toolbar
 
   // Leiste verschoben/eingerastet, Fenstergröße geändert, Panel-Inhalt geändert: Lage nachführen (ohne Animation)
   new MutationObserver(position).observe(toolbar, { attributes: true, attributeFilter: ["style", "class"] });
-  window.addEventListener("resize", position);
+  window.addEventListener("resize", position, { signal });
   new ResizeObserver(() => position()).observe(panel);
   position();
 }

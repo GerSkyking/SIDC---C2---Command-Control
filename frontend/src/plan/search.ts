@@ -389,7 +389,7 @@ export function initSearch(ctx: PlanCtx): void {
     box.style.right = `${Math.round(right)}px`;
     if (bar) box.style.top = `${Math.round(bar.bottom - rr.top + 28)}px`;
   }
-  window.addEventListener("resize", () => isOpen() && place());
+  window.addEventListener("resize", () => isOpen() && place(), { signal: ctx.sig });
 
   function open(): void {
     box.hidden = false;

@@ -19,23 +19,23 @@ export function initToolbar(ctx: PlanCtx): void {
   registerViewPanel(
     "toolbar",
     toolbar,
-    makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
+    makeMovable(toolbar, { signal: ctx.sig, plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
   );
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
   // Werkzeug-Panels fest am Knopf (nicht verschiebbar), öffnen mit Zoom aus dem Knopf (toolPanels.ts)
-  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", noDrag: true });
+  const mvLine = makeMovable(lineStylePanel, { signal: ctx.sig, plan: planId, key: "linestyle", noDrag: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
   const dotStylePanel = root.querySelector<HTMLDivElement>("#dotStyle")!;
-  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", noDrag: true });
+  const mvDot = makeMovable(dotStylePanel, { signal: ctx.sig, plan: planId, key: "dotstyle", noDrag: true });
   const eraserPanel = root.querySelector<HTMLDivElement>("#eraserPanel")!;
-  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", noDrag: true });
+  const mvEraser = makeMovable(eraserPanel, { signal: ctx.sig, plan: planId, key: "eraser", noDrag: true });
   for (const [panel, mode] of [
     [lineStylePanel, "line"],
     [dotStylePanel, "dot"],
     [eraserPanel, "erase"],
   ] as const) {
     const btn = toolbar.querySelector<HTMLElement>(`[data-mode="${mode}"]`);
-    if (btn) anchorToolPanel(panel, btn, toolbar);
+    if (btn) anchorToolPanel(panel, btn, toolbar, sig);
   }
   const eraserRing = root.querySelector<HTMLDivElement>("#eraserRing")!;
   const modeCursor = (m: Mode = ctx.mode): string =>

@@ -103,8 +103,16 @@ export function makeMovable(
     /** Fläche oben mittig nur, wenn dort kein Panel mit niedrigerem Rang (z. B. die Werkzeugleiste) eingerastet ist —
      *  deren Werkzeug-Panels öffnen darunter. Sonst wird sie nicht angeboten bzw. das Panel weicht auf defaultDock aus. */
     topExclusive?: boolean;
+    /** Endet mit der Ansicht, zu der das Panel gehört: Fenster-/Dokument-Listener und Beobachter fallen weg. */
+    signal?: AbortSignal;
   },
 ): Movable {
+  const signal = opts.signal;
+  const observers: { disconnect(): void }[] = [];
+  signal?.addEventListener("abort", () => {
+    observers.forEach((o) => o.disconnect());
+    for (const map of [bottomLeftTops, topLeftBottoms, cornerStack, topCenterBottoms, bottomLeftRights, topLeftRights, topLeftTops]) map.delete(el);
+  });
   // Pro Benutzer (Browser), nicht pro Plan: gleiche Position/Größe/Anheftung in allen Plänen.
   // Alte plan-spezifische Werte dienen als Rückfall, bis neu gespeichert wird.
   const posKey = `sidc_ui_${opts.key}`;
@@ -144,7 +152,9 @@ export function makeMovable(
     }
     if (resizeHandle && !el.contains(resizeHandle)) el.appendChild(resizeHandle);
   };
-  new MutationObserver(ensureBar).observe(el, { childList: true });
+  const barObserver = new MutationObserver(ensureBar);
+  barObserver.observe(el, { childList: true });
+  observers.push(barObserver);
 
   if (resizeHandle) {
     const applySize = () => {
@@ -237,8 +247,10 @@ export function makeMovable(
     if (natural > avail + 1) set(`${avail}px`, "auto");
     else set(free, "");
   };
-  new ResizeObserver(fit).observe(el);
-  window.addEventListener("resize", fit);
+  const fitObserver = new ResizeObserver(fit);
+  fitObserver.observe(el);
+  observers.push(fitObserver);
+  window.addEventListener("resize", fit, { signal });
 
   const place = (x: number, y: number, persist = false) => {
     const cx = clampX(x);
@@ -436,12 +448,18 @@ export function makeMovable(
     return best;
   };
   if (dockIds.length) {
-    window.addEventListener("resize", applyDock);
+    window.addEventListener("resize", applyDock, { signal });
     // Topbar-Höhe (Band ein-/ausgeklappt) steht als Variable am Elternelement
-    if (el.parentElement) new MutationObserver(applyDock).observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
-    new ResizeObserver(() => applyDock()).observe(el);
+    if (el.parentElement) {
+      const parentObserver = new MutationObserver(applyDock);
+      parentObserver.observe(el.parentElement, { attributes: true, attributeFilter: ["style"] });
+      observers.push(parentObserver);
+    }
+    const dockObserver = new ResizeObserver(() => applyDock());
+    dockObserver.observe(el);
+    observers.push(dockObserver);
     cornerStack.set(el, opts.dockStack ?? 0);
-    if (dockIds.some((d) => d !== "bottom")) document.addEventListener("sidc-dock", applyDock);
+    if (dockIds.some((d) => d !== "bottom")) document.addEventListener("sidc-dock", applyDock, { signal });
   }
 
   const applyPos = () => {
@@ -480,8 +498,8 @@ export function makeMovable(
       }
     }
   };
-  document.addEventListener("sidc-rail", avoidRail);
-  window.addEventListener("resize", avoidRail);
+  document.addEventListener("sidc-rail", avoidRail, { signal });
+  window.addEventListener("resize", avoidRail, { signal });
   setTimeout(avoidRail, 0);
 
   bar.querySelector(".mv-pin")?.addEventListener("click", (e) => {

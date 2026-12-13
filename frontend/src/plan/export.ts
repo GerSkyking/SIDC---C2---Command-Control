@@ -26,7 +26,7 @@ export function initExport(ctx: PlanCtx): void {
   //    + Richtungspfeile), keine Bedienelemente. Unten links der DTG.
   const gridCanvas = root.querySelector<HTMLCanvasElement>("#gridCanvas")!;
   const shotBtn = root.querySelector<HTMLButtonElement>("#shot")!;
-  const getShotOpts = wireShotOpts(root);
+  const getShotOpts = wireShotOpts(root, sig);
   shotBtn.addEventListener("click", async () => {
     shotBtn.disabled = true;
     try {

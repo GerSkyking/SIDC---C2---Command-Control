@@ -403,7 +403,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   Object.assign(ctx.ui, { belowTopbar, placeNextToTool });
   const layersPanel = root.querySelector<HTMLDivElement>("#layersPanel")!;
   const layersBtn = root.querySelector<HTMLButtonElement>("#layersBtn")!;
-  const mvLayers = makeMovable(layersPanel, { plan: planId, key: "layers", pinnable: true });
+  const mvLayers = makeMovable(layersPanel, { signal: ctx.sig, plan: planId, key: "layers", pinnable: true });
   layersBtn.addEventListener("click", () => {
     layersPanel.hidden = !layersPanel.hidden;
     if (!layersPanel.hidden) {

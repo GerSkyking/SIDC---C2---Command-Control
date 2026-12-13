@@ -15,7 +15,7 @@ export function initTactical(ctx: PlanCtx): void {
   // ── Taktische Layer (Auto-Layer nach Identität + eigene Layer) ────────
   const tacPanel = root.querySelector<HTMLDivElement>("#tacPanel")!;
   const tacBtn = root.querySelector<HTMLButtonElement>("#tacBtn")!;
-  const mvTac = makeMovable(tacPanel, { plan: planId, key: "tactical", pinnable: true });
+  const mvTac = makeMovable(tacPanel, { signal: ctx.sig, plan: planId, key: "tactical", pinnable: true });
   const applyTac = (): void => {
     void ctx.ui.refreshMarkers();
     ctx.ui.refreshStrokes();

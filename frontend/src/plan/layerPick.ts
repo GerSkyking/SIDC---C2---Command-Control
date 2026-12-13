@@ -46,7 +46,7 @@ export function initLayerPick(ctx: PlanCtx): void {
   });
   // Standard: rechts neben der unten links eingerasteten Anzeigegröße (gleiche Unterkante); ebenso rechts neben ihr
   // oben links (gleiche Oberkante); außerdem links gestapelt (unten darüber, oben darunter)
-  const mv = makeMovable(panel, {
+  const mv = makeMovable(panel, { signal: ctx.sig,
     plan: planId,
     key: "layerpick",
     docks: {
