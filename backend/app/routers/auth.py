@@ -19,6 +19,7 @@ from authlib.jose.errors import JoseError
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, StreamingResponse
+from joserfc.errors import JoseError as TokenError
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import defer
@@ -423,7 +424,7 @@ async def oidc_callback(request: Request, response: Response, db: DbDep):
     try:
         # authlib prüft hier `state` gegen die Sitzung und `nonce` im ID-Token (AUTH-R-011).
         token = await _oauth.oidc.authorize_access_token(request)
-    except (OAuthError, JoseError) as exc:
+    except (OAuthError, JoseError, TokenError) as exc:
         log.warning("OIDC-Rückruf abgelehnt (%s)", type(exc).__name__)
         await run_in_threadpool(audit.record, db, "oidc.fail", request=request, reason=type(exc).__name__)
         return _back_to_login("failed")
