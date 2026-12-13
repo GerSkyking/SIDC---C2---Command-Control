@@ -13,6 +13,7 @@ from ..deps import CurrentUser, DbDep, PlanContext, PlanCtx
 from ..models import Briefing, User, now
 from ..rights import BRIEFINGS
 from ..services.briefing_templates import AUTO_SOURCES, BLOCK_TYPES, template
+from ..services.scene import utc
 
 router = APIRouter(prefix="/plans/{plan_id}/briefings", tags=["briefings"])
 
@@ -56,7 +57,7 @@ def _out(db, ctx: PlanContext, kind: str, lang: str) -> dict:
         "blocks": row.blocks if row else template(kind, lang),
         "saved": row is not None,
         "can_write": _may(ctx, kind, "write"),
-        "updated_at": row.updated_at.isoformat() if row else None,
+        "updated_at": utc(row.updated_at).isoformat() if row else None,
         "updated_by": who.label if who else "",
         "unit": {"name": _settings.unit_name, "url": _settings.unit_url, "logo_url": _settings.unit_logo_url},
     }

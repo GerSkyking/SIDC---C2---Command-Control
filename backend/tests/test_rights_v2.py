@@ -277,3 +277,11 @@ def test_role_chats_and_mentions(admin):
     assert zid in [m["user_id"] for m in zeus.get(f"/chat/conversations/{cid}/members").json()]
     msg = plain.post(f"/chat/conversations/{cid}/messages", json={"text": "Hallo @zeus"}).json()
     assert [(m["type"], m["id"]) for m in msg["mentions"]] == [("role", "zeus")]
+
+
+def test_briefing_save_has_timezone(admin):
+    pid = _plan(admin)
+    doc = admin.put(f"/plans/{pid}/briefings/opord", json={"blocks": [{"type": "heading", "title": "Lage"}]})
+    assert doc.status_code == 200, doc.text
+    assert doc.json()["updated_at"].endswith("+00:00")
+    assert admin.get(f"/plans/{pid}/briefings/opord").json()["blocks"][0]["title"] == "Lage"

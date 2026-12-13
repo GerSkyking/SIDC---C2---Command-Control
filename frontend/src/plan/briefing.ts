@@ -143,7 +143,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
 
   const paint = () => {
     body.innerHTML = doc.can_write ? doc.blocks.map(editor).join("") : `<div class="brief-doc">${render(ctx, doc, data)}</div>`;
-    const info = doc.updated_at ? `<span class="muted brief-info">${esc(doc.updated_by)} · ${esc(new Date(doc.updated_at + "Z").toLocaleString())}</span>` : "";
+    const info = doc.updated_at ? `<span class="muted brief-info">${esc(doc.updated_by)} · ${esc(new Date(doc.updated_at).toLocaleString())}</span>` : "";
     foot.innerHTML = `${info}
       ${doc.can_write ? `<select data-add aria-label="${t("brief.add")}"><option value="">${t("brief.add")}</option>${TYPES.map((x) => `<option value="${x}">${t("brief.type." + x)}</option>`).join("")}</select>
         <button type="button" data-reset>${t("brief.reset")}</button>` : ""}

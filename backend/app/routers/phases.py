@@ -174,7 +174,7 @@ def trash_phase(phase_id: str, request: Request, ctx: PlanCtx, user: CurrentUser
 def phase_trash(ctx: PlanCtx, db: DbDep) -> list[dict]:
     may = set(ctx.access.phase_create) | ({"global"} if ctx.access.manage else set())
     return [
-        {**scene.phase_out(p), "deleted_at": p.deleted_at.isoformat()}
+        {**scene.phase_out(p), "deleted_at": scene.utc(p.deleted_at).isoformat()}
         for p in scene.phases_of(db, ctx.plan.id, deleted=True) if p.plane in may
     ]
 
