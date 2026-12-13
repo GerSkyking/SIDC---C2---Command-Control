@@ -183,6 +183,8 @@ export interface PlanUi {
   selectPhase: (id: string) => void;
   stepPhase: (dir: number) => void;
   startPresent: () => void;
+  /** Plan-Ansicht mit der gewählten Ansicht neu aufbauen (Karte bleibt). */
+  switchView: () => Promise<void>;
   patchPhaseTimes: (id: string, s: number, e: number) => void;
   computeSpans: () => Map<string, Span>;
   // phaseNotes.ts
@@ -284,6 +286,7 @@ export function createUi(): PlanUi {
     selectPhase: noop,
     stepPhase: noop,
     startPresent: noop,
+    switchView: noopAsync,
     patchPhaseTimes: noop,
     computeSpans: () => new Map(),
     toggleNotesWin: noop,

@@ -779,7 +779,7 @@ export function initRender(ctx: PlanCtx): void {
   Object.assign(ctx.ui, { refreshMarkers, refreshStrokes, refreshDir, refreshStrokeVerts, setEditStroke, editPts, refreshPeers });
   // Hervorhebung läuft aus / Zeiger verschwindet, auch ohne neue Nachricht
   const peerTick = window.setInterval(() => peers.size && refreshPeers(), 500);
-  window.addEventListener("hashchange", () => window.clearInterval(peerTick), { once: true });
+  ctx.sig.addEventListener("abort", () => window.clearInterval(peerTick));
   map.on("move", () => {
     if ([...peers.values()].some((p) => p.arrow)) refreshPeers(); // Pfeilspitze hat feste Bildschirmgröße
   });

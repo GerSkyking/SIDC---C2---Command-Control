@@ -96,7 +96,7 @@ export function initMarkers(ctx: PlanCtx): void {
   let suppressClick = false;
   // Touch: ein Tipp auf einen Marker wählt ihn in jedem Modus aus (Menü mit den runden Knöpfen)
   let lastTouchAt = 0;
-  map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true });
+  map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true, signal: sig });
   const isTouchTap = () => Date.now() - lastTouchAt < 1000;
   // Anklickbare Teile eines Markers: unsichtbare Trefferfläche, Symbol, Punkt, Nur-Text und die
   // Beschriftungen (bei der Phase Line z. B. „PL“ und „A“). Liegen mehrere übereinander, feuert
@@ -404,11 +404,11 @@ export function initMarkers(ctx: PlanCtx): void {
     const h = onePerEvent(onMarkerRotateDown);
     for (const ly of HIT_LAYERS) map.on("mousedown", ly, h);
   }
-  map.getCanvas().addEventListener("contextmenu", (ev) => suppressCtx && ev.preventDefault());
+  map.getCanvas().addEventListener("contextmenu", (ev) => suppressCtx && ev.preventDefault(), { signal: sig });
   // Mittelklick auf dem Canvas nie als Browser-Autoscroll interpretieren
   map.getCanvas().addEventListener("mousedown", (ev) => {
     if (ev.button === 1) ev.preventDefault();
-  });
+  }, { signal: sig });
   // Mittlere Maustaste ziehen = Karte schieben, auch wenn das Werkzeug die Karte fixiert
   // (Zeigen, Linie, Lineal, Radierer …). Im Karten-Werkzeug wird so ein Marker gezogen — dort nicht.
   map.getCanvas().addEventListener("mousedown", (ev) => {
@@ -426,7 +426,7 @@ export function initMarkers(ctx: PlanCtx): void {
     };
     document.addEventListener("mousemove", onMove, { signal: sig });
     document.addEventListener("mouseup", onUp, { signal: sig });
-  });
+  }, { signal: sig });
   // Marker-Wizard an einer bereits gewählten Position öffnen (Klick im Platzier-Modus / Rechtsklick-Menü)
   function startPlaceAt(pos: [number, number]): void {
     ctx.awaitingPos = false;

@@ -121,7 +121,7 @@ export function initEraser(ctx: PlanCtx): void {
   };
   document.addEventListener("touchend", touchEraseEnd, { signal: sig });
   document.addEventListener("touchcancel", touchEraseEnd, { signal: sig });
-  map.getCanvas().addEventListener("mouseleave", () => (eraserRing.hidden = true));
+  map.getCanvas().addEventListener("mouseleave", () => (eraserRing.hidden = true), { signal: sig });
   ctx.tools.erase = {
     click: (e) => {
       // Mausklick wurde schon bei mousedown radiert; hier nur noch der Touch-Tipp.

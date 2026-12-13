@@ -279,7 +279,10 @@ export function initExport(ctx: PlanCtx): void {
       /* Thumbnail ist optional */
     }
   }
-  if (canEdit && !ctx.pub) setTimeout(() => void captureThumb(), 5000);
+  if (canEdit && !ctx.pub) {
+    const thumbTimer = setTimeout(() => void captureThumb(), 5000);
+    sig.addEventListener("abort", () => clearTimeout(thumbTimer));
+  }
 
   root
     .querySelector("#versions")

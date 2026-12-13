@@ -202,7 +202,7 @@ export function initLive(ctx: PlanCtx): void {
     }
   });
   socket.connect();
-  window.addEventListener("hashchange", () => socket.close(), { once: true });
+  ctx.sig.addEventListener("abort", () => socket.close());
   // Phasen oder geerbte Inhalte haben sich geändert → alles neu holen
   let resyncSeq = 0;
   const resync = async (): Promise<void> => {

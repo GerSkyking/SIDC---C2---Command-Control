@@ -33,6 +33,7 @@ import {
   type Stroke,
   type TacLayer,
 } from "./plan/ctx";
+import { createMapHost, type MapHost } from "./plan/mapScope";
 import { createModel, VIEW_LAYERS, viewAccess, type PlanModel } from "./plan/model";
 import { fmtInput } from "./plan/geo";
 import { askGuestName, guestId } from "./publicview";
@@ -117,7 +118,13 @@ function badgeRoles(roles: string[]): string {
   return top.map((r) => t("role." + r)).join(", ") || t("role.player");
 }
 
-export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen): Promise<void> {
+/** Ansichtswechsel: die bestehende Karte weiterverwenden, Planstand schon geholt. */
+interface Remount {
+  host: MapHost;
+  snap: any;
+}
+
+export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen, remount?: Remount): Promise<void> {
   const me: Me = meArg ?? (pub?.snap.user
     ? { ...GUEST, id: pub.snap.user.id, display_name: pub.snap.user.label }
     : { ...GUEST, id: "pub-" + guestId(), display_name: pub?.name ?? GUEST.display_name });
@@ -126,7 +133,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     pubMode.name = pub.name ?? "";
     window.addEventListener("hashchange", () => (pubMode.token = ""), { once: true });
   }
-  let snap = pub ? pub.snap : await api.snapshot(planIdArg);
+  let snap = remount?.snap ?? (pub ? pub.snap : await api.snapshot(planIdArg));
   if (!pub && snap.needs_start && (await askStart(planIdArg))) snap = await api.snapshot(planIdArg);
   const serverAccess: Access = snap.access;
   // Gewählte Ansicht zuerst: sie bestimmt, welche Rechte die Oberfläche benutzt
@@ -322,6 +329,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     // Session storage may be unavailable.
   }
 
+  const keptMap = remount?.host.map.getContainer(); // vor dem Neuaufbau aus der Seite nehmen
+  keptMap?.remove();
   root.innerHTML = `
     <div class="topbar plan-topbar ws-palette">
       <div class="pt-header-band">
@@ -464,7 +473,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     <div class="layers-panel orbat-panel ws-palette" id="orbatPanel" hidden></div>
     <canvas class="grid-canvas" id="gridCanvas"></canvas>`;
 
-  const map = (ctx.map = new maplibregl.Map({
+  if (keptMap) root.querySelector("#map")!.replaceWith(keptMap);
+  const host = remount?.host ?? createMapHost(new maplibregl.Map({
     container: "map",
     style: mapAssetUrl(mapId, "style.json"),
     maxPitch: 0, // 2D: nur Drehen, kein Kippen — der 3D-Schalter hebt das an
@@ -473,6 +483,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     transformRequest: (url) =>
       url.startsWith("/") || url.startsWith(location.origin) ? { url, credentials: "include" } : { url },
   }));
+  const scope = host.scope(); // alles, was diese Ansicht an der Karte anmeldet
+  const map = (ctx.map = scope.map);
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
   mountScaleBar(map, map.getContainer()); // eigener Maßstab unten rechts (scalebar.ts)
 
@@ -522,22 +534,45 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   topbarRO.observe(topbarEl);
   topbarRO.observe(root.querySelector("#timeline")!);
   window.addEventListener("resize", syncTopbarH);
-  window.addEventListener(
-    "hashchange",
-    () => {
-      topbarRO.disconnect();
-      stopRibbon();
-      window.removeEventListener("resize", syncTopbarH);
-      root.style.removeProperty("--topbar-h");
-      life.abort();
-      try {
-        map.remove(); // WebGL-Kontext freigeben
-      } catch {
-        /* schon entfernt */
-      }
-    },
-    { once: true },
-  );
+  const leaving = new AbortController();
+  const teardown = (keepMap: boolean): void => {
+    leaving.abort();
+    topbarRO.disconnect();
+    stopRibbon();
+    window.removeEventListener("resize", syncTopbarH);
+    root.style.removeProperty("--topbar-h");
+    life.abort(); // Module räumen auf, solange die Karte noch da ist
+    scope.dispose();
+    if (keepMap) return;
+    try {
+      host.map.remove(); // WebGL-Kontext freigeben
+    } catch {
+      /* schon entfernt */
+    }
+  };
+  window.addEventListener("hashchange", () => teardown(false), { once: true, signal: leaving.signal });
+
+  // Ansicht wechseln: komplett neu aufbauen (neue Rechte, wie frisch geladen), nur die Karte bleibt
+  let switching = false;
+  ctx.ui.switchView = async () => {
+    if (switching) return;
+    switching = true;
+    let next: any;
+    try {
+      next = await api.snapshot(planId);
+    } catch (error) {
+      switching = false;
+      return toastError(error);
+    }
+    if (sig.aborted) return; // inzwischen die Seite gewechselt
+    teardown(true);
+    try {
+      await openPlanView(root, planId, me, undefined, { host, snap: next });
+    } catch (error) {
+      console.error(error);
+      location.reload();
+    }
+  };
 
   // Kamera-Grenzen: nicht endlos von der Karte wegscrollen/-zoomen (wie ATAKmaps).
   function applyCameraBounds(): void {
@@ -561,7 +596,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   }
   map.on("load", applyCameraBounds);
   // Deep-Link aus dem Projekt-Verzeichnis („Auf der Karte“): #/plans/<id>?annot=<id> fliegt zur Annotation
-  map.once("load", () => {
+  if (!remount) map.once("load", () => { // beim Ansichtswechsel bleibt der Ausschnitt
     const aid = location.hash.match(/[?&]annot=([0-9a-f]{32})/)?.[1];
     const a = aid ? annots.get(aid) : undefined;
     if (a) map.flyTo({ center: [a.world_x, a.world_y], essential: true });
@@ -603,6 +638,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     initAnnots(ctx);
     initImages(ctx);
     wirePanelView(root); // Ansicht → Bedienelemente (ohne Werkzeugleiste/Layer)
+    scope.replayLoad();
     return;
   }
 
@@ -620,4 +656,5 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   initImages(ctx);
   initStarDialog(ctx);
   initMapClicks(ctx);
+  scope.replayLoad(); // nach dem Verdrahten aller Module
 }

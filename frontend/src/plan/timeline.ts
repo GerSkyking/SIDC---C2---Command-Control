@@ -164,7 +164,7 @@ export function initTimeline(ctx: PlanCtx): void {
       toast(t("view.noStorage"), { kind: "error" });
       return;
     }
-    location.reload(); // Die Ansicht bestimmt die Rechte: Seite mit ihnen neu aufbauen
+    void ctx.ui.switchView(); // Die Ansicht bestimmt die Rechte: Plan-Ansicht mit ihnen neu aufbauen
   }
 
   // ── Präsentationsmodus (Vollbild, nur Karte + Phasen-Umschalter) ──────

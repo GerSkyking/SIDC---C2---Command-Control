@@ -608,6 +608,6 @@ export function initSearch(ctx: PlanCtx): void {
     if (h.domSel) root.querySelector(h.domSel)?.classList.add("psearch-flash");
     hlTimer = window.setTimeout(clearHighlight, HL_MS);
   }
-  window.addEventListener("hashchange", () => clearHighlight(), { once: true });
+  ctx.sig.addEventListener("abort", () => clearHighlight());
 
 }

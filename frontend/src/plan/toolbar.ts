@@ -64,13 +64,13 @@ export function initToolbar(ctx: PlanCtx): void {
     (e) => {
       if (e.touches.length >= 2) map.dragPan.enable();
     },
-    { passive: true },
+    { passive: true, signal: sig },
   );
   const reFix = (e: TouchEvent) => {
     if (e.touches.length === 0 && !ctx.vertTouchDrag) syncDragPan();
   };
-  map.getCanvas().addEventListener("touchend", reFix, { passive: true });
-  map.getCanvas().addEventListener("touchcancel", reFix, { passive: true });
+  map.getCanvas().addEventListener("touchend", reFix, { passive: true, signal: sig });
+  map.getCanvas().addEventListener("touchcancel", reFix, { passive: true, signal: sig });
   const setMode = (m: Mode) => {
     ctx.mode = m;
     toolbar.querySelectorAll("[data-mode]").forEach((b) =>

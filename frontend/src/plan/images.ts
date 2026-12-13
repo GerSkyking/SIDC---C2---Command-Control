@@ -294,12 +294,12 @@ export function initImages(ctx: PlanCtx): void {
     const mapContainer = map.getContainer();
     mapContainer.addEventListener("dragenter", (ev) => {
       if (ev.dataTransfer?.types.includes(IMAGE_DND_TYPE)) ev.preventDefault();
-    });
+    }, { signal: sig });
     mapContainer.addEventListener("dragover", (ev) => {
       if (!ev.dataTransfer?.types.includes(IMAGE_DND_TYPE)) return;
       ev.preventDefault();
       ev.dataTransfer.dropEffect = "copy";
-    });
+    }, { signal: sig });
     mapContainer.addEventListener("drop", (ev) => {
       const imageId = ev.dataTransfer?.getData(IMAGE_DND_TYPE);
       const cur = imageId ? images.get(imageId) : undefined;
@@ -314,7 +314,7 @@ export function initImages(ctx: PlanCtx): void {
           world_x: ll.lng, world_y: ll.lat, ref_zoom: map.getZoom(),
         },
       });
-    });
+    }, { signal: sig });
   }
 
   imageRail = mountImageRail(root, {

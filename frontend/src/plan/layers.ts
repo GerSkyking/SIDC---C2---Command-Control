@@ -302,7 +302,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     buildMapLangSelector();
   });
   const unregisterMapSettings = registerSettingsSection("map", (host) => renderMapSettings(host));
-  window.addEventListener("hashchange", unregisterMapSettings, { once: true });
+  ctx.sig.addEventListener("abort", unregisterMapSettings);
 
   // Hoehenlinien + dominante Hoehenpunkte (aus dem Mappack, pipeline/terrain_features.py).
   // Standardmaessig aus — Umschalten ueber das Ebenen-Panel.
