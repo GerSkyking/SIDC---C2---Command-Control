@@ -97,7 +97,9 @@ async function print(ctx: PlanCtx, doc: BriefingDoc, data: PlanData, title: stri
 
 export async function openBriefing(ctx: PlanCtx): Promise<void> {
   const planName = document.querySelector(".pt-name")?.textContent?.trim() || "Briefing";
-  const kinds = await api.briefings(ctx.planId);
+  const allowed = await api.briefings(ctx.planId);
+  // Ansicht „Spieler“ zeigt, was ein Spieler sieht: nur die Spieler-OPORD
+  const kinds = ctx.access.readOnly ? allowed.filter((k) => k.kind === "opord") : allowed;
   if (!kinds.length) return void toast(t("brief.none"), { kind: "info" });
   const data: PlanData = {
     images: await api.planImages(ctx.planId).catch(() => []),
