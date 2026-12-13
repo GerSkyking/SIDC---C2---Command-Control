@@ -96,7 +96,9 @@ Stand nach der Prüfung Punkt für Punkt.
 | Archiv als eigener Reiter | umgesetzt | |
 | ORBAT-Freigaben an Rollen/Gruppen, *Lesen* und *Bewegen* | umgesetzt | ORBAT-Seite auch für Freigegebene sichtbar; Bewegen nur in beschreibbaren Ebenen |
 | Alte ORBAT-Freigaben mit Bewegen-Häkchen | wirken wieder | vor dem Update unter *Zugriff / Freigaben* prüfen |
-| ORBAT im Plan bearbeiten, in jeder Ansicht | umgesetzt | |
+| ORBAT im Plan bearbeiten | umgesetzt | nur in der Planer-Ansicht; das Zahnrad am ORBAT-Marker öffnet das Einheiten-Fenster |
+| Ansicht *Spieler* für Planer/Admin nur lesen | umgesetzt | **abweichend** von §6 („Spieler plus HQ“): das gilt nur noch für HQ ohne Planerrecht |
+| Zusatzfelder des SIDC-Frameworks am Marker | umgesetzt | Menge, Typ, Tempo, Höhe, Kampfwert, Land, Stabskommentar, +/−; Gruppen wie `SIDC_AppendixConfig.conf`; nicht in Favoriten |
 | Sieben Identitäten | umgesetzt | |
 | APP-6E-Symbole | umgesetzt | neue Codes brauchen die Kataloge aus dem aktuellen SIDC-Framework |
 
@@ -115,6 +117,7 @@ Stand nach der Prüfung Punkt für Punkt.
 | Mitgelieferte Briefing-Vorlage | `backend/app/services/briefing_templates.py` |
 | Eigene Briefing-Vorlagen | `backend/app/routers/briefings.py`, `frontend/src/plan/briefingTemplates.ts` |
 | Symbole zusammensetzen | `backend/app/services/symbols.py` |
+| Zusatzfelder am Marker | `frontend/src/sidc/amplifiers.ts`, `backend/app/services/marker_extras.py` |
 | Briefing-Dialog | `frontend/src/plan/briefing.ts` |
 | Listen auf der Startseite | `frontend/src/dashboard.ts`, `backend/app/routers/home.py` |
 | Platzierte Projektinhalte | `backend/app/services/placed.py`, `frontend/src/plan/placed.ts` |

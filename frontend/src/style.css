@@ -4200,4 +4200,5 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
 
 .amp-fields summary { cursor: pointer; margin: .5rem 0; }
 .amp-flags { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: .5rem; }
-.amp-flag { display: inline-flex; align-items: center; gap: .4rem; }
+.amp-flags label.amp-flag { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; margin: 0; }
+.amp-flags label.amp-flag input { width: auto; }

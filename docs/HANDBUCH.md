@@ -251,6 +251,10 @@ Alle Rechte prüft der Server bei jeder Aktion; Rechteänderungen wirken sofort,
   auch im Plan mit voller Stärke. *Bewegen*: zusätzlich die Marker dieser ORBAT verschieben, aber nur in Ebenen, die man
   ohnehin beschreiben darf. Beispiel: HQ verschiebt in der Spieler-Ebene, nicht in der Missionsplanung.
 - Spieler ohne Freigabe sehen die eigene Seite (Freund, vermutlich Freund) vollständig und sonst nur die freigegebene Stärke.
+- **Weitere Marker-Felder:** *Weitere Felder* im Assistenten und im Bearbeiten-Fenster: Menge, Typ, Geschwindigkeit,
+  Höhe/Tiefe, Kampfwert, Landeskennung, Stabskommentar, Verstärkt/Vermindert, je nach Marker-Gruppe. Auf der Karte
+  steht eine Kurzzeile, Land und Stabskommentar nur in der Info. Den Katalog *Felder je Marker-Gruppe*
+  (`SIDC_AppendixConfig.json`) lädt man wie die anderen Kataloge hoch.
 - **Seite:** alle sieben Identitäten (Pending, Unbekannt, vermutlich Freund, Freund, Neutral, Verdächtig, Feind).
 - **Symbole:** APP-6E (Version 16). Der Server setzt das Bild aus den Ebenen in `backend/app/symbols/` zusammen
   (Herkunft und Lizenzen in `NOTICE.txt`). Ältere APP-6D-Codes behalten ihr bisheriges Bild.
