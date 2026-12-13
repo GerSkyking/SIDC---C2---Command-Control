@@ -375,8 +375,8 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
         ${rbGroup("rb.screenshot",
           rbBig("camera", t("rb.screenshot"), { id: "shot", title: t("map.screenshot") }) +
           `<div class="shot-wrap">${shotOptsMarkup(t("rb.shotOpts"))}</div>`)}
-        ${!pub && (access.owner || access.can_link) ? rbGroup("rb.g.sharing",
-          (access.owner ? rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) : "") +
+        ${!pub && (access.release.length || access.can_link) ? rbGroup("rb.g.sharing",
+          (access.release.length ? rbBig("users", t("rb.permissions"), { id: "plan-permissions", title: t("plans.sharesHint") }) : "") +
           (access.can_link ? rbBig("link", t("rb.share"), { id: "plan-sharing", title: t("acl.publicLink") }) : "")) : ""}
       </div>
       ${rbScrollButtons()}

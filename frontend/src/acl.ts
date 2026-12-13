@@ -131,15 +131,15 @@ export function choosePermission(host: HTMLDialogElement, type: AclCandidate["su
   dialog.showModal();
 }
 
-/** Für welche Rollen der Plan geöffnet ist – und Archivieren. Nur Owner (Missionsplaner, Admin, Ersteller). */
-export function openRelease(planId: string, planName: string, released: Release[], access: { manage: boolean }, onClose?: () => void): void {
+/** Für welche Rollen der Plan geöffnet ist (Führungen nur für ihre Rolle) – und Archivieren (Planer/Admin). */
+export function openRelease(planId: string, planName: string, released: Release[], access: { manage: boolean; release: Release[] }, onClose?: () => void): void {
   const { dialog, form, close } = formDialog({
     title: t("release.title"),
     okLabel: t("common.save"),
     okIcon: "check",
     body: `<p class="muted">${esc(planName)} · ${t("release.hint")}</p>
       <fieldset class="plan-create-options"><div class="plan-create-list">${RELEASES.map(
-        (r) => `<label class="plan-create-choice"><input type="checkbox" name="rel" value="${r}" ${released.includes(r) ? "checked" : ""} /><span>${t("release." + r)}</span></label>`,
+        (r) => `<label class="plan-create-choice"><input type="checkbox" name="rel" value="${r}" ${released.includes(r) ? "checked" : ""} ${access.release.includes(r) ? "" : "disabled"} /><span>${t("release." + r)}</span></label>`,
       ).join("")}</div></fieldset>
       ${access.manage ? `<div class="set-danger"><button type="button" data-archive>${t("archive.do")}</button><p class="muted">${t("archive.hint")}</p></div>` : ""}`,
   });

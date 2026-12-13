@@ -52,6 +52,8 @@ export interface Access {
   manage: boolean;
   owner: boolean;
   can_link: boolean;
+  /** Rollenfamilien, für die man den Plan freigeben darf */
+  release: Release[];
   views: View[];
   /** ORBAT ändern und platzieren: nur in der Planer-Ansicht (nur im Browser gesetzt) */
   orbat?: boolean;
@@ -117,6 +119,9 @@ export interface PlanItem {
   released?: Release[];
   archived_at?: string | null;
   created_by?: string | null;
+  /** nur in Planlisten: Rollen, für die man freigeben darf, und ob man Links erstellen darf */
+  release?: Release[];
+  can_link?: boolean;
 }
 export interface ProjectPlanItem extends PlanItem {
   project_name: string;

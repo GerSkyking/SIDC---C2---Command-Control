@@ -213,12 +213,13 @@ export function renderPlanTree(
     });
   };
 
-  const accessActions = action(t("rb.permissions"), "users", "data-permissions") +
-    action(t("rb.share"), "link", "data-sharing");
+  const accessActions = (plan: PlanItem) =>
+    (plan.release?.length ? action(t("rb.permissions"), "users", "data-permissions") : "") +
+    (plan.can_link ? action(t("rb.share"), "link", "data-sharing") : "");
   const wirePlanAccess = (row: HTMLElement, plan: PlanItem) => {
     const focusBack = () => row.querySelector<HTMLButtonElement>(".tree-more")?.focus({ preventScroll: true });
     row.querySelector("[data-permissions]")?.addEventListener("click", () =>
-      openRelease(plan.id, plan.name, [...(plan.released ?? [])], { manage: opts.isManager }, () => opts.onChanged()));
+      openRelease(plan.id, plan.name, [...(plan.released ?? [])], { manage: opts.isManager, release: plan.release ?? [] }, () => opts.onChanged()));
     row.querySelector("[data-sharing]")?.addEventListener("click", () => {
       void api.snapshot(plan.id)
         .then((snap) => openLinks(plan.id, plan.name, snap.access, "", focusBack))
@@ -240,8 +241,9 @@ export function renderPlanTree(
       (opts.onDetachPlan && canManage
         ? action(t("proj.plans.detach"), "x", "data-detach")
         : "") +
+      accessActions(p) +
       (p.level === "owner"
-        ? accessActions + action(t("common.delete"), "trash", "data-del", true)
+        ? action(t("common.delete"), "trash", "data-del", true)
         : ""));
     startDrag(row, `plan:${p.id}`);
     // Auf einen Plan fallen lassen = in dessen Ordner einsortieren
@@ -255,7 +257,7 @@ export function renderPlanTree(
     });
     row.querySelector("[data-clone]")!.addEventListener("click", () => cloneDialog(p, folders, guard));
     row.querySelector("[data-detach]")?.addEventListener("click", () => opts.onDetachPlan?.(p));
-    if (p.level === "owner") wirePlanAccess(row, p);
+    wirePlanAccess(row, p);
     row.querySelector("[data-del]")?.addEventListener("click", () => opts.onDeletePlan(p));
     return row;
   };
@@ -322,8 +324,8 @@ export function renderPlanTree(
       row.className = "tree-row tree-leaf";
       setDepth(row, depth);
       renderPlanLabel(row, p);
-      if (p.level === "owner") {
-        rowActions(row, p.name, accessActions);
+      if (accessActions(p)) {
+        rowActions(row, p.name, accessActions(p));
         wirePlanAccess(row, p);
       }
       return row;

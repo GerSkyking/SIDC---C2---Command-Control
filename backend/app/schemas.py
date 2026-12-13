@@ -156,6 +156,8 @@ class FolderPatchIn(BaseModel):
 
 class PlanListItem(PlanOut):
     level: str  # effektives Recht des Anfragenden
+    release: list[str] = Field(default_factory=list)  # Rollen, für die er freigeben darf
+    can_link: bool = False
 
 
 class PlanProjectListItem(PlanListItem):

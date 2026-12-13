@@ -72,6 +72,9 @@ PHASE_CREATE: dict[str, tuple[str, ...]] = {
 LINK_ROLES = {"hq", "mb_lead", "zeus_lead", "planner", "admin"}
 LINK_LAYERS = RELEASES
 
+# Wer eine Führung hat, darf den Plan für genau seine Rollenfamilie freigeben (Planer/Admin für alle)
+RELEASE_BY = {"hq": "player", "mb_lead": "mb", "zeus_lead": "zeus"}
+
 # Welche Freigabe braucht eine Rolle, damit der Plan für sie geöffnet ist
 RELEASE_FOR = {
     "player": "player", "hq": "player",
@@ -169,8 +172,9 @@ class Access:
     write: frozenset[str] = frozenset()
     phase_create: frozenset[str] = frozenset()
     manage: bool = False          # Missionsplaner/Admin
-    owner: bool = False           # manage oder Ersteller: freigeben, umbenennen, Papierkorb
+    owner: bool = False           # manage oder Ersteller: umbenennen, Missionsbeginn, Papierkorb
     can_link: bool = False
+    release: frozenset[str] = frozenset()  # Rollenfamilien, für die man freigeben darf
     views: tuple[str, ...] = field(default_factory=tuple)
 
     def __bool__(self) -> bool:
@@ -180,7 +184,7 @@ class Access:
         return {
             "roles": sorted(self.roles), "read": sorted(self.read), "write": sorted(self.write),
             "phase_create": sorted(self.phase_create), "manage": self.manage, "owner": self.owner,
-            "can_link": self.can_link, "views": list(self.views),
+            "can_link": self.can_link, "release": sorted(self.release), "views": list(self.views),
         }
 
 
@@ -199,14 +203,11 @@ def access_for(user: User | None, plan: Plan) -> Access:
     creator = plan.created_by == user.id
     if manage:
         roles = (mine & (MANAGERS | {"hq", "mb", "mb_lead", "zeus", "zeus_lead"})) | {"player"}
-        if creator:
-            roles = roles | {"hq"}
     elif plan.archived_at is not None:
         return NO_ACCESS  # Archiv sehen nur Planer und Admin
     else:
         released = released_of(plan)
-        if creator:  # der Ersteller ist HQ seines Plans und kommt immer hinein
-            mine = mine | {"hq"}
+        if creator:  # der Ersteller kommt immer hinein, aber nur mit seinen eigenen Rollen
             released = released | {"player"} | {RELEASE_FOR[r] for r in mine if r in RELEASE_FOR}
         roles = {r for r in mine if RELEASE_FOR.get(r) in released}
         if not roles:
@@ -234,6 +235,7 @@ def access_for(user: User | None, plan: Plan) -> Access:
         roles=frozenset(roles), read=frozenset(read), write=frozenset(write),
         phase_create=frozenset(create), manage=manage, owner=manage or creator,
         can_link=bool(roles & LINK_ROLES), views=views,
+        release=frozenset(RELEASES) if manage else frozenset(RELEASE_BY[r] for r in roles if r in RELEASE_BY),
     )
 
 
@@ -255,6 +257,7 @@ def merge(a: Access, b: Access) -> Access:
     return Access(
         roles=a.roles | b.roles, read=a.read | b.read, write=a.write | b.write,
         phase_create=a.phase_create, manage=a.manage, owner=a.owner, can_link=a.can_link, views=a.views,
+        release=a.release,
     )
 
 

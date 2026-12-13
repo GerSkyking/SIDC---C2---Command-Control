@@ -490,3 +490,32 @@ def test_notes_need_a_lead_role(admin):
     assert patch(mb, mb_phase) == 403
     assert patch(lead, mb_phase) == 200
     assert patch(hq, player_phase) == 200
+
+
+def test_release_and_links_need_a_lead_role(admin):
+    """Freigeben und Links: nur Planer/Admin und Führungen, Führungen nur für ihre Rolle.
+    Selbst angelegte Pläne machen niemanden zum HQ."""
+    pid = _plan(admin)
+    _release(admin, pid, "player", "mb", "zeus")
+    for role, family in (("hq", "player"), ("mb_lead", "mb"), ("zeus_lead", "zeus")):
+        lead, _ = _user(admin, role)
+        assert lead.get(f"/plans/{pid}/snapshot").json()["access"]["release"] == [family]
+        others = [r for r in ("player", "mb", "zeus") if r != family]
+        assert lead.put(f"/plans/{pid}/release", json={"released": others}).status_code == 200  # eigene zurücknehmen
+        _release(admin, pid, "player", "mb", "zeus")
+        foreign = [r for r in ("player", "mb", "zeus") if r != others[0]]
+        assert lead.put(f"/plans/{pid}/release", json={"released": foreign}).status_code == 403
+    for role in ((), ("mb",), ("zeus",)):
+        member, uid = _user(admin, *role)
+        assert admin.patch(f"/api/admin/users/{uid}", json={"can_create_plans": True}).status_code == 200
+        own = member.post("/plans", json={"name": "Eigen", "map_id": _map(admin)})
+        assert own.status_code == 201, own.text
+        for plan_id in (pid, own.json()["id"]):
+            access = member.get(f"/plans/{plan_id}/snapshot").json()["access"]
+            assert "hq" not in access["roles"] and access["release"] == [] and access["can_link"] is False
+            assert "player" not in access["write"]
+            assert member.put(f"/plans/{plan_id}/release", json={"released": []}).status_code == 403
+            assert member.post(f"/plans/{plan_id}/shares", json={"all_phases": True}).status_code == 403
+        listed = next(p for p in member.get("/plans").json() if p["id"] == own.json()["id"])
+        assert listed["release"] == [] and listed["can_link"] is False
+    assert member.post("/plans", json={"name": "Offen", "map_id": _map(admin), "released": ["player"]}).status_code == 403

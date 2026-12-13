@@ -233,7 +233,8 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 | Ebenen | siehe A2; Gruppen geben keine Planrechte, sie dienen nur dem Chat |
 | Phasen anlegen/ändern | HQ (Spieler), Missionsbau-Führung, Zeus-Führung; Missionsplaner und Admin überall |
 | Links erzeugen | HQ, Missionsbau-/Zeus-Führung, Missionsplaner, Admin – nie mehr, als man selbst darf |
-| Freigeben, Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin (Freigeben auch, wer den Plan angelegt hat) |
+| Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin |
+| Freigeben (*Berechtigungen*) | Missionsplaner und Admin für alle Rollen; HQ nur für Spieler, die Führungen nur für Missionsbau bzw. Zeus |
 | Pläne erstellen | Rollen aus `CREATE_PLAN_ROLES` (Standard HQ, Missionsplaner, Admin) oder Häkchen am Konto |
 | Projekte | nur Missionsplaner und Admin sehen den Bereich |
 | ORBAT | siehe unten |

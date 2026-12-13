@@ -71,7 +71,9 @@ ViewerPlan = Annotated[Plan, Depends(require_plan_level("viewer"))]
 # ─── CRUD ──────────────────────────────────────────────────────────────────
 
 def _item(plan: Plan, user: User) -> PlanListItem:
-    return PlanListItem(**PlanOut.model_validate(plan).model_dump(), level=level_of(user, plan) or "viewer")
+    access = access_for(user, plan)
+    return PlanListItem(**PlanOut.model_validate(plan).model_dump(), level=level_of(user, plan) or "viewer",
+                        release=sorted(access.release), can_link=access.can_link)
 
 
 @router.get("", response_model=list[PlanListItem])
@@ -226,8 +228,11 @@ def set_plan_project(
 # ─── Freigabe und Archiv ───────────────────────────────────────────────────
 
 def _set_release(db: Session, user: User, plan: Plan, wanted: list[str]) -> None:
-    """Freigabe pro Rollenfamilie; wer neu dazukommt, wird benachrichtigt."""
+    """Freigabe pro Rollenfamilie; wer neu dazukommt, wird benachrichtigt. Ändern darf man nur die
+    Familien, die man führt (Planer/Admin alle)."""
     new = [r for r in RELEASES if r in wanted]
+    if (set(new) ^ released_of(plan)) - access_for(user, plan).release:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Freigeben darf man nur für die Rollen, die man führt")
     added = set(new) - released_of(plan)
     plan.released = new
     if not added:
@@ -242,7 +247,9 @@ def _set_release(db: Session, user: User, plan: Plan, wanted: list[str]) -> None
 
 
 @router.put("/{plan_id}/release", response_model=PlanOut)
-def set_release(body: PlanReleaseIn, request: Request, plan: OwnerPlan, user: CurrentUser, db: DbDep) -> Plan:
+def set_release(body: PlanReleaseIn, request: Request, plan: ViewerPlan, user: CurrentUser, db: DbDep) -> Plan:
+    if not access_for(user, plan).release:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Planer, Admin und Führungen geben frei")
     _set_release(db, user, plan, body.released)
     db.commit()
     audit.record(db, "plan.release", user_id=user.id, target_type="plan", target_id=plan.id,
@@ -623,8 +630,8 @@ def clone_plan(body: PlanCloneIn, request: Request, ctx: PlanCtx, user: CurrentU
     if access.manage:  # Vererbung mitnehmen
         for link, _phase, _source in scene.links_into(db, plan.id):
             db.add(InheritLink(plan_id=clone.id, source_phase_id=link.source_phase_id, created_by=user.id))
-    if body.copy_release and access.owner:
-        _set_release(db, user, clone, list(released_of(plan)))
+    if body.copy_release and access.release:
+        _set_release(db, user, clone, [r for r in released_of(plan) if r in access.release])
     db.commit()
     audit.record(db, "plan.clone", user_id=user.id, target_type="plan", target_id=clone.id,
                  request=request, source=plan.id, name=body.name)
