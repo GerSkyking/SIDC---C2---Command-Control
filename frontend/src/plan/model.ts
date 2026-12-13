@@ -38,7 +38,7 @@ const VIEW_RIGHTS: Record<Exclude<View, "planning">, { layer: Layer; writeNeeds?
 };
 /** Die Serverrechte auf die gewählte Ansicht eingeschränkt. Die Planung behält alles. */
 export function viewAccess(access: Access, view: View): Access {
-  if (view === "planning" || !access.views.length) return access;
+  if (view === "planning" || !access.views.length) return { ...access, orbat: access.manage };
   const rule = VIEW_RIGHTS[view];
   const may = !rule.writeNeeds || access.roles.includes(rule.writeNeeds);
   const lead = access.roles.includes(rule.lead);
@@ -47,6 +47,7 @@ export function viewAccess(access: Access, view: View): Access {
     write: may ? access.write.filter((l) => l === rule.layer) : [],
     phase_create: lead ? access.phase_create.filter((l) => l === rule.layer) : [],
     manage: false,
+    orbat: access.manage,
     owner: access.owner && !access.manage,
     can_link: access.can_link && lead,
   };
@@ -221,10 +222,10 @@ export function createModel(ctx: PlanCtx) {
   };
   /** ORBAT-Marker bearbeiten nur Missionsplaner und Admin. */
   const canWriteObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
-    canWritePhase(o.phase_id) && (!o.orbat_node_id || access.manage);
+    canWritePhase(o.phase_id) && (!o.orbat_node_id || !!access.orbat);
   /** Verschieben darf man zusätzlich ORBAT-Marker, deren ORBAT dafür freigegeben ist. */
   const canMoveObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
-    canWritePhase(o.phase_id) && (!o.orbat_node_id || access.manage || ctx.movableNodes.has(o.orbat_node_id));
+    canWritePhase(o.phase_id) && (!o.orbat_node_id || !!access.orbat || ctx.movableNodes.has(o.orbat_node_id));
   /** Setzen/Zeichnen in der aktuellen Phase nicht erlaubt → Hinweis zeigen. */
   const writeBlocked = (): boolean => {
     if (canWritePhase(ctx.currentPhaseId)) return false;

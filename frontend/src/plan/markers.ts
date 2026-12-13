@@ -451,7 +451,7 @@ export function initMarkers(ctx: PlanCtx): void {
 
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();
-    const orbatOk = !ctx.pub && ctx.access.manage && canWriteObj(m);
+    const orbatOk = !ctx.pub && !!ctx.access.orbat && canWriteObj(m);
     if (orbatOk) await ctx.ui.ensureOrbatCache();
     root.querySelector("#editModal")?.remove(); // Doppelklick: zweiter Aufruf ist während des await dazugekommen
     const m0 = { ...m }; // Stand beim Öffnen des Formulars

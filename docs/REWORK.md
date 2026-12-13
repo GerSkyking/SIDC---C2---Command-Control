@@ -87,9 +87,22 @@ Stand nach der Prüfung Punkt für Punkt.
 | §10 Dashboard, Log 90 Tage, Archiv | umgesetzt | „lange nicht angesehen“ zählt Aufrufe aller Personen |
 | §11 Für später vorgemerkt | offen | |
 
+## Nachträge nach der ersten Testversion
+
+| Thema | Stand | Anmerkung |
+|---|---|---|
+| Local-Admin hat alle Rollen | umgesetzt | |
+| OPORD: eigene Vorlagen speichern/laden mit Ersteller, *Abbrechen* | umgesetzt | **abweichend** von §2 „Vorlagen verwalten: Missionsplaner, Admin“: speichern darf, wer das Briefing schreibt |
+| Archiv als eigener Reiter | umgesetzt | |
+| ORBAT-Freigaben an Rollen/Gruppen, *Lesen* und *Bewegen* | umgesetzt | ORBAT-Seite auch für Freigegebene sichtbar; Bewegen nur in beschreibbaren Ebenen |
+| Alte ORBAT-Freigaben mit Bewegen-Häkchen | wirken wieder | vor dem Update unter *Zugriff / Freigaben* prüfen |
+| ORBAT im Plan bearbeiten, in jeder Ansicht | umgesetzt | |
+| Sieben Identitäten | umgesetzt | |
+| APP-6E-Symbole | umgesetzt | neue Codes brauchen die Kataloge aus dem aktuellen SIDC-Framework |
+
 ## Noch nicht enthalten
 
-- Vorlagen-Builder für OPORD (verwalten eigener Vorlagen); Vorlagen liegen in `services/briefing_templates.py`
+- Eigener Vorlagen-Builder für OPORD (Vorlagen entstehen aus einem ausgefüllten Briefing)
 - OPORD für Gäste über Link, Kartenbild im Briefing, Schwärzen nicht sichtbarer Inhalte
 - Bilder nur einmal speichern, GitHub-Bauaufträge
 - Missionsbau-/Zeus-Führung aus OIDC-Gruppen
@@ -99,7 +112,9 @@ Stand nach der Prüfung Punkt für Punkt.
 | Änderung | Datei |
 |---|---|
 | Wer darf was (Rollen, Ebenen, Briefing) | `backend/app/rights.py` |
-| Briefing-Vorlagen | `backend/app/services/briefing_templates.py` |
+| Mitgelieferte Briefing-Vorlage | `backend/app/services/briefing_templates.py` |
+| Eigene Briefing-Vorlagen | `backend/app/routers/briefings.py`, `frontend/src/plan/briefingTemplates.ts` |
+| Symbole zusammensetzen | `backend/app/services/symbols.py` |
 | Briefing-Dialog | `frontend/src/plan/briefing.ts` |
 | Listen auf der Startseite | `frontend/src/dashboard.ts`, `backend/app/routers/home.py` |
 | Platzierte Projektinhalte | `backend/app/services/placed.py`, `frontend/src/plan/placed.ts` |

@@ -9,7 +9,7 @@ import type { PlanCtx } from "./ctx";
 
 export function initOrbatPanel(ctx: PlanCtx): void {
   const { root, planId, access } = ctx;
-  const canAttach = access.manage && !ctx.pub; // ORBATs holen und platzieren: nur Missionsplaner und Admin
+  const canAttach = !!access.orbat && !ctx.pub; // ORBATs holen und platzieren: nur Missionsplaner und Admin
   // ── ORBAT-Panel (Kräfteübersicht im Plan) ─────────────────────────────
   const orbatPanel = root.querySelector<HTMLDivElement>("#orbatPanel")!;
   const orbatBtn = root.querySelector<HTMLButtonElement>("#orbatBtn")!;
@@ -77,7 +77,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
                 : `<span class="orb-tw"></span>`) +
               `</span><span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>` +
               `<span class="orb-qty">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}</span><span class="orb-sub-sum">${ch.length ? `+${descSum(n.id)}` : ""}</span>${st(n.status)}` +
-              (access.manage && !ctx.pub
+              (access.orbat && !ctx.pub
                 ? `<button class="icon-btn" data-oedit="${esc(n.id)}" title="${t("orbat.editNode")}" aria-label="${t("orbat.editNode")}: ${esc(n.name)}">${icon("settings", 12)}</button>`
                 : "") +
               (canAttach && !o.released
@@ -118,7 +118,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             .map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`)
             .join("")}</select><button id="orb-link">${t("orbat.addToPlan")}</button></div>`
         : "") +
-      (access.manage ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
+      (access.orbat ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
 
     orbatPanel.querySelectorAll<HTMLButtonElement>("[data-otw]").forEach((b) =>
       b.addEventListener("click", () => {

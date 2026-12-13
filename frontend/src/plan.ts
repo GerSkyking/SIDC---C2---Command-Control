@@ -110,6 +110,13 @@ function askStart(planId: string): Promise<boolean> {
   });
 }
 
+/** Rollen für das kleine Schild neben dem Plannamen: Admin hat ohnehin alles, Führungen schließen die Grundrolle ein. */
+function badgeRoles(roles: string[]): string {
+  const top = roles.includes("local_admin") || roles.includes("admin") ? ["admin"]
+    : roles.filter((r) => r !== "player" && !roles.includes(r + "_lead"));
+  return top.map((r) => t("role." + r)).join(", ") || t("role.player");
+}
+
 export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: Me | null, pub?: PubOpen): Promise<void> {
   const me: Me = meArg ?? (pub?.snap.user
     ? { ...GUEST, id: pub.snap.user.id, display_name: pub.snap.user.label }
@@ -134,7 +141,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     /* Speicher gesperrt */
   }
   // Ein öffentlicher Link hat keine Ansichten: dort gilt, was Link und eigene Rollen zusammen erlauben
-  const access: Access = pub ? serverAccess : viewAccess(serverAccess, view);
+  const access: Access = pub ? { ...serverAccess, orbat: serverAccess.manage } : viewAccess(serverAccess, view);
   const planId: string = pub ? (snap.plan.id as string) : planIdArg;
   const mapId: string = snap.plan.map_id;
   const cal: Calibration | null = snap.map_meta?.calibration ?? null;
@@ -325,7 +332,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
           <div class="pt-identity">
             ${logoSvg(22)}
             <strong class="pt-name" title="${esc(snap.plan.name)}">${esc(snap.plan.name)}</strong>
-            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(canEdit ? "plan.publicEdit" : "plan.public") : esc(access.roles.filter((r) => r !== "player").map((r) => t("role." + r)).join(", ") || t("role.player"))}</span>
+            <span class="badge" title="${pub ? t("tip.pub.badge") : t("plan.yourRole")}">${pub ? t(canEdit ? "plan.publicEdit" : "plan.public") : esc(badgeRoles(access.roles))}</span>
             ${snap.map_missing ? `<span class="badge" title="${t("plan.mapMissingHint")}">${t("plan.mapMissing")}</span>` : ""}
             ${snap.plan.archived_at ? `<span class="badge">${t("archive.badge")}</span>` : ""}
           </div>

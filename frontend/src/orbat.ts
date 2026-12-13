@@ -28,7 +28,7 @@ function symbolSlot(sidc: string): string {
 import { creationChoice, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 
-const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
+const AFFIL = ["friend", "hostile", "neutral", "unknown", "assumed", "suspect", "pending"] as const;
 const ROOT_OPEN_KEY = "sidc_orbat_root_open";
 /** Suchbegriff je ORBAT, bleibt über Neuaufbauten nach Änderungen erhalten. */
 const searchState = { id: "", query: "" };

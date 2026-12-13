@@ -30,7 +30,7 @@ interface PlanData {
 /** Gliederung als Liste. In der Spieler-OPORD gilt die Freigabe auch dann, wenn jemand mit voller Sicht druckt. */
 function unitsHtml(kind: BriefingKind, orbats: Orbat[]): string {
   return orbats.map((o) => {
-    const reduce = kind === "opord" && !o.released && o.affiliation !== "friend";
+    const reduce = kind === "opord" && !o.released && o.affiliation !== "friend" && o.affiliation !== "assumed";
     const nodes = (o.nodes ?? []).filter((n) => !reduce || n.rel_visible);
     const ids = new Set(nodes.map((n) => n.id));
     const tree = (parent: string | null): string => {

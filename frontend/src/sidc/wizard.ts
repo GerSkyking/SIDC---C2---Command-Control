@@ -123,7 +123,8 @@ export async function openWizard(
         ? { ...c, entries: [{ ...frameBase, name: t("wz.emptyFrame") }, ...c.entries] }
         : c,
     );
-  const frameSidc = (digit: string) => `100${digit}10000000000000000000000000`;
+  // Leerer Rahmen in der Symbolversion des Katalogs (APP-6E = 16)
+  const frameSidc = (digit: string) => `${frameBase?.sidc.slice(0, 2) ?? "16"}0${digit}10000000000000000000000000`;
 
   const last = loadLast();
   // ── Zustand ───────────────────────────────────────────────────────────

@@ -49,6 +49,7 @@ from .routers import (
     tiles,
     briefings,
     home,
+    symbols,
 )
 from .services import dispatcher
 from .services.realtime import hub
@@ -137,6 +138,7 @@ async def security_headers(request, call_next):
     return resp
 
 app.include_router(auth.router)
+app.include_router(symbols.router)
 app.include_router(api_tokens.router)
 app.include_router(client_api.router)
 app.include_router(maps.router)

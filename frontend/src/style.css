@@ -945,8 +945,8 @@ label.chk input { width: auto; }
 .orbat-layout.is-empty .orbat-main { display: none; }
 .orbat-explorer .tree-leaf .tree-name { overflow-wrap: anywhere; }
 .orbat-main { min-width: 0; }
-.badge.aff-own, .badge.aff-friend { border-color: var(--ok); color: var(--ok); }
-.badge.aff-enemy, .badge.aff-hostile { border-color: var(--danger); color: var(--danger); }
+.badge.aff-own, .badge.aff-friend, .badge.aff-assumed { border-color: var(--ok); color: var(--ok); }
+.badge.aff-enemy, .badge.aff-hostile, .badge.aff-suspect { border-color: var(--danger); color: var(--danger); }
 .badge.aff-neutral { border-color: var(--warn); color: var(--warn); }
 
 .orb-sub-sum { color: var(--accent); font-size: 0.85em; }

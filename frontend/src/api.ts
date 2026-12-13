@@ -53,6 +53,8 @@ export interface Access {
   owner: boolean;
   can_link: boolean;
   views: View[];
+  /** ORBAT ändern und platzieren: bleibt Planern auch in den anderen Ansichten (nur im Browser gesetzt) */
+  orbat?: boolean;
 }
 export interface Me {
   id: string;
@@ -512,7 +514,7 @@ export interface OrbatNode {
 export interface Orbat {
   id: string;
   name: string;
-  affiliation: "friend" | "hostile" | "neutral" | "unknown";
+  affiliation: "friend" | "assumed" | "neutral" | "unknown" | "pending" | "suspect" | "hostile";
   notes?: string;
   level?: "viewer" | "editor" | null;
   is_owner?: boolean;

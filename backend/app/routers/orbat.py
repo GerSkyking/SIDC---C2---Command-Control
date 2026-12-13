@@ -18,12 +18,12 @@ from .. import audit
 from ..deps import CurrentUser, DbDep
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
 from ..rights import access_for, is_manager, level_of, roles_of
-from ..sidc_status import sidc_with_affiliation, sidc_with_status
+from ..sidc_status import AFFIL_DIGIT, OWN_SIDE, sidc_with_affiliation, sidc_with_status
 
 router = APIRouter(prefix="/api/orbats", tags=["orbat"])
 plan_orbat_router = APIRouter(prefix="/plans/{plan_id}/orbats", tags=["orbat"])
 
-_AFFIL = {"friend", "hostile", "neutral", "unknown"}
+_AFFIL = set(AFFIL_DIGIT)
 _STATUS = {"active", "damaged", "destroyed"}
 
 
@@ -610,9 +610,9 @@ def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbD
         shares = _shares(db, user, oid)
         # Freigabe zum Lesen: volle Stärke auch ohne Missionsbau (Planer sehen in „Spieler“ die Spielersicht)
         full = mb or (bool(shares) and not is_manager(user))
-        # Eigene Seite (friend): Spieler sehen die ganze Struktur (nur lesen).
+        # Eigene Seite (friend, assumed): Spieler sehen die ganze Struktur (nur lesen).
         # Gegner/neutral/unbekannt: nur, was der Missionsbau per Freigabe zeigt.
-        own = o.affiliation == "friend"
+        own = o.affiliation in OWN_SIDE
         d = {"id": o.id, "name": o.name, "affiliation": o.affiliation, "released": not full,
              "can_move": is_manager(user) or any(a.can_move for a in shares)}
         nodes = db.scalars(select(OrbatNode).where(OrbatNode.orbat_id == oid).order_by(OrbatNode.ordering))

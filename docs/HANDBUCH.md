@@ -41,8 +41,8 @@ Inhalte der **Missionsplanung** sieht jeder, der den Plan öffnen darf, auch üb
 *Missionsplanung Global* und lässt sich mit einem eigenen Regler abdunkeln. Interne Entwürfe gehören deshalb in einen
 eigenen Plan, den du niemandem freigibst.
 
-Die **Ansicht** oben im Plan gibt dir genau die Rechte der gewählten Rolle (Spieler = Spieler plus HQ). ORBAT-Marker setzen
-und ändern nur Missionsplaner und Admin, und zwar in der Planer-Ansicht.
+Die **Ansicht** oben im Plan gibt dir die Rechte der gewählten Rolle (Spieler = Spieler plus HQ). Eine Ausnahme: Das
+ORBAT-Recht behalten Missionsplaner und Admin in jeder Ansicht. Ein **Local-Admin** hat alle Rollen.
 
 ## A3. Begriffe
 
@@ -200,6 +200,10 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 
 - **OPORD** (Start → *OPORD*): Briefing aus Bausteinen (Spieler-OPORD, Missionsbau-, Zeus-Briefing) bearbeiten und über
   *PDF / Drucken* ausgeben. Automatik-Bausteine (Zeitraum, Phasen, ORBAT) kommen immer aus der Ebene des Briefings.
+  *Abbrechen* schließt ohne zu speichern (mit Rückfrage, wenn etwas geändert wurde).
+- **Eigene Vorlagen** (*Vorlagen* im Briefing): den Aufbau unter einem Namen speichern, wahlweise mit den Texten. Die Liste
+  zeigt Ersteller und Datum. Wer das Briefing schreiben darf, kann speichern und laden; überschreiben und löschen kann man
+  eigene Vorlagen, Missionsplaner und Admin alle. Bilder gehören zum Plan und werden nicht mitgespeichert.
 - **PDF-Briefing** (Export & Freigabe): je Phase eine Seite mit Kartenausschnitt, Phasen-Notizen und Bildern.
 - **Screenshot** (Kamera): nur Karteninhalt, Auflösung/Format wählbar, militärischer DTG unten links.
 - **Präsentationsmodus**: Vollbild ohne Bedienelemente für die Besprechung.
@@ -230,11 +234,24 @@ und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 | Freigeben, Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin (Freigeben auch, wer den Plan angelegt hat) |
 | Pläne erstellen | Rollen aus `CREATE_PLAN_ROLES` (Standard HQ, Missionsplaner, Admin) oder Häkchen am Konto |
 | Projekte | nur Missionsplaner und Admin sehen den Bereich |
-| ORBAT | Bibliothek, Platzieren und Bearbeiten nur Missionsplaner und Admin; Spieler sehen nur die freigegebene Feindstärke |
+| ORBAT | siehe unten |
 | API-Schlüssel | alle außer reine Spieler; ein Schlüssel gilt nur, solange sein Konto eine Rolle dafür hat |
 | Marker-Sperre | gesperrte Marker ändert/löscht nur der Plan-Owner |
 
 Alle Rechte prüft der Server bei jeder Aktion; Rechteänderungen wirken sofort, auch in offenen Plänen und Links.
+
+**ORBAT**
+
+- Anlegen, importieren, ändern, platzieren und löschen: nur Missionsplaner und Admin. Im Plan geht das auch direkt:
+  Zahnrad in *ORBAT im Plan* oder *Einheit bearbeiten* im Bearbeiten-Fenster eines ORBAT-Markers. Ein neues Symbol wird
+  auf die Marker übernommen, die noch das alte zeigen.
+- **Freigaben** (⋯ → *Zugriff / Freigaben*) gehen an Rollen, Gruppen oder Personen, mit Suchfeld. *Lesen*: ORBAT ansehen,
+  auch im Plan mit voller Stärke. *Bewegen*: zusätzlich die Marker dieser ORBAT verschieben, aber nur in Ebenen, die man
+  ohnehin beschreiben darf. Beispiel: HQ verschiebt in der Spieler-Ebene, nicht in der Missionsplanung.
+- Spieler ohne Freigabe sehen die eigene Seite (Freund, vermutlich Freund) vollständig und sonst nur die freigegebene Stärke.
+- **Seite:** alle sieben Identitäten (Pending, Unbekannt, vermutlich Freund, Freund, Neutral, Verdächtig, Feind).
+- **Symbole:** APP-6E (Version 16). Der Server setzt das Bild aus den Ebenen in `backend/app/symbols/` zusammen
+  (Herkunft und Lizenzen in `NOTICE.txt`). Ältere APP-6D-Codes behalten ihr bisheriges Bild.
 
 ## C2. Topbar im Plan
 

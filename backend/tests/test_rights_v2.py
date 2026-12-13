@@ -461,3 +461,15 @@ def test_orbat_symbol_change_reaches_markers(admin):
     assert admin.patch(f"/api/orbats/{oid}/nodes/{node['id']}", json={"sidc": new}).status_code == 200
     got = {m["id"]: m["sidc"] for m in admin.get(f"/plans/{pid}/snapshot").json()["markers"]}
     assert got[ids[0]][10:16] == new[10:16] and got[ids[1]][10:16] == own[10:16]
+
+
+def test_orbat_seven_affiliations(admin):
+    """Alle sieben Identitäten sind wählbar; das Symbol jeder Einheit folgt der Seite."""
+    digits = {"pending": "0", "unknown": "1", "assumed": "2", "friend": "3", "neutral": "4", "suspect": "5", "hostile": "6"}
+    for name, digit in digits.items():
+        r = admin.post("/api/orbats", json={"name": name, "affiliation": name})
+        assert r.status_code == 201, r.text
+        node = admin.post(f"/api/orbats/{r.json()['id']}/nodes", json={"name": "x", "sidc": "16031000001211000000"}).json()
+        assert node["sidc"][3] == digit, name
+    # Unbekannte Werte fallen wie bisher auf „Freund“ zurück
+    assert admin.post("/api/orbats", json={"name": "x", "affiliation": "other"}).json()["affiliation"] == "friend"
