@@ -17,7 +17,7 @@ from sqlalchemy import select
 from .. import audit
 from ..deps import CurrentUser, DbDep
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
-from ..rights import access_for, is_manager, level_of
+from ..rights import access_for, is_manager, level_of, roles_of
 from ..sidc_status import sidc_with_affiliation, sidc_with_status
 
 router = APIRouter(prefix="/api/orbats", tags=["orbat"])
@@ -29,24 +29,48 @@ _STATUS = {"active", "damaged", "destroyed"}
 
 # ─── Rechte ────────────────────────────────────────────────────────────────
 
+# Freigaben gehen an Rollen, Gruppen oder einzelne Personen; jede Freigabe erlaubt Lesen, wahlweise Bewegen.
+# Planer und Admin brauchen keine Freigabe und fehlen deshalb in der Auswahl.
+SHARE_ROLES = ("player", "hq", "mb", "mb_lead", "zeus", "zeus_lead")
+
+
 def _subjects(db, user) -> set[tuple[str, str]]:
     gids = db.scalars(select(GroupMember.group_id).where(GroupMember.user_id == user.id))
-    return {("user", user.id), *(("group", g) for g in gids)}
+    return {("user", user.id), *(("group", g) for g in gids), *(("role", r) for r in roles_of(user))}
+
+
+def _shares(db, user, orbat_id: str) -> list[OrbatACL]:
+    subs = _subjects(db, user)
+    return [a for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
+            if (a.subject_type, a.subject_id) in subs]
 
 
 def _acl_level(db, user, orbat: Orbat) -> str | None:
+    """Ändern dürfen nur Missionsplaner und Admin; alle anderen lesen höchstens."""
     if is_manager(user):
         return "editor"
-    if orbat.created_by == user.id:
+    if orbat.created_by == user.id or _shares(db, user, orbat.id):
         return "viewer"
+    return None
+
+
+def has_any_orbat(db, user) -> bool:
+    """Braucht diese Person den ORBAT-Bereich in der Seitenleiste?"""
     subs = _subjects(db, user)
-    best: str | None = None
-    for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat.id)):
-        if (a.subject_type, a.subject_id) in subs:
-            if a.level == "editor":
-                return "editor"
-            best = best or "viewer"
-    return best
+    return is_manager(user) or any(
+        (a.subject_type, a.subject_id) in subs for a in db.scalars(select(OrbatACL)))
+
+
+def can_move_node(db, user, node_id: str) -> bool:
+    """Darf die Person Marker dieser Einheit verschieben (Ebenenrechte gelten zusätzlich)?"""
+    n = db.get(OrbatNode, node_id)
+    return n is not None and (is_manager(user) or any(a.can_move for a in _shares(db, user, n.orbat_id)))
+
+
+def movable_nodes(db, user, plan_id: str) -> list[str]:
+    ids = [oid for oid in db.scalars(select(PlanOrbat.orbat_id).where(PlanOrbat.plan_id == plan_id))
+           if any(a.can_move for a in _shares(db, user, oid))]
+    return list(db.scalars(select(OrbatNode.id).where(OrbatNode.orbat_id.in_(ids)))) if ids else []
 
 
 def _load(orbat_id: str, db, user, need: str) -> Orbat:
@@ -62,7 +86,7 @@ def _load(orbat_id: str, db, user, need: str) -> Orbat:
 
 
 def _is_owner(db, user, o: Orbat) -> bool:
-    return user.is_admin or o.created_by == user.id
+    return is_manager(user) or o.created_by == user.id
 
 
 # ─── Schemas ───────────────────────────────────────────────────────────────
@@ -138,8 +162,8 @@ def _orbat_out(db, user, o: Orbat, with_nodes: bool = False) -> dict:
 
 @router.get("")
 def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
-    if not is_manager(user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
+    if not has_any_orbat(db, user):  # ohne eine einzige Freigabe gibt es keine Bibliothek
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
     out = []
     for o in db.scalars(select(Orbat).order_by(Orbat.name)):
         if _acl_level(db, user, o) is not None:
@@ -506,11 +530,13 @@ def get_orbat_acl(orbat_id: str, user: CurrentUser, db: DbDep) -> dict:
             for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
         ],
         "candidates": [
+            {"subject_type": "role", "subject_id": r, "name": r} for r in SHARE_ROLES
+        ] + [
+            {"subject_type": "group", "subject_id": g.id, "name": g.name}
+            for g in db.scalars(select(Group).order_by(Group.name))
+        ] + [
             {"subject_type": "user", "subject_id": u.id, "name": u.username}
             for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username))
-        ] + [
-            {"subject_type": "group", "subject_id": g.id, "name": f"Gruppe: {g.name}"}
-            for g in db.scalars(select(Group).order_by(Group.name))
         ],
     }
 
@@ -522,6 +548,8 @@ def put_orbat_acl(orbat_id: str, entries: list[OrbatACLEntry], user: CurrentUser
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     db.execute(sa_delete(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
     for e in entries:
+        if e.subject_type not in ("role", "group", "user") or (e.subject_type == "role" and e.subject_id not in SHARE_ROLES):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Empfänger")
         db.add(OrbatACL(
             orbat_id=orbat_id, subject_type=e.subject_type, subject_id=e.subject_id,
             level="editor" if e.level == "editor" else "viewer",
@@ -558,11 +586,14 @@ def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbD
         o = db.get(Orbat, oid)
         if o is None:
             continue
-        full = mb
+        shares = _shares(db, user, oid)
+        # Freigabe zum Lesen: volle Stärke auch ohne Missionsbau (Planer sehen in „Spieler“ die Spielersicht)
+        full = mb or (bool(shares) and not is_manager(user))
         # Eigene Seite (friend): Spieler sehen die ganze Struktur (nur lesen).
         # Gegner/neutral/unbekannt: nur, was der Missionsbau per Freigabe zeigt.
         own = o.affiliation == "friend"
-        d = {"id": o.id, "name": o.name, "affiliation": o.affiliation, "released": not full}
+        d = {"id": o.id, "name": o.name, "affiliation": o.affiliation, "released": not full,
+             "can_move": is_manager(user) or any(a.can_move for a in shares)}
         nodes = db.scalars(select(OrbatNode).where(OrbatNode.orbat_id == oid).order_by(OrbatNode.ordering))
         d["nodes"] = [
             _node_out(n) if (full or own) else _released_node(n)

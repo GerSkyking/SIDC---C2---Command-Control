@@ -222,6 +222,9 @@ export function createModel(ctx: PlanCtx) {
   /** ORBAT-Marker bearbeiten nur Missionsplaner und Admin. */
   const canWriteObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
     canWritePhase(o.phase_id) && (!o.orbat_node_id || access.manage);
+  /** Verschieben darf man zusätzlich ORBAT-Marker, deren ORBAT dafür freigegeben ist. */
+  const canMoveObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
+    canWritePhase(o.phase_id) && (!o.orbat_node_id || access.manage || ctx.movableNodes.has(o.orbat_node_id));
   /** Setzen/Zeichnen in der aktuellen Phase nicht erlaubt → Hinweis zeigen. */
   const writeBlocked = (): boolean => {
     if (canWritePhase(ctx.currentPhaseId)) return false;
@@ -363,6 +366,7 @@ export function createModel(ctx: PlanCtx) {
     laneLayers,
     canWritePhase,
     canWriteObj,
+    canMoveObj,
     writeBlocked,
     overlaps,
     layerPhases,

@@ -56,6 +56,7 @@ from ..schemas import (
 )
 from ..services import notify, scene
 from ..services import placed
+from .orbat import movable_nodes
 from ..services import refs as refs_svc
 from ..services.realtime import broadcast_from_thread
 
@@ -473,6 +474,8 @@ def get_snapshot(ctx: PlanCtx, user: CurrentUser, db: DbDep) -> dict:
         "needs_start": not scene.phases_of(db, plan.id) and access.owner and plan.archived_at is None,
         **scene.snapshot(db, plan, access.read),
     }
+    if not access.manage:  # ORBAT-Marker, die diese Person verschieben (nicht ändern) darf
+        out["movable_orbat_nodes"] = movable_nodes(db, user, plan.id)
     if access.manage:  # Herkunft geerbter Inhalte (Hinweis vor dem Bearbeiten)
         out["inherited_sources"] = [
             {"layer": scene.inherited_layer(phase.plane), "phase_id": phase.id, "phase_name": phase.name,

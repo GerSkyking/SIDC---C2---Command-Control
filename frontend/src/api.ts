@@ -63,6 +63,7 @@ export interface Me {
   is_manager: boolean; // Missionsplaner oder Admin
   is_admin: boolean;
   is_local_admin: boolean;
+  has_orbats?: boolean;
   can_manage_settings: boolean; // Admin oder Techniker
   grantable_roles: Role[];
   name_locked?: boolean; // Anzeigename kommt aus OIDC

@@ -230,6 +230,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     canEdit,
     inheritedPhases: new Map(),
     inheritedSources: snap.inherited_sources ?? [],
+    movableNodes: new Set<string>(snap.movable_orbat_nodes ?? []),
     originTarget: localStorage.getItem("sidc_origin_" + planId) ?? "",
     caps,
     lineColors,

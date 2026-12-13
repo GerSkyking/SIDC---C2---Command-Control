@@ -417,3 +417,32 @@ def test_briefing_templates(admin):
     assert hq2.delete(f"{url}/{tid}").status_code == 403
     assert player.get(url).status_code == 403
     assert admin.delete(f"{url}/{tid}").status_code == 200
+
+
+def test_orbat_shares_by_role_read_and_move(admin):
+    pid = _plan(admin, name="Bewegen")
+    hq, _ = _user(admin, "hq")
+    _release(admin, pid, "player")
+    oid = admin.post("/api/orbats", json={"name": "Bluefor"}).json()["id"]
+    node = admin.post(f"/api/orbats/{oid}/nodes", json={"name": "1st"}).json()["id"]
+    assert admin.post(f"/plans/{pid}/orbats", json={"orbat_id": oid}).status_code == 201
+    ph = _phase(admin, pid, "player")["id"]
+    m = _send(admin, pid, {"type": "marker.create", "data": {"phase_id": ph, "world_x": 1.0, "world_y": 1.0, "sidc": "1" * 30,
+                                                           "orbat_node_id": node}}, "marker.upsert")["marker"]["id"]
+    move = {"type": "marker.move", "id": m, "world_x": 7.0, "world_y": 1.0}
+    assert hq.get("/api/orbats").status_code == 403
+    assert _send(hq, pid, move, "reject")["type"] == "reject"
+
+    share = lambda can_move: admin.put(f"/api/orbats/{oid}/acl", json=[
+        {"subject_type": "role", "subject_id": "hq", "can_move": can_move}])
+    assert share(False).status_code == 200
+    assert [o["id"] for o in hq.get("/api/orbats").json()] == [oid]
+    assert hq.get("/auth/me").json()["has_orbats"] is True
+    assert _send(hq, pid, move, "reject")["type"] == "reject"
+
+    assert share(True).status_code == 200
+    assert node in hq.get(f"/plans/{pid}/snapshot").json()["movable_orbat_nodes"]
+    assert _send(hq, pid, move, "marker.upsert")["marker"]["world_x"] == 7.0
+    for msg in ({"type": "marker.modify", "id": m, "data": {"unit_text": "x"}}, {"type": "marker.delete", "id": m}):
+        assert _send(hq, pid, msg, "reject")["type"] == "reject"
+    assert hq.patch(f"/api/orbats/{oid}/nodes/{node}", json={"name": "neu"}).status_code == 403

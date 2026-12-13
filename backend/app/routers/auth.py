@@ -50,6 +50,7 @@ from ..security import (
     set_session_cookie,
     verify_password,
 )
+from .orbat import has_any_orbat
 
 log = logging.getLogger("sidc.auth")
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -326,6 +327,7 @@ def _me(db: DbDep, user: User) -> MeOut:
         is_manager=rights.is_manager(user),
         is_admin=rights.is_admin(user),
         is_local_admin=rights.is_local_admin(user),
+        has_orbats=has_any_orbat(db, user),
         can_manage_settings=rights.can_manage_settings(user),
         grantable_roles=sorted(rights.grantable_roles(user)),
         name_locked=name_locked(db, user),

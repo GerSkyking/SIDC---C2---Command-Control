@@ -371,6 +371,8 @@ export interface PlanCtx {
   /** phase_id → Ebene für geerbte Inhalte (deren Phasen liegen in anderen Plänen) */
   inheritedPhases: Map<string, Layer>;
   /** Herkunft geerbter Phasen (nur Planer/Admin) und die gewählte Zielphase für Neues ("" = aktuelle Phase). */
+  /** ORBAT-Einheiten, deren Marker man verschieben (nicht ändern) darf */
+  movableNodes: Set<string>;
   inheritedSources: InheritedSource[];
   originTarget: string;
   caps: { place: boolean; move: boolean; delete: boolean; draw: boolean };

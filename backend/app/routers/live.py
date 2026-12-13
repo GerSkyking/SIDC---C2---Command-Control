@@ -28,6 +28,7 @@ from ..services import refs as refs_svc
 from ..services import scene
 from ..services.realtime import hub, broadcast_from_thread
 from ..sidc_status import status_from_sidc
+from .orbat import can_move_node
 
 log = logging.getLogger("sidc.live")
 
@@ -133,7 +134,8 @@ def _default_phase(db: Session, plan_id: str, access: Access) -> Phase:
     raise Denied("Keine Phase zum Schreiben vorhanden")
 
 
-def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | None) -> Target:
+def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | None,
+               user_id: str | None = None) -> Target:
     """Prüft die Nachricht und bereinigt ``msg["data"]`` (Phasen). Wirft ``Denied``."""
     t = msg["type"]
     kind = t.split(".")[0]
@@ -175,7 +177,10 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
         if obj is None or not obj.phase_id:
             raise Denied("Nicht vorhanden")
         if kind == "marker" and not access.manage and obj.orbat_node_id:
-            raise Denied("ORBAT-Marker nur für Missionsplaner oder Admin")
+            # Verschieben darf auch, wem das ORBAT dafür freigegeben ist; alles andere nicht
+            who = db.get(User, user_id) if user_id and t == "marker.move" else None
+            if who is None or not can_move_node(db, who, obj.orbat_node_id):
+                raise Denied("ORBAT-Marker nur für Missionsplaner oder Admin")
         phase = _resolve_phase(db, plan_id, obj.phase_id, access)
         if phase.plan_id != obj.plan_id:
             raise Denied("Nicht vorhanden")
@@ -406,7 +411,7 @@ async def _handle(
         data = {}
     msg = {**msg, "data": data}
     try:
-        target = await run_in_threadpool(_authorize, plan_id, msg, access, only_phases)
+        target = await run_in_threadpool(_authorize, plan_id, msg, access, only_phases, dbuid)
     except Denied as exc:
         await _reject(ws, msg.get("cid"), f"Keine Berechtigung: {exc}")
         return

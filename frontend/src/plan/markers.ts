@@ -18,7 +18,7 @@ import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
   const { map, socket, root, markers, caps, sig } = ctx;
-  const { writeBlocked, canWriteObj, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
+  const { writeBlocked, canWriteObj, canMoveObj, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
     if (writeBlocked()) return;
     const data: Record<string, unknown> = {
@@ -292,7 +292,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && (midBtn || leftOnSel)));
     if (!wantDrag) return;
     const m = id ? markers.get(id) : undefined;
-    if (!m || m.locked || !canWriteObj(m)) return;
+    if (!m || m.locked || !canMoveObj(m)) return;
     e.preventDefault();
     e.originalEvent.preventDefault(); // Mittelklick-Autoscroll unterdrücken
     const dragFromX = m.world_x;

@@ -24,6 +24,7 @@ class MeOut(UserOut):
     is_manager: bool = False  # Missionsplaner oder Admin
     is_admin: bool = False
     is_local_admin: bool = False
+    has_orbats: bool = False
     can_manage_settings: bool = False  # Admin oder Techniker
     grantable_roles: list[str] = []
     name_locked: bool = False  # Anzeigename kommt aus OIDC

@@ -192,6 +192,8 @@ export async function logoutAndReload(): Promise<void> {
 export type NavSection = "dashboard" | "plans" | "archive" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
 
 export interface NavRights {
+  /** Jemandem sind ORBATs freigegeben */
+  orbats?: boolean;
   /** Benutzerliste: wer Rollen vergeben darf */
   users: boolean;
   /** Log und Speicher */
@@ -204,7 +206,7 @@ export interface NavRights {
 
 /** Welche Teile der Navigation eine Person sieht. */
 export function navAdmin(me: Me): NavRights {
-  return { users: me.grantable_roles.length > 0, admin: me.is_admin, settings: me.can_manage_settings, manager: me.is_manager };
+  return { users: me.grantable_roles.length > 0, admin: me.is_admin, settings: me.can_manage_settings, manager: me.is_manager, orbats: !!me.has_orbats };
 }
 
 /** Rollen einer Person als Text („Missionsbau, HQ“; ohne besondere Rolle „Spieler“). */
@@ -235,7 +237,7 @@ export function sidebar(
         opts.manager
           ? `<div class="sb-group">${t("mb.section")}</div>` +
             item("orbat", "groups", t("nav.orbat"), "#/orbat", true)
-          : ""
+          : opts.orbats ? item("orbat", "groups", t("nav.orbat"), "#/orbat") : ""
       }
       ${
         opts.users || opts.admin || opts.settings
