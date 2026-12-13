@@ -77,7 +77,10 @@ export function initLive(ctx: PlanCtx): void {
     // Neues in die gewählte Ursprungsphase lenken (nur Planer/Admin in der Planung)
     if (/^(marker|annotation|placement)\.create$|^stroke\.commit$/.test(msg.type)) {
       const origin = access.manage ? ctx.inheritedSources.find((x) => x.phase_id === ctx.originTarget) : undefined;
-      if (origin && msg.data) {
+      // Nur umlenken, wenn gerade dieselbe Ebene bearbeitet wird: sonst landete z. B. ein Zeus-Objekt
+      // unbemerkt in der Missionsplanung und damit in allen erbenden Plänen
+      const here = ctx.model.layerOfPhase((msg.data as { phase_id?: string } | undefined)?.phase_id ?? ctx.currentPhaseId);
+      if (origin && msg.data && origin.layer === (here === "planning" ? "global" : here)) {
         msg = { ...msg, data: { ...(msg.data as Record<string, unknown>), phase_id: origin.phase_id, extra_phase_ids: [] } };
         ctx.inheritedPhases.set(origin.phase_id, origin.layer);
         warnAffected(origin.phase_id);

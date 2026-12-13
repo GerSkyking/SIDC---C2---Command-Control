@@ -131,7 +131,8 @@ Klonen, Als Favorit speichern.
 - Gelöschte Phasen liegen samt Inhalt im **Phasen-Papierkorb**; endgültig löschen nur Missionsplaner und Admin.
 - **Vererben** (Missionsplaner/Admin, Planer-Ansicht): Du wählst im **eigenen** Plan eine oder mehrere Phasen und die
   Zielpläne (gleiche Karte); eine Vorschau sagt, wer den Inhalt dort sieht. Änderungen am Ursprung wirken überall.
-  Im Zielplan legst du unter **Neue Objekte in** fest, ob Neues in die aktuelle Phase oder in eine Ursprungsphase kommt.
+  Im Zielplan legst du unter **Neue Objekte in** fest, ob Neues in die aktuelle Phase oder in eine Ursprungsphase kommt
+  (das gilt nur, solange du eine Phase derselben Ebene gewählt hast).
 - **Projektinhalte platzieren:** Setzt ein Missionsplaner oder Admin einen Stern oder ein Textfeld mit einem Verweis auf
   Datei, Aufgabe, Haftnotiz oder Bild in eine Phase, öffnet sich der Inhalt für alle, die die Notiz sehen (auch Zeus,
   Missionsbau und öffentliche Links), in einem Fenster. Zugriff auf das Projekt braucht man dafür nicht.

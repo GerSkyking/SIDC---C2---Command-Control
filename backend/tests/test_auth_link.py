@@ -99,7 +99,7 @@ def test_auth_r_014_besitzer_verknuepft_eigenes_konto(admin, cfg, oidc):
 
 
 def test_auth_r_014_nach_dem_verknuepfen_sind_alte_sitzung_passwort_und_tokens_ungueltig(admin, oidc):
-    uid, name = _local_user(admin)
+    uid, name = _local_user(admin, roles=["hq"])  # reine Spieler haben keine API-Schlüssel
     with TestClient(app) as old:
         assert old.post("/auth/login", json={"username": name, "password": PW}).status_code == 200
         raw = old.post("/api/tokens", json={"name": "alt"}).json()["token"]

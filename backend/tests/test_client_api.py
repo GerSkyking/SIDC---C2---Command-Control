@@ -91,7 +91,7 @@ def test_invalid_and_expired_tokens(admin):
 
 
 def test_deactivated_user_token_rejected(admin):
-    r = admin.post("/api/admin/users", json={"username": "tester1", "password": "tester1-pass-xx"})
+    r = admin.post("/api/admin/users", json={"username": "tester1", "password": "tester1-pass-xx", "roles": ["hq"]})
     uid = r.json()["id"]
     user = TestClient(app)
     user.post("/auth/login", json={"username": "tester1", "password": "tester1-pass-xx"})
@@ -103,7 +103,7 @@ def test_deactivated_user_token_rejected(admin):
 
 
 def test_tokens_are_per_user(admin):
-    admin.post("/api/admin/users", json={"username": "tester2", "password": "tester2-pass-xx"})
+    admin.post("/api/admin/users", json={"username": "tester2", "password": "tester2-pass-xx", "roles": ["hq"]})
     other = TestClient(app)
     other.post("/auth/login", json={"username": "tester2", "password": "tester2-pass-xx"})
     mine = _new_token(admin)
@@ -164,7 +164,7 @@ def test_ping_reports_protocol_and_user(admin):
 
 
 def test_password_reset_revokes_api_tokens(admin):
-    admin.post("/api/admin/users", json={"username": "tokuser", "password": "pw-1234567890", "role": "user"})
+    admin.post("/api/admin/users", json={"username": "tokuser", "password": "pw-1234567890", "roles": ["hq"]})
     uid = next(u["id"] for u in admin.get("/api/admin/users").json() if u["username"] == "tokuser")
     u = TestClient(app)
     assert u.post("/auth/login", json={"username": "tokuser", "password": "pw-1234567890"}).status_code == 200

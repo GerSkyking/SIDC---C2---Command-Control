@@ -46,6 +46,8 @@ Briefing. Die vorhandene Oberfläche bleibt, Neues sieht genauso aus.
 
 ### Was sich für vorhandene Daten ändert
 
+- **API-Tokens reiner Spieler funktionieren nach dem Update nicht mehr** (auch für den lokalen Kartenclient). Wer ihn nutzt,
+  braucht eine Rolle, z. B. HQ.
 - Bisherige Missionsbauer erhalten die Rolle *Missionsbau* (nicht Missionsplaner).
 - Admins aus OIDC-Gruppen werden dauerhafte, von Hand verwaltete Admins.
 - **Freigaben an einzelne Personen oder Gruppen wirken nicht mehr.** Freigegeben für Spieler sind nur Pläne, die vorher mit
