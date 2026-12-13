@@ -1,7 +1,7 @@
 // Abgeleitete Hilfsfunktionen der Plan-Ansicht: Phasen-/Ebenen-Logik, Sichtbarkeit (Deckkraft),
 // Marker-Beschriftung, Notiz-Verweise. Liest den veränderlichen Zustand immer frisch aus ctx.
 import type * as maplibregl from "maplibre-gl";
-import { api, type Layer, type View } from "../api";
+import { api, type Access, type Layer, type Role, type View } from "../api";
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
@@ -21,11 +21,35 @@ export type PlanModel = ReturnType<typeof createModel>;
 /** Ansicht → eigene Ebene und alle angezeigten Ebenen (wie VIEWS in backend/app/rights.py). */
 export const VIEW_HOME: Record<View, Layer> = { player: "player", mb: "mb", zeus: "zeus", planning: "planning" };
 export const VIEW_LAYERS: Record<View, Layer[]> = {
-  player: ["player", "global"],
-  mb: ["mb", "global"],
-  zeus: ["zeus", "mb", "player", "global"],
+  player: ["player", "planning", "global"],
+  mb: ["mb", "planning", "global"],
+  zeus: ["zeus", "mb", "player", "planning", "global"],
   planning: ["planning", "player", "mb", "zeus", "global"],
 };
+/** Deckkraft anderer Phasen derselben Ebene, die sich mit der gewählten überschneiden. */
+export const OVERLAP_OPACITY = 0.9;
+/** Rechte je Ansicht: man hat nur die Rechte der gewählten Rolle (Spieler = Spieler plus HQ).
+ * ``lead`` ist die Rolle, mit der man in dieser Ansicht Phasen und Links anlegen darf. */
+const VIEW_RIGHTS: Record<Exclude<View, "planning">, { layer: Layer; writeNeeds?: Role; lead: Role }> = {
+  player: { layer: "player", writeNeeds: "hq", lead: "hq" },
+  mb: { layer: "mb", lead: "mb_lead" },
+  zeus: { layer: "zeus", lead: "zeus_lead" },
+};
+/** Die Serverrechte auf die gewählte Ansicht eingeschränkt. Die Planung behält alles. */
+export function viewAccess(access: Access, view: View): Access {
+  if (view === "planning" || !access.views.length) return access;
+  const rule = VIEW_RIGHTS[view];
+  const may = !rule.writeNeeds || access.roles.includes(rule.writeNeeds);
+  const lead = access.roles.includes(rule.lead);
+  return {
+    ...access,
+    write: may ? access.write.filter((l) => l === rule.layer) : [],
+    phase_create: lead ? access.phase_create.filter((l) => l === rule.layer) : [],
+    manage: false,
+    owner: access.owner && !access.manage,
+    can_link: access.can_link && lead,
+  };
+}
 export const layerLabel = (l: Layer): string => t("layer." + l);
 
 export function createModel(ctx: PlanCtx) {
@@ -181,14 +205,18 @@ export function createModel(ctx: PlanCtx) {
   const layerOfPhase = (id: string | null | undefined): Layer | undefined =>
     id ? ctx.inheritedPhases.get(id) ?? phaseById(id)?.plane : undefined;
   const viewLayers = (): Layer[] => VIEW_LAYERS[ctx.view].filter((l) => access.read.includes(l));
+  /** Ebenen mit eigener Spur: die Missionsplanung nur in der Planung, sonst ist sie immer da. */
+  const laneLayers = (): Layer[] => viewLayers().filter((l) => ctx.view === "planning" || l !== "planning");
   /** Darf in diese Phase geschrieben werden? Geerbtes nur Planer/Admin. Ohne Phase wählt der Server. */
   const canWritePhase = (id: string | null | undefined): boolean => {
     if (!id) return access.write.length > 0;
-    if (ctx.inheritedPhases.has(id) && !access.manage) return false;
+    if (ctx.inheritedPhases.has(id) && !ctx.serverAccess.manage) return false;
     const layer = layerOfPhase(id);
     return !!layer && access.write.includes(layer);
   };
-  const canWriteObj = (o: { phase_id?: string | null }): boolean => canWritePhase(o.phase_id);
+  /** ORBAT-Marker bearbeiten nur Missionsplaner und Admin. */
+  const canWriteObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
+    canWritePhase(o.phase_id) && (!o.orbat_node_id || access.manage);
   /** Setzen/Zeichnen in der aktuellen Phase nicht erlaubt → Hinweis zeigen. */
   const writeBlocked = (): boolean => {
     if (canWritePhase(ctx.currentPhaseId)) return false;
@@ -207,7 +235,7 @@ export function createModel(ctx: PlanCtx) {
   /** Ebene, in der man sich gerade bewegt (die der aktuellen Phase). */
   const currentLayer = (): Layer => phaseById(ctx.currentPhaseId)?.plane ?? VIEW_HOME[ctx.view];
   const defaultPhaseId = (): string =>
-    [VIEW_HOME[ctx.view], ...viewLayers()].map((l) => layerPhases(l)[0]?.id).find(Boolean) ?? "";
+    [VIEW_HOME[ctx.view], ...laneLayers()].map((l) => layerPhases(l)[0]?.id).find(Boolean) ?? "";
   const phaseLabel = (p: PhaseT): string =>
     viewLayers().length > 2 ? `${layerLabel(p.plane)} · ${p.name}` : p.name;
   const unitAiOpacityExpr = (on: boolean): maplibregl.ExpressionSpecification =>
@@ -275,14 +303,19 @@ export function createModel(ctx: PlanCtx) {
     const layer = layerOfPhase(phaseId);
     if (!layer || !viewLayers().includes(layer)) return 0;
     const home = currentLayer();
-    if (ctx.inheritedPhases.has(phaseId)) return layer === home ? 1 : layer;
-    if (layer === home) return phaseId === ctx.currentPhaseId ? 1 : "outOpacity";
-    if (layer === "global") return "global";
-    // Zeus und Planer sehen andere Ebenen nur, wenn sie zeitlich zur aktuellen Phase passen
+    // Geerbtes ist voll deckend, bis man den Regler der Ebene selbst verstellt
+    if (ctx.inheritedPhases.has(phaseId))
+      return layer === home || localStorage.getItem("sidc_layerop_" + layer) == null ? 1 : layer;
+    // Missionsplanung ist außerhalb der Planung für alle immer da (ein Regler, keine Zeitprüfung)
+    if (layer === "global" || (layer === "planning" && ctx.view !== "planning")) return "global";
+    if (phaseId === ctx.currentPhaseId) return 1;
     const cur = phaseById(ctx.currentPhaseId);
     const other = phaseById(phaseId);
-    if (cur && other && !overlaps(cur, other)) return 0;
-    return layer;
+    const together = !!cur && !!other && overlaps(cur, other);
+    if (layer === home) return together ? OVERLAP_OPACITY : "outOpacity";
+    if (together) return layer;
+    // Ohne Überschneidung: die Planung sieht alles, Zeus sieht die fremde Ebene nicht
+    return ctx.view === "planning" ? "outOpacity" : 0;
   };
   const phaseOpacityOf = (phaseId: string | null | undefined): number => {
     const source = phaseOpacitySource(phaseId);
@@ -322,6 +355,7 @@ export function createModel(ctx: PlanCtx) {
     phaseById,
     layerOfPhase,
     viewLayers,
+    laneLayers,
     canWritePhase,
     canWriteObj,
     writeBlocked,

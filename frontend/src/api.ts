@@ -149,6 +149,10 @@ export interface InheritSource {
   counts: Record<string, number>;
 }
 export type InheritLinkRow = InheritSource & { id: string };
+export interface InheritOutgoing {
+  phases: (InheritSource & { heirs: { link_id: string; plan_id: string; plan_name: string }[] })[];
+  targets: { id: string; name: string }[];
+}
 export interface PlanLayer {
   id: string;
   name: string;
@@ -832,7 +836,7 @@ export const api = {
   restorePhase: (planId: string, phaseId: string) => req<Phase>("POST", `/plans/${planId}/phases/${phaseId}/restore`),
   purgePhase: (planId: string, phaseId: string) => req<{ ok: boolean }>("DELETE", `/plans/${planId}/phases/${phaseId}/purge`),
   inherited: (planId: string) => req<InheritLinkRow[]>("GET", `/plans/${planId}/inherit`),
-  inheritCandidates: (planId: string) => req<InheritSource[]>("GET", `/plans/${planId}/inherit/candidates`),
+  inheritOutgoing: (planId: string) => req<InheritOutgoing>("GET", `/plans/${planId}/inherit/outgoing`),
   addInherit: (planId: string, phase_ids: string[]) => req<InheritLinkRow[]>("POST", `/plans/${planId}/inherit`, { phase_ids }),
   removeInherit: (planId: string, linkId: string) => req<{ ok: boolean }>("DELETE", `/plans/${planId}/inherit/${linkId}`),
   inheritAffected: (planId: string, phaseId: string) =>

@@ -9,7 +9,7 @@ import type { WsMessage } from "../ws";
 import type { Annot, Marker, PhaseT, PlanCtx, Stroke } from "./ctx";
 
 export function initLive(ctx: PlanCtx): void {
-  const { root, me, planId, markers, strokes, annots, images, placements, phases, access, peers } = ctx;
+  const { root, me, planId, markers, strokes, annots, images, placements, phases, peers } = ctx;
   const { upsertPeer, rememberInherited, defaultPhaseId, phaseById } = ctx.model;
   // ── WebSocket ──────────────────────────────────────────────────────────
   const socket = ctx.socket;
@@ -41,7 +41,7 @@ export function initLive(ctx: PlanCtx): void {
   // Rechte geändert (Rolle, Freigabe, Link): alles neu aufbauen
   let reloading = false;
   const checkAccess = (next: unknown): void => {
-    if (reloading || !next || JSON.stringify(next) === JSON.stringify(access)) return;
+    if (reloading || !next || JSON.stringify(next) === JSON.stringify(ctx.serverAccess)) return;
     reloading = true;
     toast(t("rights.changed"), { kind: "info" });
     window.setTimeout(() => location.reload(), 800);

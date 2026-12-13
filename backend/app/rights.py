@@ -45,6 +45,9 @@ RELEASES = ("player", "mb", "zeus")
 
 _ALL_RW = dict.fromkeys(LAYERS, "rw")
 
+# Diese Ebenen liest jeder, der den Plan (oder einen Link darauf) öffnen darf
+ALWAYS_READ = ("global", "planning")
+
 # Rolle -> Ebene -> "r" | "rw"   (Rollen addieren sich)
 LAYER_RIGHTS: dict[str, dict[str, str]] = {
     "player": {"player": "r"},
@@ -77,9 +80,9 @@ RELEASE_FOR = {
 
 # Ansicht -> (benötigte Rolle, Ebenen, die sie zeigt)
 VIEWS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "player": ("player", ("global", "player")),
-    "mb": ("mb", ("global", "mb")),
-    "zeus": ("zeus", ("global", "zeus", "mb", "player")),
+    "player": ("player", ("global", "planning", "player")),
+    "mb": ("mb", ("global", "planning", "mb")),
+    "zeus": ("zeus", ("global", "planning", "zeus", "mb", "player")),
     "planning": ("planner", ("global", "planning", "player", "mb", "zeus")),
 }
 
@@ -190,6 +193,8 @@ def access_for(user: User | None, plan: Plan) -> Access:
     creator = plan.created_by == user.id
     if manage:
         roles = (mine & (MANAGERS | {"hq", "mb", "mb_lead", "zeus", "zeus_lead"})) | {"player"}
+        if creator:
+            roles = roles | {"hq"}
     elif plan.archived_at is not None:
         return NO_ACCESS  # Archiv sehen nur Planer und Admin
     else:
@@ -208,7 +213,7 @@ def access_for(user: User | None, plan: Plan) -> Access:
             read.add(layer)
             if "w" in right:
                 write.add(layer)
-    read.add("global")
+    read.update(ALWAYS_READ)
     if plan.archived_at is not None:
         write = set()
     create: set[str] = set()
@@ -236,7 +241,7 @@ def link_access(creator: User | None, plan: Plan, layers: list[str], can_write: 
     if not read:
         return NO_ACCESS
     write = (read & own.write) if can_write else set()
-    return Access(roles=frozenset(), read=frozenset(read | {"global"}), write=frozenset(write))
+    return Access(roles=frozenset(), read=frozenset(read | set(ALWAYS_READ)), write=frozenset(write))
 
 
 def merge(a: Access, b: Access) -> Access:

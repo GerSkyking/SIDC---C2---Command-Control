@@ -98,15 +98,18 @@ def test_release_per_role_and_layers(admin):
         assert c.get(f"/plans/{pid}/snapshot").status_code == 403
 
     _release(admin, pid, "player")
-    assert _xs(player, pid) == [1] and _xs(hq, pid) == [1] and _xs(mb, pid) == [1]
+    # Die Missionsplanung (4) ist für alle sichtbar, die den Plan öffnen dürfen
+    assert _xs(player, pid) == [1, 4] and _xs(hq, pid) == [1, 4] and _xs(mb, pid) == [1, 4]
     assert _marker(player, pid, ph["player"], 9)["type"] == "reject"
     assert _marker(hq, pid, ph["player"], 5)["type"] == "marker.upsert"
     assert _marker(mb, pid, ph["mb"], 9)["type"] == "reject"  # Plan nicht für Missionsbau freigegeben
 
     _release(admin, pid, "player", "mb", "zeus")
-    assert _xs(player, pid) == [1, 5]
-    assert _xs(mb, pid) == [1, 2, 5]
-    assert _xs(zeus, pid) == [1, 2, 3, 5]
+    assert _xs(player, pid) == [1, 4, 5]
+    assert _xs(mb, pid) == [1, 2, 4, 5]
+    assert _xs(zeus, pid) == [1, 2, 3, 4, 5]
+    for c in (player, hq, mb, zeus):  # sehen ja, ändern nein
+        assert _marker(c, pid, ph["planning"], 9)["type"] == "reject"
     assert _xs(admin, pid) == [1, 2, 3, 4, 5]
     assert _marker(mb, pid, ph["mb"], 6)["type"] == "marker.upsert"
     assert _marker(mb, pid, ph["player"], 9)["type"] == "reject"
@@ -285,3 +288,42 @@ def test_briefing_save_has_timezone(admin):
     assert doc.status_code == 200, doc.text
     assert doc.json()["updated_at"].endswith("+00:00")
     assert admin.get(f"/plans/{pid}/briefings/opord").json()["blocks"][0]["title"] == "Lage"
+
+
+def test_orbat_markers_only_for_managers(admin):
+    pid = _plan(admin)
+    orbat = admin.post("/api/orbats", json={"name": "Alpha"})
+    assert orbat.status_code == 201, orbat.text
+    oid = orbat.json()["id"]
+    node = admin.post(f"/api/orbats/{oid}/nodes", json={"name": "1st", "qty_planned": 8}).json()["id"]
+    ph = _phase(admin, pid, "player")["id"]
+    hq, _ = _user(admin, "hq")
+    _release(admin, pid, "player")
+
+    assert hq.post(f"/plans/{pid}/orbats", json={"orbat_id": oid}).status_code == 403
+    assert admin.post(f"/plans/{pid}/orbats", json={"orbat_id": oid}).status_code == 201
+    create = {"type": "marker.create", "cid": "c", "data": {
+        "phase_id": ph, "sidc": SIDC, "world_x": 1, "world_y": 1, "orbat_node_id": node}}
+    assert _send(hq, pid, create)["type"] == "reject"
+    placed = _send(admin, pid, create)
+    assert placed["type"] == "marker.upsert", placed
+    mid = placed["marker"]["id"]
+    assert _send(hq, pid, {"type": "marker.move", "id": mid, "world_x": 2, "world_y": 2})["type"] == "reject"
+    assert _send(hq, pid, {"type": "marker.delete", "id": mid})["type"] == "reject"
+    assert _send(admin, pid, {"type": "marker.move", "id": mid, "world_x": 3, "world_y": 3})["type"] == "marker.upsert"
+
+
+def test_inherit_outgoing(admin):
+    source = _plan(admin, "Grob")
+    target = _plan(admin, "Einsatz")
+    hq, _ = _user(admin, "hq")
+    _release(admin, source, "player")
+    assert hq.get(f"/plans/{source}/inherit/outgoing").status_code == 403
+    out = admin.get(f"/plans/{source}/inherit/outgoing").json()
+    assert {p["layer"] for p in out["phases"]} == {"planning", "player", "mb", "zeus"}
+    assert target in [t["id"] for t in out["targets"]] and source not in [t["id"] for t in out["targets"]]
+    ids = [p["phase_id"] for p in out["phases"] if p["layer"] in ("planning", "mb")]
+    assert admin.post(f"/plans/{target}/inherit", json={"phase_ids": ids}).status_code == 201
+    heirs = [h["plan_id"] for p in admin.get(f"/plans/{source}/inherit/outgoing").json()["phases"] for h in p["heirs"]]
+    assert heirs == [target, target]
+

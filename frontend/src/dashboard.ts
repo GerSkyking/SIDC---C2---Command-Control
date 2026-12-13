@@ -1,4 +1,4 @@
-// Listen auf der Startseite: Meine Links, zuletzt geöffnet, für mich freigegeben und (Planer/Admin)
+// Seite „Dashboard“: Meine Links, zuletzt geöffnet, für mich freigegeben und (Planer/Admin)
 // lange nicht angesehene Pläne. Jeder Abschnitt ist ein Eintrag in `sections` – neue einfach anhängen.
 import { api, type HomeData, type HomePlan, type LinkState, type ShareLink } from "./api";
 import { linkStateText, shareUrl } from "./acl";
@@ -48,13 +48,17 @@ function myLinkRow(l: ShareLink & { plan_name?: string }, reload: () => void): H
   return row;
 }
 
-export async function renderDashboard(host: HTMLElement): Promise<void> {
+export async function renderDashboard(host: HTMLElement, manager: boolean): Promise<void> {
   const [home, links]: [HomeData | null, ShareLink[]] = await Promise.all([
     api.home().catch(() => null),
     api.myLinks().catch(() => [] as ShareLink[]),
   ]);
-  if (!host.isConnected || !home) return;
-  const reload = () => void renderDashboard(host);
+  if (!host.isConnected) return;
+  if (!home) {
+    host.innerHTML = `<p class="error">${t("dash.loadFailed")}</p>`;
+    return;
+  }
+  const reload = () => void renderDashboard(host, manager);
   const mine = links.filter((l) => l.state !== "revoked");
 
   const sections: { id: string; rows: HTMLElement[] }[] = [
@@ -62,9 +66,10 @@ export async function renderDashboard(host: HTMLElement): Promise<void> {
     { id: "recent", rows: home.recent.map((p) => planRow(p, p.at ? date(p.at) : "")) },
     { id: "received", rows: home.links.map((l) => leaf("link", linkLabel(l), linkHref(l), linkStateText(l))) },
     { id: "shared", rows: home.shared.map((p) => planRow(p, (p.roles ?? []).map((r) => t("role." + r)).join(", "))) },
-    { id: "stale", rows: home.stale.map((p) => planRow(p, p.at ? date(p.at) : t("dash.never"))) },
+    // Zum Aufräumen: nur Missionsplaner und Admin
+    ...(manager ? [{ id: "stale", rows: home.stale.map((p) => planRow(p, p.at ? date(p.at) : t("dash.never"))) }] : []),
   ];
-  let closed = new Set<string>(["stale"]);
+  let closed = new Set<string>();
   try {
     const saved = localStorage.getItem(OPEN_KEY);
     if (saved) closed = new Set(JSON.parse(saved) as string[]);
@@ -72,12 +77,13 @@ export async function renderDashboard(host: HTMLElement): Promise<void> {
     /* ignore */
   }
   host.replaceChildren(
-    ...sections.filter((s) => s.rows.length).map((s) => {
+    ...sections.map((s) => {
       const box = document.createElement("details");
       box.className = "dash-section";
       box.open = !closed.has(s.id);
       box.innerHTML = `<summary>${t("dash." + s.id)} <span class="muted">(${s.rows.length})</span></summary><div class="plan-tree workspace-explorer"></div>`;
-      box.querySelector("div")!.append(...s.rows);
+      if (s.rows.length) box.querySelector("div")!.append(...s.rows);
+      else box.querySelector("div")!.innerHTML = `<p class="muted">${t("dash.empty")}</p>`;
       box.addEventListener("toggle", () => {
         if (box.open) closed.delete(s.id);
         else closed.add(s.id);

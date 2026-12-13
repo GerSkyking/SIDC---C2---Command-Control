@@ -17,7 +17,7 @@ from sqlalchemy import select
 from .. import audit
 from ..deps import CurrentUser, DbDep
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
-from ..rights import access_for, is_manager, level_of, rank
+from ..rights import access_for, is_manager, level_of
 from ..sidc_status import sidc_with_affiliation, sidc_with_status
 
 router = APIRouter(prefix="/api/orbats", tags=["orbat"])
@@ -537,7 +537,7 @@ def _plan_editor(plan_id: str, user, db) -> Plan:
     plan = db.get(Plan, plan_id)
     if plan is None or plan.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if rank(level_of(user, plan)) < rank("editor"):
+    if not is_manager(user):  # ORBAT in Pläne holen: nur Missionsplaner und Admin
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     return plan
 

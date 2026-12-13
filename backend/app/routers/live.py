@@ -145,6 +145,9 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
                 raise Denied("Nicht im Link enthalten")
 
     with SessionLocal() as db:
+        # ORBAT-Marker platzieren und bearbeiten: nur Missionsplaner und Admin
+        if kind == "marker" and not access.manage and data.get("orbat_node_id"):
+            raise Denied("ORBAT-Marker nur für Missionsplaner oder Admin")
         if t in ("marker.create", "stroke.commit", "annotation.create", "placement.create"):
             if data.get("phase_id"):
                 phase = _resolve_phase(db, plan_id, data["phase_id"], access)
@@ -171,6 +174,8 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
         obj = db.get(scene.OBJECT_MODELS[kind], msg.get("id"))
         if obj is None or not obj.phase_id:
             raise Denied("Nicht vorhanden")
+        if kind == "marker" and not access.manage and obj.orbat_node_id:
+            raise Denied("ORBAT-Marker nur für Missionsplaner oder Admin")
         phase = _resolve_phase(db, plan_id, obj.phase_id, access)
         if phase.plan_id != obj.plan_id:
             raise Denied("Nicht vorhanden")

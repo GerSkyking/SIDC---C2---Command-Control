@@ -8,8 +8,8 @@ import { toastError } from "../notify";
 import type { PlanCtx } from "./ctx";
 
 export function initOrbatPanel(ctx: PlanCtx): void {
-  const { root, planId, canEdit, access } = ctx;
-  const canAttach = canEdit && !ctx.pub; // ORBATs an den Plan hängen: wer schreiben darf
+  const { root, planId, access } = ctx;
+  const canAttach = access.manage && !ctx.pub; // ORBATs holen und platzieren: nur Missionsplaner und Admin
   // ── ORBAT-Panel (Kräfteübersicht im Plan) ─────────────────────────────
   const orbatPanel = root.querySelector<HTMLDivElement>("#orbatPanel")!;
   const orbatBtn = root.querySelector<HTMLButtonElement>("#orbatBtn")!;

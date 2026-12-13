@@ -33,7 +33,7 @@ import {
   type Stroke,
   type TacLayer,
 } from "./plan/ctx";
-import { createModel, VIEW_LAYERS, type PlanModel } from "./plan/model";
+import { createModel, VIEW_LAYERS, viewAccess, type PlanModel } from "./plan/model";
 import { fmtInput } from "./plan/geo";
 import { askGuestName, guestId } from "./publicview";
 import { initRender } from "./plan/render";
@@ -121,7 +121,19 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   }
   let snap = pub ? pub.snap : await api.snapshot(planIdArg);
   if (!pub && snap.needs_start && (await askStart(planIdArg))) snap = await api.snapshot(planIdArg);
-  const access: Access = snap.access;
+  const serverAccess: Access = snap.access;
+  // Gewählte Ansicht zuerst: sie bestimmt, welche Rechte die Oberfläche benutzt
+  const viewKey = `sidc_view_${snap.plan.id}`;
+  let view: View = serverAccess.views[0] ?? "player";
+  try {
+    const saved = localStorage.getItem(viewKey) as View | null;
+    if (saved && serverAccess.views.includes(saved)) view = saved;
+    else if (serverAccess.views.includes("planning")) view = "planning";
+    else view = serverAccess.views[serverAccess.views.length - 1] ?? "player";
+  } catch {
+    /* Speicher gesperrt */
+  }
+  const access: Access = viewAccess(serverAccess, view);
   const planId: string = pub ? (snap.plan.id as string) : planIdArg;
   const mapId: string = snap.plan.map_id;
   const cal: Calibration | null = snap.map_meta?.calibration ?? null;
@@ -171,19 +183,9 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
   // Werkzeuge gibt es, wenn man irgendeine Ebene beschreiben darf; ob es in der aktuellen Phase geht, prüft das Modell
   const caps = { place: canEdit, move: canEdit, delete: canEdit, draw: canEdit };
   const phases: PhaseT[] = [...(snap.phases ?? [])];
-  const viewKey = `sidc_view_${planId}`;
-  let view: View = access.views[0] ?? "player";
-  try {
-    const saved = localStorage.getItem(viewKey) as View | null;
-    if (saved && access.views.includes(saved)) view = saved;
-    else if (access.views.includes("planning")) view = "planning";
-    else view = access.views[access.views.length - 1] ?? "player";
-  } catch {
-    /* Speicher gesperrt */
-  }
   let outOpacity = Number(localStorage.getItem("sidc_phaseopacity") ?? "20"); // % fremde Phasen
   if (!Number.isFinite(outOpacity)) outOpacity = 20;
-  const layerOpacity = { player: 30, mb: 30, zeus: 30, planning: 30, global: 100 } as Record<Layer, number>;
+  const layerOpacity = { player: 90, mb: 90, zeus: 90, planning: 90, global: 100 } as Record<Layer, number>;
   for (const l of VIEW_LAYERS.planning) {
     const v = Number(localStorage.getItem("sidc_layerop_" + l) ?? NaN);
     if (Number.isFinite(v)) layerOpacity[l] = v;
@@ -223,6 +225,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     phases,
     projectId,
     access,
+    serverAccess,
     canEdit,
     inheritedPhases: new Map(),
     caps,
@@ -296,14 +299,14 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     imgResizingId: null,
   };
   ctx.model = createModel(ctx);
-  const { defaultPhaseId, phaseById, viewLayers, rememberInherited, hk } = ctx.model;
+  const { defaultPhaseId, phaseById, laneLayers, rememberInherited, hk } = ctx.model;
   for (const list of [markers, strokes, annots, images, placements])
     for (const o of list.values()) rememberInherited(o);
   ctx.currentPhaseId = defaultPhaseId();
   try {
     const saved = sessionStorage.getItem(`sidc_active_phase_${planId}`);
     const phase = phaseById(saved);
-    if (phase && viewLayers().includes(phase.plane)) ctx.currentPhaseId = phase.id;
+    if (phase && laneLayers().includes(phase.plane)) ctx.currentPhaseId = phase.id;
   } catch {
     // Session storage may be unavailable.
   }

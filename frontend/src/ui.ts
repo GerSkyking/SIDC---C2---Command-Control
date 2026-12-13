@@ -189,7 +189,7 @@ export async function logoutAndReload(): Promise<void> {
   location.reload();
 }
 
-export type NavSection = "plans" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
+export type NavSection = "dashboard" | "plans" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
 
 export interface NavRights {
   /** Benutzerliste: wer Rollen vergeben darf */
@@ -225,6 +225,7 @@ export function sidebar(
       <button class="sb-toggle icon-btn" id="sbToggle" title="${t("common.menu")}" aria-label="${t("common.menu")}">${icon("chevron")}</button>
     </div>
     <div class="sb-nav">
+      ${item("dashboard", "monitor", t("nav.dashboard"), "#/dashboard")}
       ${item("plans", "map", t("nav.plans"), "#/")}
       ${opts.manager ? item("projects", "folder", t("nav.projects"), "#/projects") : ""}
       ${item("chat", "channel", t("nav.chat"), "#/chat")}

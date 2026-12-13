@@ -354,7 +354,10 @@ export interface PlanCtx {
   phases: PhaseT[];
   projectId: string | null;
   /** Rechte in diesem Plan (bei Änderungen lädt die Ansicht neu) */
+  /** Rechte in der gewählten Ansicht */
   access: Access;
+  /** Rechte laut Server, unabhängig von der Ansicht */
+  serverAccess: Access;
   /** Gesetzt, wenn die Ansicht über einen öffentlichen Link läuft */
   pub: { token: string } | null;
   canEdit: boolean;

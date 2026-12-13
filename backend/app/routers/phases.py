@@ -260,6 +260,31 @@ def list_inherited(ctx: PlanCtx, db: DbDep) -> list[dict]:
     return [{"id": link.id, **_source_out(db, phase, plan)} for link, phase, plan in scene.links_into(db, ctx.plan.id)]
 
 
+@router.get("/inherit/outgoing")
+def inherit_outgoing(ctx: PlanCtx, db: DbDep) -> dict:
+    """Die eigenen Phasen dieses Plans (mit den Plänen, die sie schon erben) und die Pläne,
+    in die man vererben kann: dieselbe Karte, nicht archiviert, nicht im Papierkorb."""
+    _require_manage(ctx)
+    own = [p for p in scene.phases_of(db, ctx.plan.id) if not p.copy_of and p.plane in PHASE_LAYERS]
+    heirs: dict[str, list[dict]] = {}
+    for link, plan in db.execute(
+        select(InheritLink, Plan).join(Plan, Plan.id == InheritLink.plan_id).where(
+            InheritLink.source_phase_id.in_([p.id for p in own]), InheritLink.active.is_(True),
+            Plan.deleted_at.is_(None),
+        ).order_by(Plan.name)
+    ):
+        heirs.setdefault(link.source_phase_id, []).append(
+            {"link_id": link.id, "plan_id": plan.id, "plan_name": plan.name})
+    targets = db.scalars(select(Plan).where(
+        Plan.map_id == ctx.plan.map_id, Plan.id != ctx.plan.id,
+        Plan.deleted_at.is_(None), Plan.archived_at.is_(None),
+    ).order_by(Plan.name))
+    return {
+        "phases": [{**_source_out(db, p, ctx.plan), "heirs": heirs.get(p.id, [])} for p in own],
+        "targets": [{"id": p.id, "name": p.name} for p in targets],
+    }
+
+
 @router.get("/inherit/candidates")
 def inherit_candidates(ctx: PlanCtx, db: DbDep) -> list[dict]:
     """Phasen anderer Pläne derselben Karte – mit Vorschau, was mitkommt und wer es sehen wird.

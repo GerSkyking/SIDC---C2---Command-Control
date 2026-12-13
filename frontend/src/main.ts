@@ -102,6 +102,7 @@ async function route(): Promise<void> {
       return;
     }
   }
+  if (location.hash === "#/dashboard") return renderDashboardPage();
   if (location.hash === "#/trash") {
     const { renderTrash } = await import("./trash");
     return renderTrash(app, me);
@@ -366,6 +367,28 @@ async function renderLink(code: string): Promise<void> {
   });
 }
 
+// ─── Dashboard ────────────────────────────────────────────────────────────
+
+function renderDashboardPage(): void {
+  app.innerHTML = `
+   <div class="shell workspace-shell">
+    ${sidebar("dashboard", { ...navAdmin(me!), username: me!.display_name || me!.username })}
+    <div class="shell-main">
+    <div class="topbar">
+      <strong>${t("nav.dashboard")}</strong>
+      <span class="grow"></span>
+      ${userMenu(me!)}
+    </div>
+    <main class="list plan-workspace" aria-labelledby="dashTitle">
+      <header class="plan-workspace-heading"><h1 id="dashTitle">${t("nav.dashboard")}</h1></header>
+      <div class="dash" id="dashboard"></div>
+    </main>
+    </div>
+   </div>`;
+  wireSidebar(app);
+  void renderDashboard(app.querySelector<HTMLDivElement>("#dashboard")!, me!.is_manager);
+}
+
 // ─── Plan-Liste ───────────────────────────────────────────────────────────
 
 async function renderPlanList(): Promise<void> {
@@ -395,12 +418,10 @@ async function renderPlanList(): Promise<void> {
         canCreate ? "" : `<p class="plan-workspace-notice muted">${me!.can_create_plans ? t("plans.noMap") : t("plans.noPerm")}</p>`
       }
       <div class="plan-tree" id="planTree"></div>
-      <div class="dash" id="dashboard"></div>
     </main>
     </div>
    </div>`;
   wireSidebar(app);
-  void renderDashboard(app.querySelector<HTMLDivElement>("#dashboard")!);
 
   renderPlanTree(app.querySelector<HTMLDivElement>("#planTree")!, plans, folders, me!.can_create_plans, {
     user: { id: me!.id, isAdmin: me!.is_manager },

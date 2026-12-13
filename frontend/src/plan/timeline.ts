@@ -13,7 +13,7 @@ import { openPhaseEdit } from "./phaseEdit";
 
 export function initTimeline(ctx: PlanCtx): void {
   const { map, root, planId, snap, phases, phaseListeners, access, sig } = ctx;
-  const { viewLayers, layerPhases, currentLayer, defaultPhaseId, phaseById, hk } = ctx.model;
+  const { laneLayers, layerPhases, currentLayer, defaultPhaseId, phaseById, hk } = ctx.model;
   // Phasen anlegen/ändern gehört nicht zu öffentlichen Links und geht nur in den erlaubten Ebenen
   const canPhase = (layer: Layer): boolean => !ctx.pub && access.phase_create.includes(layer);
   const anyPhaseRight = !ctx.pub && access.phase_create.length > 0;
@@ -157,14 +157,14 @@ export function initTimeline(ctx: PlanCtx): void {
     applyPhase();
   }
   function setView(next: View): void {
-    ctx.view = next;
+    if (next === ctx.view) return;
     try {
       localStorage.setItem(`sidc_view_${planId}`, next);
     } catch {
-      /* ignore */
+      toast(t("view.noStorage"), { kind: "error" });
+      return;
     }
-    ctx.currentPhaseId = defaultPhaseId();
-    applyPhase();
+    location.reload(); // Die Ansicht bestimmt die Rechte: Seite mit ihnen neu aufbauen
   }
 
   // ── Präsentationsmodus (Vollbild, nur Karte + Phasen-Umschalter) ──────
@@ -228,15 +228,11 @@ export function initTimeline(ctx: PlanCtx): void {
     if (!canPhase(layer)) return;
     const name = await promptDialog(t("phase.namePrompt"), { value: `Phase ${layerPhases(layer).length + 1}` });
     if (!name) return;
-    const sel = phaseById(ctx.currentPhaseId);
-    const start = sel ? computeSpans().get(sel.id)?.e : undefined;
     try {
-      const p = await api.createPhase(planId, {
-        name, plane: layer,
-        ...(start != null ? { start_at: new Date(start).toISOString(), end_at: new Date(start + DUR * 60000).toISOString() } : {}),
-      });
+      // Ohne Zeit: der Server schließt an die letzte Phase dieser Ebene an
+      const p = await api.createPhase(planId, { name, plane: layer });
       addLocalPhase(p);
-      if (viewLayers().includes(p.plane)) selectPhase(p.id);
+      if (laneLayers().includes(p.plane)) selectPhase(p.id);
       else renderTimeline();
       const link = p.suggest_link;
       if (link && (await confirmDialog(t("phase.addToLink").replace("{name}", () => link.label || link.token.slice(0, 8)), { okLabel: t("phase.addToLinkOk") })))
@@ -290,7 +286,7 @@ export function initTimeline(ctx: PlanCtx): void {
     const W = Math.max(200, xOf(dom1));
 
     // Spuren: Ebenen der Ansicht, die Phasen haben oder in denen ich welche anlegen darf
-    const lanes = viewLayers()
+    const lanes = laneLayers()
       .filter((l) => layerPhases(l).length || (l !== "global" && canPhase(l)))
       .map((layer) => {
         const ids = layerPhases(layer).map((p) => p.id);
@@ -374,7 +370,7 @@ ${t("tip.tl.bar")}${edit ? " · " + t("tip.tl.barDrag") : ""}">` +
     const slider = (id: string, label: string, hint: string, value: number) =>
       `<label class="rb-slider" title="${hint}"><span>${label}</span>` +
       `<span class="rb-slider-row"><input type="range" id="${id}" min="0" max="100" step="5" value="${value}" aria-label="${label}"/><span id="${id}-v">${value}%</span></span></label>`;
-    const others = ctx.view === "player" ? [] : viewLayers().filter((l) => l !== here);
+    const others = laneLayers().filter((l) => l !== here);
     slot("rb-opacity",
       slider("ph-op", t("phase.outOpacity"), t("phase.outOpacityHint"), ctx.outOpacity) +
       others.map((l) => slider("layer-op-" + l, layerLabel(l), t("layer.opacityHint"), ctx.layerOpacity[l])).join(""));

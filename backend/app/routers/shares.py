@@ -14,7 +14,7 @@ from .. import audit
 from ..deps import CurrentUser, DbDep, PlanCtx, PlanContext
 from ..models import Phase, Plan, PublicShare, User, now
 from ..ratelimit import hit_limit
-from ..rights import LINK_LAYERS, Access, link_access, released_of
+from ..rights import ALWAYS_READ, LINK_LAYERS, Access, link_access, released_of
 from ..services import scene
 
 router = APIRouter(prefix="/plans/{plan_id}/shares", tags=["shares"])
@@ -49,7 +49,7 @@ def share_phases(db: Session, share: PublicShare, access: Access) -> set[str]:
     chosen = set(share.phase_ids or [])
     return {
         p.id for p in scene.phases_of(db, share.plan_id)
-        if p.plane in access.read and (share.all_phases or p.plane == "global" or p.id in chosen)
+        if p.plane in access.read and (share.all_phases or p.plane in ALWAYS_READ or p.id in chosen)
     }
 
 
