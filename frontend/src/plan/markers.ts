@@ -549,7 +549,8 @@ export function initMarkers(ctx: PlanCtx): void {
                        .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
                        .join("")}
                    </select></div>
-                 <div class="mke-f" data-ostr-f ${m.orbat_node_id ? "" : "hidden"}><label>${t("orbat.markerStrength")}</label>
+                 <button type="button" data-onode-edit ${m.orbat_node_id ? "" : "hidden"}>${icon("settings", 14)} ${t("orbat.editNode")}</button>
+               <div class="mke-f" data-ostr-f ${m.orbat_node_id ? "" : "hidden"}><label>${t("orbat.markerStrength")}</label>
                    <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" aria-describedby="mke-ostr-hint" title="${t("tip.mk.ostr")}" /></div>
                </div>
                <p class="mke-hint" id="mke-ostr-hint" data-ostr-hint ${m.orbat_node_id ? "" : "hidden"}>${t("orbat.strengthHint")}</p>`
@@ -621,6 +622,13 @@ export function initMarkers(ctx: PlanCtx): void {
     {
       wireEditTabs(p); // Allgemein | Zuordnung, Höhe bleibt beim Wechsel gleich
     }
+    p.querySelector("[data-onode-edit]")?.addEventListener("click", () => {
+      const id = p.querySelector<HTMLSelectElement>("[data-onode]")!.value;
+      if (id) void ctx.ui.editOrbatNode(id);
+    });
+    p.querySelector("[data-onode]")?.addEventListener("change", (e) => {
+      p.querySelector<HTMLElement>("[data-onode-edit]")!.hidden = !(e.target as HTMLSelectElement).value;
+    });
     {
       // Stärke erst zeigen, wenn ein ORBAT-Knoten gewählt ist
       const on = p.querySelector<HTMLSelectElement>("[data-onode]");

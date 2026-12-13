@@ -680,7 +680,7 @@ function workspaceDialog(labelId: string, inner: string): { dialog: HTMLDialogEl
 
 const STATUS = ["active", "damaged", "destroyed"] as const;
 
-function editNode(
+export function editNode(
   orbatId: string,
   existing: OrbatNode | null,
   parentId: string | null | undefined,

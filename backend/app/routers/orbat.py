@@ -468,12 +468,33 @@ def patch_node(
     if data.get("sidc"):
         data["sidc"] = sidc_with_affiliation(data["sidc"], db.get(Orbat, orbat_id).affiliation)
     status_changed = "status" in data and data["status"] != n.status
+    old_sidc = n.sidc if data.get("sidc") and data["sidc"] != n.sidc else ""
     for k, v in data.items():
         setattr(n, k, v)
     db.commit()
+    if old_sidc:
+        _propagate_node_symbol(db, n, old_sidc)
     if status_changed:
         _propagate_node_status(db, n)
     return _node_out(n)
+
+
+def _propagate_node_symbol(db, n: OrbatNode, old_sidc: str) -> None:
+    """Neues Symbol der Einheit auf ihre Marker übertragen. Marker, die man auf der Karte schon
+    selbst auf ein anderes Symbol gestellt hat, bleiben; die Statusstelle zählt beim Vergleich nicht."""
+    from .live import _author_of, _marker_out, push_from_thread
+
+    plain = sidc_with_status(old_sidc, "active")
+    touched = [m for m in db.scalars(select(Marker).where(Marker.orbat_node_id == n.id))
+               if sidc_with_status(m.sidc, "active") == plain]
+    for m in touched:
+        kept = (m.sidc or "").ljust(30, "0")[6]
+        new = n.sidc.ljust(30, "0")[:30]
+        m.sidc = new[:6] + kept + new[7:]
+    if touched:
+        db.commit()
+    for m in touched:
+        push_from_thread(db, m.phase_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))})
 
 
 def _propagate_node_status(db, n: OrbatNode) -> None:

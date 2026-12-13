@@ -446,3 +446,18 @@ def test_orbat_shares_by_role_read_and_move(admin):
     for msg in ({"type": "marker.modify", "id": m, "data": {"unit_text": "x"}}, {"type": "marker.delete", "id": m}):
         assert _send(hq, pid, msg, "reject")["type"] == "reject"
     assert hq.patch(f"/api/orbats/{oid}/nodes/{node}", json={"name": "neu"}).status_code == 403
+
+
+def test_orbat_symbol_change_reaches_markers(admin):
+    pid = _plan(admin, name="Symbol")
+    oid = admin.post("/api/orbats", json={"name": "S"}).json()["id"]
+    old, new, own = "10031000001211000000", "10031000001212000000", "10031000001213000000"
+    node = admin.post(f"/api/orbats/{oid}/nodes", json={"name": "1st", "sidc": old}).json()
+    assert admin.post(f"/plans/{pid}/orbats", json={"orbat_id": oid}).status_code == 201
+    ph = _phase(admin, pid, "player")["id"]
+    ids = [_send(admin, pid, {"type": "marker.create", "data": {
+        "phase_id": ph, "world_x": 1.0, "world_y": 1.0, "sidc": sidc, "orbat_node_id": node["id"]}},
+        "marker.upsert")["marker"]["id"] for sidc in (node["sidc"], own)]
+    assert admin.patch(f"/api/orbats/{oid}/nodes/{node['id']}", json={"sidc": new}).status_code == 200
+    got = {m["id"]: m["sidc"] for m in admin.get(f"/plans/{pid}/snapshot").json()["markers"]}
+    assert got[ids[0]][10:16] == new[10:16] and got[ids[1]][10:16] == own[10:16]

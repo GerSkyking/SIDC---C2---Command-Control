@@ -16,6 +16,14 @@ export function initOrbatPanel(ctx: PlanCtx): void {
   const orbOpen = new Set<string>();
   let orbatAvail: Orbat[] = [];
   ctx.ui.ensureOrbatCache = ensureOrbatCache;
+  ctx.ui.editOrbatNode = async (nodeId: string) => {
+    await ensureOrbatCache();
+    const orbat = ctx.planOrbatCache.find((o) => (o.nodes ?? []).some((n) => n.id === nodeId));
+    const node = orbat?.nodes?.find((n) => n.id === nodeId);
+    if (!orbat || !node) return;
+    const { editNode } = await import("../orbat");
+    editNode(orbat.id, node, undefined, () => void refreshOrbatPanel());
+  };
   async function ensureOrbatCache(): Promise<void> {
     if (ctx.planOrbatCache.length) return;
     ctx.planOrbatCache = await api.planOrbats(planId, ctx.view === "player").catch(() => []);
@@ -69,6 +77,9 @@ export function initOrbatPanel(ctx: PlanCtx): void {
                 : `<span class="orb-tw"></span>`) +
               `</span><span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>` +
               `<span class="orb-qty">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}</span><span class="orb-sub-sum">${ch.length ? `+${descSum(n.id)}` : ""}</span>${st(n.status)}` +
+              (access.manage && !ctx.pub
+                ? `<button class="icon-btn" data-oedit="${esc(n.id)}" title="${t("orbat.editNode")}" aria-label="${t("orbat.editNode")}: ${esc(n.name)}">${icon("settings", 12)}</button>`
+                : "") +
               (canAttach && !o.released
                 ? `<button class="icon-btn" data-oplace="${esc(n.id)}" data-osidc="${esc(n.sidc ?? "")}" data-oname="${esc(n.name ?? "")}" title="${t("orbat.placeOnMap")}">${icon("marker", 12)}</button>`
                 : "") +
@@ -129,6 +140,9 @@ export function initOrbatPanel(ctx: PlanCtx): void {
         await api.removePlanOrbat(planId, b.dataset.orm!).catch(() => {});
         void refreshOrbatPanel();
       }),
+    );
+    orbatPanel.querySelectorAll<HTMLButtonElement>("[data-oedit]").forEach((b) =>
+      b.addEventListener("click", () => void ctx.ui.editOrbatNode(b.dataset.oedit!)),
     );
     orbatPanel.querySelectorAll<HTMLButtonElement>("[data-oplace]").forEach((b) =>
       b.addEventListener("click", () => {
