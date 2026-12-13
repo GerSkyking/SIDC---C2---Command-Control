@@ -4,7 +4,6 @@ import { api, ApiError, type Me, type ProjectPlanItem } from "./api";
 import { openPlanView } from "./plan";
 import { renderAdmin, type AdminSection } from "./admin";
 import { renderPlanTree } from "./planTree";
-import { openArchive } from "./acl";
 import { renderDashboard } from "./dashboard";
 import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
@@ -103,6 +102,10 @@ async function route(): Promise<void> {
     }
   }
   if (location.hash === "#/dashboard") return renderDashboardPage();
+  if (location.hash === "#/archive" && me.is_manager) {
+    const { renderArchive } = await import("./archive");
+    return renderArchive(app, me);
+  }
   if (location.hash === "#/trash") {
     const { renderTrash } = await import("./trash");
     return renderTrash(app, me);
@@ -411,7 +414,6 @@ async function renderPlanList(): Promise<void> {
     <main class="list plan-workspace" aria-labelledby="planWorkspaceTitle">
       <header class="plan-workspace-heading">
         <h1 id="planWorkspaceTitle">${t("common.overview")}</h1>
-        ${me!.is_manager ? `<button type="button" id="planArchiveOpen">${t("archive.title")}</button>` : ""}
         ${canCreate ? `<button type="button" class="primary plan-create-open" id="planCreateOpen">${icon("plus", 16)} ${t("plans.new")}</button>` : ""}
       </header>
       ${
@@ -438,7 +440,6 @@ async function renderPlanList(): Promise<void> {
     isManager: me!.is_manager,
   });
 
-  app.querySelector("#planArchiveOpen")?.addEventListener("click", () => void openArchive(() => renderPlanList()));
   const create = app.querySelector<HTMLButtonElement>("#planCreateOpen");
   create?.addEventListener("click", () => {
     openPlanCreate(create.closest<HTMLElement>(".workspace-shell")!, maps, folders);

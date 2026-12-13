@@ -189,7 +189,7 @@ export async function logoutAndReload(): Promise<void> {
   location.reload();
 }
 
-export type NavSection = "dashboard" | "plans" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
+export type NavSection = "dashboard" | "plans" | "archive" | "trash" | "users" | "log" | "config" | "storage" | "orbat" | "projects" | "chat";
 
 export interface NavRights {
   /** Benutzerliste: wer Rollen vergeben darf */
@@ -229,6 +229,7 @@ export function sidebar(
       ${item("plans", "map", t("nav.plans"), "#/")}
       ${opts.manager ? item("projects", "folder", t("nav.projects"), "#/projects") : ""}
       ${item("chat", "channel", t("nav.chat"), "#/chat")}
+      ${opts.manager ? item("archive", "folder", t("archive.title"), "#/archive") : ""}
       ${item("trash", "trash", t("nav.trash"), "#/trash")}
       ${
         opts.manager

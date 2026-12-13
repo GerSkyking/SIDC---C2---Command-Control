@@ -4196,3 +4196,4 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
 .dash:empty { display: none; }
 .dash-section summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
 .dash-section a.tree-name { color: inherit; }
+.archive-list { display: grid; gap: .4rem; max-width: 48rem; }
