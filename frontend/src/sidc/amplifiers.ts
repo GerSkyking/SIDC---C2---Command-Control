@@ -1,8 +1,7 @@
 // Zusatzfelder des SIDC-Frameworks (Buchstaben nach APP-6): welche ein Marker hat, Formular und Anzeige.
-import { pubMode } from "../pubmode";
 import { esc } from "../esc";
 import { t } from "../i18n";
-import { loadAllMarkers } from "./catalog";
+import { catBase, loadAllMarkers } from "./catalog";
 
 export interface Extras {
   quantity?: string;
@@ -48,8 +47,7 @@ const sidcKey = (sidc: string): string => sidc.slice(4, 6) + sidc.slice(10, 16);
 
 export function loadAmplifiers(): Promise<void> {
   ready ??= (async () => {
-    const url = pubMode.token ? `/api/public/${pubMode.token}/catalog/appendix` : "/api/catalog/appendix";
-    uploaded = await fetch(url).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+    uploaded = await fetch(`${catBase()}/appendix`, { credentials: "include" }).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
     for (const c of (await loadAllMarkers()) ?? [])
       for (const e of c.entries) if (e.appendix && !appendixBySidc.has(sidcKey(e.sidc))) appendixBySidc.set(sidcKey(e.sidc), e.appendix);
   })();
