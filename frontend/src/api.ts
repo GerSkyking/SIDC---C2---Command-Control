@@ -571,6 +571,14 @@ export interface BriefingBlock {
   source: string;
   image_id: string;
 }
+export interface BriefingTemplate {
+  id: string;
+  name: string;
+  blocks: BriefingBlock[];
+  created_by: string;
+  updated_at: string;
+  can_change: boolean;
+}
 export interface BriefingDoc {
   kind: BriefingKind;
   blocks: BriefingBlock[];
@@ -797,6 +805,12 @@ export const api = {
     req<BriefingDoc>("PUT", `/plans/${planId}/briefings/${kind}`, { blocks }),
   resetBriefing: (planId: string, kind: BriefingKind, lang: string) =>
     req<BriefingDoc>("DELETE", `/plans/${planId}/briefings/${kind}?lang=${lang}`),
+  briefingTemplates: (planId: string, kind: BriefingKind) =>
+    req<BriefingTemplate[]>("GET", `/plans/${planId}/briefings/${kind}/templates`),
+  saveBriefingTemplate: (planId: string, kind: BriefingKind, name: string, blocks: BriefingBlock[], replace = false) =>
+    req<BriefingTemplate>("POST", `/plans/${planId}/briefings/${kind}/templates?replace=${replace}`, { name, blocks }),
+  deleteBriefingTemplate: (planId: string, kind: BriefingKind, id: string) =>
+    req<{ ok: boolean }>("DELETE", `/plans/${planId}/briefings/${kind}/templates/${id}`),
   snapshot: (planId: string) => req<any>("GET", `/plans/${planId}/snapshot`),
   renamePlan: (planId: string, name: string) => req<PlanItem>("PATCH", `/plans/${planId}`, { name }),
   deletePlan: (planId: string) => req<void>("DELETE", `/plans/${planId}`),

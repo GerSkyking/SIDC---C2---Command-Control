@@ -24,7 +24,8 @@ ROLES = ("hq", "mb", "mb_lead", "zeus", "zeus_lead", "planner", "admin", "techni
 IMPLIES: dict[str, tuple[str, ...]] = {
     "mb_lead": ("mb",),
     "zeus_lead": ("zeus",),
-    "local_admin": ("admin",),
+    # Der Local-Admin hat alle Rollen (``expand`` geht nur eine Stufe, deshalb alle ausgeschrieben)
+    "local_admin": ("hq", "mb", "mb_lead", "zeus", "zeus_lead", "planner", "admin", "technician"),
 }
 OIDC_ROLES = ("hq", "mb", "zeus", "technician")  # nur diese darf der OIDC-Abgleich vergeben
 

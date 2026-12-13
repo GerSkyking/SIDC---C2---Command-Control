@@ -267,6 +267,20 @@ class Briefing(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class BriefingTemplate(Base):
+    """Selbst gespeicherte Briefing-Vorlage (planübergreifend), je Art unter eigenem Namen."""
+
+    __tablename__ = "briefing_templates"
+    __table_args__ = (UniqueConstraint("kind", "name", name="uq_briefing_template_name"),)
+
+    id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
+    kind: Mapped[str] = mapped_column(String(8), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    blocks: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class InheritLink(Base):
     """Vererbung: Phase eines anderen Plans erscheint (lebend) in ``plan_id``."""
 

@@ -390,3 +390,30 @@ def test_edit_inherited_keeps_origin_phase(admin):
     assert r["type"] == "annotation.upsert", r
     note = admin.get(f"/plans/{src}/snapshot").json()["annotations"][0]
     assert note["text"] == "Neu" and note["phase_id"] == origin
+
+
+def test_local_admin_has_every_role(admin):
+    me = admin.get("/auth/me").json()
+    assert {"hq", "mb", "mb_lead", "zeus", "zeus_lead", "planner", "admin", "technician", "local_admin"} <= set(me["roles"])
+
+
+def test_briefing_templates(admin):
+    pid = _plan(admin, name="Vorlagen")
+    hq, _ = _user(admin, "hq")
+    hq2, _ = _user(admin, "hq")
+    player, _ = _user(admin)
+    _release(admin, pid, "player")
+    url = f"/plans/{pid}/briefings/opord/templates"
+    body = {"name": "Standard Airborne", "blocks": [{"type": "text", "title": "ROE", "text": "abc", "image_id": "x" * 32}]}
+    r = hq.post(url, json=body)
+    assert r.status_code == 200, r.text
+    tid = r.json()["id"]
+    assert r.json()["blocks"][0]["image_id"] == "" and r.json()["created_by"]
+    assert hq.post(url, json=body).status_code == 409
+    assert hq.post(url + "?replace=true", json=body).status_code == 200
+    seen = hq2.get(url).json()
+    assert [t["id"] for t in seen] == [tid] and seen[0]["can_change"] is False
+    assert hq2.post(url + "?replace=true", json=body).status_code == 403
+    assert hq2.delete(f"{url}/{tid}").status_code == 403
+    assert player.get(url).status_code == 403
+    assert admin.delete(f"{url}/{tid}").status_code == 200

@@ -6,6 +6,7 @@ import { esc } from "../esc";
 import { getLang, t } from "../i18n";
 import { icon } from "../icons";
 import { renderMarkdown } from "../md";
+import { openTemplates } from "./briefingTemplates";
 import { confirmDialog, toast, toastError } from "../notify";
 import type { PlanCtx } from "./ctx";
 import { parseNaive } from "./geo";
@@ -146,7 +147,8 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
     const info = doc.updated_at ? `<span class="muted brief-info">${esc(doc.updated_by)} · ${esc(new Date(doc.updated_at).toLocaleString())}</span>` : "";
     foot.innerHTML = `${info}
       ${doc.can_write ? `<select data-add aria-label="${t("brief.add")}"><option value="">${t("brief.add")}</option>${TYPES.map((x) => `<option value="${x}">${t("brief.type." + x)}</option>`).join("")}</select>
-        <button type="button" data-reset>${t("brief.reset")}</button>` : ""}
+        <button type="button" data-templates>${t("brief.tpl.title")}</button>` : ""}
+      <button type="button" data-cancel>${t("common.cancel")}</button>
       <button type="button" data-print>${t("brief.print")}</button>
       ${doc.can_write ? `<button type="button" class="primary" data-save>${t("common.save")}</button>` : ""}`;
   };
@@ -205,10 +207,27 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
         dirty = false;
         paint();
         toast(t("admin.saved"), { kind: "success" });
-      } else if (el.matches("[data-reset]")) {
-        if (!(await confirmDialog(t("brief.resetConfirm"), { danger: true }))) return;
-        await api.resetBriefing(ctx.planId, doc.kind, getLang());
-        await load(doc.kind);
+      } else if (el.matches("[data-cancel]")) {
+        await close();
+      } else if (el.matches("[data-templates]")) {
+        await openTemplates({
+          planId: ctx.planId,
+          kind: doc.kind,
+          blocks: () => doc.blocks,
+          load: async (blocks) => {
+            if (!(await confirmDialog(t("brief.resetConfirm"), { danger: true }))) return false;
+            // Die Standardvorlage ist das, was der Server ohne gespeicherten Stand liefert
+            if (!blocks) {
+              await api.resetBriefing(ctx.planId, doc.kind, getLang());
+              await load(doc.kind);
+              return true;
+            }
+            doc.blocks = blocks.map(full);
+            dirty = true;
+            paint();
+            return true;
+          },
+        });
       } else if (el.matches("[data-print]")) {
         if (dirty) {
           await api.saveBriefing(ctx.planId, doc.kind, doc.blocks); // Gedrucktes soll auch gespeichert sein
