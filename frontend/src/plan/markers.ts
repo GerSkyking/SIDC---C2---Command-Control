@@ -203,7 +203,7 @@ export function initMarkers(ctx: PlanCtx): void {
       });
       ed.addEventListener("click", () => {
         selectMarker(null);
-        void openEditPanel(m);
+        void editMarker(m);
       });
       acts.append(ed, del);
     }
@@ -448,6 +448,14 @@ export function initMarkers(ctx: PlanCtx): void {
   /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
    * Position und Icon-Drehung bleiben je Punkt. */
   const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
+
+  /** Zahnrad: ORBAT-Marker öffnen dasselbe Einheiten-Fenster wie das ORBAT-Menü; die Einstellungen
+   * nur dieses Markers (Ebene, Phase, Größe …) liegen dort hinter einem eigenen Knopf. */
+  async function editMarker(m: Marker): Promise<void> {
+    if (m.orbat_node_id && ctx.access.orbat && !ctx.pub
+      && (await ctx.ui.editOrbatNode(m.orbat_node_id, { label: t("orbat.markerSettings"), run: () => void openEditPanel(m) }))) return;
+    await openEditPanel(m);
+  }
 
   async function openEditPanel(m: Marker): Promise<void> {
     root.querySelector("#editModal")?.remove();

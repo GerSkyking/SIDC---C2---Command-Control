@@ -685,6 +685,7 @@ export function editNode(
   existing: OrbatNode | null,
   parentId: string | null | undefined,
   onDone: () => void,
+  extra?: { label: string; run: () => void },
 ): void {
   const isNew = !existing;
   const n: Partial<OrbatNode> = existing
@@ -725,6 +726,7 @@ export function editNode(
         <p class="create-msg" id="on-msg" role="status"></p>
       </div>
       <footer class="plan-create-foot">
+        ${extra ? `<button type="button" data-extra>${esc(extra.label)}</button>` : ""}
         <button type="button" data-close>${t("common.cancel")}</button>
         <button class="primary" type="submit" data-save>${isNew ? `${icon("plus", 14)} ${t("common.create")}` : t("common.save")}</button>
       </footer>
@@ -846,6 +848,10 @@ export function editNode(
       save.disabled = false;
       closers.forEach((b) => (b.disabled = false));
     }
+  });
+  dialog.querySelector("[data-extra]")?.addEventListener("click", () => {
+    dialog.close();
+    extra!.run();
   });
   dialog.showModal();
   name.focus();

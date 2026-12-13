@@ -16,13 +16,15 @@ export function initOrbatPanel(ctx: PlanCtx): void {
   const orbOpen = new Set<string>();
   let orbatAvail: Orbat[] = [];
   ctx.ui.ensureOrbatCache = ensureOrbatCache;
-  ctx.ui.editOrbatNode = async (nodeId: string) => {
-    await ensureOrbatCache();
+  ctx.ui.editOrbatNode = async (nodeId, extra) => {
+    // frisch laden: sonst überschreibt das Fenster Änderungen, die andere inzwischen gespeichert haben
+    ctx.planOrbatCache = await api.planOrbats(planId, false).catch(() => ctx.planOrbatCache);
     const orbat = ctx.planOrbatCache.find((o) => (o.nodes ?? []).some((n) => n.id === nodeId));
     const node = orbat?.nodes?.find((n) => n.id === nodeId);
-    if (!orbat || !node) return;
+    if (!orbat || !node) return false;
     const { editNode } = await import("../orbat");
-    editNode(orbat.id, node, undefined, () => void refreshOrbatPanel());
+    editNode(orbat.id, node, undefined, () => void refreshOrbatPanel(), extra);
+    return true;
   };
   async function ensureOrbatCache(): Promise<void> {
     if (ctx.planOrbatCache.length) return;

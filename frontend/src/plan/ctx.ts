@@ -198,7 +198,8 @@ export interface PlanUi {
   // orbatPanel.ts
   ensureOrbatCache: () => Promise<void>;
   /** Fenster „Einheit bearbeiten“ aus dem ORBAT (nur Missionsplaner/Admin) */
-  editOrbatNode: (nodeId: string) => Promise<void>;
+  /** false = Einheit ist nicht (mehr) in diesem Plan */
+  editOrbatNode: (nodeId: string, extra?: { label: string; run: () => void }) => Promise<boolean>;
   // grid.ts
   updateGrid: () => void;
   // toolbar.ts
@@ -291,7 +292,7 @@ export function createUi(): PlanUi {
     placeNextToTool: noop,
     showTacLayer: noop,
     ensureOrbatCache: noopAsync,
-    editOrbatNode: noopAsync,
+    editOrbatNode: async () => false,
     updateGrid: noop,
     setMode: noop,
     modeCursor: () => "",
