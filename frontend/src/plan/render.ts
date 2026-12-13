@@ -1,6 +1,7 @@
 // Kartendarstellung: GeoJSON-Quellen und Layer für Marker (Icon/Text/Richtungspfeile/Ketten), Phasenlinien,
 // Linien-Entwurf, Lineal, Stützpunkte und Präsenz-Zeiger; dazu die Refresh-Funktionen und die
 // Auswahl der gerade bearbeiteten Linie/Messlinie.
+import { extrasLine } from "../sidc/amplifiers";
 import type * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { isTextMarker, markerLabelCategory } from "../sidc/sidc";
@@ -87,7 +88,7 @@ export function initRender(ctx: PlanCtx): void {
           labelcat: markerLabelCategory(m.sidc),
           // Karte: nur der eingegebene Einheitstext (Symbolname/Modifikatoren stehen in Info, Liste, Tooltip)
           label: isTextMarker(m.sidc) ? markerLabel(m) : m.unit_text || "",
-          ai: m.ai_text || "",
+          ai: [m.ai_text, extrasLine(m.extras)].filter(Boolean).join("\n"),
           unitOff: labelOff.unit,
           aiOff: labelOff.ai,
           rot: m.icon_rotation || 0,

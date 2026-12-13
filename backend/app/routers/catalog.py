@@ -22,6 +22,7 @@ CATALOGS = {
     "quick-menu": "SIDC_QuickMarkerMenuCatalog.json",
     "phaseline-style": "SIDC_PhaseLineStyleCatalog.json",
     "modifiers": "SIDC_ModifierCatalog.json",
+    "appendix": "SIDC_AppendixConfig.json",
     "translations": "SIDC_Translations.json",
 }
 _MAX_BYTES = 8 * 1024 * 1024

@@ -12,6 +12,7 @@ export const CATALOGS: { key: string; label: string; file: string }[] = [
   { key: "all-markers", label: "admin.catalogName.allMarkers", file: "SIDC_AllMarkersCatalog.json" },
   { key: "quick-menu", label: "admin.catalogName.quickMenu", file: "SIDC_QuickMarkerMenuCatalog.json" },
   { key: "phaseline-style", label: "admin.catalogName.phaseLine", file: "SIDC_PhaseLineStyleCatalog.json" },
+  { key: "appendix", label: "admin.catalogName.appendix", file: "SIDC_AppendixConfig.json" },
   { key: "modifiers", label: "admin.catalogName.modifiers", file: "SIDC_ModifierCatalog.json" },
   { key: "translations", label: "admin.catalogName.translations", file: "SIDC_Translations.xlsx / SIDC_Translations.json" },
 ];
@@ -317,6 +318,7 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
                   /modifier/i.test(f.name) ? "modifiers" :
                   /quick/i.test(f.name) ? "quick-menu" :
                   /phaseline|phase.line/i.test(f.name) ? "phaseline-style" :
+                  /appendix/i.test(f.name) ? "appendix" :
                   /allmarker|all.marker/i.test(f.name) ? "all-markers" : "";
                 return `<div class="row src-file">
                   <span class="grow">${esc(f.name)} <span class="muted">${sz}</span></span>

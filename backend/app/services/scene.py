@@ -174,7 +174,7 @@ def marker_dict(m: Marker) -> dict:
         "unit_text": m.unit_text, "ai_text": m.ai_text, "channel": m.channel,
         "locked": m.locked, "timestamp_visible": m.timestamp_visible,
         "linked_group_id": m.linked_group_id, "point_index": m.point_index,
-        "line_color": m.line_color, "line_width": m.line_width, "tint": m.tint or "", "area": m.area,
+        "line_color": m.line_color, "line_width": m.line_width, "tint": m.tint or "", "area": m.area, "extras": dict(m.extras or {}),
     }
 
 
@@ -321,7 +321,7 @@ def released_markers(db: Session, plan_id: str) -> list[dict]:
         d.update(
             sidc=sidc_with_status(m.sidc if n.rel_show_type else GENERIC_HOSTILE_SIDC, n.status),
             phase_id=into[0], extra_phase_ids=into[1:],
-            unit_text="", ai_text="", channel="",
+            unit_text="", ai_text="", channel="", extras={},
             locked=True, orbat_node_id=None, released=True, area=None,
         )
         out.append(d)

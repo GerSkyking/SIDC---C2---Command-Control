@@ -187,6 +187,7 @@ export function initToolbar(ctx: PlanCtx): void {
     sidc: m.sidc,
     unit_text: m.unit_text,
     ai_text: m.ai_text,
+    extras: m.extras,
     layer_id: m.layer_id,
     extra_phase_ids: m.extra_phase_ids ?? [],
     locked: false,

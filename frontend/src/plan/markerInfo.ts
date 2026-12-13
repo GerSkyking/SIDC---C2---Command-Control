@@ -1,5 +1,6 @@
 // Info-Fenster zu einem Marker (Hotkey „I“ über dem Marker): Symbol mit Bedeutung und Modifikatoren,
 // Beschriftung und Zuordnung. Nur lesen. Unabhängig vom Haken „Marker-Info“ im Ebenen-Panel.
+import { extrasRows } from "../sidc/amplifiers";
 import { esc } from "../esc";
 import { t } from "../i18n";
 import { icon } from "../icons";
@@ -29,6 +30,7 @@ export function openMarkerInfo(ctx: PlanCtx, m: Marker): void {
   const labelRows = [
     m.unit_text ? row(t("marker.unitText"), m.unit_text) : "",
     m.ai_text ? row(t("marker.aiText"), m.ai_text) : "",
+    ...extrasRows(m.extras).map(([k, v]) => row(k, v)),
   ].join("");
 
   const back = document.createElement("div");

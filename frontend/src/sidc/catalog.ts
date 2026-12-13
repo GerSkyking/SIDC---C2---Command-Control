@@ -7,6 +7,7 @@ export interface CatalogEntry {
   sidc: string;
   languageKey: string;
   subCategory?: string; // Schlüssel in den Modifier-Katalog (z. B. "Land_Unit")
+  appendix?: string; // Feldgruppe (z. B. "D_LAND"), siehe amplifiers.ts
   isMultiPointLine?: boolean;
   maxLinePoints?: number;
   defaultTimestampVisible?: boolean;

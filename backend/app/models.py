@@ -364,6 +364,9 @@ class Marker(Base):
     # Bereich um den Marker: {"pts": [[lng, lat], ...], "closed": bool, optional color/pattern/strength}
     area: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    # Zusatzfelder des SIDC-Frameworks, siehe services/marker_extras.py
+    extras: Mapped[dict | None] = mapped_column(JSON, default=dict)
+
     guest_name: Mapped[str | None] = mapped_column(String(32), nullable=True)  # Name eines Gasts (öffentlicher Link)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

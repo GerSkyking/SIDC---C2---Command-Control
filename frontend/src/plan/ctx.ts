@@ -8,6 +8,7 @@
 //  - Funktionen, die ein Modul anderen bereitstellt, hängen an `ctx.ui` und werden IMMER als
 //    `ctx.ui.<name>()` aufgerufen (Standard: No-op, bis das Modul initialisiert ist).
 //  - Werkzeuge melden ihren Karten-Klick in `ctx.tools[mode]` an (siehe interaction.ts).
+import type { Extras } from "../sidc/amplifiers";
 import type * as maplibregl from "maplibre-gl";
 import type { Access, ImagePlacement, Layer, Me, Orbat, Phase, PlanImage, View } from "../api";
 import type { ModifierCatalog, PhaseLineStyle } from "../sidc/catalog";
@@ -23,6 +24,7 @@ export interface Marker {
   sidc: string;
   unit_text: string;
   ai_text: string;
+  extras?: Extras;
   channel?: string;
   author?: string;
   locked: boolean;

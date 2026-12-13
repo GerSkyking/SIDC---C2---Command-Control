@@ -27,6 +27,7 @@ from ..security import SESSION_COOKIE, origin_allowed, read_session
 from ..services import refs as refs_svc
 from ..services import scene
 from ..services.realtime import hub, broadcast_from_thread
+from ..services import marker_extras
 from ..sidc_status import status_from_sidc
 from .orbat import can_move_node
 
@@ -36,7 +37,7 @@ MARKER_FIELDS = (
     "phase_id", "extra_phase_ids", "layer_id", "orbat_node_id", "orbat_strength", "sidc", "world_x", "world_y",
     "rotation_degrees", "icon_rotation", "scale",
     "unit_text", "ai_text", "channel", "timestamp_visible",
-    "linked_group_id", "point_index", "line_color", "line_width", "tint", "area",
+    "linked_group_id", "point_index", "line_color", "line_width", "tint", "area", "extras",
 )
 ANNOTATION_FIELDS = (
     "world_x", "world_y", "text", "width", "height", "phase_id", "extra_phase_ids", "scale_fixed",
@@ -63,6 +64,8 @@ def _clean_marker_fields(fields: dict) -> dict:
         fields["tint"] = v.lower() if isinstance(v, str) and _TINT_RE.match(v) else ""
     if "area" in fields:
         fields["area"] = _clean_area(fields["area"])
+    if "extras" in fields:
+        fields["extras"] = marker_extras.clean(fields["extras"])
     return fields
 
 

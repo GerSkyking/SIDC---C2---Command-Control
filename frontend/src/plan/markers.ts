@@ -1,5 +1,6 @@
 // Marker: setzen (Position → Wizard, Favoriten/Vorlagen, Mehrpunkt-Ketten), Hover-Info mit Aktions-Icons,
 // Ziehen (Werkzeug „Marker verschieben“ / mittlere Maustaste) und das Marker-Bearbeiten-Panel.
+import { extrasHtml, loadAmplifiers, readExtras } from "../sidc/amplifiers";
 import * as maplibregl from "maplibre-gl";
 import { api } from "../api";
 import { esc } from "../esc";
@@ -27,6 +28,7 @@ export function initMarkers(ctx: PlanCtx): void {
       world_y: pos[1],
       unit_text: tpl.unit_text,
       ai_text: tpl.ai_text,
+      extras: tpl.extras ?? {},
       locked: tpl.locked,
       timestamp_visible: tpl.timestamp_visible,
       rotation_degrees: tpl.rotation_degrees,
@@ -66,6 +68,7 @@ export function initMarkers(ctx: PlanCtx): void {
         world_y: pos[1] + pt.dy,
         unit_text: tpl.unit_text,
         ai_text: tpl.ai_text,
+        extras: tpl.extras ?? {},
         locked: tpl.locked,
         timestamp_visible: tpl.timestamp_visible,
         rotation_degrees: tpl.rotation_degrees,
@@ -447,7 +450,7 @@ export function initMarkers(ctx: PlanCtx): void {
   const chainOf = (m: Marker): Marker[] => markerChain(markers, m);
   /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
    * Position und Icon-Drehung bleiben je Punkt. */
-  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
+  const CHAIN_SHARED = ["unit_text", "ai_text", "extras", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
 
   /** Zahnrad: ORBAT-Marker öffnen dasselbe Einheiten-Fenster wie das ORBAT-Menü; die Einstellungen
    * nur dieses Markers (Ebene, Phase, Größe …) liegen dort hinter einem eigenen Knopf. */
@@ -458,6 +461,7 @@ export function initMarkers(ctx: PlanCtx): void {
   }
 
   async function openEditPanel(m: Marker): Promise<void> {
+    await loadAmplifiers();
     root.querySelector("#editModal")?.remove();
     const orbatOk = !ctx.pub && !!ctx.access.orbat && canWriteObj(m);
     if (orbatOk) await ctx.ui.ensureOrbatCache();
@@ -513,6 +517,7 @@ export function initMarkers(ctx: PlanCtx): void {
           <div class="mke-f"><label>${t("marker.unitText")}</label><input data-unit value="${esc(m.unit_text)}" aria-label="${t("marker.unitText")}" title="${t("tip.mk.unit")}" /></div>
           <div class="mke-f"><label>${t("marker.aiText")}</label><input data-ai value="${esc(m.ai_text)}" aria-label="${t("marker.aiText")}" title="${t("tip.mk.ai")}" /></div>
         </div>
+        ${extrasHtml(m.sidc, m.extras)}
       </section>
       <section class="mke-sec">
         <h3>${t("mke.sec.look")}</h3>
@@ -681,6 +686,7 @@ export function initMarkers(ctx: PlanCtx): void {
       const data: Record<string, unknown> = {
         unit_text: p.querySelector<HTMLInputElement>("[data-unit]")!.value,
         ai_text: p.querySelector<HTMLInputElement>("[data-ai]")!.value,
+        extras: readExtras(p, m.extras),
         icon_rotation: Number(p.querySelector<HTMLInputElement>("[data-rot]")!.value) || 0,
         phase_id: p.querySelector<HTMLSelectElement>("[data-phase]")!.value || ctx.currentPhaseId || null,
         layer_id: p.querySelector<HTMLSelectElement>("[data-layer]")
@@ -765,6 +771,7 @@ export function initMarkers(ctx: PlanCtx): void {
         sidc: m.sidc,
         unit_text: m.unit_text,
         ai_text: m.ai_text,
+        extras: m.extras,
         layer_id: m.layer_id,
         extra_phase_ids: m.extra_phase_ids ?? [],
         locked: m.locked,
