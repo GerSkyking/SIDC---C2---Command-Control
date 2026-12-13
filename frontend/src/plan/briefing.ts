@@ -155,6 +155,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
 
   const load = async (kind: BriefingKind) => {
     doc = await api.briefing(ctx.planId, kind, getLang());
+    if (ctx.access.readOnly) doc.can_write = false;
     doc.blocks = doc.blocks.map(full);
     dirty = false;
     tabs.innerHTML = kinds.map((k) => `<button type="button" class="proj-tab${k.kind === kind ? " active" : ""}" data-kind="${k.kind}">${t("brief.kind." + k.kind)}</button>`).join("");

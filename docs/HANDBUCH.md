@@ -41,8 +41,10 @@ Inhalte der **Missionsplanung** sieht jeder, der den Plan öffnen darf, auch üb
 *Missionsplanung Global* und lässt sich mit einem eigenen Regler abdunkeln. Interne Entwürfe gehören deshalb in einen
 eigenen Plan, den du niemandem freigibst.
 
-Die **Ansicht** oben im Plan gibt dir die Rechte der gewählten Rolle (Spieler = Spieler plus HQ). Eine Ausnahme: Das
-ORBAT-Recht behalten Missionsplaner und Admin in jeder Ansicht. Ein **Local-Admin** hat alle Rollen.
+Die **Ansicht** oben im Plan gibt dir die Rechte der gewählten Rolle. Die Ansicht *Spieler* ist für HQ die Arbeitsansicht
+(Spieler plus HQ); Missionsplaner und Admin sehen dort nur zu und schreiben in der Planer-Ansicht. Notizen schreiben nur
+HQ, die Führungen und Planer/Admin. ORBAT-Marker setzen und ändern nur Missionsplaner und Admin, und zwar in der
+Planer-Ansicht. Ein **Local-Admin** hat alle Rollen.
 
 ## A3. Begriffe
 

@@ -53,8 +53,10 @@ export interface Access {
   owner: boolean;
   can_link: boolean;
   views: View[];
-  /** ORBAT ändern und platzieren: bleibt Planern auch in den anderen Ansichten (nur im Browser gesetzt) */
+  /** ORBAT ändern und platzieren: nur in der Planer-Ansicht (nur im Browser gesetzt) */
   orbat?: boolean;
+  /** Ansicht „Spieler“ bei Planer/Admin: alles nur lesen (nur im Browser gesetzt) */
+  readOnly?: boolean;
 }
 export interface Me {
   id: string;

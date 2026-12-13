@@ -473,3 +473,20 @@ def test_orbat_seven_affiliations(admin):
         assert node["sidc"][3] == digit, name
     # Unbekannte Werte fallen wie bisher auf „Freund“ zurück
     assert admin.post("/api/orbats", json={"name": "x", "affiliation": "other"}).json()["affiliation"] == "friend"
+
+
+def test_notes_need_a_lead_role(admin):
+    """Notizen schreiben nur HQ und Führungen (und Planer), nicht Spieler oder einfache Missionsbauer."""
+    pid = _plan(admin, name="Notizen")
+    _release(admin, pid, "player", "mb")
+    player, _ = _user(admin)
+    mb, _ = _user(admin, "mb")
+    lead, _ = _user(admin, "mb_lead")
+    hq, _ = _user(admin, "hq")
+    mb_phase = _phase(admin, pid, "mb")["id"]
+    player_phase = _phase(admin, pid, "player")["id"]
+    patch = lambda who, ph: who.patch(f"/plans/{pid}/phases/{ph}", json={"notes": "x"}).status_code
+    assert patch(player, player_phase) == 403
+    assert patch(mb, mb_phase) == 403
+    assert patch(lead, mb_phase) == 200
+    assert patch(hq, player_phase) == 200
