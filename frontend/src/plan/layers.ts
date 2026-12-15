@@ -17,6 +17,7 @@ import { getLang, t } from "../i18n";
 import { makeMovable } from "../movable";
 import { getMapPrefs, registerSettingsSection, saveMapPrefs } from "../settings";
 import type { PlaceInfo, PlanCtx } from "./ctx";
+import { buildMapCheck } from "./mapCheck";
 
 // Tooltips für Basis-Ebenen, deren Name allein wenig sagt (übrige Ebenen erklären sich selbst)
 const BASE_TIPS: Record<string, string> = {
@@ -438,6 +439,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       );
     }
     layersPanel.innerHTML = rows.join("");
+    layersPanel.appendChild(buildMapCheck(map)); // Zoomstufen + 3D-Verfügbarkeit der Karte
     layersPanel.querySelectorAll<HTMLInputElement>("[data-base]").forEach((cb) =>
       cb.addEventListener("change", () => {
         const name = cb.dataset.base!;
