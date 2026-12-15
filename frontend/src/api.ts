@@ -74,6 +74,32 @@ export interface Me {
   name_locked?: boolean; // Anzeigename kommt aus OIDC
   ui_settings?: Record<string, unknown>;
 }
+export interface MapInventoryItem {
+  key: string;
+  kind: "tiles" | "geojson" | "json";
+  present: boolean;
+  bytes?: number;
+  error?: string;
+  empty?: boolean;
+  // Kacheln
+  zooms?: Record<string, number>;
+  tiles?: number;
+  minzoom?: number;
+  maxzoom?: number;
+  gaps?: number[];
+  meta_mismatch?: boolean;
+  dlc?: number[];
+  bounds?: string;
+  // GeoJSON / JSON
+  features?: number;
+  groups?: { label: string; count: number }[];
+}
+export interface MapInventory {
+  exists: boolean;
+  items: MapInventoryItem[];
+  has_3d: boolean;
+}
+
 export interface MapItem {
   id: string;
   name: string;
@@ -652,6 +678,7 @@ export const api = {
     req<{ ok: boolean; valid: boolean; account: string | null; owner_session: boolean }>("POST", "/auth/oidc/link", { code }),
 
   maps: () => req<MapItem[]>("GET", "/api/maps"),
+  mapInventory: (id: string) => req<MapInventory>("GET", `/api/maps/${id}/inventory`),
   mapImportMethods: () => req<Record<string, string>>("GET", "/api/maps/import-methods"),
   importMap: (id: string, name: string, url: string) =>
     req<MapItem>("POST", "/api/maps", { id, name, url }),

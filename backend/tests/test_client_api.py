@@ -186,3 +186,17 @@ def test_map_routes_reject_traversal_ids(admin):
     with pytest.raises(HTTPException):
         map_dir("..")
     assert map_dir("arland").name == "arland"
+
+
+def test_map_inventory_lists_present_and_missing_data(admin):
+    _make_map(admin)
+    inv = admin.get("/api/maps/arland/inventory")
+    assert inv.status_code == 200, inv.text
+    body = inv.json()
+    items = {i["key"]: i for i in body["items"]}
+    assert items["sat"]["present"] and items["sat"]["zooms"] == {"1": 1}
+    assert items["sat"]["minzoom"] == 1 and items["sat"]["gaps"] == []
+    assert not items["terrain"]["present"] and not body["has_3d"]  # ohne Höhenmodell kein 3D
+    assert items["contours"]["present"] and items["contours"]["empty"]  # vorhanden, aber ohne Objekte
+    assert not items["trees"]["present"]
+    assert admin.get("/api/maps/gibtsnicht/inventory").status_code == 404

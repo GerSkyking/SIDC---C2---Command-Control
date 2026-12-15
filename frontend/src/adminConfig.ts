@@ -7,6 +7,7 @@ import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { confirmDialog, toast, toastError } from "./notify";
 import { hoverHint, setLoadingHint } from "./ui";
+import { wireMapInventory } from "./adminMapInventory";
 
 export const CATALOGS: { key: string; label: string; file: string }[] = [
   { key: "all-markers", label: "admin.catalogName.allMarkers", file: "SIDC_AllMarkersCatalog.json" },
@@ -225,6 +226,7 @@ export function wireConfig(root: HTMLElement, reload: () => void): void {
   if (importDialog) wireMapImport(root, importDialog, reload);
 
   root.querySelectorAll<HTMLElement>("[data-config-map]").forEach((row) => {
+    if (row.querySelector('[data-map-status="ready"]')) wireMapInventory(row); // Datenübersicht auch ohne Verwaltungsrecht
     if (!row.querySelector("[data-upd]")) return;
     const id = esc(row.dataset.configMap!);
     rowActions(row, row.dataset.mapName!,

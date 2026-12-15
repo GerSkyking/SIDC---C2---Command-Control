@@ -20,6 +20,7 @@ from ..models import AuditLog, Map, MapSource, Plan, now
 from ..schemas import MapImportFromSourceIn, MapImportIn, MapOut
 from .map_sources import _list_files
 from .tiles import invalidate_map
+from ..services.map_inventory import inventory
 from ..services.maps_import import map_dir, run_import
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
@@ -69,6 +70,14 @@ def map_import_methods(auth: MapsReader, db: DbDep) -> dict[str, str]:
         if method in ("upload", "url", "source"):
             methods[map_id] = method
     return methods
+
+
+@router.get("/{map_id}/inventory")
+def map_inventory(map_id: str, auth: MapsReader, db: DbDep) -> dict:
+    """Welche Daten die Karte wirklich liefert (live von der Platte gelesen)."""
+    if db.get(Map, map_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return inventory(map_id)
 
 
 @router.get("/{map_id}/source", response_model=MapImportSource)
