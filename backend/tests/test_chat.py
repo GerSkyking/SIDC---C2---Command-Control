@@ -113,23 +113,14 @@ def test_group_source_and_task_notifications(admin):
 
     # Projekt + Aufgabe: @gruppe im Thread benachrichtigt die Gruppenmitglieder mit Projektzugriff
     pid = admin.post("/projects", json={"name": f"P{k}"}).json()["id"]
-    admin.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": aid, "role": "owner"},
-        {"subject_type": "user", "subject_id": bid, "role": "viewer"},
-        {"subject_type": "user", "subject_id": cid, "role": "viewer"},
-    ])
-    for cl in (a, b, c):  # "zum Projekt hinzugefügt" ist eine eigene Benachrichtigung – hier nicht Thema
-        assert [n["kind"] for n in cl.get("/chat/notifications").json()] == ["project_added"]
-        cl.post("/chat/notifications/read", json={"all": True})
-        cl.delete("/chat/notifications")
     tid = a.post(f"/projects/{pid}/tasks", json={"title": "Aufgabe", "assignee_id": cid}).json()["id"]
-    assert [n["kind"] for n in c.get("/chat/notifications").json()] == []  # Anlegen mit Zuständigem ist keine Zuweisung
+    assert [n["kind"] for n in c.get("/chat/notifications").json()] == ["assigned"]  # auch beim Anlegen
     a.patch(f"/projects/{pid}/tasks/{tid}", json={"assignee_id": bid})
     assert [n["kind"] for n in b.get("/chat/notifications").json()] == ["assigned"]
     a.post(f"/projects/{pid}/tasks/{tid}/comments", json={"text": f"@Squad{k} bitte prüfen, @projekt zur Info"})
     kinds_b = [n["kind"] for n in b.get("/chat/notifications").json()]
     assert kinds_b.count("task_mention") == 1  # eine Benachrichtigung je Empfänger-Ereignis
-    assert [n["kind"] for n in c.get("/chat/notifications").json()] == ["task_mention"]  # via @projekt
+    assert [n["kind"] for n in c.get("/chat/notifications").json()] == ["task_mention", "assigned"]  # via @projekt
     assert a.get("/chat/notifications").json() == []  # Autor nie
     n = b.get("/chat/notifications").json()[0]
     assert n["project_id"] == pid and n["title"] == "Aufgabe"

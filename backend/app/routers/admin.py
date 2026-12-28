@@ -166,13 +166,13 @@ def patch_user(user_id: str, body: UserPatch, request: Request, actor: CurrentUs
     if account_change:
         _require_user_admin(actor, u)
     has_oidc = oidc_access.has_identity(db, u.id)
+    log_after: list[tuple[str, dict]] = []  # record() speichert sofort, deshalb erst nach allen Prüfungen
     if body.roles is not None:
         changed = _set_roles(actor, u, body.roles)
         if u.id == actor.id and not rights.is_admin(u) and "admin" in changed:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Eigene Adminrolle nicht entziehbar")
         if changed:
-            audit.record(db, "user.roles", user_id=actor.id, target_type="user", target_id=u.id,
-                         request=request, username=u.username, changed=changed, roles=body.roles)
+            log_after.append(("user.roles", {"changed": changed, "roles": body.roles}))
     if body.password is not None:
         if len(body.password) < MIN_PASSWORD_LEN:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Passwort min. {MIN_PASSWORD_LEN} Zeichen")
@@ -195,10 +195,12 @@ def patch_user(user_id: str, body: UserPatch, request: Request, actor: CurrentUs
             # Entscheidung des Admins; der Abgleich hebt sie nicht auf (AUTH-R-009). Ein mitgeschickter,
             # unveränderter Wert ist keine Entscheidung und lässt die Markierung stehen.
             u.deactivated_by_sync = False
-            audit.record(db, "user.active", user_id=actor.id, target_type="user", target_id=u.id,
-                         request=request, username=u.username, active=body.is_active)
+            log_after.append(("user.active", {"active": body.is_active}))
         u.is_active = body.is_active
     db.commit()
+    for action, detail in log_after:
+        audit.record(db, action, user_id=actor.id, target_type="user", target_id=u.id,
+                     request=request, username=u.username, **detail)
     return _row(u, has_oidc)
 
 

@@ -21,7 +21,7 @@ from ..schemas import MapImportFromSourceIn, MapImportIn, MapOut
 from .map_sources import _list_files
 from .tiles import invalidate_map
 from ..services.map_inventory import inventory
-from ..services.maps_import import map_dir, run_import
+from ..services.maps_import import import_tmp, map_dir, run_import
 
 router = APIRouter(prefix="/api/maps", tags=["maps"])
 _settings = get_settings()
@@ -148,7 +148,7 @@ async def upload_map(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültige Karten-ID")
     existing = await run_in_threadpool(db.get, Map, map_id)
 
-    dest = _settings.maps_dir / f".import_{map_id}.zip"
+    dest = import_tmp(map_id)
     await run_in_threadpool(lambda: dest.parent.mkdir(parents=True, exist_ok=True))
     limit = _settings.map_import_max_mb * 1024 * 1024
     written = 0
@@ -159,7 +159,7 @@ async def upload_map(
                 if written > limit:
                     raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Datei zu groß")
                 await run_in_threadpool(f.write, chunk)
-    except HTTPException:
+    except BaseException:  # auch wenn der Browser mittendrin abbricht
         dest.unlink(missing_ok=True)
         raise
     if written == 0:

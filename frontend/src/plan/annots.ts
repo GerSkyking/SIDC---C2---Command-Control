@@ -134,7 +134,7 @@ export function initAnnots(ctx: PlanCtx): void {
 
   function openAnnotEditor(id: string, isNew = false): void {
     const a = annots.get(id);
-    if (!a || !canEdit) return;
+    if (!a || !canEdit || !canWriteObj(a)) return;
     const back = document.createElement("div");
     back.className = "edit-modal";
     const star = isStarText(a.text);
@@ -179,7 +179,7 @@ export function initAnnots(ctx: PlanCtx): void {
     </div>`;
     document.body.appendChild(back);
     const ta = back.querySelector<HTMLTextAreaElement>(".annot-edit")!;
-    attachMdToolbar(ta, { projectId: projectId ?? undefined, isBuilder: ctx.access.manage });
+    attachMdToolbar(ta, { projectId: projectId ?? undefined });
     // Formatier-Umschalter in die Werkzeugzeile des Rahmens (wie Phasen-Notizen)
     const tools = back.querySelector<HTMLElement>(".ann-tools")!;
     const tg = back.querySelector<HTMLElement>(".mdtb-toggle");
@@ -268,6 +268,7 @@ export function initAnnots(ctx: PlanCtx): void {
   function onAnnotDown(ev: MouseEvent, id: string): void {
     if (!canEdit || (ctx.mode !== "move" && ctx.mode !== "markermove")) return;
     if ((ev.target as HTMLElement).closest(".annot-tools, .ref-chip")) return; // Chip = Klick, kein Ziehen
+    if (!annots.has(id) || !canWriteObj(annots.get(id)!)) return;
     // Untere rechte Ecke = CSS-resize-Griff → Browser die Größenänderung machen
     // lassen und erst beim Loslassen synchronisieren (kein Neuaufbau währenddessen).
     const el0 = annotsEl.querySelector<HTMLElement>(`[data-aid="${id}"]`);
@@ -411,7 +412,7 @@ export function initAnnots(ctx: PlanCtx): void {
       const collapsed = !!star && collapsedAnnots.has(a.id);
       const el = document.createElement("div");
       el.dataset.aid = a.id;
-      el.style.opacity = String(annotOpacity(a));
+      el.style.opacity = String(annotOpacity(a, true));
       let body: string;
       if (star) {
         // Stern-Pin: auffälliges Symbol am Ort, daneben die verknüpften Ziele, Beschreibung beim Überfahren

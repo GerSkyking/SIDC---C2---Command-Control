@@ -1,14 +1,24 @@
-// Papierkorb (#/trash): gelöschte Pläne wiederherstellen oder endgültig löschen – einzeln, als Auswahl oder alle.
-import { api, type Me, type PlanItem } from "./api";
+// Papierkorb (#/trash): gelöschte Pläne und Projekte wiederherstellen oder endgültig löschen – einzeln, als Auswahl oder alle.
+import { api, type Me, type ProjectUsage } from "./api";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, toast, toastError } from "./notify";
+import { usageLines } from "./projectUtil";
 import { navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 
 const fill = (text: string, values: Record<string, string | number>): string =>
   text.replace(/\{(\w+)\}/g, (all, key: string) => (key in values ? String(values[key]) : all));
+
+interface Entry {
+  id: string;
+  kind: "plan" | "project";
+  name: string;
+  /** Zweite Zeile: Karte bzw. „Projekt“ */
+  sub: string;
+  usage?: ProjectUsage;
+}
 
 export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
   app.innerHTML = `
@@ -58,7 +68,7 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
   const [loading, loadError] = loadState.querySelectorAll<HTMLElement>("p");
   const retry = loadState.querySelector("button")!;
 
-  let items: PlanItem[] = [];
+  let items: Entry[] = [];
   const selected = new Set<string>();
   let request = 0;
   let busy = false;
@@ -88,20 +98,20 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
     (triggers[index] ?? triggers[index - 1] ?? (items.length ? all : title)).focus();
   };
 
-  /** Führt eine Aktion für mehrere Pläne aus; Fehlschläge bleiben ausgewählt und werden gemeldet. */
+  /** Führt eine Aktion für mehrere Einträge aus; Fehlschläge bleiben ausgewählt und werden gemeldet. */
   const runMany = async (
-    targets: PlanItem[],
-    work: (id: string) => Promise<unknown>,
+    targets: Entry[],
+    work: (entry: Entry) => Promise<unknown>,
     texts: { one: string; many: string; failedOne: string; failedMany: string },
     focusIndex: number,
   ) => {
     setBusy(true);
-    const done: PlanItem[] = [];
-    const failed: PlanItem[] = [];
+    const done: Entry[] = [];
+    const failed: Entry[] = [];
     let lastError: unknown;
     for (const p of targets) {
       try {
-        await work(p.id);
+        await work(p);
         selected.delete(p.id);
         done.push(p);
       } catch (e) {
@@ -119,19 +129,26 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
     focusAfter(focusIndex);
   };
 
-  const restore = (targets: PlanItem[], focusIndex: number) =>
-    void runMany(targets, (id) => api.undeletePlan(id),
+  const restore = (targets: Entry[], focusIndex: number) =>
+    void runMany(targets, (e) => (e.kind === "plan" ? api.undeletePlan(e.id) : api.undeleteProject(e.id)),
       { one: "trash.restored", many: "trash.restoredMany", failedOne: "trash.restoreFailedOne", failedMany: "trash.restoreFailedMany" }, focusIndex);
 
-  const purge = async (targets: PlanItem[], focusIndex: number, message: string) => {
+  const purge = async (targets: Entry[], focusIndex: number, message: string) => {
     if (!(await confirmDialog(message, { danger: true, trash: true, okLabel: t("trash.purge") }))) return;
-    await runMany(targets, (id) => api.purgePlan(id),
+    await runMany(targets, (e) => (e.kind === "plan" ? api.purgePlan(e.id) : api.purgeProject(e.id)),
       { one: "trash.purged", many: "trash.purgedMany", failedOne: "trash.purgeFailedOne", failedMany: "trash.purgeFailedMany" }, focusIndex);
   };
 
-  const purgeMessage = (n: number) => (n === 1 ? t("trash.purgeConfirm") : fill(t("trash.purgeManyConfirm"), { n }));
+  /** Bei Projekten steht dabei, welche Pläne es betrifft. */
+  const purgeMessage = (targets: Entry[], all = false): string => {
+    const one = targets.length === 1 ? targets[0] : null;
+    const head = one ? t(one.kind === "plan" ? "trash.purgeConfirm" : "trash.purgeProjectConfirm")
+      : fill(t(all ? "trash.emptyConfirm" : "trash.purgeManyConfirm"), { n: targets.length });
+    const lines = targets.flatMap((e) => (e.usage ? usageLines(e.usage).map((l) => (one ? l : `${e.name}: ${l}`)) : []));
+    return [head, ...lines].join("\n\n");
+  };
 
-  const paint = (mapName: (id: string) => string) => {
+  const paint = () => {
     for (const id of [...selected]) if (!items.some((p) => p.id === id)) selected.delete(id);
     rows.replaceChildren();
     bar.hidden = !items.length;
@@ -147,9 +164,9 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
       row.dataset.id = p.id;
       row.innerHTML = `<label class="trash-check trash-item">
           <input type="checkbox" aria-label="${esc(fill(t("trash.select"), { name: p.name }))}" />
-          <span class="tree-leaf-icon" aria-hidden="true">${icon("map", 16)}</span>
+          <span class="tree-leaf-icon" aria-hidden="true">${icon(p.kind === "plan" ? "map" : "compass", 16)}</span>
           <span class="tree-leaf-label"><span class="tree-name">${esc(p.name)}</span>
-            <span class="tree-map" title="${t("plans.map")}">${esc(mapName(p.map_id))}</span></span>
+            <span class="tree-map"${p.kind === "plan" ? ` title="${t("plans.map")}"` : ""}>${esc(p.sub)}</span></span>
         </label>`;
       rowActions(row, p.name,
         action(t("trash.restore"), "undo", "data-restore") + action(t("trash.purge"), "trash", "data-purge", true));
@@ -159,7 +176,7 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
         syncSelection();
       });
       row.querySelector("[data-restore]")!.addEventListener("click", () => restore([p], index));
-      row.querySelector("[data-purge]")!.addEventListener("click", () => void purge([p], index, purgeMessage(1)));
+      row.querySelector("[data-purge]")!.addEventListener("click", () => void purge([p], index, purgeMessage([p])));
       rows.append(row);
     });
     syncSelection();
@@ -175,10 +192,10 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
   });
   $("#trashPurgeSel").addEventListener("click", () => {
     const targets = items.filter((p) => selected.has(p.id));
-    if (!busy) void purge(targets, 0, purgeMessage(targets.length));
+    if (!busy) void purge(targets, 0, purgeMessage(targets));
   });
   emptyAll.addEventListener("click", () => {
-    if (!busy) void purge([...items], 0, items.length === 1 ? purgeMessage(1) : fill(t("trash.emptyConfirm"), { n: items.length }));
+    if (!busy) void purge([...items], 0, purgeMessage(items, true));
   });
 
   const load = async () => {
@@ -186,10 +203,13 @@ export async function renderTrash(app: HTMLElement, me: Me): Promise<void> {
     const returnFocus = document.activeElement === retry;
     retry.disabled = true;
     try {
-      const [next, maps] = await Promise.all([api.trash(), api.maps().catch(() => [])]);
+      const [plans, projects, maps] = await Promise.all([api.trash(), api.projectTrash(), api.maps().catch(() => [])]);
       if (!list.isConnected || current !== request) return;
-      items = next;
-      paint((id) => maps.find((m) => m.id === id)?.name ?? "");
+      items = [
+        ...projects.map((p): Entry => ({ id: p.id, kind: "project", name: p.name, sub: t("trash.project"), usage: p })),
+        ...plans.map((p): Entry => ({ id: p.id, kind: "plan", name: p.name, sub: maps.find((m) => m.id === p.map_id)?.name ?? "" })),
+      ];
+      paint();
       list.hidden = false;
       loadState.hidden = true;
       if (returnFocus) focusAfter(0);

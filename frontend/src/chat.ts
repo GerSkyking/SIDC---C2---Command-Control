@@ -186,7 +186,10 @@ function mountConversation(
   left: () => Promise<void>,
   canBridge: boolean,
 ): () => void {
+  const PAGE = 60; // Seitengröße des Servers
   let msgs: ChatMessage[] = [];
+  let more = false; // gibt es ältere Nachrichten?
+  let paged = false; // schon zurückgeblättert
   let cands: Mentionable[] = [];
   let editing: string | null = null;
   let sig = "";
@@ -222,7 +225,7 @@ function mountConversation(
     let lastUser: string | null = null;
     let lastDay = "";
     list.innerHTML = msgs.length
-      ? msgs
+      ? (more ? `<button type="button" class="chat-older" data-older>${t("chat.older")}</button>` : "") + msgs
           .map((m) => {
             const day = new Date(m.created_at).toLocaleDateString();
             const sep = day !== lastDay ? `<div class="chat-day">${esc(day)}</div>` : "";
@@ -253,6 +256,30 @@ function mountConversation(
     }
   };
 
+  /** Neueste Seite einsetzen; schon nachgeladene ältere Nachrichten bleiben davor stehen. */
+  const merge = (fresh: ChatMessage[]): void => {
+    if (!paged) more = fresh.length >= PAGE;
+    const first = fresh[0];
+    const older = paged && first && fresh.length >= PAGE ? msgs.filter((m) => m.created_at < first.created_at) : [];
+    msgs = [...older, ...fresh];
+  };
+  const loadOlder = async (btn: HTMLButtonElement): Promise<void> => {
+    btn.disabled = true;
+    try {
+      const got = await api.chatMessages(conv.id, msgs[0].created_at);
+      if (!alive) return;
+      paged = true;
+      more = got.length >= PAGE;
+      msgs = [...got, ...msgs];
+      const { scrollHeight, scrollTop } = list;
+      paint(true);
+      list.scrollTop = scrollTop + list.scrollHeight - scrollHeight; // Lesestelle halten
+    } catch (e) {
+      btn.disabled = false;
+      toastError(e);
+    }
+  };
+
   const load = async () => {
     if (!alive) return;
     const fresh = await api.chatMessages(conv.id);
@@ -262,7 +289,7 @@ function mountConversation(
       msgs = msgs.length ? msgs : fresh; // beim Bearbeiten nichts umschreiben
       return;
     }
-    msgs = fresh;
+    merge(fresh);
     paint(!sig);
     if (hadNew || conv.unread) {
       conv.unread = 0;
@@ -279,7 +306,7 @@ function mountConversation(
       ta.value = "";
       fit();
       editing = null;
-      msgs = await api.chatMessages(conv.id);
+      merge(await api.chatMessages(conv.id));
       paint(true);
       changed();
     } catch (e) {
@@ -299,6 +326,8 @@ function mountConversation(
 
   list.addEventListener("click", async (e) => {
     const el = e.target as HTMLElement;
+    const older = el.closest<HTMLButtonElement>("[data-older]");
+    if (older) return void loadOlder(older);
     const row = el.closest<HTMLElement>(".chat-msg");
     if (!row) return;
     const id = row.dataset.id!;
@@ -312,14 +341,16 @@ function mountConversation(
       } else if (el.closest("[data-save]")) {
         const text = row.querySelector<HTMLTextAreaElement>(".chat-edit")!.value.trim();
         if (!text) return;
-        await api.patchChatMessage(conv.id, id, text);
+        const changedMsg = await api.patchChatMessage(conv.id, id, text);
         editing = null;
-        msgs = await api.chatMessages(conv.id);
+        msgs = msgs.map((m) => (m.id === id ? changedMsg : m));
+        merge(await api.chatMessages(conv.id));
         paint(true);
       } else if (el.closest("[data-del]")) {
         if (!(await confirmDialog(t("chat.deleteConfirm"), { danger: true, trash: true }))) return;
         await api.deleteChatMessage(conv.id, id);
-        msgs = await api.chatMessages(conv.id);
+        msgs = msgs.filter((m) => m.id !== id);
+        merge(await api.chatMessages(conv.id));
         paint(true);
         changed();
       }
@@ -356,16 +387,13 @@ function mountSystem(host: HTMLElement, changed: () => void, back: () => void): 
   host.querySelector(".chat-back")!.addEventListener("click", back);
 
   const href = (n: ChatNotification): string =>
-    n.kind === "feedback_new" && n.project_id ? `#/projects/${n.project_id}/feedback`
-    : n.kind === "doc_mention" && n.project_id ? `#/projects/${n.project_id}/public${n.plan_id ? "?doc=" + n.plan_id : ""}` // plan_id = Datei-ID
+    n.kind === "doc_mention" && n.project_id ? `#/projects/${n.project_id}/files${n.plan_id ? "?doc=" + n.plan_id : ""}` // plan_id = Datei-ID
     : n.plan_id ? `#/plans/${n.plan_id}` : n.conversation_id ? `#/chat/${n.conversation_id}` : n.project_id ? `#/projects/${n.project_id}/tasks` : "#/chat";
   const text = (n: ChatNotification): string => {
     const who = `<strong>${esc(n.actor_label || t("act.unknown"))}</strong>`;
     const where = `<em>${esc(n.title)}</em>${n.project_name ? ` <span class="muted">· ${esc(n.project_name)}</span>` : ""}`;
     if (n.kind === "assigned") return t("sys.assigned").replace("{u}", who).replace("{t}", where);
     if (n.kind === "plan_shared") return t("sys.planShared").replace("{u}", who).replace("{t}", where);
-    if (n.kind === "project_added") return t("sys.projectAdded").replace("{u}", who).replace("{t}", where);
-    if (n.kind === "feedback_new") return t("sys.feedbackNew").replace("{u}", n.actor_label ? who : t("sys.outsider")).replace("{t}", where);
     if (n.kind === "doc_mention") return t("sys.docMention").replace("{u}", who).replace("{t}", where);
     if (n.kind === "chat_mention") return t("sys.chatMention").replace("{u}", who).replace("{t}", where || "");
     return t("sys.taskMention").replace("{u}", who).replace("{t}", where);

@@ -14,9 +14,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..deps import CurrentUser, DbDep, PlanCtx, PlanContext, load_plan
-from ..models import InheritLink, Layer, Phase, Plan, PublicShare, now
-from ..rights import PHASE_LAYERS, access_for
+from ..deps import CurrentUser, DbDep, PlanCtx, PlanContext, load_plan, require_open
+from ..models import InheritLink, Layer, Phase, Plan, PublicShare, User, now
+from ..rights import PHASE_LAYERS, access_for, is_manager
 from ..services import refs as refs_svc
 from ..services import scene
 from ..services.realtime import broadcast_from_thread
@@ -28,6 +28,7 @@ class PhaseBody(BaseModel):
     name: str | None = Field(default=None, max_length=128)
     ordering: int | None = None
     notes: str | None = Field(default=None, max_length=20000)
+    expected_notes: str | None = None  # Text, auf dem die Änderung beruht; weicht er ab: 409
     plane: str | None = None  # Ebene (nur beim Anlegen)
     start_at: datetime | None = None
     end_at: datetime | None = None
@@ -58,6 +59,7 @@ def _notify(db: Session, plan_id: str, phase_ids: list[str] | None = None) -> No
 
 def _own_phase(db: Session, ctx: PlanContext, phase_id: str, *, deleted: bool = False) -> Phase:
     """Phase dieses Plans, deren Ebene man verwalten darf (auch HQ und Führungen)."""
+    require_open(ctx.plan)
     p = db.get(Phase, phase_id)
     if p is None or p.plan_id != ctx.plan.id or (p.deleted_at is not None) != deleted:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Phase nicht gefunden")
@@ -112,6 +114,7 @@ def start_plan(body: StartIn, request: Request, ctx: PlanCtx, user: CurrentUser,
     Rolle nur die Spieler-Phase."""
     if not ctx.access.owner:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Planer, Admin oder Ersteller")
+    require_open(ctx.plan)
     if scene.phases_of(db, ctx.plan.id):
         raise HTTPException(status.HTTP_409_CONFLICT, "Der Plan hat schon Phasen")
     if ctx.access.manage:
@@ -152,17 +155,22 @@ def create_phase(body: PhaseBody, request: Request, ctx: PlanCtx, user: CurrentU
 
 
 @router.patch("/phases/{phase_id}")
-def patch_phase(phase_id: str, body: PhaseBody, ctx: PlanCtx, db: DbDep) -> dict:
+def patch_phase(phase_id: str, body: PhaseBody, ctx: PlanCtx, user: CurrentUser, db: DbDep) -> dict:
     # Nur Notizen: Schreibrecht genügt. Name, Zeit, Reihenfolge: wer die Phasen der Ebene verwaltet.
     only_notes = body.notes is not None and all(
         v is None for v in (body.name, body.ordering, body.start_at, body.end_at))
     p = (_note_phase if only_notes else _own_phase)(db, ctx, phase_id)
+    if body.notes is not None and body.expected_notes is not None and body.expected_notes != (p.notes or "") \
+            and body.notes != (p.notes or ""):
+        who = db.get(User, p.notes_by) if p.notes_by else None
+        raise HTTPException(status.HTTP_409_CONFLICT, {"changed_by": who.label if who else "", "notes": p.notes or ""})
     if body.name is not None and body.name.strip():
         p.name = body.name.strip()
     if body.ordering is not None:
         p.ordering = body.ordering
-    if body.notes is not None:
+    if body.notes is not None and body.notes != p.notes:
         p.notes = body.notes
+        p.notes_by = user.id
     if body.start_at is not None or body.end_at is not None:
         p.start_at, p.end_at = scene.clean_times(body.start_at or p.start_at, body.end_at or p.end_at)
     db.commit()
@@ -246,7 +254,9 @@ def copy_phase(phase_id: str, body: PhaseCopyIn, request: Request, ctx: PlanCtx,
                     start_at=start, end_at=end, ordering=scene.next_ordering(db, target.id))
         db.add(dst)
         db.flush()
-    n = scene.copy_objects(db, src, dst, user.id, scene.layer_map(db, ctx.plan.id, target.id))
+    n = scene.copy_objects(db, src, dst, user.id, scene.layer_map(db, ctx.plan.id, target.id),
+                           keep_placed=is_manager(user))
+    refs_svc.rebuild_plan_annotations(db, target)
     db.commit()
     audit.record(db, "phase.copy", user_id=user.id, target_type="plan", target_id=target.id,
                  request=request, source=ctx.plan.id, phase=src.id)
@@ -319,6 +329,7 @@ def inherit_candidates(ctx: PlanCtx, db: DbDep) -> list[dict]:
 @router.post("/inherit", status_code=status.HTTP_201_CREATED)
 def add_inherit(body: InheritIn, request: Request, ctx: PlanCtx, user: CurrentUser, db: DbDep) -> list[dict]:
     _require_manage(ctx)
+    require_open(ctx.plan)
     have = set(db.scalars(select(InheritLink.source_phase_id).where(InheritLink.plan_id == ctx.plan.id)))
     for pid in body.phase_ids:
         src = db.get(Phase, pid)
@@ -349,6 +360,7 @@ def _adopt_layers(db: Session, source_plan: str, target_plan: str) -> None:
 @router.delete("/inherit/{link_id}")
 def remove_inherit(link_id: str, request: Request, ctx: PlanCtx, user: CurrentUser, db: DbDep) -> dict:
     _require_manage(ctx)
+    require_open(ctx.plan)
     link = db.get(InheritLink, link_id)
     if link is None or link.plan_id != ctx.plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)

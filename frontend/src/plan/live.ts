@@ -4,7 +4,7 @@ import { api, type ImagePlacement, type PlanImage } from "../api";
 import { esc } from "../esc";
 import { icon } from "../icons";
 import { t } from "../i18n";
-import { toast } from "../notify";
+import { toast, toastError } from "../notify";
 import type { WsMessage } from "../ws";
 import type { Annot, Marker, PhaseT, PlanCtx, Stroke } from "./ctx";
 
@@ -72,6 +72,7 @@ export function initLive(ctx: PlanCtx): void {
       .then((r) => toast(t("inherit.affects").replace("{n}", String(r.count)) + " " + r.plans.join(", "), { kind: "info", timeout: 8000 }))
       .catch(() => {});
   };
+  let rejectTimer = 0;
   const rawSend = socket.send.bind(socket);
   socket.send = (msg: WsMessage): boolean => {
     // Neues in die gewählte Ursprungsphase lenken (nur Planer/Admin in der Planung)
@@ -113,6 +114,9 @@ export function initLive(ctx: PlanCtx): void {
         break;
       case "reject":
         if (msg.reason) toast(String(msg.reason), { kind: "error" });
+        // Die Karte zeigt die eigene Änderung schon: zurück auf den Stand des Servers
+        window.clearTimeout(rejectTimer);
+        rejectTimer = window.setTimeout(() => void resync().catch(toastError), 250);
         break;
       case "presence.join":
         if (msg.uid !== me.id) names.set(msg.uid, msg.user);
@@ -202,7 +206,10 @@ export function initLive(ctx: PlanCtx): void {
     }
   });
   socket.connect();
-  ctx.sig.addEventListener("abort", () => socket.close());
+  ctx.sig.addEventListener("abort", () => {
+    window.clearTimeout(rejectTimer);
+    socket.close();
+  });
   // Phasen oder geerbte Inhalte haben sich geändert → alles neu holen
   let resyncSeq = 0;
   const resync = async (): Promise<void> => {

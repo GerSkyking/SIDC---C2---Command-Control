@@ -158,8 +158,7 @@ def test_oidc_deactivated_user_is_rejected(admin, oidc):
     admin.patch(f"/api/admin/users/{uid}", json={"is_active": False})
     with TestClient(app) as c:
         r = oidc.callback(c, sub=sub, preferred_username=name)
-        assert r.status_code == 403
-        assert r.json()["detail"] == "Konto deaktiviert"
+        assert r.status_code == 303 and r.headers["location"] == "/?auth=inactive"
         assert c.get("/auth/me").status_code == 401
 
 

@@ -5,9 +5,9 @@ import { esc } from "./esc";
 import { t } from "./i18n";
 import { confirmDialog, toast, toastError } from "./notify";
 
-const KINDS: NotifyKind[] = ["task_mention", "chat_mention", "assigned", "plan_shared", "project_added"];
+const KINDS: NotifyKind[] = ["task_mention", "chat_mention", "assigned", "plan_shared"];
 // Opt-in: standardmäßig aus; kommen nur an, wenn sie ausdrücklich in `kinds` stehen (leer = alle Standard-Arten)
-const OPT_IN: NotifyKind[] = ["feedback_new", "doc_mention"];
+const OPT_IN: NotifyKind[] = ["doc_mention"];
 
 function b64urlToBytes(s: string): Uint8Array {
   const pad = "=".repeat((4 - (s.length % 4)) % 4);

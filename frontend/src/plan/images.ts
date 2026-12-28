@@ -156,7 +156,7 @@ export function initImages(ctx: PlanCtx): void {
     for (const p of placements.values()) {
       const i = images.get(p.image_id);
       if (!i) continue; // Bild noch nicht geladen/bereits gelöscht
-      const op = ctx.model.multiPhaseOpacity(p.phase_id, p.extra_phase_ids);
+      const op = ctx.model.multiPhaseOpacity(p.phase_id, p.extra_phase_ids, true);
       if (op <= 0.001) continue; // fremde/versteckte Phase
       const el = document.createElement("div");
       el.className = "pimg";

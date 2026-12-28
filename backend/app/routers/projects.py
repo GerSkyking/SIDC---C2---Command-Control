@@ -1,8 +1,8 @@
-"""Missionsbau-Projekte: Projekte, Mitglieder, Dateien (Öffentlich/Missionsbau), Bilder,
-Haftnotizen, Aufgaben, Übersicht. Spezifikation: docs/PROJEKTE.md.
+"""Missionsbau-Projekte: Projekte, Papierkorb, Dateien, Bilder, Haftnotizen, Aufgaben, Übersicht.
+Spezifikation: docs/PROJEKTE.md.
 
-Rechte: Projektrolle viewer < editor < owner (Admin = owner). Der Bereich „Missionsbau“
-(space == "builder") ist für Nicht-Missionsbauer weder sichtbar noch erreichbar (404).
+Rechte: nur Missionsplaner und Admin haben Zugriff und dürfen dort alles; für alle anderen gibt
+es das Projekt nicht (404).
 Alle Endpunkte sind plain ``def`` (laufen im Threadpool).
 """
 from __future__ import annotations
@@ -17,13 +17,10 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_open
 from ..models import (
-    Group,
-    GroupMember,
     DocComment,
     ImagePlacement,
-    Phase,
     Plan,
     PlanFolder,
     PlanImage,
@@ -31,8 +28,6 @@ from ..models import (
     ProjectActivity,
     ProjectDoc,
     ProjectDocVersion,
-    ProjectFeedback,
-    ProjectMember,
     ProjectMilestone,
     ProjectNote,
     ProjectNoteLink,
@@ -55,7 +50,6 @@ from ..schemas import (
     PlanListItem,
     PlanOut,
     ProjectCreateIn,
-    ProjectMemberIn,
     ProjectPatchIn,
     TaskCreateIn,
     TaskMoveIn,
@@ -64,6 +58,7 @@ from ..schemas import (
 from ..services import doc_versions as versions_svc
 from ..services import mentions as mentions_svc
 from ..services import notify
+from ..services import placed as placed_svc
 from ..services import refs as refs_svc
 from ..services import timeline as timeline_svc
 from ..services.realtime import broadcast_from_thread
@@ -75,9 +70,7 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 _MAX_DOCS = 5000
 _MAX_NOTES = 500
 _MAX_TASKS = 5000
-_MAX_MEMBERS = 500
 _MAX_COMMENTS = 1000
-_SPACE_Q = Annotated[str, Query(pattern=r"^(public|builder)$")]
 _DOC_TYPE_RE = r"^(mission|briefing|opord|character|faction|place|scene)$"
 
 
@@ -106,6 +99,8 @@ def _ctx(db: Session, user: User, pid: str, need: str = "viewer", write: bool = 
     """Projekt + Rolle des Nutzers. 404 ohne Zugriff, 403 bei zu niedriger Rolle,
     403 bei Schreibzugriff auf ein archiviertes Projekt."""
     proj = db.get(Project, pid)
+    if proj is not None and proj.deleted_at is not None:  # im Papierkorb
+        proj = None
     role = project_role(db, user, pid) if proj else None
     if proj is None or role is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Projekt nicht gefunden")
@@ -116,16 +111,10 @@ def _ctx(db: Session, user: User, pid: str, need: str = "viewer", write: bool = 
     return proj, role
 
 
-def _require_space(db: Session, user: User, space: str, pid: str | None = None) -> None:
-    if space == "builder" and not is_manager(user):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
-
-
 def _get_doc(db: Session, user: User, pid: str, doc_id: str) -> ProjectDoc:
     d = db.get(ProjectDoc, doc_id)
     if d is None or d.project_id != pid:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Dokument nicht gefunden")
-    _require_space(db, user, d.space, pid)
     return d
 
 
@@ -138,7 +127,7 @@ _COALESCE_WINDOW = timedelta(minutes=10)
 
 
 def _act(db: Session, user: User, pid: str, kind: str, ttype: str, tid: str | None, title: str,
-         space: str | None = None, **detail) -> None:
+         **detail) -> None:
     """Eintrag im Projekt-Aktivitätsfeed (ohne commit – läuft in der Transaktion der Aktion).
     Häufige Speicherungen derselben Person am selben Ziel werden zusammengefasst."""
     title = (title or "")[:200]
@@ -153,7 +142,7 @@ def _act(db: Session, user: User, pid: str, kind: str, ttype: str, tid: str | No
             last.target_title = title
             return
     db.add(ProjectActivity(project_id=pid, user_id=user.id, kind=kind, target_type=ttype, target_id=tid,
-                           target_title=title, space=space, detail=detail))
+                           target_title=title, detail=detail))
 
 
 def _project_out(db: Session, p: Project, role: str, user: User) -> dict:
@@ -169,7 +158,7 @@ def _project_out(db: Session, p: Project, role: str, user: User) -> dict:
 
 @router.get("")
 def list_projects(user: CurrentUser, db: DbDep) -> list[dict]:
-    projects = list(db.scalars(select(Project).order_by(Project.updated_at.desc())))
+    projects = list(db.scalars(select(Project).where(Project.deleted_at.is_(None)).order_by(Project.updated_at.desc())))
     roles: dict[str, str] = {p.id: role for p in projects if (role := project_role(db, user, p.id))}
     plan_cnt: dict[str, int] = {}  # nur Pläne, die der Nutzer per Plan-ACL sehen darf
     if roles:
@@ -208,10 +197,54 @@ def create_project(body: ProjectCreateIn, request: Request, user: CurrentUser, d
     p = Project(name=name, description=body.description, created_by=user.id, folder_id=body.folder_id)
     db.add(p)
     db.flush()
-    db.add(ProjectMember(project_id=p.id, subject_type="user", subject_id=user.id, role="owner"))
     db.commit()
     _audit(db, request, user, "project.create", "project", p.id, name=p.name)
     return _project_out(db, p, "owner", user)
+
+
+# ─── Papierkorb ────────────────────────────────────────────────────────────
+
+def _trashed(db: Session, user: User, pid: str) -> Project:
+    p = db.get(Project, pid)
+    if p is None or p.deleted_at is None or not is_manager(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht im Papierkorb")
+    return p
+
+
+def _usage(db: Session, pid: str) -> dict:
+    """Für die Rückfrage vor dem Löschen: Pläne im Projekt und Pläne, die Inhalte daraus zeigen."""
+    showing = placed_svc.plans_showing(db, pid)
+    names = {p.id: p.name for p in db.scalars(select(Plan).where(Plan.id.in_(showing)))} if showing else {}
+    return {
+        "plans": db.scalar(select(func.count(Plan.id)).where(Plan.project_id == pid, Plan.deleted_at.is_(None))) or 0,
+        "placed": len(names), "placed_plans": sorted(names.values(), key=str.lower)[:20],
+    }
+
+
+@router.get("/trash")
+def project_trash(user: CurrentUser, db: DbDep) -> list[dict]:
+    if not is_manager(user):
+        return []
+    rows = list(db.scalars(select(Project).where(Project.deleted_at.is_not(None)).order_by(Project.deleted_at.desc())))
+    labels = _labels(db, [p.deleted_by for p in rows])
+    return [{"id": p.id, "name": p.name, "deleted_at": _iso(p.deleted_at),
+             "deleted_by": labels.get(p.deleted_by or "", None), **_usage(db, p.id)} for p in rows]
+
+
+@router.post("/{pid}/undelete")
+def undelete_project(pid: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
+    p = _trashed(db, user, pid)
+    p.deleted_at = p.deleted_by = None
+    db.commit()
+    _audit(db, request, user, "project.restore", "project", pid, name=p.name)
+    return _project_out(db, p, "owner", user)
+
+
+@router.get("/{pid}/usage")
+def project_usage(pid: str, user: CurrentUser, db: DbDep) -> dict:
+    if db.get(Project, pid) is None or not is_manager(user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Projekt nicht gefunden")
+    return _usage(db, pid)
 
 
 @router.get("/{pid}")
@@ -222,10 +255,9 @@ def get_project(pid: str, user: CurrentUser, db: DbDep) -> dict:
 
 @router.patch("/{pid}")
 def patch_project(pid: str, body: ProjectPatchIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    # Missionsstatus (stage) darf schon der Editor setzen; alles andere bleibt dem Owner vorbehalten.
-    others = (body.name is not None or body.description is not None or body.archived is not None
-              or "folder_id" in body.model_fields_set)
-    p, role = _ctx(db, user, pid, "owner" if others else "editor", write=not others)
+    # Archivierte Projekte: nur zurückholen oder in einen anderen Ordner legen
+    changes = body.name is not None or body.description is not None or body.stage is not None
+    p, role = _ctx(db, user, pid, "owner", write=changes and body.archived is not False)
     if body.stage is not None:
         p.stage = body.stage
     if body.name is not None:
@@ -248,8 +280,23 @@ def patch_project(pid: str, body: ProjectPatchIn, request: Request, user: Curren
 
 @router.delete("/{pid}")
 def delete_project(pid: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
+    """In den Papierkorb. Die Pläne stehen solange ohne Projekt in der Planliste; was auf ihnen
+    platziert ist, bleibt lesbar."""
     p, _ = _ctx(db, user, pid, "owner")
+    p.deleted_at = now()
+    p.deleted_by = user.id
+    db.commit()
+    _audit(db, request, user, "project.delete", "project", pid, name=p.name)
+    return {"ok": True}
+
+
+@router.delete("/{pid}/purge")
+def purge_project(pid: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
+    """Endgültig löschen. Pläne, die Inhalte des Projekts zeigen, bekommen vorher eine feste Kopie."""
+    p = _trashed(db, user, pid)
     name = p.name
+    for plan_id in placed_svc.plans_showing(db, pid):
+        placed_svc.freeze(db, plan_id, pid)
     # Explizit (SQLite erzwingt FKs nicht): Pläne bleiben erhalten, nur die Zuordnung entfällt.
     folder_ids = list(db.scalars(select(PlanFolder.id).where(PlanFolder.project_id == pid)))
     if folder_ids:
@@ -262,118 +309,30 @@ def delete_project(pid: str, request: Request, user: CurrentUser, db: DbDep) -> 
     db.execute(sa_delete(ProjectNote).where(ProjectNote.project_id == pid))
     db.execute(sa_delete(ProjectRef).where(ProjectRef.project_id == pid))
     db.execute(sa_delete(ProjectTimelineEntry).where(ProjectTimelineEntry.project_id == pid))
-    db.execute(sa_delete(ProjectFeedback).where(ProjectFeedback.project_id == pid))
     db.execute(sa_delete(ProjectMilestone).where(ProjectMilestone.project_id == pid))
     db.execute(sa_delete(DocComment).where(DocComment.project_id == pid))
     db.execute(sa_delete(ProjectDocVersion).where(ProjectDocVersion.project_id == pid))
     db.execute(sa_delete(ProjectDoc).where(ProjectDoc.project_id == pid))
-    db.execute(sa_delete(ProjectMember).where(ProjectMember.project_id == pid))
     db.delete(p)
     db.commit()
-    _audit(db, request, user, "project.delete", "project", pid, name=name)
+    _audit(db, request, user, "project.purge", "project", pid, name=name)
     return {"ok": True}
-
-
-# ─── Mitglieder ────────────────────────────────────────────────────────────
-
-def _member_rows(db: Session, pid: str) -> list[dict]:
-    rows = list(db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid)))
-    users = {u.id: u for u in db.scalars(select(User).where(
-        User.id.in_([r.subject_id for r in rows if r.subject_type == "user"])))}
-    groups = {g.id: g for g in db.scalars(select(Group).where(
-        Group.id.in_([r.subject_id for r in rows if r.subject_type == "group"])))}
-    out = []
-    for r in rows:
-        if r.subject_type == "user":
-            u = users.get(r.subject_id)
-            name = (f"{u.display_name} ({u.username})" if u and u.display_name else u.username) if u else "—"
-        else:
-            g = groups.get(r.subject_id)
-            name = f"Gruppe: {g.name}" if g else "—"
-        out.append({"subject_type": r.subject_type, "subject_id": r.subject_id, "role": r.role, "name": name,
-                    "is_builder": bool(r.is_builder)})
-    out.sort(key=lambda x: (-rank(x["role"]), x["name"].lower()))
-    return out
-
-
-@router.get("/{pid}/members")
-def get_members(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
-    _ctx(db, user, pid)
-    return _member_rows(db, pid)
-
-
-@router.get("/{pid}/members/candidates")
-def member_candidates(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
-    _ctx(db, user, pid, "owner")
-    out = [
-        {"subject_type": "user", "subject_id": u.id,
-         "name": f"{u.display_name} ({u.username})" if u.display_name else u.username}
-        for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username))
-    ]
-    out += [
-        {"subject_type": "group", "subject_id": g.id, "name": f"Gruppe: {g.name}"}
-        for g in db.scalars(select(Group).order_by(Group.name))
-    ]
-    return out
-
-
-@router.put("/{pid}/members")
-def put_members(
-    pid: str, body: list[ProjectMemberIn], request: Request, user: CurrentUser, db: DbDep
-) -> list[dict]:
-    _ctx(db, user, pid, "owner", write=True)
-    if len(body) > _MAX_MEMBERS:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zu viele Mitglieder")
-    seen: set[tuple[str, str]] = set()
-    for m in body:
-        key = (m.subject_type, m.subject_id)
-        if key in seen:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Doppelter Eintrag")
-        seen.add(key)
-        exists = db.get(User, m.subject_id) if m.subject_type == "user" else db.get(Group, m.subject_id)
-        if exists is None:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Nutzer/Gruppe")
-    if not any(m.role == "owner" for m in body):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mindestens ein Eigentümer (owner) nötig")
-    before = notify.subject_user_ids(db, [(m.subject_type, m.subject_id) for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid))])
-    # Projekt-Missionsbau darf nur setzen, wer selbst global Missionsbauer ist — Rechte aus Projekt/Gruppe
-    # (z. B. Projekt-MB) lassen sich nicht weitergeben; sonst bleibt der bisherige Stand erhalten.
-    can_grant = is_manager(user)
-    old_builder = {(m.subject_type, m.subject_id): bool(m.is_builder)
-                   for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid))}
-    db.execute(sa_delete(ProjectMember).where(ProjectMember.project_id == pid))
-    for m in body:
-        flag = m.is_builder if can_grant else old_builder.get((m.subject_type, m.subject_id), False)
-        db.add(ProjectMember(project_id=pid, subject_type=m.subject_type, subject_id=m.subject_id, role=m.role,
-                             is_builder=flag))
-    _act(db, user, pid, "project.members", "project", pid, "", count=len(body))
-    added = notify.subject_user_ids(db, [(m.subject_type, m.subject_id) for m in body]) - before
-    proj = db.get(Project, pid)
-    notify.send(db, added, "project_added", actor=user, title=proj.name if proj else "", project_id=pid)
-    db.commit()
-    _audit(db, request, user, "project.members", "project", pid, count=len(body))
-    return _member_rows(db, pid)
 
 
 @router.get("/{pid}/assignees")
 def assignees(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
-    """Aktive Nutzer mit Projektzugriff (direkt oder über Gruppe) – für die Aufgaben-Zuständigkeit."""
+    """Aktive Nutzer mit Projektzugriff – für die Aufgaben-Zuständigkeit."""
     _ctx(db, user, pid)
-    ids: set[str] = set()
-    for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid)):
-        if m.subject_type == "user":
-            ids.add(m.subject_id)
-        else:
-            ids.update(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == m.subject_id)))
+    ids = mentions_svc.project_user_ids(db, pid)
     users = db.scalars(select(User).where(User.id.in_(ids), User.is_active.is_(True)))
     return sorted(({"user_id": u.id, "label": u.label} for u in users), key=lambda x: x["label"].lower())
 
 
-# ─── Dateien (Öffentlich / Missionsbau) ────────────────────────────────────
+# ─── Dateien ───────────────────────────────────────────────────────────────
 
 def _doc_out(d: ProjectDoc, labels: dict[str, str], content: bool = False) -> dict:
     out = {
-        "id": d.id, "parent_id": d.parent_id, "kind": d.kind, "name": d.name, "space": d.space,
+        "id": d.id, "parent_id": d.parent_id, "kind": d.kind, "name": d.name,
         "doc_type": d.doc_type or "", "ordering": d.ordering, "byte_size": d.byte_size, "updated_at": _iso(d.updated_at),
         "updated_by": labels.get(d.updated_by or "", None),
     }
@@ -385,12 +344,11 @@ def _doc_out(d: ProjectDoc, labels: dict[str, str], content: bool = False) -> di
 
 @router.get("/{pid}/docs")
 def list_docs(
-    pid: str, user: CurrentUser, db: DbDep, space: _SPACE_Q = "public",
+    pid: str, user: CurrentUser, db: DbDep,
     type_: Annotated[str | None, Query(alias="type", pattern=_DOC_TYPE_RE)] = None,
 ) -> list[dict]:
     _ctx(db, user, pid)
-    _require_space(db, user, space, pid)
-    q = select(ProjectDoc).where(ProjectDoc.project_id == pid, ProjectDoc.space == space)
+    q = select(ProjectDoc).where(ProjectDoc.project_id == pid)
     if type_:
         q = q.where(ProjectDoc.doc_type == type_)
     rows = list(db.scalars(q.order_by(ProjectDoc.ordering, ProjectDoc.name)))
@@ -398,31 +356,30 @@ def list_docs(
     return [_doc_out(d, labels) for d in rows]
 
 
-def _check_parent(db: Session, pid: str, space: str, parent_id: str | None) -> None:
+def _check_parent(db: Session, pid: str, parent_id: str | None) -> None:
     if parent_id is None:
         return
     par = db.get(ProjectDoc, parent_id)
-    if par is None or par.project_id != pid or par.space != space or par.kind != "folder":
+    if par is None or par.project_id != pid or par.kind != "folder":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Zielordner nicht gefunden")
 
 
 @router.post("/{pid}/docs", status_code=status.HTTP_201_CREATED)
 def create_doc(pid: str, body: DocCreateIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
     _ctx(db, user, pid, "editor", write=True)
-    _require_space(db, user, body.space, pid)
     name = body.name.strip()
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")
     if db.scalar(select(func.count(ProjectDoc.id)).where(ProjectDoc.project_id == pid)) >= _MAX_DOCS:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zu viele Dateien im Projekt")
     parent_id = body.parent_id or None
-    _check_parent(db, pid, body.space, parent_id)
+    _check_parent(db, pid, parent_id)
     content = body.content if body.kind == "doc" else ""
     nxt = db.scalar(select(func.coalesce(func.max(ProjectDoc.ordering), -1)).where(
-        ProjectDoc.project_id == pid, ProjectDoc.space == body.space, ProjectDoc.parent_id == parent_id
+        ProjectDoc.project_id == pid, ProjectDoc.parent_id == parent_id
         if parent_id else ProjectDoc.parent_id.is_(None)))
     d = ProjectDoc(
-        project_id=pid, space=body.space, parent_id=parent_id, kind=body.kind, name=name,
+        project_id=pid, parent_id=parent_id, kind=body.kind, name=name,
         content=content, doc_type=body.doc_type if body.kind == "doc" else "",
         ordering=int(nxt) + 1, byte_size=len(content.encode("utf-8")),
         created_by=user.id, updated_by=user.id,
@@ -432,9 +389,9 @@ def create_doc(pid: str, body: DocCreateIn, request: Request, user: CurrentUser,
     if d.kind == "doc":
         refs_svc.rebuild(db, pid, "doc", d.id, d.content)
         timeline_svc.rebuild(db, d)
-    _act(db, user, pid, "doc.create", "doc", d.id, d.name, space=d.space, folder=(d.kind == "folder"))
+    _act(db, user, pid, "doc.create", "doc", d.id, d.name, folder=(d.kind == "folder"))
     db.commit()
-    _audit(db, request, user, "project.doc.create", "project_doc", d.id, project_id=pid, space=d.space)
+    _audit(db, request, user, "project.doc.create", "project_doc", d.id, project_id=pid)
     return _doc_out(d, _labels(db, [user.id]), content=True)
 
 
@@ -472,7 +429,7 @@ def patch_doc(
         d.doc_type = body.doc_type
     if "parent_id" in body.model_fields_set:
         target = body.parent_id or None
-        _check_parent(db, pid, d.space, target)
+        _check_parent(db, pid, target)
         if target is not None:
             if target == d.id:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zyklus im Dateibaum")
@@ -490,9 +447,9 @@ def patch_doc(
     d.updated_by = user.id
     d.updated_at = now()
     if d.name != old_name:
-        _act(db, user, pid, "doc.rename", "doc", d.id, d.name, space=d.space, old=old_name)
+        _act(db, user, pid, "doc.rename", "doc", d.id, d.name, old=old_name)
     if d.content != old_content:
-        _act(db, user, pid, "doc.update", "doc", d.id, d.name, space=d.space)
+        _act(db, user, pid, "doc.update", "doc", d.id, d.name)
         refs_svc.rebuild(db, pid, "doc", d.id, d.content)
         timeline_svc.rebuild(db, d)
     db.commit()
@@ -504,7 +461,7 @@ def patch_doc(
 def delete_doc(pid: str, doc_id: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
     _ctx(db, user, pid, "editor", write=True)
     d = _get_doc(db, user, pid, doc_id)
-    _act(db, user, pid, "doc.delete", "doc", d.id, d.name, space=d.space)
+    _act(db, user, pid, "doc.delete", "doc", d.id, d.name)
     ids, frontier = {d.id}, [d.id]
     while frontier:
         kids = list(db.scalars(select(ProjectDoc.id).where(
@@ -514,7 +471,6 @@ def delete_doc(pid: str, doc_id: str, request: Request, user: CurrentUser, db: D
     db.execute(update(ProjectTask).where(ProjectTask.doc_id.in_(ids)).values(doc_id=None))
     refs_svc.drop(db, "doc", ids)
     timeline_svc.drop(db, ids)
-    db.execute(update(ProjectFeedback).where(ProjectFeedback.doc_id.in_(ids)).values(doc_id=None))
     db.execute(sa_delete(DocComment).where(DocComment.doc_id.in_(ids)))
     db.execute(sa_delete(ProjectDocVersion).where(ProjectDocVersion.doc_id.in_(ids)))
     db.execute(sa_delete(ProjectDoc).where(ProjectDoc.id.in_(ids)))
@@ -525,40 +481,31 @@ def delete_doc(pid: str, doc_id: str, request: Request, user: CurrentUser, db: D
 
 # ─── Bilder ────────────────────────────────────────────────────────────────
 
-def _image_spaces(db: Session, imgs: list[PlanImage]) -> dict[str, str]:
-    """image.id -> 'builder' | 'public' (builder = Phase außerhalb der Spieler-Ebene)."""
-    pids = {i.phase_id for i in imgs if i.phase_id}
-    planes = dict(db.execute(select(Phase.id, Phase.plane).where(Phase.id.in_(pids))).all()) if pids else {}
-    return {i.id: ("builder" if planes.get(i.phase_id or "", "player") != "player" else "public") for i in imgs}
-
-
-def _project_image(db: Session, user: User, pid: str, image_id: str) -> tuple[PlanImage, str]:
+def _project_image(db: Session, pid: str, image_id: str) -> PlanImage:
     i = db.get(PlanImage, image_id)
     if i is None or i.project_id != pid:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Bild nicht gefunden")
-    space = _image_spaces(db, [i])[i.id]
-    _require_space(db, user, space, pid)
-    return i, space
+    plan = db.get(Plan, i.plan_id)
+    if plan is not None:
+        require_open(plan)
+    return i
 
 
 @router.get("/{pid}/images")
-def list_project_images(pid: str, user: CurrentUser, db: DbDep, space: _SPACE_Q = "public") -> list[dict]:
+def list_project_images(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
     _ctx(db, user, pid)
-    _require_space(db, user, space, pid)
     rows = list(db.scalars(
         select(PlanImage).join(Plan, Plan.id == PlanImage.plan_id)
         .where(PlanImage.project_id == pid, Plan.deleted_at.is_(None))
         .order_by(PlanImage.created_at.desc())
     ))
-    spaces = _image_spaces(db, rows)
-    rows = [i for i in rows if spaces[i.id] == space]
     plan_names = {p.id: p.name for p in db.scalars(select(Plan).where(Plan.id.in_({i.plan_id for i in rows})))} if rows else {}
     authors = _labels(db, [i.created_by for i in rows])
     return [
         {
             "id": i.id, "plan_id": i.plan_id, "plan_name": plan_names.get(i.plan_id, "—"),
             "filename": i.filename, "caption": i.caption, "note": i.note, "byte_size": i.byte_size,
-            "natural_w": i.natural_w, "natural_h": i.natural_h, "phase_id": i.phase_id, "space": space,
+            "natural_w": i.natural_w, "natural_h": i.natural_h, "phase_id": i.phase_id,
             "created_at": _iso(i.created_at), "author": authors.get(i.created_by or "", None),
         }
         for i in rows
@@ -570,7 +517,7 @@ def patch_project_image(
     pid: str, image_id: str, body: ImagePatchIn, request: Request, user: CurrentUser, db: DbDep
 ) -> dict:
     _ctx(db, user, pid, "editor", write=True)
-    i, space = _project_image(db, user, pid, image_id)
+    i = _project_image(db, pid, image_id)
     if body.caption is not None:
         i.caption = body.caption
     if body.note is not None:
@@ -587,7 +534,7 @@ def patch_project_image(
 @router.delete("/{pid}/images/{image_id}")
 def delete_project_image(pid: str, image_id: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
     _ctx(db, user, pid, "editor", write=True)
-    i, space = _project_image(db, user, pid, image_id)
+    i = _project_image(db, pid, image_id)
     plan_id, phase_id = i.plan_id, i.phase_id
     db.execute(sa_delete(ImagePlacement).where(ImagePlacement.image_id == i.id))
     db.delete(i)
@@ -759,17 +706,14 @@ def delete_note(pid: str, nid: str, user: CurrentUser, db: DbDep) -> dict:
 
 # ─── Aufgaben ──────────────────────────────────────────────────────────────
 
-def _task_out(t: ProjectTask, labels: dict, plan_names: dict, doc_names: dict, is_builder: bool) -> dict:
-    doc = doc_names.get(t.doc_id or "")
+def _task_out(t: ProjectTask, labels: dict, plan_names: dict, doc_names: dict) -> dict:
     return {
         "id": t.id, "title": t.title, "description": t.description, "status": t.status,
         "priority": t.priority, "assignee_id": t.assignee_id,
         "assignee_label": labels.get(t.assignee_id or "", None),
         "due_date": t.due_date.isoformat() if t.due_date else None, "ordering": t.ordering,
         "plan_id": t.plan_id, "plan_name": plan_names.get(t.plan_id or "", None),
-        "doc_id": t.doc_id,
-        # Titel von Missionsbau-Dokumenten für Nicht-Missionsbauer ausgeblendet
-        "doc_name": (doc[0] if doc and (is_builder or doc[1] != "builder") else None),
+        "doc_id": t.doc_id, "doc_name": doc_names.get(t.doc_id or "", None),
         "created_at": _iso(t.created_at), "updated_at": _iso(t.updated_at), "done_at": _iso(t.done_at),
     }
 
@@ -779,9 +723,8 @@ def _tasks_out(db: Session, user: User, tasks: list[ProjectTask]) -> list[dict]:
     pl = {i for t in tasks if (i := t.plan_id)}
     dc = {i for t in tasks if (i := t.doc_id)}
     plan_names = {p.id: p.name for p in db.scalars(select(Plan).where(Plan.id.in_(pl)))} if pl else {}
-    doc_names = {d.id: (d.name, d.space) for d in db.scalars(select(ProjectDoc).where(ProjectDoc.id.in_(dc)))} if dc else {}
-    b = is_manager(user)
-    return [_task_out(t, labels, plan_names, doc_names, b) for t in tasks]
+    doc_names = {d.id: d.name for d in db.scalars(select(ProjectDoc).where(ProjectDoc.id.in_(dc)))} if dc else {}
+    return [_task_out(t, labels, plan_names, doc_names) for t in tasks]
 
 
 def _get_task(db: Session, pid: str, tid: str) -> ProjectTask:
@@ -797,7 +740,7 @@ def _validate_task_refs(db: Session, user: User, pid: str, fields: dict) -> None
     if aid:
         au = db.get(User, aid)
         if au is None or not au.is_active or project_role(db, au, pid) is None:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zuständige(r) ist kein Projektmitglied")
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zuständig sein können nur Missionsplaner und Admin")
     plan_id = fields.get("plan_id")
     if plan_id:
         pl = db.get(Plan, plan_id)
@@ -808,8 +751,6 @@ def _validate_task_refs(db: Session, user: User, pid: str, fields: dict) -> None
     if doc_id:
         d = db.get(ProjectDoc, doc_id)
         if d is None or d.project_id != pid or d.kind != "doc":
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Dokument gehört nicht zum Projekt")
-        if d.space == "builder" and not is_manager(user):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Dokument gehört nicht zum Projekt")
 
 
@@ -860,6 +801,8 @@ def create_task(pid: str, body: TaskCreateIn, request: Request, user: CurrentUse
     db.flush()
     _act(db, user, pid, "task.create", "task", t.id, t.title, status=t.status, assignee_id=t.assignee_id)
     refs_svc.rebuild(db, pid, "task", t.id, t.title, t.description)
+    if t.assignee_id:  # notify.send lässt den Auslöser selbst aus
+        notify.send(db, [t.assignee_id], "assigned", actor=user, title=t.title, project_id=pid, task_id=t.id)
     db.commit()
     _audit(db, request, user, "project.task.create", "project_task", t.id, project_id=pid)
     return _tasks_out(db, user, [t])[0]
@@ -926,7 +869,6 @@ def delete_task(pid: str, tid: str, request: Request, user: CurrentUser, db: DbD
     t = _get_task(db, pid, tid)
     _act(db, user, pid, "task.delete", "task", t.id, t.title)
     refs_svc.drop(db, "task", [tid])
-    db.execute(update(ProjectFeedback).where(ProjectFeedback.task_id == tid).values(task_id=None))
     db.delete(t)
     db.commit()
     _audit(db, request, user, "project.task.delete", "project_task", tid, project_id=pid)
@@ -1044,11 +986,8 @@ def delete_comment(pid: str, tid: str, cid: str, user: CurrentUser, db: DbDep) -
 
 # ─── Aktivitätsfeed ────────────────────────────────────────────────────────
 
-def _visible_activity(db: Session, user: User, pid: str):
-    q = select(ProjectActivity).where(ProjectActivity.project_id == pid)
-    if not is_manager(user):
-        q = q.where(ProjectActivity.space.is_(None) | (ProjectActivity.space != "builder"))
-    return q
+def _visible_activity(pid: str):
+    return select(ProjectActivity).where(ProjectActivity.project_id == pid)
 
 
 @router.get("/{pid}/activity")
@@ -1059,7 +998,7 @@ def list_activity(
     """Feed des Projekts (neueste zuerst); mit task_id nur die Historie einer Aufgabe.
     Paging: `before` = created_at des letzten bekannten Eintrags."""
     _ctx(db, user, pid)
-    q = _visible_activity(db, user, pid)
+    q = _visible_activity(pid)
     if task_id:
         q = q.where(ProjectActivity.target_type == "task", ProjectActivity.target_id == task_id)
     if before is not None:
@@ -1090,7 +1029,7 @@ def activity_summary(
     """Wer war wie aktiv: Aktionen im Zeitraum + letzte Aktivität je Person."""
     _ctx(db, user, pid)
     since = now() - timedelta(days=days)
-    sub = _visible_activity(db, user, pid).where(ProjectActivity.created_at >= since).subquery()
+    sub = _visible_activity(pid).where(ProjectActivity.created_at >= since).subquery()
     rows = db.execute(
         select(sub.c.user_id, func.count(), func.max(sub.c.created_at)).group_by(sub.c.user_id)
         .order_by(func.count().desc())
@@ -1117,7 +1056,6 @@ def project_plans(pid: str, user: CurrentUser, db: DbDep) -> list[PlanListItem]:
 @router.get("/{pid}/overview")
 def overview(pid: str, user: CurrentUser, db: DbDep) -> dict:
     p, _ = _ctx(db, user, pid)
-    is_b = is_manager(user)
     tasks = list(db.scalars(select(ProjectTask).where(ProjectTask.project_id == pid)))
     open_t = [t for t in tasks if t.status != "done"]
 
@@ -1136,8 +1074,6 @@ def overview(pid: str, user: CurrentUser, db: DbDep) -> dict:
     overdue = [t for t in due if t.due_date < today]
 
     doc_q = select(ProjectDoc).where(ProjectDoc.project_id == pid, ProjectDoc.kind == "doc")
-    if not is_b:
-        doc_q = doc_q.where(ProjectDoc.space == "public")
     docs = list(db.scalars(doc_q.order_by(ProjectDoc.updated_at.desc()).limit(8)))
     dlabels = _labels(db, [d.updated_by for d in docs])
     n_docs = db.scalar(select(func.count()).select_from(doc_q.subquery()))
@@ -1147,15 +1083,10 @@ def overview(pid: str, user: CurrentUser, db: DbDep) -> dict:
              if level_of(user, p) is not None]  # nur per Plan-ACL sichtbare Pläne
     imgs = list(db.scalars(select(PlanImage).join(Plan, Plan.id == PlanImage.plan_id)
                            .where(PlanImage.project_id == pid, Plan.deleted_at.is_(None))))
-    if not is_b:
-        sp = _image_spaces(db, imgs)
-        imgs = [i for i in imgs if sp[i.id] == "public"]
 
     ms = list(db.scalars(select(ProjectMilestone).where(ProjectMilestone.project_id == pid)))
     ms_open = sorted((m for m in ms if not m.done and m.due_date), key=lambda m: m.due_date)
     nxt = next((m for m in ms_open if m.due_date >= today), None)
-    feedback_new = db.scalar(select(func.count(ProjectFeedback.id)).where(
-        ProjectFeedback.project_id == pid, ProjectFeedback.status == "new"))
 
     return {
         "stage": p.stage or "draft",
@@ -1164,12 +1095,11 @@ def overview(pid: str, user: CurrentUser, db: DbDep) -> dict:
             "overdue": sum(1 for m in ms_open if m.due_date < today),
             "next": ({"id": nxt.id, "title": nxt.title, "due_date": nxt.due_date.isoformat()} if nxt else None),
         },
-        "feedback_new": int(feedback_new or 0),
         "open_by_assignee": open_by,
         "due_soon": _tasks_out(db, user, due_soon),
         "overdue": _tasks_out(db, user, overdue),
         "recent_docs": [
-            {"id": d.id, "name": d.name, "space": d.space, "updated_at": _iso(d.updated_at),
+            {"id": d.id, "name": d.name, "updated_at": _iso(d.updated_at),
              "updated_by": dlabels.get(d.updated_by or "", None)} for d in docs
         ],
         "recent_plans": [{"id": p.id, "name": p.name, "updated_at": _iso(p.updated_at)} for p in plans[:8]],

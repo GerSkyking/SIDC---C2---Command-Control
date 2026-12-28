@@ -98,6 +98,7 @@ export interface Annot {
   inherited?: Layer;
   area?: AnnotArea | null; // Bereich um den Pin
   color?: string; // eigene Stern-Farbe "#rrggbb" (leer = Standard)
+  placed?: string[]; // freigegebene Projektinhalte ("doc:<id>" …), schreibt nur der Server
 }
 /** Bereich um einen Pin: offene Linie oder (closed) schraffierte Fläche, Punkte als [lng, lat]. */
 export interface AnnotArea {
@@ -419,6 +420,8 @@ export interface PlanCtx {
   currentPhaseId: string;
   /** Ansicht: Spieler / Missionsbau / Zeus / Planer */
   view: View;
+  /** Aufnahme des Vorschaubilds läuft: die Karte zeichnet so lange die Spieler-Ansicht, die Oberfläche bleibt */
+  shot: boolean;
   lineColor: number;
   lineWidth: number;
   outOpacity: number;

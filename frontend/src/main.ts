@@ -8,7 +8,7 @@ import { renderDashboard } from "./dashboard";
 import { openPlanCreate } from "./planCreate";
 import { renderPublicView } from "./publicview";
 import { langSelect, t, wireLangSelect } from "./i18n";
-import { confirmDialog } from "./notify";
+import { confirmDialog, toastError } from "./notify";
 import { initSettings } from "./settings";
 import { renderLegal } from "./legal";
 import { esc } from "./esc";
@@ -62,12 +62,8 @@ async function route(): Promise<void> {
   const pub = location.hash.match(/^#\/p\/([A-Za-z0-9_-]{10,})(?:~[a-z0-9-]*)?$/i);
   if (pub) return renderPublicView(app, pub[1]);
 
-  // #/feedback/<token> — öffentliches Feedback-Formular (ohne Login, einbettbar)
-  const fbPub = location.hash.match(/^#\/feedback\/([A-Za-z0-9_-]{10,})$/);
-  if (fbPub) {
-    const { renderFeedbackPublic } = await import("./feedbackPublic");
-    return renderFeedbackPublic(app, fbPub[1]);
-  }
+  // #/p/<token>/content/… — platzierter Projektinhalt eines öffentlichen Links (ohne Login)
+  if (/^#\/p\/[^/]+\/content\//.test(location.hash) && (await placedPage())) return;
 
   // Impressum/Datenschutz müssen ohne Login erreichbar sein.
   if (location.hash === "#/impressum") return renderLegal(app, "imprint");
@@ -79,8 +75,10 @@ async function route(): Promise<void> {
 
   try {
     me = await api.me();
-  } catch {
+  } catch (e) {
     me = null;
+    // Nur „nicht angemeldet“ führt zur Anmeldeseite; bei Netz- und Serverfehlern besteht die Sitzung weiter
+    if (!(e instanceof ApiError) || e.status !== 401) return renderOffline();
   }
 
   // Rückkehr vom Anmeldedienst: erst das Logo mit Namen zeigen, dann die Startseite
@@ -88,6 +86,8 @@ async function route(): Promise<void> {
   if (!me) return renderLogin();
   initSettings(me);
 
+  // #/plans/<id>/content/… — platzierter Projektinhalt als eigene Seite
+  if (/^#\/plans\/[^/]+\/content\//.test(location.hash) && (await placedPage())) return;
   const planMatch = location.hash.match(/^#\/plans\/([0-9a-f]{32})(?:\?[^#]*)?$/);
   if (planMatch) {
     try {
@@ -111,7 +111,8 @@ async function route(): Promise<void> {
     return renderTrash(app, me);
   }
   const projMatch = location.hash.match(/^#\/projects(?:\/([0-9a-f]{32})(?:\/([a-z]+))?)?(?:\?[^#]*)?$/); // optionaler Deep-Link (?doc=, ?task=, ?note=, ?img=) – liest der jeweilige Tab selbst
-  if (projMatch && me.is_manager) { // Projekte sehen nur Missionsplaner und Admin
+  if (projMatch && !me.is_manager) return renderNotice(t("proj.noAccessTitle"), t("proj.noAccess"));
+  if (projMatch) { // Projekte sehen nur Missionsplaner und Admin
     const { renderProjects } = await import("./projects");
     return renderProjects(app, me, projMatch[1], projMatch[2]);
   }
@@ -133,6 +134,27 @@ async function route(): Promise<void> {
     return renderAdmin(app, (adminMatch?.[1] as AdminSection) || "users");
   }
   return renderPlanList();
+}
+
+async function placedPage(): Promise<boolean> {
+  const { renderPlacedPage } = await import("./placedView");
+  return renderPlacedPage(app, location.hash);
+}
+
+function renderNotice(title: string, text: string, action = `<a href="#/">${t("nav.back")}</a>`): void {
+  app.innerHTML = `<div class="err-page ws-palette"><main class="err-card" role="alert">
+    <h1>${esc(title)}</h1><p class="muted">${esc(text)}</p>${action}</main></div>`;
+}
+
+/** Server gerade nicht erreichbar: von selbst wieder verbinden, sobald das Netz zurück ist. */
+function renderOffline(): void {
+  renderNotice(t("net.title"), t("net.text"), `<button type="button" class="primary" id="netRetry">${t("plans.wizardRetry")}</button>`);
+  const again = () => {
+    window.removeEventListener("online", again);
+    void route();
+  };
+  window.addEventListener("online", again);
+  app.querySelector("#netRetry")!.addEventListener("click", again);
 }
 
 // ─── Login ────────────────────────────────────────────────────────────────
@@ -203,6 +225,7 @@ function loginNotice(oidc: boolean): string {
   }
   const texts: Record<string, string> = {
     denied: `<strong>${t("auth.deniedTitle")}</strong><br>${providerText("auth.deniedText")}`,
+    inactive: `<strong>${t("auth.inactiveTitle")}</strong><br>${t("auth.inactiveText")}`,
     failed: t("auth.failedText"),
     "link-failed": t("auth.linkFailedText"),
     "link-login-first": t("auth.linkLoginFirst"),
@@ -433,8 +456,12 @@ async function renderPlanList(): Promise<void> {
     onChanged: () => renderPlanList(),
     onDeletePlan: async (p) => {
       if (await confirmDialog(t("plans.confirmDelete"), { danger: true, trash: true })) {
-        await api.deletePlan(p.id);
-        renderPlanList();
+        try {
+          await api.deletePlan(p.id);
+        } catch (e) {
+          toastError(e);
+        }
+        void renderPlanList();
       }
     },
     isManager: me!.is_manager,

@@ -17,12 +17,6 @@ def world(admin):
     ed, eid = _user(admin, f"pr{k}b")
     vw, vid = _user(admin, f"pr{k}c")
     pid = builder.post("/projects", json={"name": "Op Refs"}).json()["id"]
-    r = builder.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": bid, "role": "owner"},
-        {"subject_type": "user", "subject_id": eid, "role": "editor"},
-        {"subject_type": "user", "subject_id": vid, "role": "viewer"},
-    ])
-    assert r.status_code == 200, r.text
     return dict(admin=admin, builder=builder, ed=ed, vw=vw, pid=pid, eid=eid, vid=vid)
 
 

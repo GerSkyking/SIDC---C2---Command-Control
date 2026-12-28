@@ -72,9 +72,9 @@ Stand nach der Prüfung Punkt für Punkt.
 | §3 OPORD-Schreibrechte | umgesetzt | |
 | §3 ORBAT: Spieler nur freigegebene Stärke | teilweise | gilt für Gegner/neutral; eigene Kräfte sehen Spieler vollständig (ältere Festlegung) |
 | §4 Vorschau, lebende Verknüpfung, nur gleiche Karte, keine Ketten, alle Inhalte, Zielphase | umgesetzt | |
-| §4 Missionsplanung bleibt für andere unsichtbar | **abweichend** | auf Wunsch sichtbar für alle, auch Link-Gäste |
+| §4 Missionsplanung für alle sichtbar | umgesetzt | auch für Link-Gäste |
 | §4 „Diese Änderung betrifft N Pläne“ vorher | teilweise | Hinweis beim ersten Ändern je Phase, keine Rückfrage davor |
-| §4 Archiv mit Wahl, Ursprung löschen, Karte gelöscht | umgesetzt | |
+| §4 Archiv mit Wahl, Ursprung löschen, Karte gelöscht | umgesetzt | fester Stand samt ORBAT und platzierten Inhalten (Migration 0061) |
 | §4 Plan aus Papierkorb: Verknüpfung wählen | teilweise | die Verknüpfung bleibt automatisch bestehen |
 | §4 Bilder nur einmal speichern | **offen** | braucht Umbau der Bild-Speicherung samt Migration |
 | §5 Öffentliche Links und Gäste | umgesetzt | |
@@ -82,7 +82,7 @@ Stand nach der Prüfung Punkt für Punkt.
 | §6 Spieler ohne Regler | **abweichend** | Regler für fremde Phasen und Missionsplanung Global |
 | §7 Chat, @Rollen, Discord nur Admin, API nicht für reine Spieler | umgesetzt | |
 | §8 Entfallenes | umgesetzt | |
-| §9 Projekte nur Planer/Admin, Inhalte in Phasen platzieren, Fenster zum Lesen | umgesetzt | über Stern oder Textfeld; PDF-Download (optional) fehlt |
+| §9 Projekte nur Planer/Admin, Inhalte in Phasen platzieren, Fenster zum Lesen | umgesetzt | über Stern oder Textfeld; eigene Leseseite mit Drucken / PDF, auch für Gäste |
 | §9 GitHub-Bauaufträge | offen | 2. Schritt |
 | §10 Dashboard, Log 90 Tage, Archiv | umgesetzt | „lange nicht angesehen“ zählt Aufrufe aller Personen |
 | §11 Für später vorgemerkt | offen | |
@@ -94,6 +94,9 @@ Stand nach der Prüfung Punkt für Punkt.
 | Local-Admin hat alle Rollen | umgesetzt | |
 | OPORD: eigene Vorlagen speichern/laden mit Ersteller, *Abbrechen* | umgesetzt | **abweichend** von §2 „Vorlagen verwalten: Missionsplaner, Admin“: speichern darf, wer das Briefing schreibt |
 | Archiv als eigener Reiter | umgesetzt | |
+| Mitgliederverwaltung und Feedback in Projekten | entfernt | Migration 0060 löscht die Tabellen endgültig |
+| Projekt-Papierkorb | umgesetzt | mit Anzeige, wo Inhalte noch benutzt werden |
+| Konflikthinweis bei Phasen-Notizen und Briefing | umgesetzt | |
 | ORBAT-Freigaben an Rollen/Gruppen, *Lesen* und *Bewegen* | umgesetzt | ORBAT-Seite auch für Freigegebene sichtbar; Bewegen nur in beschreibbaren Ebenen |
 | Freigeben nur durch Planer, Admin und Ersteller | umgesetzt | |
 | Phasen-Notizen nach dem Schreibrecht der Ebene | umgesetzt | |

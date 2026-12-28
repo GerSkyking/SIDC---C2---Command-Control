@@ -1,5 +1,4 @@
 // Datei-Vorlagen und Dokumenttypen des Missionsbaus (doc_type). Inhalte stehen in i18n (tpl.body.<typ>, "{title}" = Dateiname).
-import type { ProjectSpace } from "./api";
 import { esc } from "./esc";
 import { t } from "./i18n";
 import { formDialog } from "./notify";
@@ -31,14 +30,10 @@ export function templateContent(type: DocType, title: string): string {
 export interface NewDocChoice {
   name: string;
   type: DocType;
-  space: ProjectSpace;
 }
 
-/**
- * Dialog „Neue Datei": Name + Vorlage (+ optional Bereich). Rückgabe null = abgebrochen.
- * `type` = vorgewählte Vorlage; `spaces` zeigt die Bereichsauswahl (nur Missionsbauer).
- */
-export function askNewDoc(opts: { type?: DocType; spaces?: boolean; space?: ProjectSpace } = {}): Promise<NewDocChoice | null> {
+/** Dialog „Neue Datei": Name + Vorlage (`type` = vorgewählt). Rückgabe null = abgebrochen. */
+export function askNewDoc(opts: { type?: DocType } = {}): Promise<NewDocChoice | null> {
   return new Promise((resolve) => {
     const sel = opts.type ?? "";
     const { dialog: back, form, close } = formDialog({
@@ -52,13 +47,6 @@ export function askNewDoc(opts: { type?: DocType; spaces?: boolean; space?: Proj
           .map((ty) => `<option value="${ty}" ${ty === sel ? "selected" : ""}>${ty ? t("dt." + ty) : t("tpl.empty")}</option>`)
           .join("")}</select>
 </div>
-      ${
-        opts.spaces
-          ? `<div class="field"><label for="nd-s">${t("tpl.space")}</label>
-              <select id="nd-s"><option value="public" ${opts.space !== "builder" ? "selected" : ""}>${t("proj.tab.public")}</option>
-              <option value="builder" ${opts.space === "builder" ? "selected" : ""}>${t("proj.tab.builder")}</option></select></div>`
-          : ""
-      }
       <p class="create-msg" id="nd-e" role="status"></p>`,
     });
     const nameEl = back.querySelector<HTMLInputElement>("#nd-n")!;
@@ -84,7 +72,7 @@ export function askNewDoc(opts: { type?: DocType; spaces?: boolean; space?: Proj
         return;
       }
       const ty = typeEl.value;
-      result = { name, type: isDocType(ty) ? ty : "", space: back.querySelector<HTMLSelectElement>("#nd-s")?.value === "builder" ? "builder" : "public" };
+      result = { name, type: isDocType(ty) ? ty : "" };
       close();
     });
     nameEl.addEventListener("input", () => {

@@ -1,13 +1,13 @@
-// Tab „Verzeichnis": Dateien beider Bereiche nach Dokumenttyp gruppiert (Personen, Fraktionen, Orte, Szenen …),
+// Tab „Verzeichnis": Dateien des Projekts nach Dokumenttyp gruppiert (Personen, Fraktionen, Orte, Szenen …),
 // Suche nach Titel UND Inhalt (search?types=doc). Klick öffnet die Datei, „Neu" legt sie mit passender Vorlage an.
 import { hoverHint, setLoadingHint } from "./ui";
-import { api, type ProjectSpace } from "./api";
+import { api } from "./api";
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { renderMarkdown } from "./md";
 import { toastError } from "./notify";
-import { type MapNote, projectMapNotes } from "./projectFeedbackApi";
+import { type MapNote, projectMapNotes } from "./projectExtrasApi";
 import { codeOf, copyCode, projectLink, refApi, wireRefChips } from "./projectRefs";
 import { action, rowActions } from "./explorerActions";
 import { DOC_TYPE_ICON, type DocType, askNewDoc, docTypeLabel, isDocType, templateContent } from "./projectTemplates";
@@ -16,7 +16,6 @@ import { type ProjCtx, relTime } from "./projectUtil";
 interface DirDoc {
   id: string;
   name: string;
-  space: ProjectSpace;
   type: string;
 }
 
@@ -52,9 +51,9 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
   const qEl = host.querySelector<HTMLInputElement>("#dirQ")!;
   host.querySelector(".dir-bar")!.insertBefore(hoverHint(t("dir.intro")), status);
 
-  // ── „Auf der Karte“: Annotationen aus allen Plänen des Projekts (nur Missionsbau) ──
+  // ── „Auf der Karte“: Annotationen aus allen Plänen des Projekts ──
   const mapBox = host.querySelector<HTMLElement>("#dirMap")!;
-  let mapNotes: MapNote[] | null = null; // null = nicht verfügbar (z. B. 404 für Nicht-Builder)
+  let mapNotes: MapNote[] | null = null; // null = noch nicht geladen oder Fehler
   const stripCodes = (x: string) =>
     x.replace(/\{\{[^{}\n]*\}\}/g, "").replace(/^#{1,6}\s+/, "").replace(/\*\*|__/g, "").trim();
   const noteTitle = (n: MapNote): string => {
@@ -116,17 +115,12 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
       `</div>`;
     void wireRefChips(mapBox, ctx.id);
   };
-  if (ctx.isBuilder) {
-    projectMapNotes(ctx.id)
-      .then((r) => {
-        mapNotes = r;
-        paintMap();
-      })
-      .catch(() => {
-        mapNotes = null; // 404 (kein Missionsbauer) oder Fehler: Abschnitt einfach weglassen
-        paintMap();
-      });
-  }
+  projectMapNotes(ctx.id)
+    .then((r) => {
+      mapNotes = r;
+      paintMap();
+    })
+    .catch(toastError);
 
   const groupOf = (d: DirDoc) => GROUPS.find((g) => g.types.includes(isDocType(d.type) ? d.type : "")) ?? GROUPS[GROUPS.length - 1];
 
@@ -147,10 +141,9 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
             ? `<ul class="dir-list">${list
                 .map(
                   (d) => `<li class="dir-item" data-id="${esc(d.id)}">
-                    <a class="dir-link" href="${esc(projectLink(ctx.id, d.space, "doc=" + d.id))}">
+                    <a class="dir-link" href="${esc(projectLink(ctx.id, "files", "doc=" + d.id))}">
                       <span class="dir-name">${esc(d.name.replace(/\.md$/i, ""))}</span>
                       ${d.type ? `<span class="badge" title="${esc(docTypeLabel(d.type))}">${esc(docTypeLabel(d.type))}</span>` : ""}
-                      ${d.space === "builder" ? `<span class="dir-space" title="${esc(t("proj.tab.builder"))}">${icon("lock", 12)}</span>` : ""}
                       ${hits?.get(d.id) ? `<span class="dir-snip">${esc(hits.get(d.id)!)}</span>` : ""}
                     </a></li>`,
                 )
@@ -172,30 +165,27 @@ export function mountDirectory(host: HTMLElement, ctx: ProjCtx): void {
   };
 
   const createIn = async (g: (typeof GROUPS)[number]) => {
-    const pick = await askNewDoc({ type: g.newType, spaces: ctx.isBuilder, space: ctx.isBuilder ? "builder" : "public" });
+    const pick = await askNewDoc({ type: g.newType });
     if (!pick) return;
     try {
       const nm = /\.md$/i.test(pick.name) ? pick.name : pick.name + ".md";
       const c = await api.createProjectDoc(ctx.id, {
-        space: ctx.isBuilder ? pick.space : "public",
         parent_id: null,
         kind: "doc",
         name: nm,
         content: templateContent(pick.type, pick.name.replace(/\.md$/i, "")),
         doc_type: pick.type || undefined,
       });
-      location.hash = projectLink(ctx.id, ctx.isBuilder ? pick.space : "public", "doc=" + c.id);
+      location.hash = projectLink(ctx.id, "files", "doc=" + c.id);
     } catch (e) {
       toastError(e);
     }
   };
 
   const load = async () => {
-    const spaces: ProjectSpace[] = ctx.isBuilder ? ["public", "builder"] : ["public"];
-    const all = await Promise.all(spaces.map((s) => api.projectDocs(ctx.id, s)));
-    docs = all.flatMap((nodes, k) =>
-      nodes.filter((n) => n.kind === "doc").map((n): DirDoc => ({ id: n.id, name: n.name, space: spaces[k], type: n.doc_type ?? "" })),
-    );
+    docs = (await api.projectDocs(ctx.id))
+      .filter((n) => n.kind === "doc")
+      .map((n): DirDoc => ({ id: n.id, name: n.name, type: n.doc_type ?? "" }));
     paint();
   };
 

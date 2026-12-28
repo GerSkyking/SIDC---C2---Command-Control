@@ -31,6 +31,9 @@ class Block(BaseModel):
 
 class BriefingIn(BaseModel):
     blocks: list[Block] = Field(max_length=200)
+    # Stand, auf dem die Änderung beruht (``updated_at``; None = noch nie gespeichert). Fehlt das Feld,
+    # wird ohne Prüfung gespeichert.
+    expected_updated_at: str | None = None
 
 
 assert set(BLOCK_TYPES) == set(Block.model_fields["type"].annotation.__args__)
@@ -151,6 +154,10 @@ def put_briefing(kind: str, body: BriefingIn, request: Request, ctx: PlanCtx, us
     if any(b["type"] == "auto" and b["source"] not in AUTO_SOURCES for b in blocks):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannte Automatik-Quelle")
     row = db.get(Briefing, (ctx.plan.id, kind))
+    current = utc(row.updated_at).isoformat() if row else None
+    if "expected_updated_at" in body.model_fields_set and current != body.expected_updated_at:
+        who = db.get(User, row.updated_by) if row and row.updated_by else None
+        raise HTTPException(status.HTTP_409_CONFLICT, {"changed_by": who.label if who else ""})
     if row is None:
         row = Briefing(plan_id=ctx.plan.id, kind=kind)
         db.add(row)

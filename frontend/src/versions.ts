@@ -3,7 +3,30 @@ import { api, ApiError } from "./api";
 import { t } from "./i18n";
 import { esc } from "./esc";
 import { icon } from "./icons";
-import { confirmDialog, toastError } from "./notify";
+import { confirmDialog, formDialog, toastError } from "./notify";
+
+/** Rückfrage vor dem Wiederherstellen; Rückgabe: OPORD mit zurücksetzen? null = abgebrochen. */
+function askRestore(hasBriefings: boolean): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    const { dialog, form, close } = formDialog({
+      title: t("versions.restore"),
+      okLabel: t("versions.restore"),
+      okIcon: "undo",
+      danger: true,
+      body: `<p class="app-dialog-msg">${t("versions.confirmRestore")}</p>${
+        hasBriefings
+          ? `<label class="chk"><input type="checkbox" class="sw" role="switch" data-brief /> <span>${t("versions.resetBriefings")}</span></label>`
+          : `<p class="muted">${t("versions.noBriefings")}</p>`}`,
+    });
+    let result: boolean | null = null;
+    dialog.addEventListener("close", () => resolve(result));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      result = !!form.querySelector<HTMLInputElement>("[data-brief]")?.checked;
+      close();
+    });
+  });
+}
 
 export function openVersionPanel(
   planId: string,
@@ -65,9 +88,10 @@ export function openVersionPanel(
         .join("");
       listEl.querySelectorAll<HTMLButtonElement>("[data-restore]").forEach((b) =>
         b.addEventListener("click", async () => {
-          if (!(await confirmDialog(t("versions.confirmRestore"), { danger: true }))) return;
+          const briefings = await askRestore(!!rows.find((v) => v.id === b.dataset.restore)?.has_briefings);
+          if (briefings === null) return;
           try {
-            await api.restoreVersion(planId, b.dataset.restore!);
+            await api.restoreVersion(planId, b.dataset.restore!, briefings);
             location.reload();
           } catch (e) {
             toastError(e);

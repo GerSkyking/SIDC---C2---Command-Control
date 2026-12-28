@@ -39,9 +39,10 @@ def init_db() -> None:
             command.stamp(cfg, "0001_baseline")
             log.info("Alembic: Bestandsschema auf Baseline gestampt")
         command.upgrade(cfg, "head")
-    except Exception as exc:  # noqa: BLE001 — Fallback auf create_all, nie den Start blockieren
+    except Exception as exc:  # noqa: BLE001 — mit halbem Schema nicht starten
         # Kein log.exception: der Traceback kann die DATABASE_URL inkl. Passwort enthalten.
-        log.error("Alembic-Migration fehlgeschlagen (%s) — Fallback create_all", type(exc).__name__)
+        log.error("Alembic-Migration fehlgeschlagen (%s) — Start abgebrochen", type(exc).__name__)
+        raise RuntimeError(f"Datenbank-Migration fehlgeschlagen ({type(exc).__name__})") from None
     # Sicherheitsnetz während der Umstellung: fehlende Tabellen/Spalten ergänzen
     # (create_all fasst bestehende Tabellen nicht an).
     Base.metadata.create_all(bind=engine)

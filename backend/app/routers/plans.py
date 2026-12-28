@@ -7,21 +7,24 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from sqlalchemy import func, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import Session, object_session
 
 from .. import audit
 from ..config import get_settings
-from ..deps import CurrentUser, DbDep, ManagerUser, PlanCtx, load_plan, require_plan_level
+from ..deps import CurrentUser, DbDep, ManagerUser, PlanCtx, load_plan, require_open, require_plan_level
 from ..models import (
     Annotation,
+    Briefing,
     ImagePlacement,
     InheritLink,
     Layer,
     Map,
     Marker,
+    Orbat,
     OrbatNode,
     Phase,
+    PlacedCopy,
     Plan,
     PlanFolder,
     PlanImage,
@@ -32,6 +35,7 @@ from ..models import (
     now,
 )
 from ..rights import (
+    BRIEFINGS,
     RELEASES,
     access_for,
     can_create_plans,
@@ -66,13 +70,29 @@ folders_router = APIRouter(prefix="/folders", tags=["folders"])
 EditorPlan = Annotated[Plan, Depends(require_plan_level("editor"))]
 OwnerPlan = Annotated[Plan, Depends(require_plan_level("owner"))]
 ViewerPlan = Annotated[Plan, Depends(require_plan_level("viewer"))]
+# Auch im Archiv erlaubt: umbenennen, verschieben, löschen, Versionen ansehen
+SortPlan = Annotated[Plan, Depends(require_plan_level("owner", archived_ok=True))]
+VersionsPlan = Annotated[Plan, Depends(require_plan_level("editor", archived_ok=True))]
 
 
 # ─── CRUD ──────────────────────────────────────────────────────────────────
 
+def live_project(db: Session, plan: Plan) -> str | None:
+    """Projekt des Plans. Liegt es im Papierkorb, steht der Plan solange normal in der Planliste."""
+    proj = db.get(Project, plan.project_id) if plan.project_id else None
+    return proj.id if proj is not None and proj.deleted_at is None else None
+
+
+def _shown(plan: Plan) -> dict:
+    out = PlanOut.model_validate(plan)
+    if plan.project_id and live_project(object_session(plan), plan) is None:
+        out.project_id = out.folder_id = None
+    return out.model_dump()
+
+
 def _item(plan: Plan, user: User) -> PlanListItem:
     access = access_for(user, plan)
-    return PlanListItem(**PlanOut.model_validate(plan).model_dump(), level=level_of(user, plan) or "viewer",
+    return PlanListItem(**_shown(plan), level=level_of(user, plan) or "viewer",
                         release=sorted(access.release), can_link=access.can_link)
 
 
@@ -86,7 +106,9 @@ def list_plans(user: CurrentUser, db: DbDep, project_id: str | None = None, arch
         q = q.where(Plan.archived_at.is_not(None))
     else:
         q = q.where(Plan.archived_at.is_(None))
-        q = q.where(Plan.project_id == project_id) if project_id else q.where(Plan.project_id.is_(None))
+        trashed = select(Project.id).where(Project.deleted_at.is_not(None))
+        q = (q.where(Plan.project_id == project_id) if project_id
+             else q.where(or_(Plan.project_id.is_(None), Plan.project_id.in_(trashed))))
     return [_item(p, user) for p in db.scalars(q.order_by(Plan.updated_at.desc())) if access_for(user, p)]
 
 
@@ -97,7 +119,7 @@ def list_plans_in_projects(user: CurrentUser, db: DbDep) -> list[PlanProjectList
     q = (
         select(Plan, Project.name)
         .join(Project, Project.id == Plan.project_id)
-        .where(Plan.deleted_at.is_(None), Plan.archived_at.is_(None))
+        .where(Plan.deleted_at.is_(None), Plan.archived_at.is_(None), Project.deleted_at.is_(None))
         .order_by(Plan.updated_at.desc())
     )
     return [
@@ -148,9 +170,12 @@ def purge_plan(plan_id: str, request: Request, user: ManagerUser, db: DbDep) -> 
     heirs = scene.detach_heirs(db, phase_ids)
     refs_svc.drop(db, "annotation", list(db.scalars(select(Annotation.id).where(Annotation.plan_id == plan.id))))
     scene.delete_phase_content(db, phase_ids)
+    scene.drop_archive_orbats(db, plan.id)
+    placed.drop_copies(db, plan.id)
     db.delete(plan)
     db.commit()
     _thumb_path(plan_id).unlink(missing_ok=True)
+    (_settings.uploads_dir / "thumbs" / f"{plan_id}.png").unlink(missing_ok=True)
     for pid in heirs:
         broadcast_from_thread(pid, {"type": "phases.changed"})
     return {"ok": True}
@@ -166,6 +191,8 @@ def create_plan(body: PlanCreateIn, request: Request, user: CurrentUser, db: DbD
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Keine Berechtigung, Pläne zu erstellen")
     folder_id = body.folder_id or None
     _check_folder_scope(db, folder_id, project_id)
+    if db.get(Map, body.map_id) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannte Karte")
     plan = Plan(name=body.name, map_id=body.map_id, folder_id=folder_id, project_id=project_id,
                 created_by=user.id, released=[])
     db.add(plan)
@@ -185,8 +212,10 @@ def get_plan(plan: ViewerPlan) -> Plan:
 
 
 @router.patch("/{plan_id}", response_model=PlanOut)
-def patch_plan(body: PlanPatchIn, plan: OwnerPlan, db: DbDep) -> Plan:
+def patch_plan(body: PlanPatchIn, plan: SortPlan, db: DbDep) -> Plan:
     """Umbenennen / Operationsbeginn setzen (Planer, Admin, Ersteller)."""
+    if "h_hour" in body.model_fields_set:
+        require_open(plan)
     if body.name is not None and body.name.strip():
         plan.name = body.name.strip()
     if "h_hour" in body.model_fields_set:
@@ -196,9 +225,14 @@ def patch_plan(body: PlanPatchIn, plan: OwnerPlan, db: DbDep) -> Plan:
 
 
 @router.post("/{plan_id}/move", response_model=PlanOut)
-def move_plan(body: PlanMoveIn, plan: OwnerPlan, db: DbDep) -> Plan:
+def move_plan(body: PlanMoveIn, plan: SortPlan, user: CurrentUser, db: DbDep) -> Plan:
     """Plan in einen Ordner (oder auf die oberste Ebene, folder_id=null) verschieben."""
-    _check_folder_scope(db, body.folder_id, plan.project_id)
+    if plan.project_id and not is_manager(user):  # Ordner im Projekt gehören den Planern
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsplaner und Admin")
+    project = live_project(db, plan)
+    _check_folder_scope(db, body.folder_id, project)
+    if body.folder_id and plan.project_id != project:  # Projekt im Papierkorb: neu einsortiert heißt herausgelöst
+        _assign_project(db, plan, None)
     plan.folder_id = body.folder_id
     if body.ordering is not None:
         plan.ordering = body.ordering
@@ -206,19 +240,30 @@ def move_plan(body: PlanMoveIn, plan: OwnerPlan, db: DbDep) -> Plan:
     return plan
 
 
+def _assign_project(db: Session, plan: Plan, target: str | None) -> None:
+    plan.project_id = target
+    plan.folder_id = None  # Ordner gehört zum alten Kontext
+    db.execute(update(PlanImage).where(PlanImage.plan_id == plan.id).values(project_id=target))
+    refs_svc.rebuild_plan_annotations(db, plan)  # Verweis-Index folgt dem Projekt
+
+
 @router.post("/{plan_id}/project", response_model=PlanOut)
 def set_plan_project(
-    body: PlanProjectIn, request: Request, plan: OwnerPlan, user: CurrentUser, db: DbDep
+    body: PlanProjectIn, request: Request, plan: SortPlan, user: CurrentUser, db: DbDep
 ) -> Plan:
-    """Plan in ein Projekt verschieben bzw. herauslösen (project_id=null)."""
+    """Plan in ein Projekt verschieben bzw. herauslösen (project_id=null): nur Planer und Admin."""
+    if not is_manager(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsplaner und Admin")
     target = body.project_id or None
     if target is not None:
         _require_project(db, user, target)
-    if target != plan.project_id:
-        plan.project_id = target
-        plan.folder_id = None  # Ordner gehört zum alten Kontext
-        db.execute(update(PlanImage).where(PlanImage.plan_id == plan.id).values(project_id=target))
-        refs_svc.rebuild_plan_annotations(db, plan)  # Verweis-Index folgt dem Projekt
+    _check_folder_scope(db, body.folder_id, target)
+    if target == plan.project_id and body.folder_id:
+        plan.folder_id = body.folder_id
+        db.commit()
+    elif target != plan.project_id:
+        _assign_project(db, plan, target)
+        plan.folder_id = body.folder_id
         db.commit()
         audit.record(db, "plan.project", user_id=user.id, target_type="plan", target_id=plan.id,
                      request=request, project_id=target)
@@ -249,6 +294,7 @@ def _set_release(db: Session, user: User, plan: Plan, wanted: list[str]) -> None
 def set_release(body: PlanReleaseIn, request: Request, plan: ViewerPlan, user: CurrentUser, db: DbDep) -> Plan:
     if not access_for(user, plan).release:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Planer, Admin oder Ersteller geben frei")
+    require_open(plan)
     _set_release(db, user, plan, body.released)
     db.commit()
     audit.record(db, "plan.release", user_id=user.id, target_type="plan", target_id=plan.id,
@@ -258,7 +304,7 @@ def set_release(body: PlanReleaseIn, request: Request, plan: ViewerPlan, user: C
 
 
 class UnarchiveIn(BaseModel):
-    relink: bool = False  # True: Vererbung wiederherstellen; False: Stand des Archivs behalten
+    relink: bool = False  # True: Verknüpfungen (Vererbung, ORBAT, Projektinhalte) wiederherstellen; False: Archivstand behalten
 
 
 @router.post("/{plan_id}/archive", response_model=PlanOut)
@@ -276,10 +322,14 @@ def archive_plan(plan_id: str, request: Request, user: ManagerUser, db: DbDep) -
 
 @router.get("/{plan_id}/archive")
 def archive_info(plan_id: str, user: ManagerUser, db: DbDep) -> dict:
-    """Für das Menü beim Zurückholen: lässt sich die Vererbung wiederherstellen?"""
+    """Für das Menü beim Zurückholen: lassen sich Verknüpfungen wiederherstellen? ``lost`` sind
+    übernommene Phasen, deren Quelle im Papierkorb liegt; sie bleiben als Kopie."""
     plan = load_plan(plan_id, db)
     links = list(db.scalars(select(InheritLink).where(InheritLink.plan_id == plan.id, InheritLink.active.is_(False))))
-    return {"archived": plan.archived_at is not None, "can_relink": bool(links), "links": len(links)}
+    orbats = db.scalar(select(func.count(Orbat.id)).where(Orbat.archive_plan_id == plan.id)) or 0
+    contents = db.scalar(select(func.count(PlacedCopy.id)).where(PlacedCopy.plan_id == plan.id)) or 0
+    return {"archived": plan.archived_at is not None, "can_relink": bool(links or orbats or contents),
+            "links": len(links), "orbats": orbats, "contents": contents, "lost": scene.lost_sources(db, plan.id)}
 
 
 @router.post("/{plan_id}/unarchive", response_model=PlanOut)
@@ -299,7 +349,7 @@ def unarchive_plan(plan_id: str, body: UnarchiveIn, request: Request, user: Mana
 def _require_project(db: Session, user, project_id: str) -> Project:
     """Projekte sehen nur Planer und Admin; für alle anderen gibt es sie nicht."""
     proj = db.get(Project, project_id)
-    if proj is None or not is_manager(user):
+    if proj is None or proj.deleted_at is not None or not is_manager(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Projekt nicht gefunden")
     return proj
 
@@ -351,7 +401,21 @@ def list_folders(user: CurrentUser, db: DbDep, project_id: str | None = None) ->
         q = q.where(PlanFolder.project_id == project_id)
     else:
         q = q.where(PlanFolder.project_id.is_(None))
-    return [_folder_out(f) for f in db.scalars(q.order_by(PlanFolder.ordering, PlanFolder.name))]
+    rows = list(db.scalars(q.order_by(PlanFolder.ordering, PlanFolder.name)))
+    if not is_manager(user):  # sonst nur Ordner (samt Elternordnern), in denen man einen Plan sieht
+        parent = {f.id: f.parent_id for f in rows}
+        todo = [f.id for f in rows if f.created_by == user.id]
+        todo += [p.folder_id for p in db.scalars(select(Plan).where(
+            Plan.folder_id.in_(parent), Plan.deleted_at.is_(None), Plan.archived_at.is_(None)))
+            if access_for(user, p)]
+        seen: set[str] = set()
+        while todo:
+            fid = todo.pop()
+            if fid in parent and fid not in seen:
+                seen.add(fid)
+                todo.append(parent[fid])
+        rows = [f for f in rows if f.id in seen]
+    return [_folder_out(f) for f in rows]
 
 
 @folders_router.post("", status_code=status.HTTP_201_CREATED)
@@ -413,7 +477,7 @@ def delete_folder(folder_id: str, user: CurrentUser, db: DbDep) -> dict:
 
 
 @router.delete("/{plan_id}")
-def delete_plan(plan: OwnerPlan, request: Request, user: CurrentUser, db: DbDep) -> None:
+def delete_plan(plan: SortPlan, request: Request, user: CurrentUser, db: DbDep) -> None:
     plan.deleted_at = now()
     plan.deleted_by = user.id
     db.commit()
@@ -427,7 +491,8 @@ _settings = get_settings()
 def _thumb_path(plan_id: str):
     d = _settings.uploads_dir / "thumbs"
     d.mkdir(parents=True, exist_ok=True)
-    return d / f"{plan_id}.png"
+    # „.player“: immer die Spieler-Ansicht. Ältere Bilder (<id>.png) konnten MB/Zeus zeigen und zählen nicht mehr.
+    return d / f"{plan_id}.player.png"
 
 
 @router.put("/{plan_id}/thumbnail")
@@ -472,7 +537,7 @@ def get_snapshot(ctx: PlanCtx, user: CurrentUser, db: DbDep) -> dict:
     mp = db.get(Map, plan.map_id)
     layers = db.scalars(select(Layer).where(Layer.plan_id == plan.id).order_by(Layer.ordering))
     out = {
-        "plan": PlanOut.model_validate(plan).model_dump(mode="json"),
+        "plan": PlanOut(**_shown(plan)).model_dump(mode="json"),
         "map_meta": mp.meta if mp else {},
         "map_missing": mp is None,  # gelöschte Karte: Plan bleibt lesbar, nur ohne Kartenbild
         "access": access.out(),
@@ -595,6 +660,8 @@ def clone_plan(body: PlanCloneIn, request: Request, ctx: PlanCtx, user: CurrentU
         clone_project = tf.project_id
         if clone_project:
             _require_project(db, user, clone_project)
+    elif is_manager(user):  # ohne Zielordner bleibt der Klon im Projekt des Originals
+        clone_project = live_project(db, plan)
     clone = Plan(name=body.name, map_id=plan.map_id, folder_id=body.folder_id, project_id=clone_project,
                  created_by=user.id, h_hour=plan.h_hour, released=[])
     db.add(clone)
@@ -624,11 +691,18 @@ def clone_plan(body: PlanCloneIn, request: Request, ctx: PlanCtx, user: CurrentU
     images: dict[str, str] = {}
     groups: dict[int, int] = {}
     for src, dst in pairs:
-        scene.copy_objects(db, src, dst, user.id, layers, images=images, groups=groups, phase_map=phase_map)
+        scene.copy_objects(db, src, dst, user.id, layers, images=images, groups=groups, phase_map=phase_map,
+                           keep_placed=access.manage)
 
     if access.manage:  # Vererbung mitnehmen
         for link, _phase, _source in scene.links_into(db, plan.id):
             db.add(InheritLink(plan_id=clone.id, source_phase_id=link.source_phase_id, created_by=user.id))
+    if body.copy_briefings:  # OPORD/Briefings, soweit man sie lesen darf; Bilder nur, wenn sie mitkamen
+        for b in db.scalars(select(Briefing).where(Briefing.plan_id == plan.id)):
+            if set(BRIEFINGS.get(b.kind, {"read": ()})["read"]) & access.roles:
+                db.add(Briefing(plan_id=clone.id, kind=b.kind, updated_by=user.id, blocks=[
+                    {**x, "image_id": images.get(x.get("image_id") or "", "")} for x in b.blocks or []]))
+    refs_svc.rebuild_plan_annotations(db, clone)
     if body.copy_release and access.owner:
         _set_release(db, user, clone, list(released_of(plan)))
     db.commit()
@@ -640,7 +714,7 @@ def clone_plan(body: PlanCloneIn, request: Request, ctx: PlanCtx, user: CurrentU
 # ─── Versionen ─────────────────────────────────────────────────────────────
 
 @router.get("/{plan_id}/versions")
-def list_versions(plan: EditorPlan, db: DbDep) -> list[dict]:
+def list_versions(plan: VersionsPlan, db: DbDep) -> list[dict]:
     rows = list(
         db.scalars(
             select(PlanVersion)
@@ -663,15 +737,21 @@ def list_versions(plan: EditorPlan, db: DbDep) -> list[dict]:
                 "author": names.get(v.created_by or "", "?"),
                 "marker_count": len(snap.get("markers", [])),
                 "stroke_count": len(snap.get("strokes", [])),
+                "has_briefings": "briefings" in snap,
             }
         )
     return out
 
 
 def _own_content(db: Session, plan_id: str) -> dict:
-    """Alle eigenen Objekte aller Ebenen (bleibt auf dem Server)."""
+    """Alle eigenen Objekte aller Ebenen samt Briefings (bleibt auf dem Server)."""
     ids = set(db.scalars(select(Phase.id).where(Phase.plan_id == plan_id)))
-    return {k: [d for _o, d in v] for k, v in scene.objects_in(db, plan_id, ids).items()}
+    out: dict = {
+        k: [{**d, **{f: getattr(o, f) for f in ("created_by", "guest_name") if getattr(o, f, None)}} for o, d in v]
+        for k, v in scene.objects_in(db, plan_id, ids).items()
+    }
+    out["briefings"] = {b.kind: b.blocks for b in db.scalars(select(Briefing).where(Briefing.plan_id == plan_id))}
+    return out
 
 
 @router.post("/{plan_id}/versions", status_code=status.HTTP_201_CREATED)
@@ -692,13 +772,20 @@ def delete_version(version_id: str, plan: OwnerPlan, db: DbDep) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+class RestoreIn(BaseModel):
+    briefings: bool = False  # auch OPORD/Briefings auf den Stand der Version setzen
+
+
 @router.post("/{plan_id}/restore/{version_id}")
-def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbDep) -> None:
-    """Setzt nur die Ebenen zurück, in die man selbst schreiben darf."""
+def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbDep,
+                    body: RestoreIn | None = None) -> None:
+    """Setzt nur die Ebenen zurück, in die man selbst schreiben darf. Notizen mit Projektinhalt
+    setzt nur ein Planer/Admin zurück; für alle anderen bleiben sie, wie sie sind."""
     v = db.get(PlanVersion, version_id)
     if v is None or v.plan_id != plan.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    write = access_for(user, plan).write
+    access = access_for(user, plan)
+    write = access.write
     phase_ids = set(db.scalars(select(Phase.id).where(
         Phase.plan_id == plan.id, Phase.deleted_at.is_(None), Phase.plane.in_(write)
     )))
@@ -729,8 +816,12 @@ def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbD
     existing = set(db.scalars(select(Phase.id).where(Phase.plan_id == plan.id)))
     fallback = next((p.id for p in scene.phases_of(db, plan.id) if p.plane == "player" and p.id in phase_ids), None)
 
+    authors = set(db.scalars(select(User.id)))
+
     def fix(d: dict) -> dict:
         d = {k: d[k] for k in d if k != "id"}
+        if d.get("created_by") not in authors:
+            d.pop("created_by", None)
         if d.get("phase_id") not in existing:
             d["phase_id"] = fallback
         if "extra_phase_ids" in d:
@@ -748,6 +839,8 @@ def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbD
         db.delete(st)
     old_ann_ids: list[str] = []
     for a in current(Annotation):
+        if a.placed and not access.manage:
+            continue
         old_ann_ids.append(a.id)
         db.delete(a)
     for pl in current(ImagePlacement):
@@ -763,6 +856,10 @@ def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbD
     for sd in wanted("strokes"):
         db.add(Stroke(plan_id=plan.id, **sd))
     for ad in wanted("annotations"):
+        if "placed" not in ad:  # Version von früher: gilt als vom wiederherstellenden Planer platziert
+            ad["placed"] = placed.allowed(ad.get("text")) if access.manage else []
+        elif ad["placed"] and not access.manage:
+            continue
         db.add(Annotation(plan_id=plan.id, **ad))
     db.flush()
     refs_svc.rebuild_plan_annotations(db, plan, old_ann_ids)
@@ -771,6 +868,20 @@ def restore_version(version_id: str, plan: OwnerPlan, user: CurrentUser, db: DbD
     for pd in wanted("image_placements"):
         if pd.get("image_id") in image_ids:
             db.add(ImagePlacement(plan_id=plan.id, **pd))
+    if body is not None and body.briefings and "briefings" in snap:
+        for kind, rule in BRIEFINGS.items():
+            if not set(rule["write"]) & access.roles:
+                continue
+            row = db.get(Briefing, (plan.id, kind))
+            blocks = snap["briefings"].get(kind)
+            if blocks is None:
+                if row is not None:
+                    db.delete(row)
+                continue
+            if row is None:
+                row = Briefing(plan_id=plan.id, kind=kind)
+                db.add(row)
+            row.blocks, row.updated_by, row.updated_at = blocks, user.id, now()
     plan.updated_at = now()
     db.commit()
     for nid, delta in node_delta.items():  # qty_current + Status der Knoten neu abgleichen

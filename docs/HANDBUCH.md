@@ -56,7 +56,7 @@ Planer-Ansicht. Ein **Local-Admin** hat alle Rollen.
 | **Phase** | ein Zeitabschnitt im Zeitstrahl. Jedes Element gehört zu einer Phase (Standard: die gerade aktive). Jede Ebene hat ihre eigene Spur |
 | **Layer** | eine Sichtbarkeits-Gruppe, die du ein-/ausblenden und abdunkeln kannst: automatisch nach Identität (BLUFOR/REDFOR/…), eigene Layer pro Plan |
 | **Karte** | die Grundkarte selbst (Satellit, Gitter, Höhenlinien, Orte …) – im Menü *Karte* |
-| **Projekt** | die Klammer um eine Mission im Bereich *Missionsbau*: Dateien, Pläne, Aufgaben, Whiteboard, Feedback |
+| **Projekt** | die Klammer um eine Mission im Bereich *Missionsbau*: Dateien, Pläne, Aufgaben, Whiteboard |
 | **Stern** | ein markierter Ort im Plan, der auf etwas im Projekt zeigt (Aufgabe, Haftnotiz, Datei …). **Gelb** = Spieler-Ebene, **pink** = Missionsbau |
 
 ---
@@ -70,10 +70,13 @@ Planer-Ansicht. Ein **Local-Admin** hat alle Rollen.
 3. Unter **Export & Freigabe → Berechtigungen** den Plan pro Rolle freigeben (Spieler, Missionsbau, Zeus).
 4. Unter **Teilen** **öffentliche Links** erzeugen: Ebenen, Phasen, Lesen oder Schreiben, Ablauf (Standard 1 Woche) oder
    „bis zur Archivierung“. Anmelden muss sich niemand; Gäste wählen einmal einen Namen.
-5. **Archivieren** (im Freigabe-Dialog) friert den Plan ein; zurückholen über *Archiv* auf der Startseite.
+5. **Archivieren** (im Freigabe-Dialog) friert den Plan ein: Vererbtes, ORBAT und platzierte
+   Projektinhalte werden als Kopie mitgenommen und ändern sich nicht mehr. Im *Archiv* kann man den Plan umbenennen,
+   verschieben, ansehen, klonen, zurückholen und löschen. Beim **Zurückholen** wählst du: *alten Stand behalten* oder
+   *Verknüpfungen wiederherstellen*.
 
-*Klonen* kopiert einen Plan samt Phasen, Layern, Markern und Linien in einen Zielordner (Textfelder/Sterne werden nicht
-mitkopiert).
+*Klonen* kopiert einen Plan samt Phasen, Layern, Markern, Linien und Textfeldern in einen Zielordner; das Briefing (OPORD)
+kommt mit, solange das Häkchen dafür gesetzt ist.
 
 ## B2. Auf der Karte planen
 
@@ -139,18 +142,19 @@ Klonen, Als Favorit speichern.
   (das gilt nur, solange du eine Phase derselben Ebene gewählt hast).
 - **Projektinhalte platzieren:** Setzt ein Missionsplaner oder Admin einen Stern oder ein Textfeld mit einem Verweis auf
   Datei, Aufgabe, Haftnotiz oder Bild in eine Phase, öffnet sich der Inhalt für alle, die die Notiz sehen (auch Zeus,
-  Missionsbau und öffentliche Links), in einem Fenster. Zugriff auf das Projekt braucht man dafür nicht.
+  Missionsbau und öffentliche Links), in einem Fenster; *In neuem Browserfenster öffnen* zeigt ihn als eigene Seite
+  mit *Drucken / als PDF speichern*. Zugriff auf das Projekt braucht man dafür nicht. Solche Notizen bearbeiten,
+  verschieben oder löschen nur Missionsplaner und Admin.
 
 ## B4. Eine Mission bauen (Missionsbau)
 
-1. **Projekt anlegen:** Sidebar → **Projekte** → *Neues Projekt* (nur Missionsplaner und Admin). Du bist Owner. Unter **Mitglieder** holst du
-   Leute oder Gruppen dazu (*Betrachter* lesen, *Bearbeiter* schreiben) – so lagerst du Teile an Einzelne aus.
-2. **Konzept schreiben:** Reiter **Missionsbau** = Dateibaum mit Markdown-Dateien (nur Missionsbau). *Neue Datei* bietet
+1. **Projekt anlegen:** Sidebar → **Projekte** → *Neues Projekt* (nur Missionsplaner und Admin). Alle
+   Missionsplaner und Admins sehen und bearbeiten jedes Projekt.
+2. **Konzept schreiben:** Reiter **Dateien** = Dateibaum mit Markdown-Dateien. *Neue Datei* bietet
    Vorlagen (Missionskonzept, Befehl 5-Absatz, Briefing, Charakter, Fraktion, Ort, Szene). Überschriften mit Uhrzeit
    (`## 06:30 Anmarsch`, `## T+01:30 Feindkontakt`) erscheinen automatisch in der **Zeitleiste**; der Reiter
    **Verzeichnis** sortiert die Dateien nach Typ.
-3. **Plan im Projekt anlegen:** Reiter **Pläne** → Plan erstellen. Pläne behalten ihre eigene Freigabe (B1) – die
-   Projektrolle gibt keine Planrechte.
+3. **Plan im Projekt anlegen:** Reiter **Pläne** → Plan erstellen. Pläne behalten ihre eigene Freigabe (B1).
 4. **Orte markieren:** im Plan Werkzeug **Ort markieren** (Kartennadel mit Stern) – siehe **B5**.
 5. **Arbeit verteilen:** Reiter **Aufgaben** (Kanban: Offen · In Arbeit · Review · Erledigt) mit Zuständigen, Fälligkeit,
    Priorität; Fragen klärst du in der *Diskussion* der Aufgabe (`@name`, `@projekt`).
@@ -306,43 +310,25 @@ Projekte sehen nur Missionsplaner und Admin.
 
 | Reiter | Inhalt |
 |---|---|
-| **Übersicht** | Stufe, Meilensteine, offene/fällige Aufgaben je Person, zuletzt Geändertes, neues Feedback |
-| **Aktivität** | wer wann was gemacht hat |
-| **Missionsbau** | Dateibaum + Markdown-Editor (`Strg+S` speichert, Konflikte werden gemeldet), Kommentare, Versionen, Bilder |
+| **Übersicht** | Stufe, Meilensteine, offene/fällige Aufgaben je Person, zuletzt Geändertes |
+| **Dateien** | Dateibaum + Markdown-Editor (`Strg+S` speichert, Konflikte werden gemeldet), Kommentare, Versionen, Bilder |
 | **Verzeichnis** | Dateien nach Typ (Personen, Fraktionen, Orte, Szenen …) und **Auf der Karte** (alle Sterne/Notizen) |
 | **Zeitleiste** | alle Überschriften mit Zeitangabe aus allen Dateien |
 | **Pläne** | Pläne des Projekts (Ordner, Drag & Drop, bestehende Pläne hierher verschieben) |
 | **Aufgaben** | Kanban mit Diskussion und Verlauf |
-| **Feedback** | Rückmeldungen (intern und extern), zu Aufgabe machen |
 | **Whiteboard** | Haftnotizen |
-| **Mitglieder** | Nutzer/Gruppen und Rollen |
 
 **Verknüpfungs-Codes:** Überall in Markdown lassen sich `{{doc:…}}`, `{{task:…}}`, `{{plan:…}}`, `{{note:…}}`,
 `{{img:…}}` und `{{place:Karte:Ort}}` einsetzen (Knopf *Verweis einfügen* in der Formatierungsleiste oder *Code kopieren*
 am Ziel). Sie erscheinen als Chip mit dem aktuellen Namen; nicht sichtbare Ziele als grauer Chip. Die Suche im
 Projektkopf (`/`) findet Titel und Inhalte.
 
-Ältere Projekte mit Dateien im früheren Bereich *Öffentlich* behalten diese; sie bleiben über Verweise, Verzeichnis und
-Zeitleiste erreichbar.
+Die früheren Bereiche *Öffentlich* und *Missionsbau* sind im Reiter *Dateien* zusammengelegt.
 
-## C6. Feedback von außen (ohne Login)
+**Löschen:** Ein gelöschtes Projekt liegt im **Papierkorb** und lässt sich dort zurückholen. Vor dem endgültigen Löschen
+zeigt C2, in welchen Plänen seine Inhalte noch benutzt werden.
 
-Der Projekt-Owner schaltet im Reiter *Feedback* die Schnittstelle ein (*Token erzeugen*). Wer den Link kennt, kann
-Rückmeldungen einsenden und sieht nur den Projektnamen. *Neu erzeugen* macht das alte Token ungültig, *Abschalten*
-schließt die Schnittstelle, archivierte Projekte nehmen nichts an. Grenzen: Titel 200, Text 5000, Name 80 Zeichen;
-10 Einsendungen je IP und 10 Minuten, 60 je Projekt und Stunde, höchstens 5000 je Projekt. Das Feld `website` ist eine
-Bot-Falle und muss leer bleiben. Hinweis: Die Sicherheitsrichtlinie der App verbietet das Einbetten per `<iframe>`; dafür
-braucht die Route `#/feedback/<token>` eine Ausnahme im Proxy.
-
-```bash
-curl https://c2.example.org/api/public/feedback/<TOKEN>
-# -> {"project":"Op Beispiel","kinds":["bug","idea","praise","other"]}
-curl -X POST https://c2.example.org/api/public/feedback/<TOKEN> -H "Content-Type: application/json" \
-  -d '{"title":"Brücke bei 040/040 fehlt","text":"Im Briefing erwähnt, auf der Karte nicht.","kind":"bug","name":"Max"}'
-# -> 201 {"ok":true}   (404 unbekanntes Token, 410 Projekt archiviert, 429 zu viele Anfragen)
-```
-
-## C7. Admin-Bereich
+## C6. Admin-Bereich
 
 Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
 
@@ -368,7 +354,7 @@ Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
   **Mit ZIP-Datei aktualisieren** ersetzt den Karteninhalt durch einen neuen Upload.
   Discord-Brücke, Service-Neustart.
 
-## C8. Karten-Pakete (`*_mappack_v*.zip`)
+## C7. Karten-Pakete (`*_mappack_v*.zip`)
 
 ```
 mappack.json                     (optional Manifest)
@@ -389,7 +375,7 @@ müssen im Importer verarbeitet und neu exportiert werden.
 in ATAKmaps unter *Kartenserver* Adresse und Token eintragen. Ein Token gibt nur Lesezugriff auf Kartendaten, nichts
 sonst; Widerrufen sperrt sofort. Neu importierte Karten verwirft der Client beim nächsten Abgleich aus dem Cache.
 
-## C9. SIDC – Kurzreferenz
+## C8. SIDC – Kurzreferenz
 
 30-stelliger Code, im Client zusammengesetzt:
 

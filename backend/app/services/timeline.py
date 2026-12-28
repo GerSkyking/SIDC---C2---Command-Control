@@ -92,7 +92,7 @@ def rebuild(db: Session, doc: ProjectDoc) -> None:
     if doc.kind != "doc":
         return
     for e in parse(doc.content):
-        db.add(ProjectTimelineEntry(project_id=doc.project_id, doc_id=doc.id, space=doc.space, **e))
+        db.add(ProjectTimelineEntry(project_id=doc.project_id, doc_id=doc.id, space="public", **e))
 
 
 def drop(db: Session, doc_ids: Iterable[str]) -> None:

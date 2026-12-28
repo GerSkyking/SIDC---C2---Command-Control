@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..deps import CurrentUser, DbDep
-from ..models import GroupMember, Project, ProjectFolder, User
+from ..models import Project, ProjectFolder, User
 from ..rights import is_manager
 from ..schemas import ProjectFolderIn, ProjectFolderPatchIn
 
@@ -47,12 +47,10 @@ def _is_descendant(db: Session, folder_id: str, maybe_ancestor_id: str) -> bool:
     return False
 
 
-def _owned(db: Session, user: User, folder_id: str) -> ProjectFolder:
+def _folder(db: Session, user: User, folder_id: str) -> ProjectFolder:
     f = db.get(ProjectFolder, folder_id)
-    if f is None or (not user.is_admin and folder_id not in visible_folder_ids(db, user)):
+    if f is None or not is_manager(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Ordner nicht gefunden")
-    if not user.is_admin and f.created_by != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Admin oder Ersteller des Ordners")
     return f
 
 
@@ -66,7 +64,7 @@ def list_folders(user: CurrentUser, db: DbDep) -> list[dict]:
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_folder(body: ProjectFolderIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
     if not is_manager(user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsbauer dürfen Projekt-Ordner anlegen")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsplaner und Admin dürfen Projekt-Ordner anlegen")
     name = body.name.strip()
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")
@@ -84,7 +82,7 @@ def create_folder(body: ProjectFolderIn, request: Request, user: CurrentUser, db
 @router.patch("/{folder_id}")
 def patch_folder(folder_id: str, body: ProjectFolderPatchIn, request: Request,
                  user: CurrentUser, db: DbDep) -> dict:
-    f = _owned(db, user, folder_id)
+    f = _folder(db, user, folder_id)
     if body.name is not None:
         if not body.name.strip():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")
@@ -107,7 +105,7 @@ def patch_folder(folder_id: str, body: ProjectFolderPatchIn, request: Request,
 
 @router.delete("/{folder_id}")
 def delete_folder(folder_id: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    f = _owned(db, user, folder_id)
+    f = _folder(db, user, folder_id)
     # Inhalt (Unterordner + Projekte) rückt eine Ebene nach oben (explizit: SQLite ohne FK-Erzwingung)
     db.execute(update(ProjectFolder).where(ProjectFolder.parent_id == folder_id).values(parent_id=f.parent_id))
     db.execute(update(Project).where(Project.folder_id == folder_id).values(folder_id=f.parent_id))

@@ -22,6 +22,7 @@ from . import __version__, audit
 from .bootstrap import ensure_bootstrap_admin, ensure_public_group, init_db
 from .config import get_settings
 from .db import SessionLocal
+from .services.maps_import import recover_imports
 from .routers import (
     admin,
     api_tokens,
@@ -40,7 +41,7 @@ from .routers import (
     phases,
     plan_images,
     plans,
-    project_feedback,
+    project_extras,
     project_folders,
     project_tools,
     projects,
@@ -84,6 +85,7 @@ async def lifespan(app: FastAPI):
     init_db()
     ensure_bootstrap_admin()
     ensure_public_group()
+    recover_imports()
     await hub.start()
     retention_task = asyncio.create_task(_audit_retention_loop())
     dispatch_task = asyncio.create_task(dispatcher.run())
@@ -155,8 +157,7 @@ app.include_router(shares.mine_router)
 app.include_router(project_folders.router)
 app.include_router(projects.router)
 app.include_router(project_tools.router)
-app.include_router(project_feedback.router)
-app.include_router(project_feedback.public_router)
+app.include_router(project_extras.router)
 app.include_router(chat.router)
 app.include_router(bridge.router)
 app.include_router(notify_channels.router)

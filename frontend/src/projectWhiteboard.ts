@@ -385,8 +385,7 @@ export function mountWhiteboard(host: HTMLElement, ctx: ProjCtx): void {
   };
   const linkUser = async (n: ProjectNote) => {
     try {
-      const members = (await api.projectMembers(ctx.id)).filter((m) => m.subject_type === "user");
-      const opts = members.map((m) => ({ value: m.subject_id, label: m.name || m.subject_id.slice(0, 8) }));
+      const opts = (await api.projectAssignees(ctx.id)).map((u) => ({ value: u.user_id, label: u.label }));
       if (n.user_id && !opts.some((o) => o.value === n.user_id)) opts.unshift({ value: n.user_id, label: n.user_label || n.user_id.slice(0, 8) });
       opts.sort((a, b) => a.label.localeCompare(b.label));
       const v = await pickDialog(t("proj.wb.linkUser"), opts, n.user_id ?? "");
@@ -457,7 +456,7 @@ export function mountWhiteboard(host: HTMLElement, ctx: ProjCtx): void {
       const s = ta.selectionStart ?? ta.value.length;
       const e = ta.selectionEnd ?? s;
       const { openRefPicker } = await import("./refPicker");
-      const code = await openRefPicker({ projectId: ctx.id, mode: "insert", isBuilder: ctx.isBuilder });
+      const code = await openRefPicker({ projectId: ctx.id, mode: "insert" });
       ta.focus();
       if (!code) return;
       if (ta.value.length - (e - s) + code.length > 4000) return toast(t("proj.wb.tooLong"), { kind: "warn" });

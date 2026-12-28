@@ -1,7 +1,6 @@
 """Missionsbau-Werkzeuge (Phase 1): Verknüpfungs-Codes auflösen, Rückverweise, Suche, Zeitleiste.
 
-Rechte wie im Projekt: Projektmitglieder lesen; der Missionsbau-Bereich (space == "builder",
-auch Bilder aus Builder-Phasen) nur Missionsbauer; Pläne nur bei Plan-Recht (effective_level).
+Rechte wie im Projekt: nur Missionsplaner und Admin.
 Nicht erlaubte oder fehlende Ziele erscheinen als ``ok: false`` ohne Namen. Spezifikation:
 docs/MISSIONSBAU-WERKZEUGE.md. Alle Endpunkte sind plain ``def`` (Threadpool).
 """
@@ -34,14 +33,14 @@ from ..models import (
 )
 from ..rights import is_manager, level_of
 from ..services.maps_import import map_dir
-from .projects import _SPACE_Q, _ctx, _image_spaces
+from .projects import _ctx
 
 router = APIRouter(prefix="/projects", tags=["project-tools"])
 
 RefType = Literal["doc", "task", "plan", "note", "img", "place"]
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 _MAX_RESOLVE = 200
-_SPACE_LABEL = {"public": "Öffentlich", "builder": "Missionsbau"}
+_FILE_LABEL = "Datei"
 _STATUS_LABEL = {"open": "Offen", "doing": "In Arbeit", "review": "Review", "done": "Erledigt"}
 _SEARCH_TYPES = ("doc", "task", "plan", "note", "img")
 
@@ -96,8 +95,8 @@ def _first_line(text: str, n: int = 80) -> str:
     return "(leere Notiz)"
 
 
-def _href_doc(pid: str, space: str, doc_id: str) -> str:
-    return f"#/projects/{pid}/{space}?doc={doc_id}"
+def _href_doc(pid: str, doc_id: str) -> str:
+    return f"#/projects/{pid}/files?doc={doc_id}"
 
 
 def _item(typ: str, tid: str, label: str, sub: str, href: str) -> dict:
@@ -120,10 +119,7 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
     if ids["doc"]:
         for d in db.scalars(select(ProjectDoc).where(
                 ProjectDoc.project_id == pid, ProjectDoc.id.in_(ids["doc"]), ProjectDoc.kind == "doc")):
-            if d.space == "builder" and not is_b:
-                continue
-            found[("doc", d.id)] = _item("doc", d.id, d.name, _SPACE_LABEL.get(d.space, d.space),
-                                         _href_doc(pid, d.space, d.id))
+            found[("doc", d.id)] = _item("doc", d.id, d.name, _FILE_LABEL, _href_doc(pid, d.id))
     if ids["task"]:
         for t in db.scalars(select(ProjectTask).where(
                 ProjectTask.project_id == pid, ProjectTask.id.in_(ids["task"]))):
@@ -147,14 +143,10 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
         imgs = list(db.scalars(
             select(PlanImage).join(Plan, Plan.id == PlanImage.plan_id)
             .where(PlanImage.project_id == pid, PlanImage.id.in_(ids["img"]), Plan.deleted_at.is_(None))))
-        spaces = _image_spaces(db, imgs)
         pn = {p.id: p.name for p in db.scalars(select(Plan).where(Plan.id.in_({i.plan_id for i in imgs})))} if imgs else {}
         for i in imgs:
-            sp = spaces[i.id]
-            if sp == "builder" and not is_b:
-                continue
             found[("img", i.id)] = _item("img", i.id, i.caption or i.filename, pn.get(i.plan_id, ""),
-                                         f"#/projects/{pid}/{sp}?img={i.id}")
+                                         f"#/projects/{pid}/files?img={i.id}")
 
     if ids["annotation"]:  # nur als Rückverweis-Quelle: Annotation auf der Karte eines Plans dieses Projekts
         rows = list(db.execute(
@@ -239,11 +231,10 @@ def search(
     pid: str, user: CurrentUser, db: DbDep,
     q: Annotated[str, Query(max_length=100)],
     types: Annotated[str | None, Query(max_length=60)] = None,
-    space: Annotated[str | None, Query(pattern=r"^(public|builder)$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[dict]:
     """Treffer in Titel und Inhalt (Dateien, Aufgaben inkl. Beschreibung, Notizen, Plan- und Bildnamen);
-    Titeltreffer zuerst. ``space`` beschränkt Dateien und Bilder auf einen Bereich."""
+    Titeltreffer zuerst."""
     _ctx(db, user, pid)
     q = q.strip()
     if len(q) < 2:
@@ -251,9 +242,6 @@ def search(
     want = [x for x in (types or "").split(",") if x] or list(_SEARCH_TYPES)
     if any(x not in _SEARCH_TYPES for x in want):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Typ")
-    is_b = is_manager(user)
-    if space == "builder" and not is_b:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
     pat = _like(q)
     title_hits: list[dict] = []
     body_hits: list[dict] = []
@@ -263,19 +251,15 @@ def search(
 
     if "doc" in want:
         base = select(ProjectDoc).where(ProjectDoc.project_id == pid, ProjectDoc.kind == "doc")
-        if space:
-            base = base.where(ProjectDoc.space == space)
-        elif not is_b:
-            base = base.where(ProjectDoc.space == "public")
         seen: set[str] = set()
         for d in db.scalars(base.where(ProjectDoc.name.ilike(pat, escape="\\")).order_by(ProjectDoc.name).limit(limit)):
             seen.add(d.id)
-            add(title_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _SPACE_LABEL[d.space],
-                             "href": _href_doc(pid, d.space, d.id), "snippet": _snippet(d.content, q)})
+            add(title_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _FILE_LABEL,
+                             "href": _href_doc(pid, d.id), "snippet": _snippet(d.content, q)})
         for d in db.scalars(base.where(ProjectDoc.content.ilike(pat, escape="\\")).order_by(ProjectDoc.name).limit(limit)):
             if d.id not in seen:
-                add(body_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _SPACE_LABEL[d.space],
-                                "href": _href_doc(pid, d.space, d.id), "snippet": _snippet(d.content, q)})
+                add(body_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _FILE_LABEL,
+                                "href": _href_doc(pid, d.id), "snippet": _snippet(d.content, q)})
     if "task" in want:
         base = select(ProjectTask).where(ProjectTask.project_id == pid)
         seen = set()
@@ -312,16 +296,10 @@ def search(
                        PlanImage.note.ilike(pat, escape="\\")))
             .order_by(PlanImage.created_at.desc())
         ))
-        spaces = _image_spaces(db, rows)
-        n_ok = 0
-        for i in rows:
-            sp = spaces[i.id]
-            if (sp == "builder" and not is_b) or (space and sp != space) or n_ok >= limit:
-                continue
-            n_ok += 1
+        for i in rows[:limit]:
             label = i.caption or i.filename
-            hit = {"type": "img", "id": i.id, "label": label, "sub": _SPACE_LABEL[sp],
-                   "href": f"#/projects/{pid}/{sp}?img={i.id}", "snippet": _snippet(i.note, q)}
+            hit = {"type": "img", "id": i.id, "label": label, "sub": "Bild",
+                   "href": f"#/projects/{pid}/files?img={i.id}", "snippet": _snippet(i.note, q)}
             title = q.lower() in (i.filename or "").lower() or q.lower() in (i.caption or "").lower()
             add(title_hits if title else body_hits, hit)
     return (title_hits + body_hits)[:limit]
@@ -376,20 +354,17 @@ def map_notes(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.get("/{pid}/timeline")
 def timeline(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
-    """Zeitleisten-Einträge aller Dateien, sortiert (Tag/Uhrzeit, dann relative Zeiten); Missionsbau
-    nur für Missionsbauer."""
+    """Zeitleisten-Einträge aller Dateien, sortiert (Tag/Uhrzeit, dann relative Zeiten)."""
     _ctx(db, user, pid)
     q = select(ProjectTimelineEntry).where(ProjectTimelineEntry.project_id == pid)
-    if not is_manager(user):
-        q = q.where(ProjectTimelineEntry.space == "public")
     rows = list(db.scalars(q))
     names = {d.id: d.name for d in db.scalars(select(ProjectDoc).where(
         ProjectDoc.id.in_({r.doc_id for r in rows})))} if rows else {}
     rows = [r for r in rows if r.doc_id in names]
     rows.sort(key=lambda r: (r.ord_key, names[r.doc_id].lower(), r.position))
     return [
-        {"doc_id": r.doc_id, "doc_name": names[r.doc_id], "space": r.space, "heading": r.heading,
+        {"doc_id": r.doc_id, "doc_name": names[r.doc_id], "heading": r.heading,
          "level": r.level, "day": r.day, "minutes": r.minutes, "relative": bool(r.relative),
-         "position": r.position, "href": f"{_href_doc(pid, r.space, r.doc_id)}&line={r.position}"}
+         "position": r.position, "href": f"{_href_doc(pid, r.doc_id)}&line={r.position}"}
         for r in rows
     ]

@@ -104,6 +104,7 @@ class PlanCreateIn(BaseModel):
 
 class PlanProjectIn(BaseModel):
     project_id: str | None = None  # None = aus dem Projekt herauslösen
+    folder_id: str | None = None   # Zielordner (muss zum Ziel passen)
 
 
 class PlanPatchIn(BaseModel):
@@ -167,6 +168,7 @@ class PlanProjectListItem(PlanListItem):
 class PlanCloneIn(BaseModel):
     name: str
     copy_release: bool = False
+    copy_briefings: bool = True  # OPORD und Briefings, soweit lesbar
     folder_id: str | None = None
 
 
@@ -212,8 +214,6 @@ class StrokeOut(BaseModel):
 
 from typing import Literal  # noqa: E402
 
-ProjectRole = Literal["viewer", "editor", "owner"]
-DocSpace = Literal["public", "builder"]
 DocType = Literal["", "mission", "briefing", "opord", "character", "faction", "place", "scene"]
 NoteColor = Literal["yellow", "green", "blue", "pink", "orange", "gray"]
 TaskStatus = Literal["open", "doing", "review", "done"]
@@ -246,15 +246,7 @@ class ProjectFolderPatchIn(BaseModel):
     ordering: int | None = None
 
 
-class ProjectMemberIn(BaseModel):
-    subject_type: Literal["user", "group"]
-    subject_id: str = Field(min_length=1, max_length=32)
-    role: ProjectRole
-    is_builder: bool = False  # Missionsbau-Recht nur in diesem Projekt (und seinen Plänen)
-
-
 class DocCreateIn(BaseModel):
-    space: DocSpace
     parent_id: str | None = None
     kind: Literal["folder", "doc"]
     name: str = Field(min_length=1, max_length=200)

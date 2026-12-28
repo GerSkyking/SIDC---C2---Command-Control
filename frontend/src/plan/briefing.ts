@@ -8,6 +8,7 @@ import { icon } from "../icons";
 import { renderMarkdown } from "../md";
 import { openTemplates } from "./briefingTemplates";
 import { confirmDialog, toast, toastError } from "../notify";
+import { askConflict, conflictOf } from "./conflict";
 import type { PlanCtx } from "./ctx";
 import { parseNaive } from "./geo";
 
@@ -185,6 +186,27 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
       ${doc.can_write ? `<button type="button" class="primary" data-save>${t("common.save")}</button>` : ""}`;
   };
 
+  /** Speichern; false = jemand anderes war schneller und die eigene Fassung wurde (noch) nicht gespeichert. */
+  const save = async (): Promise<boolean> => {
+    let base: { at?: string | null } = { at: doc.updated_at ?? null };
+    for (;;) {
+      try {
+        const saved = await api.saveBriefing(ctx.planId, doc.kind, doc.blocks, base.at);
+        doc = { ...saved, blocks: saved.blocks.map(full) };
+        dirty = false;
+        paint();
+        return true;
+      } catch (err) {
+        const c = conflictOf(err);
+        if (!c) throw err;
+        const pick = await askConflict(c);
+        if (pick === "theirs") await load(doc.kind);
+        if (pick !== "mine") return false;
+        base = {}; // bewusst überschreiben
+      }
+    }
+  };
+
   const load = async (kind: BriefingKind) => {
     doc = await api.briefing(ctx.planId, kind, getLang());
     // Außerhalb der Planer-Ansicht nur, wenn man die Ebene des Befehls hier auch beschreiben darf
@@ -236,11 +258,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
     if (!el) return;
     try {
       if (el.matches("[data-save]")) {
-        const saved = await api.saveBriefing(ctx.planId, doc.kind, doc.blocks);
-        doc = { ...saved, blocks: saved.blocks.map(full) };
-        dirty = false;
-        paint();
-        toast(t("admin.saved"), { kind: "success" });
+        if (await save()) toast(t("admin.saved"), { kind: "success" });
       } else if (el.matches("[data-cancel]")) {
         await close();
       } else if (el.matches("[data-templates]")) {
@@ -266,10 +284,7 @@ export async function openBriefing(ctx: PlanCtx): Promise<void> {
         preview(ctx, doc, data, `${t("brief.kind." + doc.kind)} – ${planName}`,
           () => foot.querySelector<HTMLButtonElement>("[data-print]")!.click());
       } else if (el.matches("[data-print]")) {
-        if (dirty) {
-          await api.saveBriefing(ctx.planId, doc.kind, doc.blocks); // Gedrucktes soll auch gespeichert sein
-          dirty = false;
-        }
+        if (dirty && !(await save())) return; // Gedrucktes soll auch gespeichert sein
         dialog.close(); // ein offener Modal-Dialog läge im Druck über der Seite
         await print(ctx, doc, data, `${t("brief.kind." + doc.kind)} – ${planName}`);
       }

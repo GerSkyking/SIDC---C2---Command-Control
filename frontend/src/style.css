@@ -1065,7 +1065,7 @@ label.chk input { width: auto; }
 }
 .orb-tree-empty { margin: .5rem; }
 .st-pill { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 3px; border: 1px solid var(--border); }
-.badge-success, .st-active, .fb-kind.k-praise {
+.badge-success, .st-active {
   color: var(--badge-success-text);
   border-color: var(--badge-success);
 }
@@ -1073,7 +1073,7 @@ label.chk input { width: auto; }
   color: var(--warn);
   border-color: var(--status-warning);
 }
-.badge-error, .st-destroyed, .fb-kind.k-bug {
+.badge-error, .st-destroyed {
   color: var(--danger);
   border-color: var(--status-error);
 }
@@ -2179,10 +2179,6 @@ i.b-open { background: #6aa6ff; } i.b-doing { background: var(--accent); } i.b-r
 .ov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-flex; align-items: center; gap: .3rem; }
 .ov-m { color: var(--muted); font-size: .78rem; white-space: nowrap; }
 
-/* Mitglieder: Dialog nutzt die Plan-Berechtigungen (.acl-permissions); nur der Missionsbau-Schalter ist zentriert */
-.proj-members .acl-tbl td:has(> .sw) { text-align: center; }
-.proj-members .acl-tbl th:nth-child(3) { text-align: center; }
-
 /* Kanban */
 .kb-wrap { display: flex; flex-direction: column; gap: .6rem; flex: 1; min-height: 0; }
 .kb-bar { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
@@ -2638,7 +2634,6 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 .dir-link:hover .dir-name, .dir-link:focus-visible .dir-name { color: var(--accent); }
 .dir-item > .tree-row-actions { flex: none; padding-inline-end: .2rem; }
 .dir-name { font-weight: 500; overflow-wrap: anywhere; }
-.dir-space { display: inline-flex; color: var(--muted); }
 .dir-snip { flex: 1 1 100%; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
 .dir-none { margin: 0; padding: .55rem .45rem; font-size: .85rem; }
 .dir-map { display: flex; flex-direction: column; gap: .6rem; margin-top: .4rem; }
@@ -2686,69 +2681,13 @@ html:has(.wb-wrap), body:has(.wb-wrap) { overflow: hidden; height: 100%; }
 
 /* ───────── Phase 2: Feedback, Status & Meilensteine, Datei-Seitenleiste, Druck ───────── */
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.proj-tab-badge { min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: var(--accent-fg);
-  font-size: .7rem; font-weight: 700; line-height: 1.15rem; text-align: center; }
-.proj-tab-badge[hidden] { display: none; }
 
-/* Feedback-Tab */
-.fb-wrap { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
 /* Hülle für den Verweis-Picker über einem modalen Dialog: unsichtbar, das Overlay darin bleibt wie gewohnt */
 dialog.rp-layer { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; }
 dialog.rp-layer::backdrop { background: transparent; }
 .plan-create-foot:empty { display: none; }
-.fb-ext-dlg .plan-create-body { gap: .6rem; }
-.fb-ext-dlg .plan-create-body > button { align-self: flex-end; display: inline-flex; align-items: center; gap: .3rem; }
-.fb-intro { margin: 0; }
-.fb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.fb-bar .grow { flex: 1; }
-.fb-q { flex: 1 1 14rem; max-width: 26rem; }
-.fb-bar button { display: inline-flex; align-items: center; gap: .3rem; }
-/* Aktionen bleiben zusammen; wird es eng, rutschen sie gemeinsam nach rechts in die nächste Zeile */
-.fb-acts { display: inline-flex; gap: .5rem; margin-inline-start: auto; }
-.fb-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: .7rem; align-items: start; }
-.fb-list > p, .fb-list > .fb-empty { grid-column: 1 / -1; }
-.fb-empty { text-align: center; padding: 2rem 1rem; display: flex; flex-direction: column; align-items: center; gap: .3rem; }
-/* Status steht als Auswahl/Badge in der Fußzeile und als „Neu" im Kopf – kein farbiger Seitenstreifen */
-.fb-card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); padding: .6rem .8rem; display: flex; flex-direction: column; gap: .4rem; min-width: 0; }
-.fb-card.st-new { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.fb-card.st-rejected { opacity: .75; }
-.fb-head { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; font-size: .78rem; }
-.fb-head .grow { flex: 1; }
-.fb-kind { display: inline-flex; align-items: center; gap: .25rem; padding: .1rem .45rem; border-radius: 999px; border: 1px solid var(--border); font-weight: 600; }
-.fb-kind.k-idea { color: var(--accent); border-color: var(--accent); }
-.fb-src.ext { border-color: var(--warn); color: var(--warn); }
-.fb-date { font-size: .75rem; }
-.fb-new { color: var(--accent); font-weight: 700; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
-.fb-title { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.fb-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; max-height: 12rem; overflow: auto; }
-.fb-refs p { margin: 0; }
-.fb-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
-.fb-foot .grow { flex: 1; }
-.fb-foot button:not(.icon-btn) { display: inline-flex; align-items: center; gap: .3rem; font-size: .8rem; padding: .25rem .55rem; }
-.fb-foot select { font-size: .8rem; padding: .25rem .4rem; }
-.fb-ext { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--panel); }
-.fb-ext > summary { cursor: pointer; padding: .55rem .8rem; font-weight: 600; display: flex; align-items: center; gap: .4rem; }
-.fb-ext-body { padding: 0 .8rem .8rem; display: flex; flex-direction: column; gap: .5rem; }
-.fb-linkrow { gap: .4rem; flex-wrap: wrap; }
-.fb-linkrow input { flex: 1 1 18rem; min-width: 0; font-family: ui-monospace, Consolas, monospace; font-size: .82rem; }
-.fb-ext-acts { gap: .4rem; flex-wrap: wrap; }
-.fb-ext-acts .grow { flex: 1; }
-.fb-ext-body button { display: inline-flex; align-items: center; gap: .3rem; }
-.fb-refrow { gap: .5rem; flex-wrap: wrap; align-items: center; }
-.fb-pickedref { display: inline-flex; align-items: center; gap: .3rem; }
-.fb-pickedref p { margin: 0; }
 input.invalid { border-color: var(--danger); }
 
-/* Öffentliches Formular */
-.fbp-page { min-height: 100vh; display: flex; justify-content: center; align-items: flex-start; padding: 1.5rem 1rem; background: var(--bg); }
-.fbp-card { width: min(34rem, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-md); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; gap: .7rem; }
-.fbp-card h1 { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
-.fbp-top { display: flex; }
-.fbp-top .grow { flex: 1; }
-.fbp-card .field { display: flex; flex-direction: column; gap: .25rem; }
-.fbp-card .field input, .fbp-card .field select, .fbp-card .field textarea { width: 100%; }
-.fbp-card textarea { resize: vertical; }
-.fbp-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 
 /* Projektstatus & Meilensteine (Übersicht) */
 .ov-wide { grid-column: 1 / -1; }
@@ -2792,7 +2731,6 @@ button.stg-b:hover:not(:disabled) { border-color: var(--accent); }
 .dx-view-dlg { width: min(46rem, calc(100% - 2rem)); }
 .dx-view-body { overflow: auto; max-height: calc(100dvh - 14rem); font-size: .92rem; line-height: 1.5; }
 @media (max-width: 800px) {
-  .fb-list { grid-template-columns: minmax(0, 1fr); }
   .pd-side { width: 100%; }
   .stg-i { flex-basis: 45%; }
 }
@@ -3031,17 +2969,12 @@ a.login-oidc:hover { background: var(--elevated); }
 .legal-page .legal-card { width: min(44rem, 100%); }
 .legal-page .legal-brand { color: inherit; text-decoration: none; }
 .legal-page .login-main { align-content: start; padding-top: 3rem; }
-/* Öffentliches Feedback: Palette der Arbeitsfläche */
-.fbp-page.ws-palette { color: var(--fg); }
 /* Fehlerkarte (ungültiger Link, Ladefehler): gleiche Karte wie Login und Feedback-Formular */
 .err-page { min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 1.5rem 1rem; background: var(--bg); color: var(--fg); }
 .err-card { width: min(28rem, 100%); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 1.2rem 1.4rem; display: flex; flex-direction: column; gap: .6rem; }
 .err-card h1 { margin: 0; font-size: 1.15rem; }
 .err-card p { margin: 0; overflow-wrap: anywhere; }
 .err-card a { align-self: flex-start; }
-.fbp-card { background: var(--surface-2); border-radius: var(--r-lg); }
-.fbp-card .row:last-child { justify-content: flex-end; }
-#fbp-err:empty { display: none; }
 
 /* ── Plan-Kopfleiste als Band (Ribbon) wie in Office: Kopf, Reiter, Band mit beschrifteten Gruppen, Zeitstrahl ── */
 #app > .plan-topbar { display: flex; flex-flow: column nowrap; inline-size: 100%; align-items: stretch; gap: 0; padding: 0; background: var(--surface-2); }
@@ -4232,3 +4165,20 @@ dialog.task-win::backdrop { background: rgba(0, 0, 0, .55); }
 .mapinv th { font-weight: 600; opacity: 0.8; }
 .mapinv .mc-ok, .mapinv-sum.mc-ok { color: #3fb950; }
 .mapinv .mc-bad, .mapinv-sum.mc-bad { color: #f85149; }
+
+/* Platzierte Projektinhalte: Fenster im Plan und eigene Seite zum Drucken */
+.placed-dlg { width: min(46rem, calc(100vw - 2rem)); }
+.placed-dlg .notes-view, .placed-sheet .notes-view { overflow-wrap: anywhere; max-height: none; padding: 0; background: none; border: 0; }
+.placed-dlg .notes-view img, .placed-sheet img { max-width: 100%; height: auto; }
+.placed-links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .8rem 0 0; }
+.placed-links a, .placed-bar a { display: inline-flex; align-items: center; gap: .3rem; }
+.placed-page { min-height: 100vh; background: var(--bg); color: var(--fg); }
+.placed-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.placed-bar .grow { flex: 1; }
+.placed-sheet { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+.placed-sheet h1 { margin: 0 0 1rem; overflow-wrap: anywhere; }
+.app-dialog .chk { white-space: normal; }
+.app-dialog .chk > span { min-width: 0; }
+.archive-name { display: inline-flex; align-items: center; gap: .35rem; }
+.move-plans-dlg .plan-create-list { max-height: min(45vh, 24rem); overflow: auto; }
+.chat-older { align-self: center; margin: .3rem auto .6rem; }

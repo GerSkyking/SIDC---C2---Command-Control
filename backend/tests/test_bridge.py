@@ -128,16 +128,15 @@ def test_discord_dm_channel_and_access_notifications(admin, monkeypatch):
     other, oid = _user(admin, f"br{k}g")
     assert admin.put(f"/bridge/admin/identities/{oid}", json={"external_id": "123456789012345678"}).status_code == 409
 
-    # Projekt-Mitglied wird hinzugefügt -> Benachrichtigung -> DM in der Outbox
+    # Benachrichtigung ohne Antwortziel -> DM in der Outbox
     pid = admin.post("/projects", json={"name": f"DMProj{k}"}).json()["id"]
-    r = admin.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": ownid, "role": "owner"},
-        {"subject_type": "user", "subject_id": uid, "role": "viewer"}])
-    assert r.status_code == 200, r.text
-    note = u.get("/chat/notifications").json()[0]
-    assert note["kind"] == "project_added"
     from app.db import SessionLocal
-    from app.services import dispatcher
+    from app.models import User
+    from app.services import dispatcher, notify
+    with SessionLocal() as db:
+        notify.send(db, [uid], "plan_shared", actor=db.get(User, ownid), title=f"DMProj{k}", project_id=pid)
+        db.commit()
+    assert u.get("/chat/notifications").json()[0]["kind"] == "plan_shared"
     with SessionLocal() as db:
         dispatcher.dispatch_pending(db)
     bot = TestClient(app)

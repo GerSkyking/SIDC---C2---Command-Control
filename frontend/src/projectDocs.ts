@@ -1,5 +1,5 @@
-// Bereich „Öffentlich" / „Missionsbau" eines Projekts: Dateibaum + Markdown-Editor (mit Vorschau) und Bilder-Raster.
-import { api, ApiError, type ProjectDoc, type ProjectDocNode, type ProjectImage, type ProjectSpace } from "./api";
+// Tab „Dateien" eines Projekts: Dateibaum + Markdown-Editor (mit Vorschau) und Bilder-Raster.
+import { api, ApiError, type ProjectDoc, type ProjectDocNode, type ProjectImage } from "./api";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
@@ -29,8 +29,8 @@ function renderDoc(src: string): string {
   });
 }
 
-export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace): void {
-  const key = (k: string) => `${k}:${ctx.id}:${space}`;
+export function mountDocs(host: HTMLElement, ctx: ProjCtx): void {
+  const key = (k: string) => `${k}:${ctx.id}`;
   const ls = {
     get: (k: string): string | null => {
       try {
@@ -57,7 +57,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
   else if (wantImg) sub = "images";
   let selectDoc: ((id: string) => Promise<void>) | null = null;
   let imgFocus: ((id: string) => void) | null = null;
-  onDeepLink(host, ctx.id, [space], (p) => {
+  onDeepLink(host, ctx.id, ["files", "public", "builder"], (p) => {
     const d = p.get("doc");
     const im = p.get("img");
     if (d) {
@@ -86,7 +86,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
       <div class="pd-main" id="pdMain"></div>
     </div>`;
   const main = host.querySelector<HTMLElement>("#pdMain")!;
-  host.querySelector(".pd-section-bar")!.append(hoverHint(t(space === "builder" ? "proj.docs.introBuilder" : "proj.docs.intro")));
+  host.querySelector(".pd-section-bar")!.append(hoverHint(t("proj.docs.intro")));
   let stopPoll: (() => void) | null = null;
   const showSub = () => {
     stopPoll?.();
@@ -306,7 +306,6 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
       try {
         const nm = kind === "doc" && !/\.md$/i.test(name) ? name + ".md" : name;
         const c = await api.createProjectDoc(ctx.id, {
-          space,
           parent_id: parent,
           kind,
           name: nm,
@@ -540,7 +539,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
       edEl.querySelectorAll<HTMLElement>("[data-mode]").forEach((b) => b.addEventListener("click", () => setMode(b.dataset.mode as Mode)));
       if (ta) {
         ta.value = doc.content;
-        attachMdToolbar(ta, { projectId: ctx.id, isBuilder: ctx.isBuilder, timeline: true });
+        attachMdToolbar(ta, { projectId: ctx.id, timeline: true });
         let tm = 0;
         ta.addEventListener("input", () => {
           setDirty(true);
@@ -637,7 +636,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
 
     // ─ Laden / Polling ─
     const refresh = async () => {
-      const next = await api.projectDocs(ctx.id, space);
+      const next = await api.projectDocs(ctx.id);
       const changed = JSON.stringify(next) !== JSON.stringify(nodes);
       nodes = next;
       // geöffnetes Dokument gelöscht?
@@ -766,7 +765,7 @@ export function mountDocs(host: HTMLElement, ctx: ProjCtx, space: ProjectSpace):
     };
     const load = async () => {
       try {
-        imgs = await api.projectImages(ctx.id, space);
+        imgs = await api.projectImages(ctx.id);
         paint();
       } catch (e) {
         box.innerHTML = `<p class="error">${esc(e instanceof Error ? e.message : String(e))}</p>`;

@@ -24,6 +24,8 @@ interface TreeOpts {
   projectId?: string;
   /** Projekt-Ansicht: Plan aus dem Projekt lösen */
   onDetachPlan?: (p: PlanItem) => void;
+  /** Archiviertes Projekt: nur ansehen */
+  readOnly?: boolean;
   /** Aktueller Nutzer: Ordner-Aktionen (umbenennen/löschen/Unterordner) nur für Admin oder Ersteller (Server entscheidet endgültig) */
   user?: { id: string; isAdmin: boolean };
 }
@@ -229,23 +231,23 @@ export function renderPlanTree(
   const planRow = (p: PlanItem): HTMLElement => {
     const row = document.createElement("div");
     row.className = "tree-row tree-leaf";
-    row.draggable = true;
-    const canManage = p.level === "owner" || p.level === "editor";
+    const canManage = p.level === "owner" && !opts.readOnly;
+    row.draggable = canManage;
     renderPlanLabel(row, p);
     rowActions(row, p.name,
       (canManage
         ? action(t("common.rename"), "edit", "data-ren") + action(t("plans.moveTo"), "move", "data-move")
         : "") +
-      action(t("plans.clone"), "clone", "data-clone") +
+      (canCreateFolders ? action(t("plans.clone"), "clone", "data-clone") : "") +
       (pid ? action(t("ref.copyCode"), "link", "data-copy-plan") : "") +
       (opts.onDetachPlan && canManage
         ? action(t("proj.plans.detach"), "x", "data-detach")
         : "") +
-      accessActions(p) +
-      (p.level === "owner"
+      (opts.readOnly ? "" : accessActions(p)) +
+      (canManage
         ? action(t("common.delete"), "trash", "data-del", true)
         : ""));
-    startDrag(row, `plan:${p.id}`);
+    if (canManage) startDrag(row, `plan:${p.id}`);
     // Auf einen Plan fallen lassen = in dessen Ordner einsortieren
     wireDropzone(row, p.folder_id ?? null);
     row.querySelector("[data-move]")?.addEventListener("click", () =>
@@ -255,7 +257,7 @@ export function renderPlanTree(
       const name = await promptDialog(t("plans.renamePrompt"), { value: p.name });
       if (name && name.trim() && name.trim() !== p.name) void guard(() => api.renamePlan(p.id, name.trim()));
     });
-    row.querySelector("[data-clone]")!.addEventListener("click", () => cloneDialog(p, folders, guard));
+    row.querySelector("[data-clone]")?.addEventListener("click", () => cloneDialog(p, folders, guard));
     row.querySelector("[data-detach]")?.addEventListener("click", () => opts.onDetachPlan?.(p));
     wirePlanAccess(row, p);
     row.querySelector("[data-del]")?.addEventListener("click", () => opts.onDeletePlan(p));
@@ -500,7 +502,7 @@ export function renderPlanTree(
   if (rootOpen()) body = renderRootContents();
 }
 
-function cloneDialog(
+export function cloneDialog(
   p: PlanItem,
   folders: PlanFolder[],
   guard: (fn: () => Promise<unknown>) => Promise<void>,
@@ -528,7 +530,8 @@ function cloneDialog(
           <option value="">${t("folder.root")}</option>
           ${folders.map((f) => `<option value="${f.id}" ${f.id === p.folder_id ? "selected" : ""}>${esc(path(f))}</option>`).join("")}
         </select></div>
-      <label class="chk" title="${t("tip.plan.cloneRelease")}"><input type="checkbox" class="sw" role="switch" id="cl-acl" /> <span>${t("plans.cloneRelease")}</span></label>`,
+      <label class="chk" title="${t("tip.plan.cloneRelease")}"><input type="checkbox" class="sw" role="switch" id="cl-acl" /> <span>${t("plans.cloneRelease")}</span></label>
+      <label class="chk"><input type="checkbox" class="sw" role="switch" id="cl-brief" checked /> <span>${t("plans.cloneBriefings")}</span></label>`,
   });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -536,7 +539,8 @@ function cloneDialog(
     if (!name) return;
     const folder = (back.querySelector("#cl-folder") as HTMLSelectElement).value || null;
     const acl = (back.querySelector("#cl-acl") as HTMLInputElement).checked;
-    void guard(() => api.clonePlan(p.id, name, acl, folder));
+    const briefings = (back.querySelector("#cl-brief") as HTMLInputElement).checked;
+    void guard(() => api.clonePlan(p.id, name, acl, folder, briefings));
     close();
   });
 }

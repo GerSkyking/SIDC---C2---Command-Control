@@ -12,7 +12,7 @@ import json
 import logging
 import tempfile
 import zipfile
-from datetime import datetime
+from datetime import date, datetime
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from authlib.jose.errors import JoseError
@@ -31,14 +31,31 @@ from ..models import (
     Annotation,
     ApiToken,
     AuditLog,
+    BridgeIdentity,
+    Briefing,
+    BriefingTemplate,
+    ConversationMember,
+    DocComment,
     Favorite,
     Marker,
+    Message,
+    Notification,
+    NotificationChannel,
     OidcIdentity,
+    Orbat,
     Plan,
     PlanImage,
     PlanVersion,
+    Project,
+    ProjectActivity,
+    ProjectDoc,
+    ProjectDocVersion,
+    ProjectNote,
+    ProjectTask,
     PublicShare,
+    RecentOpen,
     Stroke,
+    TaskComment,
     User,
     now,
 )
@@ -238,6 +255,48 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
          "label": s.label, "created_at": _iso(s.created_at)}
         for s in db.scalars(select(PublicShare).where(PublicShare.created_by == user.id))
     ]
+
+    def _rows(model, column, *fields: str) -> list[dict]:
+        """Eigene Zeilen einer Tabelle mit den genannten Spalten."""
+        return [
+            {f: _iso(v) if isinstance(v := getattr(r, f), datetime) else v.isoformat() if isinstance(v, date) else v
+             for f in fields}
+            for r in db.scalars(select(model).where(column == user.id))
+        ]
+
+    account = {
+        "sign_in_identities": _rows(OidcIdentity, OidcIdentity.user_id, "issuer", "subject"),
+        "bridge_identities": _rows(BridgeIdentity, BridgeIdentity.user_id, "provider", "external_id", "created_at"),
+        "api_tokens": _rows(ApiToken, ApiToken.user_id, "name", "created_at", "last_used_at", "revoked_at"),
+        # ohne Zugangsdaten: die liegen verschlüsselt und gehören zum jeweiligen Dienst
+        "notification_channels": _rows(NotificationChannel, NotificationChannel.user_id,
+                                       "type", "name", "kinds", "enabled", "created_at"),
+        "notifications": _rows(Notification, Notification.user_id, "kind", "title", "text", "read_at", "created_at"),
+        "recently_opened": _rows(RecentOpen, RecentOpen.user_id, "plan_id", "at"),
+    }
+    chat = {
+        "conversations": _rows(ConversationMember, ConversationMember.user_id,
+                               "conversation_id", "last_read_at", "hidden_at"),
+        "messages": _rows(Message, Message.user_id, "conversation_id", "text", "created_at", "edited_at"),
+    }
+    project_content = {
+        "projects": _rows(Project, Project.created_by, "id", "name", "description", "created_at"),
+        "docs": _rows(ProjectDoc, ProjectDoc.created_by, "id", "project_id", "kind", "name", "content", "created_at"),
+        "doc_versions": _rows(ProjectDocVersion, ProjectDocVersion.saved_by, "doc_id", "name", "created_at"),
+        "doc_comments": _rows(DocComment, DocComment.user_id, "doc_id", "text", "created_at", "edited_at"),
+        "notes": _rows(ProjectNote, ProjectNote.created_by, "id", "project_id", "text", "created_at"),
+        "tasks_created": _rows(ProjectTask, ProjectTask.created_by, "id", "project_id", "title", "description",
+                               "status", "due_date", "created_at"),
+        "tasks_assigned": _rows(ProjectTask, ProjectTask.assignee_id, "id", "project_id", "title", "status", "due_date"),
+        "task_comments": _rows(TaskComment, TaskComment.user_id, "task_id", "text", "created_at", "edited_at"),
+        "activity": _rows(ProjectActivity, ProjectActivity.user_id, "project_id", "kind", "target_type",
+                          "target_title", "created_at"),
+    }
+    planning = {
+        "orbats": _rows(Orbat, Orbat.created_by, "id", "name", "affiliation", "notes", "created_at"),
+        "briefings_last_saved": _rows(Briefing, Briefing.updated_by, "plan_id", "kind", "blocks", "updated_at"),
+        "briefing_templates": _rows(BriefingTemplate, BriefingTemplate.created_by, "kind", "name", "blocks", "updated_at"),
+    }
     images = list(db.scalars(select(PlanImage.id).where(PlanImage.created_by == user.id)))
     images_meta = [
         {"id": im.id, "plan_id": im.plan_id, "plan_name": plan_names.get(im.plan_id, "—"),
@@ -267,6 +326,9 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
                 ensure_ascii=False, indent=2,
             ),
         )
+        for name, data in (("account", account), ("chat", chat), ("projects", project_content),
+                           ("orbats_briefings", planning)):
+            zf.writestr(f"{name}.json", json.dumps(data, ensure_ascii=False, indent=2))
         zf.writestr("audit_log.json", json.dumps(audit_log, ensure_ascii=False, indent=2))
         for image_id in images:  # Bilder einzeln laden und wieder freigeben
             im = db.get(PlanImage, image_id)
@@ -456,7 +518,7 @@ def _oidc_sign_in(
     session_uid: str | None = None,
 ) -> User | str:
     """Person aus dem geprüften Token anmelden. Gibt den Nutzer zurück oder den Grund der
-    Ablehnung (``denied``, ``link-failed``, ``link-login-first``) für die Anmeldeseite. Ins Audit-Protokoll kommen
+    Ablehnung (``denied``, ``inactive``, ``link-failed``, ``link-login-first``) für die Anmeldeseite. Ins Audit-Protokoll kommen
     nur Vorgang und Grund, nie Token oder Claims (AUTH-R-013)."""
     groups = oidc_access.token_groups(claims)
     identity = db.scalar(
@@ -515,10 +577,10 @@ def _oidc_sign_in(
         audit.record(db, "oidc.user_create", user_id=user.id, target_type="user", target_id=user.id, request=request)
 
     if user is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto deaktiviert")
+        return "inactive"
     if not user.is_active:
         if not user.deactivated_by_sync:  # vom Admin deaktiviert: bleibt es
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto deaktiviert")
+            return "inactive"
         # AUTH-R-009: Der Abgleich hatte deaktiviert, die Zugangsgruppe ist wieder da.
         user.is_active = True
         user.deactivated_by_sync = False

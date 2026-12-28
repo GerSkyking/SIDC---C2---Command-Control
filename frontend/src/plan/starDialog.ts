@@ -36,15 +36,14 @@ export function initStarDialog(ctx: PlanCtx): void {
       api.project(pid).catch(() => null),
       api.projectAssignees(pid).catch((): { user_id: string; label: string }[] => []),
     ]);
-    const canProj = !!proj && !proj.archived && (proj.role === "editor" || proj.role === "owner");
-    // Warum nichts Neues angelegt werden kann: kein Projekt-Mitglied (Plan nur per Plan-Freigabe), nur Betrachter, archiviert
-    const whyNot = canProj ? "" : !proj ? t("star.notMember") : proj.archived ? t("star.archived") : t("star.noProjectRole");
-    const docSpace: "builder" | "public" = proj?.is_builder ? "builder" : "public";
+    const canProj = !!proj && !proj.archived && ctx.serverAccess.manage;
+    // Warum nichts Neues angelegt werden kann: keine Projektrechte oder archiviert
+    const whyNot = canProj ? "" : proj?.archived ? t("star.archived") : t("star.noProject");
     type Kind = "task" | "note" | "doc" | "link" | "text";
     // Neu im Verzeichnis: dieselben Kategorien wie im Projekt-Reiter „Verzeichnis“ (Ort vorausgewählt)
     const DIR_KINDS: DocType[] = ["place", "character", "faction", "scene", "mission", "opord", "briefing", ""];
     let docType: DocType = "place";
-    // Ohne Projekt-Mitgliedschaft liefert auch die Projektsuche nichts: dann bleibt nur die Kartennotiz
+    // Ohne Projektrechte liefert auch die Projektsuche nichts: dann bleibt nur die Kartennotiz
     let kind: Kind = canProj ? "doc" : proj ? "link" : "text";
     let linkCode = "";
     const back = document.createElement("div");
@@ -109,11 +108,11 @@ export function initStarDialog(ctx: PlanCtx): void {
     </div>`;
     document.body.appendChild(back);
     back.querySelector("[data-intro]")!.replaceWith(hoverHint(t("star.intro")));
-    back.querySelector("[data-kdoc]")!.replaceWith(hoverHint(t(docSpace === "builder" ? "star.docBuilder" : "star.docPublic")));
+    back.querySelector("[data-kdoc]")!.replaceWith(hoverHint(t("star.docPublic")));
     wireEditTabs(back);
     const titleIn = back.querySelector<HTMLInputElement>("[data-stitle]")!;
     const descIn = back.querySelector<HTMLTextAreaElement>("[data-sdesc]")!;
-    attachMdToolbar(descIn, { projectId: pid, isBuilder: ctx.access.manage });
+    attachMdToolbar(descIn, { projectId: pid });
     ctx.ui.wireAnnotVis(back);
     ctx.ui.wireStarColor(back);
     // Entwurfs-Stern zeigt die gewählte Farbe sofort
@@ -149,7 +148,7 @@ export function initStarDialog(ctx: PlanCtx): void {
       }),
     );
     const pick = async (): Promise<void> => {
-      const code = await openRefPicker({ projectId: pid, mode: "insert", isBuilder: ctx.access.manage });
+      const code = await openRefPicker({ projectId: pid, mode: "insert" });
       if (!code) return;
       linkCode = code;
       const sp = back.querySelector<HTMLElement>("[data-picked]")!;
@@ -215,7 +214,7 @@ export function initStarDialog(ctx: PlanCtx): void {
           const ty = docType;
           const content =
             templateContent(ty, title).trimEnd() + (desc ? `\n\n${desc}` : "") + `\n\n---\n${t("star.docOnMap")} {{plan:${planId}}}\n`;
-          const d = await api.createProjectDoc(pid, { space: docSpace, kind: "doc", name: title, content, doc_type: ty });
+          const d = await api.createProjectDoc(pid, { kind: "doc", name: title, content, doc_type: ty });
           text = `{{doc:${d.id}}}`;
         } else if (kind === "link") {
           text = [linkCode, title ? `**${title}**` : "", desc].filter(Boolean).join("\n\n");

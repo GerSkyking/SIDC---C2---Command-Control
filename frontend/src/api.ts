@@ -212,6 +212,8 @@ export interface PlanVersionRow {
   author: string;
   marker_count: number;
   stroke_count: number;
+  /** Version enthält OPORD/Briefing */
+  has_briefings: boolean;
 }
 export interface AdminUser {
   id: string;
@@ -264,17 +266,24 @@ export interface ImagePlacement {
   inherited?: Layer;
 }
 // ─── Projekte (docs/PROJEKTE.md) ──────────────────────────────
-export type ProjectRole = "viewer" | "editor" | "owner";
-export type ProjectSpace = "public" | "builder";
 export type TaskStatus = "open" | "doing" | "review" | "done";
 export type TaskPriority = "low" | "normal" | "high";
 export type NoteColor = "yellow" | "green" | "blue" | "pink" | "orange" | "gray";
+/** Was beim Zurückholen eines archivierten Plans zur Wahl steht. */
+export interface ArchiveInfo {
+  archived: boolean;
+  can_relink: boolean;
+  links: number;
+  orbats: number;
+  contents: number;
+  /** Phasen, deren Vorlage es nicht mehr gibt */
+  lost: string[];
+}
 export interface ProjectItem {
   id: string;
   name: string;
   description: string;
   archived: boolean;
-  role: ProjectRole;
   plan_count: number;
   open_tasks: number;
   my_open_tasks: number;
@@ -293,21 +302,25 @@ export interface ProjectDetail {
   name: string;
   description: string;
   archived: boolean;
-  role: ProjectRole;
-  is_builder: boolean;
   /** Projektstatus (Phase 2): draft | review | test | release; fehlt bei älteren Backends */
   stage?: string;
 }
-export interface ProjectMember {
-  subject_type: "user" | "group";
-  subject_id: string;
-  role: ProjectRole;
-  name?: string;
+/** Was am Projekt hängt: Rückfrage vor dem Löschen. */
+export interface ProjectUsage {
+  plans: number;
+  placed: number;
+  placed_plans: string[];
 }
-export interface ProjectCandidate {
-  subject_type: "user" | "group";
-  subject_id: string;
+export interface TrashedProject extends ProjectUsage {
+  id: string;
   name: string;
+  deleted_at: string | null;
+  deleted_by: string | null;
+}
+/** Wer eine Aufgabe übernehmen kann. */
+export interface ProjectPerson {
+  user_id: string;
+  label: string;
 }
 export interface ProjectDocNode {
   id: string;
@@ -322,7 +335,6 @@ export interface ProjectDocNode {
 }
 export interface ProjectDoc extends ProjectDocNode {
   content: string;
-  space?: ProjectSpace;
 }
 export interface ProjectImage {
   id: string;
@@ -417,7 +429,7 @@ export interface NotifyType {
   form: boolean;
   available: boolean;
 }
-export type NotifyKind = "task_mention" | "chat_mention" | "assigned" | "plan_shared" | "project_added" | "feedback_new" | "doc_mention";
+export type NotifyKind = "task_mention" | "chat_mention" | "assigned" | "plan_shared" | "doc_mention";
 export interface NotifyChannel {
   id: string;
   type: string;
@@ -488,7 +500,7 @@ export interface ProjectOverview {
   open_by_assignee: { user_id: string | null; label: string; open: number; doing: number; review: number }[];
   due_soon: ProjectTask[];
   overdue: ProjectTask[];
-  recent_docs: { id: string; name: string; space?: ProjectSpace; kind?: string; updated_at: string; updated_by?: string | null }[];
+  recent_docs: { id: string; name: string; kind?: string; updated_at: string; updated_by?: string | null }[];
   recent_plans: { id: string; name: string; updated_at?: string | null }[];
   counts: { docs: number; images: number; plans: number; tasks_open: number };
 }
@@ -829,7 +841,7 @@ export const api = {
     req<PlanItem>("POST", "/plans", { name, map_id, folder_id, released, project_id }),
   setRelease: (planId: string, released: Release[]) => req<PlanItem>("PUT", `/plans/${planId}/release`, { released }),
   archivedPlans: () => req<PlanItem[]>("GET", "/plans?archived=true"),
-  archiveInfo: (planId: string) => req<{ archived: boolean; can_relink: boolean; links: number }>("GET", `/plans/${planId}/archive`),
+  archiveInfo: (planId: string) => req<ArchiveInfo>("GET", `/plans/${planId}/archive`),
   archivePlan: (planId: string) => req<PlanItem>("POST", `/plans/${planId}/archive`),
   unarchivePlan: (planId: string, relink: boolean) => req<PlanItem>("POST", `/plans/${planId}/unarchive`, { relink }),
   startPlan: (planId: string, at: string) => req<Phase[]>("POST", `/plans/${planId}/start`, { at }),
@@ -838,8 +850,8 @@ export const api = {
   revokeMyLink: (token: string) => req<{ ok: boolean }>("DELETE", `/shares/${token}`),
   briefings: (planId: string) => req<{ kind: BriefingKind; can_write: boolean }[]>("GET", `/plans/${planId}/briefings`),
   briefing: (planId: string, kind: BriefingKind, lang: string) => req<BriefingDoc>("GET", `/plans/${planId}/briefings/${kind}?lang=${lang}`),
-  saveBriefing: (planId: string, kind: BriefingKind, blocks: BriefingBlock[]) =>
-    req<BriefingDoc>("PUT", `/plans/${planId}/briefings/${kind}`, { blocks }),
+  saveBriefing: (planId: string, kind: BriefingKind, blocks: BriefingBlock[], expected_updated_at?: string | null) =>
+    req<BriefingDoc>("PUT", `/plans/${planId}/briefings/${kind}`, { blocks, ...(expected_updated_at === undefined ? {} : { expected_updated_at }) }),
   resetBriefing: (planId: string, kind: BriefingKind, lang: string) =>
     req<BriefingDoc>("DELETE", `/plans/${planId}/briefings/${kind}?lang=${lang}`),
   briefingTemplates: (planId: string, kind: BriefingKind) =>
@@ -893,7 +905,7 @@ export const api = {
   planPhases: (planId: string) => req<Phase[]>("GET", `/plans/${planId}/phases`),
   createPhase: (planId: string, body: { name?: string; plane: Layer; start_at?: string; end_at?: string }) =>
     req<NewPhase>("POST", `/plans/${planId}/phases`, body),
-  patchPhase: (planId: string, phaseId: string, body: { name?: string; notes?: string; start_at?: string; end_at?: string }) =>
+  patchPhase: (planId: string, phaseId: string, body: { name?: string; notes?: string; expected_notes?: string; start_at?: string; end_at?: string }) =>
     req<Phase>("PATCH", `/plans/${planId}/phases/${phaseId}`, body),
   phaseTrash: (planId: string) => req<TrashedPhase[]>("GET", `/plans/${planId}/phases-trash`),
   restorePhase: (planId: string, phaseId: string) => req<Phase>("POST", `/plans/${planId}/phases/${phaseId}/restore`),
@@ -927,8 +939,8 @@ export const api = {
     req<PlacedRef[]>("GET", token ? `/public/plans/${token}/content` : `/plans/${planId}/content`),
   placedItem: (planId: string, type: string, id: string, token?: string) =>
     req<PlacedItem>("GET", `${token ? `/public/plans/${token}` : `/plans/${planId}`}/content/${type}/${encodeURIComponent(id)}`),
-  clonePlan: (planId: string, name: string, copy_release: boolean, folder_id: string | null = null) =>
-    req<PlanItem>("POST", `/plans/${planId}/clone`, { name, copy_release, folder_id }),
+  clonePlan: (planId: string, name: string, copy_release: boolean, folder_id: string | null = null, copy_briefings = true) =>
+    req<PlanItem>("POST", `/plans/${planId}/clone`, { name, copy_release, folder_id, copy_briefings }),
   movePlan: (planId: string, folder_id: string | null) =>
     req<PlanItem>("POST", `/plans/${planId}/move`, { folder_id }),
   saveVersion: (planId: string, label: string) =>
@@ -936,8 +948,8 @@ export const api = {
   planVersions: (planId: string) => req<PlanVersionRow[]>("GET", `/plans/${planId}/versions`),
   deleteVersion: (planId: string, versionId: string) =>
     req<void>("DELETE", `/plans/${planId}/versions/${versionId}`),
-  restoreVersion: (planId: string, versionId: string) =>
-    req<void>("POST", `/plans/${planId}/restore/${versionId}`),
+  restoreVersion: (planId: string, versionId: string, briefings = false) =>
+    req<void>("POST", `/plans/${planId}/restore/${versionId}`, { briefings }),
 
   folders: () => req<PlanFolder[]>("GET", "/folders"),
   createFolder: (name: string, parent_id: string | null = null) =>
@@ -963,16 +975,12 @@ export const api = {
   patchProject: (id: string, b: Partial<{ name: string; description: string; archived: boolean; folder_id: string | null }>) =>
     req<ProjectDetail>("PATCH", `/projects/${id}`, b),
   deleteProject: (id: string) => req<void>("DELETE", `/projects/${id}`),
-  projectMembers: (id: string) => req<ProjectMember[]>("GET", `/projects/${id}/members`),
-  putProjectMembers: (id: string, m: ProjectMember[]) =>
-    req<ProjectMember[]>(
-      "PUT",
-      `/projects/${id}/members`,
-      m.map(({ subject_type, subject_id, role }) => ({ subject_type, subject_id, role })),
-    ),
-  /** Nutzer mit Projektzugriff (direkt oder über Gruppe) – Auswahl für Aufgaben-Zuständige. */
-  projectAssignees: (id: string) => req<{ user_id: string; label: string }[]>("GET", `/projects/${id}/assignees`),
-  projectCandidates: (id: string) => req<ProjectCandidate[]>("GET", `/projects/${id}/members/candidates`),
+  projectUsage: (id: string) => req<ProjectUsage>("GET", `/projects/${id}/usage`),
+  projectTrash: () => req<TrashedProject[]>("GET", "/projects/trash"),
+  undeleteProject: (id: string) => req<unknown>("POST", `/projects/${id}/undelete`),
+  purgeProject: (id: string) => req<unknown>("DELETE", `/projects/${id}/purge`),
+  /** Nutzer mit Projektzugriff – Auswahl für Aufgaben-Zuständige. */
+  projectAssignees: (id: string) => req<ProjectPerson[]>("GET", `/projects/${id}/assignees`),
   projectActivity: (id: string, q: { task_id?: string; limit?: number; before?: string } = {}) => {
     const qs = new URLSearchParams();
     if (q.task_id) qs.set("task_id", q.task_id);
@@ -994,7 +1002,8 @@ export const api = {
   chatDelete: (id: string) => req<{ ok: boolean }>("DELETE", `/chat/conversations/${id}`),
   chatRead: (id: string) => req<void>("POST", `/chat/conversations/${id}/read`),
   chatMentionables: (id: string) => req<Mentionable[]>("GET", `/chat/conversations/${id}/mentionables`),
-  chatMessages: (id: string) => req<ChatMessage[]>("GET", `/chat/conversations/${id}/messages`),
+  chatMessages: (id: string, before?: string) =>
+    req<ChatMessage[]>("GET", `/chat/conversations/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   postChatMessage: (id: string, text: string) => req<ChatMessage>("POST", `/chat/conversations/${id}/messages`, { text }),
   patchChatMessage: (id: string, mid: string, text: string) =>
     req<ChatMessage>("PATCH", `/chat/conversations/${id}/messages/${mid}`, { text }),
@@ -1039,10 +1048,10 @@ export const api = {
   projectActivitySummary: (id: string, days = 7) =>
     req<ActivitySummaryRow[]>("GET", `/projects/${id}/activity/summary?days=${days}`),
   projectOverview: (id: string) => req<ProjectOverview>("GET", `/projects/${id}/overview`),
-  projectDocs: (id: string, space: ProjectSpace) => req<ProjectDocNode[]>("GET", `/projects/${id}/docs?space=${space}`),
+  projectDocs: (id: string) => req<ProjectDocNode[]>("GET", `/projects/${id}/docs`),
   createProjectDoc: (
     id: string,
-    b: { space: ProjectSpace; parent_id?: string | null; kind: "folder" | "doc"; name: string; content?: string; doc_type?: string },
+    b: { parent_id?: string | null; kind: "folder" | "doc"; name: string; content?: string; doc_type?: string },
   ) => req<ProjectDoc>("POST", `/projects/${id}/docs`, b),
   projectDoc: (id: string, docId: string) => req<ProjectDoc>("GET", `/projects/${id}/docs/${docId}`),
   patchProjectDoc: (
@@ -1051,7 +1060,7 @@ export const api = {
     b: { name?: string; content?: string; parent_id?: string | null; expected_updated_at?: string; doc_type?: string },
   ) => req<ProjectDoc>("PATCH", `/projects/${id}/docs/${docId}`, b),
   deleteProjectDoc: (id: string, docId: string) => req<void>("DELETE", `/projects/${id}/docs/${docId}`),
-  projectImages: (id: string, space: ProjectSpace) => req<ProjectImage[]>("GET", `/projects/${id}/images?space=${space}`),
+  projectImages: (id: string) => req<ProjectImage[]>("GET", `/projects/${id}/images`),
   patchProjectImage: (id: string, imageId: string, b: { caption?: string; note?: string }) =>
     req<ProjectImage>("PATCH", `/projects/${id}/images/${imageId}`, b),
   deleteProjectImage: (id: string, imageId: string) => req<void>("DELETE", `/projects/${id}/images/${imageId}`),
@@ -1078,8 +1087,8 @@ export const api = {
     req<ProjectTask>("POST", `/projects/${id}/tasks/${tid}/move`, { status, ordering }),
   projectPlans: (id: string) => req<PlanItem[]>("GET", `/projects/${id}/plans`),
   projectFolders: (id: string) => req<PlanFolder[]>("GET", `/folders?project_id=${id}`),
-  setPlanProject: (planId: string, project_id: string | null) =>
-    req<PlanItem>("POST", `/plans/${planId}/project`, { project_id }),
+  setPlanProject: (planId: string, project_id: string | null, folder_id: string | null = null) =>
+    req<PlanItem>("POST", `/plans/${planId}/project`, { project_id, folder_id }),
   createPlanIn: (name: string, map_id: string, folder_id: string | null, project_id: string) =>
     req<PlanItem>("POST", "/plans", { name, map_id, folder_id, project_id }),
   createFolderIn: (name: string, parent_id: string | null, project_id: string) =>

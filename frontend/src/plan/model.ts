@@ -8,8 +8,8 @@ import { icon } from "../icons";
 import { openLightbox } from "../lightbox";
 import { IMAGE_MAX_MB, readDims } from "../imagerail";
 import { toast, toastError } from "../notify";
-import { wireRefChips, type WireOpts } from "../projectRefs";
-import { openPlaced, placedRefOpts } from "./placed";
+import { wireRefChips } from "../projectRefs";
+import { openPlaced, placedRefOpts, projectRefOpts } from "./placed";
 import { getKeybinds, keyLabel, type HotAction } from "../settings";
 import { describe } from "../sidc/catalog";
 import { phaseMultiHtml, readPhaseMulti, type PhaseOpt, type TplCtx } from "../sidc/layerui";
@@ -156,12 +156,11 @@ export function createModel(ctx: PlanCtx) {
     });
   };
   // Projekt-Verweise: gehört der Plan zu einem Projekt, werden {{…}}-Codes in Textfeldern/Phasen-Notizen
-  // zu Chips (Ziele öffnen in neuem Tab, damit hier nichts verloren geht); sonst bleiben sie inaktiv.
-  const refOpts: WireOpts = { newTab: true, skipImg: true, onPlace: (m, n) => ctx.ui.flyToPlace(m, n) };
+  // zu Chips (Ziele öffnen im Fenster oder neuem Tab, damit hier nichts verloren geht); sonst bleiben sie inaktiv.
   const wireRefs = (el: HTMLElement): void => {
     // Ohne Projektrechte (Zeus, Missionsbau, Link) laufen die Verweise über den Plan
-    if (ctx.pub || !access.manage) void wireRefChips(el, planId, placedRefOpts(ctx));
-    else if (projectId) void wireRefChips(el, projectId, refOpts);
+    if (ctx.pub || !ctx.serverAccess.manage) void wireRefChips(el, planId, placedRefOpts(ctx));
+    else if (projectId) void wireRefChips(el, projectId, projectRefOpts(ctx));
   };
 
   const markerInfoText = (sidc: string): string =>
@@ -225,8 +224,9 @@ export function createModel(ctx: PlanCtx) {
     return !!layer && access.write.includes(layer);
   };
   /** ORBAT-Marker bearbeiten nur Missionsplaner und Admin. */
-  const canWriteObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
-    canWritePhase(o.phase_id) && (!o.orbat_node_id || !!access.orbat);
+  /** Notizen mit freigegebenen Projektinhalten fassen nur Missionsplaner und Admin an. */
+  const canWriteObj = (o: { phase_id?: string | null; orbat_node_id?: string | null; placed?: string[] }): boolean =>
+    canWritePhase(o.phase_id) && (!o.orbat_node_id || !!access.orbat) && (!o.placed?.length || ctx.serverAccess.manage);
   /** Verschieben darf man zusätzlich ORBAT-Marker, deren ORBAT dafür freigegeben ist. */
   const canMoveObj = (o: { phase_id?: string | null; orbat_node_id?: string | null }): boolean =>
     canWritePhase(o.phase_id) && (!o.orbat_node_id || !!access.orbat || ctx.movableNodes.has(o.orbat_node_id));
@@ -264,7 +264,7 @@ export function createModel(ctx: PlanCtx) {
   };
   const tacVis = (key: string): number => {
     const st = tacState[key];
-    if (!st) return 1;
+    if (!st || ctx.shot) return 1;
     return st.on === false ? 0 : Math.max(0, Math.min(100, st.op ?? 100)) / 100;
   };
   const tacOpacity = (sidc: string | null, layerId: string | null | undefined): number => {
@@ -299,8 +299,9 @@ export function createModel(ctx: PlanCtx) {
     render();
     return render;
   };
-  const multiPhaseOpacity = (pid: string | null | undefined, extras?: string[]): number =>
-    Math.max(phaseOpacityOf(pid), ...(extras ?? []).map((x) => phaseOpacityOf(x)));
+  // `live`: tatsächliche Ansicht auch während einer Aufnahme (Klicks, Listen, Notizen im DOM)
+  const multiPhaseOpacity = (pid: string | null | undefined, extras?: string[], live = false): number =>
+    Math.max(phaseOpacityOf(pid, live), ...(extras ?? []).map((x) => phaseOpacityOf(x, live)));
   const tplCtx = (): TplCtx => ({
     layers: ctx.tacLayers.map((l) => ({ id: l.id, name: l.name })),
     layerId: ctx.activeLayerId, // Vorauswahl aus dem Panel „Taktischer Layer“
@@ -330,14 +331,25 @@ export function createModel(ctx: PlanCtx) {
     // Ohne Überschneidung: die Planung sieht alles, Zeus sieht die fremde Ebene nicht
     return ctx.view === "planning" ? "outOpacity" : 0;
   };
-  const phaseOpacityOf = (phaseId: string | null | undefined): number => {
+  /** Spieler-Ansicht der ersten Spieler-Phase, ohne persönliche Regler: für das gemeinsame Vorschaubild. */
+  const playerOpacity = (phaseId: string | null | undefined): number => {
+    if (phaseId == null) return 1;
+    const layer = layerOfPhase(phaseId);
+    if (!layer || !VIEW_LAYERS.player.includes(layer)) return 0;
+    const first = layerPhases("player")[0];
+    if (layer !== "player" || ctx.inheritedPhases.has(phaseId) || phaseId === first?.id) return 1;
+    const own = phaseById(phaseId);
+    return own && first && overlaps(own, first) ? OVERLAP_OPACITY : 0.2;
+  };
+  const phaseOpacityOf = (phaseId: string | null | undefined, live = false): number => {
+    if (ctx.shot && !live) return playerOpacity(phaseId);
     const source = phaseOpacitySource(phaseId);
     if (typeof source === "number") return source;
     const percent = source === "outOpacity" ? ctx.outOpacity : ctx.layerOpacity[source];
     return Math.max(0, Math.min(100, percent)) / 100;
   };
-  const phaseOpacity = (m: Marker): number =>
-    Math.max(phaseOpacityOf(m.phase_id), ...(m.extra_phase_ids ?? []).map((x) => phaseOpacityOf(x))) *
+  const phaseOpacity = (m: Marker, live = false): number =>
+    multiPhaseOpacity(m.phase_id, m.extra_phase_ids, live) *
     (m.released ? 0.6 : 1) *
     tacOpacity(m.sidc, m.layer_id);
   const phaseNameOf = (id: string | null): string => {
@@ -354,7 +366,7 @@ export function createModel(ctx: PlanCtx) {
   const measureVisible = (ml: { phase_id: string | null; extra_phase_ids: string[]; layer_id: string | null }): boolean =>
     multiPhaseOpacity(ml.phase_id, ml.extra_phase_ids) * tacOpacity(null, ml.layer_id) > 0;
 
-  const annotOpacity = (a: Annot): number => multiPhaseOpacity(a.phase_id, a.extra_phase_ids);
+  const annotOpacity = (a: Annot, live = false): number => multiPhaseOpacity(a.phase_id, a.extra_phase_ids, live);
 
   return {
     pickPlanImage,

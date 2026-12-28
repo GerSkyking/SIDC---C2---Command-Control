@@ -15,7 +15,7 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from .. import audit
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_open
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
 from ..rights import access_for, is_manager, level_of, roles_of
 from ..sidc_status import AFFIL_DIGIT, OWN_SIDE, sidc_with_affiliation, sidc_with_status
@@ -73,6 +73,12 @@ def movable_nodes(db, user, plan_id: str) -> list[str]:
     return list(db.scalars(select(OrbatNode.id).where(OrbatNode.orbat_id.in_(ids)))) if ids else []
 
 
+def _not_archived(o: Orbat) -> None:
+    """Archivkopien gehören ihrem archivierten Plan und bleiben, wie sie sind."""
+    if o.archive_plan_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieses ORBAT gehört zu einem archivierten Plan")
+
+
 def _load(orbat_id: str, db, user, need: str) -> Orbat:
     o = db.get(Orbat, orbat_id)
     if o is None:
@@ -82,6 +88,8 @@ def _load(orbat_id: str, db, user, need: str) -> Orbat:
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     if need == "editor" and not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
+    if need == "editor":
+        _not_archived(o)
     return o
 
 
@@ -165,7 +173,7 @@ def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
     if not has_any_orbat(db, user):  # ohne eine einzige Freigabe gibt es keine Bibliothek
         raise HTTPException(status.HTTP_403_FORBIDDEN)
     out = []
-    for o in db.scalars(select(Orbat).order_by(Orbat.name)):
+    for o in db.scalars(select(Orbat).where(Orbat.archive_plan_id.is_(None)).order_by(Orbat.name)):
         if _acl_level(db, user, o) is not None:
             out.append(_orbat_out(db, user, o))
     return out
@@ -238,6 +246,7 @@ def delete_orbat(orbat_id: str, request: Request, user: CurrentUser, db: DbDep) 
         return {"ok": True}
     if not _is_owner(db, user, o):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Ersteller/Admin")
+    _not_archived(o)
     audit.record(db, "orbat.delete", user_id=user.id, target_type="orbat", target_id=orbat_id,
                  request=request, name=o.name)
     db.delete(o)
@@ -567,8 +576,9 @@ def put_orbat_acl(orbat_id: str, entries: list[OrbatACLEntry], user: CurrentUser
     o = db.get(Orbat, orbat_id)
     if o is None or not _is_owner(db, user, o):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
+    _not_archived(o)
     db.execute(sa_delete(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
-    for e in entries:
+    for e in {(x.subject_type, x.subject_id): x for x in entries}.values():  # doppelte Einträge: der letzte gilt
         if e.subject_type not in ("role", "group", "user") or (e.subject_type == "role" and e.subject_id not in SHARE_ROLES):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Empfänger")
         db.add(OrbatACL(
@@ -588,6 +598,7 @@ def _plan_editor(plan_id: str, user, db) -> Plan:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     if not is_manager(user):  # ORBAT in Pläne holen: nur Missionsplaner und Admin
         raise HTTPException(status.HTTP_403_FORBIDDEN)
+    require_open(plan)
     return plan
 
 
@@ -647,7 +658,7 @@ def add_plan_orbat(plan_id: Annotated[str, Path()], body: dict, user: CurrentUse
     _plan_editor(plan_id, user, db)
     oid = str(body.get("orbat_id") or "")
     o = db.get(Orbat, oid)
-    if o is None or _acl_level(db, user, o) is None:
+    if o is None or o.archive_plan_id or _acl_level(db, user, o) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "ORBAT unbekannt")
     if db.get(PlanOrbat, (plan_id, oid)) is None:
         db.add(PlanOrbat(plan_id=plan_id, orbat_id=oid, added_by=user.id))

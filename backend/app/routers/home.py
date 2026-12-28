@@ -24,13 +24,14 @@ def home(user: CurrentUser, db: DbDep) -> dict:
     plans = list(db.scalars(select(Plan).where(Plan.deleted_at.is_(None), Plan.archived_at.is_(None))))
     access = {p.id: a for p in plans if (a := access_for(user, p))}
     visible = {p.id: p for p in plans if p.id in access}
-    projects = {p.id: p.name for p in db.scalars(select(Project))}
+    projects = {p.id: p.name for p in db.scalars(select(Project).where(Project.deleted_at.is_(None)))}
     folders = {f.id: f.name for f in db.scalars(select(PlanFolder))}
 
     def item(p: Plan, **extra) -> dict:
         return {
             "plan_id": p.id, "name": p.name, "map_id": p.map_id,
-            "project": projects.get(p.project_id or "", ""), "folder": folders.get(p.folder_id or "", ""),
+            "project": projects.get(p.project_id or "", ""),
+            "folder": folders.get(p.folder_id or "", "") if not p.project_id or p.project_id in projects else "",
             "released": sorted(p.released or []), "updated_at": scene.utc(p.updated_at).isoformat(), **extra,
         }
 

@@ -332,8 +332,8 @@ def test_inherit_outgoing(admin):
 def test_placed_project_content(admin, client):
     """Zeus liest platzierte Projektinhalte über den Plan, ohne Zugriff auf das Projekt."""
     proj = admin.post("/projects", json={"name": "Inhalte"}).json()["id"]
-    doc = admin.post(f"/projects/{proj}/docs", json={"space": "builder", "kind": "doc", "name": "Funkspruch"}).json()["id"]
-    hidden = admin.post(f"/projects/{proj}/docs", json={"space": "builder", "kind": "doc", "name": "Geheim"}).json()["id"]
+    doc = admin.post(f"/projects/{proj}/docs", json={"kind": "doc", "name": "Funkspruch"}).json()["id"]
+    hidden = admin.post(f"/projects/{proj}/docs", json={"kind": "doc", "name": "Geheim"}).json()["id"]
     pid = _plan(admin, "Platziert", project_id=proj)
     admin.post(f"/plans/{pid}/start", json={"at": "2030-01-01T10:00:00Z"})
     _release(admin, pid, "player", "zeus")

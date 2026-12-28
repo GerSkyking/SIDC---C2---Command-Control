@@ -87,7 +87,7 @@ export function initSearch(ctx: PlanCtx): void {
   };
   /** Ist eine der Phasen schon in der aktuellen Phasenwahl voll zu sehen? */
   const inCurrent = (pids: (string | null)[]): boolean =>
-    pids.some((p) => p == null || m.phaseOpacityOf(p) >= 1);
+    pids.some((p) => p == null || m.phaseOpacityOf(p, true) >= 1);
   /** Ziel-Phase für den Sprung: aktuelle bevorzugt, sonst Hauptphase, sonst erste erlaubte Zusatzphase. */
   const targetPhase = (pid: string | null, extras: string[] | undefined): string | null | false => {
     const all = [pid, ...(extras ?? [])].filter((p) => phaseAllowed(p));

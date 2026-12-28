@@ -10,7 +10,7 @@ from ..models import GroupMember, Notification, NotificationChannel, User
 
 # Opt-in-Arten: standardmäßig AUS. `kinds=[]` eines Kanals steht nur für die Standard-Arten; diese Arten
 # kommen nur an, wenn ein aktiver Kanal des Empfängers sie ausdrücklich in `kinds` hat.
-OPT_IN_KINDS = frozenset({"feedback_new", "doc_mention"})
+OPT_IN_KINDS = frozenset({"doc_mention"})
 _MAX_OPT_IN_RECIPIENTS = 20
 
 

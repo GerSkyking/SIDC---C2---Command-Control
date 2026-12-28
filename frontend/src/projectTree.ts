@@ -6,15 +6,14 @@ import { icon } from "./icons";
 import { confirmDialog, promptDialog, toastError } from "./notify";
 import { esc } from "./esc";
 import { action, chooseExplorerDestination, explorerFolderLabel, explorerLeafLabel, markExplorerBranch, rowActions, syncExplorerFolderToggle } from "./explorerActions";
-import { relTime } from "./projectUtil";
+import { deleteProjectDialog, relTime } from "./projectUtil";
 import { hoverHint } from "./ui";
 
 interface TreeOpts {
   onChanged: () => void; // Daten neu laden (nach Änderungen am Server)
   onEditProject: (project: ProjectItem) => void;
-  /** Admin oder Missionsbauer: darf Ordner anlegen */
+  /** Planer und Admins verwalten alle Ordner */
   canCreateFolders: boolean;
-  user: { id: string; isAdmin: boolean };
 }
 
 const OPEN_KEY = "sidc_pfolders_open";
@@ -111,10 +110,6 @@ export function renderProjectTree(
     }
     return false;
   };
-  /** Admin oder Ersteller; Alt-Ordner ohne Ersteller: jeder, der Ordner anlegen darf. Server entscheidet endgültig. */
-  const canManageFolder = (f: ProjectFolder): boolean =>
-    opts.user.isAdmin || (opts.canCreateFolders && (!f.created_by || f.created_by === opts.user.id));
-  const canMoveProject = (p: ProjectItem): boolean => opts.user.isAdmin || p.role === "owner";
 
   const guard = async (fn: () => Promise<unknown>) => {
     try {
@@ -189,9 +184,8 @@ export function renderProjectTree(
 
   const projectRow = (p: ProjectItem): HTMLElement => {
     const row = document.createElement("div");
-    const movable = canMoveProject(p);
     row.className = "tree-row tree-leaf tree-project" + (p.archived ? " is-archived" : "");
-    row.draggable = movable;
+    row.draggable = true;
     const details = `<span class="tree-project-details">` +
       (p.description ? `<span class="tree-map muted">${esc(p.description)}</span>` : "") +
       `<span class="tree-stats">` +
@@ -201,15 +195,12 @@ export function renderProjectTree(
       `<span class="muted tree-when">${esc(relTime(p.updated_at))}</span>` +
       `</span></span>`;
     row.innerHTML = explorerLeafLabel(`#/projects/${p.id}`, p.name, "compass", details) +
-      `<span class="badge" title="${t("tip.proj.role")}">${esc(t("proj.role." + p.role))}</span>` +
       (p.archived ? `<span class="badge" title="${t("tip.proj.archived")}">${t("proj.archived")}</span>` : "");
-    const ownerActions = p.role === "owner"
-      ? action(t("proj.edit"), "edit", "data-edit-project") +
-        action(t(p.archived ? "proj.unarchive" : "proj.archive"), "lock", "data-archive-project") +
-        action(t("proj.delete"), "trash", "data-delete-project", true)
-      : "";
     rowActions(row, p.name, action(t("proj.open"), "compass", "data-open-project") +
-      (movable ? action(t("plans.moveTo"), "move", "data-move-project") : "") + ownerActions);
+      action(t("plans.moveTo"), "move", "data-move-project") +
+      (p.archived ? "" : action(t("proj.edit"), "edit", "data-edit-project")) +
+      action(t(p.archived ? "proj.unarchive" : "proj.archive"), p.archived ? "unlock" : "lock", "data-archive-project") +
+      action(t("proj.delete"), "trash", "data-delete-project", true));
     row.querySelector("[data-open-project]")?.addEventListener("click", () => {
       location.hash = `#/projects/${p.id}`;
     });
@@ -222,15 +213,11 @@ export function renderProjectTree(
       void guard(() => api.patchProject(p.id, { archived: !p.archived }));
     });
     row.querySelector("[data-delete-project]")?.addEventListener("click", async () => {
-      if (await confirmDialog(t("proj.deleteConfirm"), { danger: true, trash: true })) {
-        void guard(() => api.deleteProject(p.id));
-      }
+      if (await deleteProjectDialog(p.id)) opts.onChanged();
     });
-    if (movable) {
-      startDrag(row, `project:${p.id}`);
-      // Auf ein Projekt fallen lassen = in dessen Ordner einsortieren
-      wireDropzone(row, p.folder_id && byId.has(p.folder_id) ? p.folder_id : null);
-    }
+    startDrag(row, `project:${p.id}`);
+    // Auf ein Projekt fallen lassen = in dessen Ordner einsortieren
+    wireDropzone(row, p.folder_id && byId.has(p.folder_id) ? p.folder_id : null);
     return row;
   };
 
@@ -246,7 +233,7 @@ export function renderProjectTree(
   const renderChildren = (parentId: string, box: HTMLElement, depth: number) => {
     for (const f of subFolders.get(parentId) ?? []) {
       const isOpen = open.has(f.id);
-      const manage = canManageFolder(f);
+      const manage = opts.canCreateFolders;
       const fRow = document.createElement("div");
       fRow.className = "tree-row tree-folder" + (selectedProjectFolder() === f.id ? " selected" : "");
       fRow.dataset.projectFolder = f.id;
@@ -338,10 +325,10 @@ export function renderProjectTree(
     rootHead.innerHTML =
       explorerFolderLabel(t("pt.root")) +
       `<span class="tree-count" title="${t("pt.count")}">${projects.length}</span>` +
-      (opts.canCreateFolders || opts.user.isAdmin
+      (opts.canCreateFolders
         ? `<span class="tree-actions"><button id="ptree-newfolder" title="${t("pt.newHint")}">${icon("plus", 14)} ${t("pt.new")}</button></span>`
         : "");
-    if ((opts.canCreateFolders || opts.user.isAdmin) && (folders.length || projects.length)) {
+    if (opts.canCreateFolders && (folders.length || projects.length)) {
       const hint = hoverHint(t("pt.dropHint"));
       hint.classList.add("tree-actions");
       rootHead.querySelector(".tree-count")!.before(hint);

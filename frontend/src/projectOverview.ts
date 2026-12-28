@@ -4,7 +4,7 @@ import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, toastError } from "./notify";
-import { type Milestone, STAGES, type ProjectStage, feedbackApi, isStage, milestoneApi, setFeedbackBadge, stageApi } from "./projectFeedbackApi";
+import { type Milestone, STAGES, type ProjectStage, isStage, milestoneApi, stageApi } from "./projectExtrasApi";
 import { action, rowActions } from "./explorerActions";
 import { type ProjCtx, fmtDate, modalOpen, relTime, startPolling, todayStr } from "./projectUtil";
 
@@ -91,7 +91,6 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
 
   let last: ProjectOverview | null = null;
   let milestones: Milestone[] | null = null;
-  let fbNew: number | null = null;
 
   const stageHtml = (): string => {
     const cur: ProjectStage = isStage(ctx.project.stage) ? ctx.project.stage : "draft";
@@ -197,11 +196,10 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
     host.innerHTML = `
       <div class="ov-grid">
         <div class="ov-stats">
-          ${stat("notes", c.docs, t("proj.overview.docs"), `#/projects/${ctx.id}/public`)}
-          ${stat("image", c.images, t("proj.overview.images"), `#/projects/${ctx.id}/public`)}
+          ${stat("notes", c.docs, t("proj.overview.docs"), `#/projects/${ctx.id}/files`)}
+          ${stat("image", c.images, t("proj.overview.images"), `#/projects/${ctx.id}/files`)}
           ${stat("map", c.plans, t("proj.overview.plans"), `#/projects/${ctx.id}/plans`)}
           ${stat("check", c.tasks_open, t("proj.overview.tasksOpen"), `#/projects/${ctx.id}/tasks`)}
-          ${fbNew === null ? "" : stat("star", fbNew, t("proj.overview.feedbackNew"), `#/projects/${ctx.id}/feedback`)}
         </div>
         ${stageHtml()}
         ${milestonesHtml()}
@@ -238,7 +236,7 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
               ? `<ul class="ov-list">${o.recent_docs
                   .map(
                     (d) =>
-                      `<li><a href="#/projects/${ctx.id}/${d.space === "builder" ? "builder" : "public"}" data-doc="${esc(d.id)}" data-space="${d.space === "builder" ? "builder" : "public"}">
+                      `<li><a href="#/projects/${ctx.id}/files?doc=${esc(d.id)}">
                         <span class="ov-t">${icon("notes", 13)} ${esc(d.name)}</span><span class="ov-m">${esc(d.updated_by ?? "")} ${esc(relTime(d.updated_at))}</span></a></li>`,
                   )
                   .join("")}${o.recent_plans
@@ -252,29 +250,16 @@ export function mountOverview(host: HTMLElement, ctx: ProjCtx): void {
         </section>
       </div>`;
     wireExtras();
-    // Dokument-Link: zuletzt geöffnetes Dokument des Bereichs merken, damit der Tab es direkt zeigt
-    host.querySelectorAll<HTMLAnchorElement>("a[data-doc]").forEach((a) =>
-      a.addEventListener("click", () => {
-        try {
-          localStorage.setItem(`sidc_proj_doc:${ctx.id}:${a.dataset.space}`, a.dataset.doc!);
-        } catch {
-          /* ignore */
-        }
-      }),
-    );
   };
 
   host.innerHTML = `<p class="muted" data-delayed-loading>${t("common.loading")}</p>`;
   const load = async () => {
-    const [o, ms, fb, p] = await Promise.all([
+    const [o, ms, p] = await Promise.all([
       api.projectOverview(ctx.id),
       milestoneApi.list(ctx.id).catch((): Milestone[] | null => null),
-      feedbackApi.newCount(ctx.id).catch((): number | null => null),
       api.project(ctx.id).catch(() => null),
     ]);
     milestones = ms;
-    fbNew = fb;
-    if (fb !== null) setFeedbackBadge(fb);
     if (p && isStage(p.stage)) ctx.project.stage = p.stage;
     paint(o);
   };

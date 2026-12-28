@@ -111,10 +111,18 @@ def load_plan(plan_id: Annotated[str, Path()], db: DbDep) -> Plan:
 _LEVEL_RANK = {None: -1, "viewer": 0, "editor": 1, "owner": 2}
 
 
-def require_plan_level(min_level: str):
+def require_open(plan: Plan) -> None:
+    """Im Archiv ändert sich am Plan nichts mehr; erlaubt bleiben Umbenennen, Verschieben und Löschen."""
+    if plan.archived_at is not None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Der Plan ist archiviert")
+
+
+def require_plan_level(min_level: str, *, archived_ok: bool = False):
     def _dep(plan: Annotated[Plan, Depends(load_plan)], user: CurrentUser) -> Plan:
         if _LEVEL_RANK[rights.level_of(user, plan)] < _LEVEL_RANK[min_level]:
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Recht '{min_level}' erforderlich")
+        if min_level != "viewer" and not archived_ok:
+            require_open(plan)
         return plan
 
     return _dep

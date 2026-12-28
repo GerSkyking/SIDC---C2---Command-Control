@@ -149,12 +149,12 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     for (const o of [...ctx.annots.values(), ...ctx.markers.values()]) {
       const ar = o.area;
       if (!ar?.closed || ar.pts.length < 3 || ar.fill === false) continue;
-      const op = "text" in o ? ctx.model.annotOpacity(o) : ctx.model.phaseOpacity(o);
+      const op = "text" in o ? ctx.model.annotOpacity(o, true) : ctx.model.phaseOpacity(o, true);
       if (op > 0.05) polys.push([ring(ar.pts)]);
     }
     for (const s of ctx.strokes.values()) {
       if (!s.closed || s.points.length < 3 || s.fill === false || s.kind === "dot" || s.kind === "measure") continue;
-      const op = Math.max(ctx.model.phaseOpacityOf(s.phase_id), ...(s.extra_phase_ids ?? []).map((x) => ctx.model.phaseOpacityOf(x)));
+      const op = ctx.model.multiPhaseOpacity(s.phase_id, s.extra_phase_ids, true);
       if (op > 0.05) polys.push([ring(s.points)]);
     }
     return polys;

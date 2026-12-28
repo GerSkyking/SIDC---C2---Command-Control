@@ -54,17 +54,11 @@ def world(admin):
     vw, vid = _user(admin, c)
     out, _ = _user(admin, a + "x", roles=[])
     pid = builder.post("/projects", json={"name": "Op Tools"}).json()["id"]
-    r = builder.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": bid, "role": "owner"},
-        {"subject_type": "user", "subject_id": eid, "role": "editor"},
-        {"subject_type": "user", "subject_id": vid, "role": "viewer"},
-    ])
-    assert r.status_code == 200, r.text
     return dict(admin=admin, builder=builder, ed=ed, vw=vw, out=out, pid=pid, eid=eid, vid=vid)
 
 
-def _doc(c, pid, name, content="", space="public", **extra):
-    r = c.post(f"/projects/{pid}/docs", json={"space": space, "kind": "doc", "name": name, "content": content, **extra})
+def _doc(c, pid, name, content="", **extra):
+    r = c.post(f"/projects/{pid}/docs", json={"kind": "doc", "name": name, "content": content, **extra})
     assert r.status_code == 201, r.text
     return r.json()
 
@@ -87,7 +81,7 @@ def test_backlinks_lifecycle(world):
     target = _doc(ed, pid, "Ziel")
     code = "{{doc:%s}}" % target["id"]
     a = _doc(ed, pid, "Quelle A", "Siehe " + code + " und nochmal " + code)
-    secret = _doc(builder, pid, "Quelle Geheim", code, space="builder")
+    secret = _doc(builder, pid, "Quelle Geheim", code)
     task = ed.post(f"/projects/{pid}/tasks", json={"title": "T", "description": "Mehr in " + code}).json()
     note = ed.post(f"/projects/{pid}/notes", json={"text": code}).json()
 
@@ -109,7 +103,7 @@ def test_backlinks_lifecycle(world):
     assert ed.delete(f"/projects/{pid}/tasks/{task['id']}").status_code == 200
     assert {x["label"] for x in _back(ed, pid, "doc", target["id"])} <= {"Quelle Geheim"}
     # Ordner löschen räumt Dateien darin mit auf
-    fo = builder.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "folder", "name": "F"}).json()
+    fo = builder.post(f"/projects/{pid}/docs", json={"kind": "folder", "name": "F"}).json()
     _doc(builder, pid, "Im Ordner", code, parent_id=fo["id"])
     assert len([x for x in _back(ed, pid, "doc", target["id"]) if x["label"] != "Quelle Geheim"]) == 1
     assert builder.delete(f"/projects/{pid}/docs/{fo['id']}").status_code == 200
@@ -131,7 +125,7 @@ def test_search(world):
     _doc(ed, pid, "Prozent 100%", "x")
     _doc(ed, pid, "Unterstrich", "wert a_b gefunden")
     _doc(ed, pid, "Kein Treffer", "wert aXb")
-    _doc(builder, pid, "Geheim Alpha", "alpha intern", space="builder")
+    _doc(builder, pid, "Geheim Alpha", "alpha intern")
     ed.post(f"/projects/{pid}/tasks", json={"title": "Alpha Aufgabe", "description": "Beschreibung"})
     ed.post(f"/projects/{pid}/tasks", json={"title": "Andere", "description": "enthält ALPHA versteckt"})
     ed.post(f"/projects/{pid}/notes", json={"text": "Notiz mit alpha"})
@@ -161,7 +155,7 @@ def test_search(world):
     # Filter
     assert {r["type"] for r in s(ed, "alpha", types="plan,note")} == {"plan", "note"}
     assert ed.get(f"/projects/{pid}/search", params={"q": "alpha", "types": "foo"}).status_code == 400
-    assert [r["label"] for r in s(builder, "alpha", types="doc", space="builder")] == ["Geheim Alpha"]
+    assert "Geheim Alpha" in [r["label"] for r in s(builder, "alpha", types="doc")]
     assert len(s(ed, "alpha", limit=2)) == 2
     assert ed.get(f"/projects/{pid}/search", params={"q": "alpha", "limit": 51}).status_code == 422
     # Mindestlänge
@@ -182,7 +176,7 @@ def test_doc_type(world):
     d = _doc(ed, pid, "Figur", "x", doc_type="character")
     assert d["doc_type"] == "character"
     assert _doc(ed, pid, "Ohne")["doc_type"] == ""
-    bad = ed.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "doc", "name": "n", "doc_type": "foo"})
+    bad = ed.post(f"/projects/{pid}/docs", json={"kind": "doc", "name": "n", "doc_type": "foo"})
     assert bad.status_code == 422
     _doc(ed, pid, "Ort", doc_type="place")
     lst = ed.get(f"/projects/{pid}/docs").json()
@@ -197,7 +191,7 @@ def test_doc_type(world):
     assert ed.get(f"/projects/{pid}/docs/{d['id']}").json()["doc_type"] == "scene"
     assert ed.patch(f"/projects/{pid}/docs/{d['id']}", json={"doc_type": ""}).json()["doc_type"] == ""
     # Ordner haben keinen Typ
-    fo = builder.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "folder", "name": "F", "doc_type": "scene"}).json()
+    fo = builder.post(f"/projects/{pid}/docs", json={"kind": "folder", "name": "F", "doc_type": "scene"}).json()
     assert fo["doc_type"] == ""
     assert builder.patch(f"/projects/{pid}/docs/{fo['id']}", json={"doc_type": "scene"}).status_code == 400
     # Typ-Filter respektiert den Missionsbau-Bereich
@@ -226,7 +220,7 @@ def test_timeline(world):
     w = world
     pid, builder, ed = w["pid"], w["builder"], w["ed"]
     d = _doc(ed, pid, "Ablauf", TL)
-    _doc(builder, pid, "Geheimablauf", "## 05:00 Geheimstart\n", space="builder")
+    _doc(builder, pid, "Geheimablauf", "## 05:00 Geheimstart\n")
     _doc(ed, pid, "Ohne Zeit", "# Nur Text\n")
 
     res = [r for r in ed.get(f"/projects/{pid}/timeline").json() if r["heading"] != "Geheimstart"]
@@ -241,14 +235,14 @@ def test_timeline(world):
         ("Rückzug", None, 90, True, 2),
     ]
     first = res[0]
-    assert first["doc_id"] == d["id"] and first["doc_name"] == "Ablauf" and first["space"] == "public"
+    assert first["doc_id"] == d["id"] and first["doc_name"] == "Ablauf"
     assert first["position"] == 2
-    assert first["href"] == f"#/projects/{pid}/public?doc={d['id']}&line=2"
+    assert first["href"] == f"#/projects/{pid}/files?doc={d['id']}&line=2"
     assert len(w["vw"].get(f"/projects/{pid}/timeline").json()) == len(res) + 1
     # Missionsbau-Einträge nur für Missionsbauer, eingeordnet nach Zeit
     bres = builder.get(f"/projects/{pid}/timeline").json()
     assert [r["heading"] for r in bres][:2] == ["Geheimstart", "Anmarsch"]
-    assert bres[0]["space"] == "builder" and bres[0]["href"].startswith(f"#/projects/{pid}/builder?doc=")
+    assert bres[0]["href"].startswith(f"#/projects/{pid}/files?doc=")
     assert w["out"].get(f"/projects/{pid}/timeline").status_code == 404
 
     # Speichern baut neu auf, Löschen räumt auf
@@ -256,7 +250,7 @@ def test_timeline(world):
     assert [r["heading"] for r in ed.get(f"/projects/{pid}/timeline").json()] == ["Geheimstart", "Neu"]
     assert ed.patch(f"/projects/{pid}/docs/{d['id']}", json={"content": "kein Titel"}).status_code == 200
     assert [r["heading"] for r in ed.get(f"/projects/{pid}/timeline").json()] == ["Geheimstart"]
-    fo = builder.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "folder", "name": "F"}).json()
+    fo = builder.post(f"/projects/{pid}/docs", json={"kind": "folder", "name": "F"}).json()
     _doc(builder, pid, "In Ordner", "## 10:00 A\n## 11:00 B\n", parent_id=fo["id"])
     assert len(ed.get(f"/projects/{pid}/timeline").json()) == 3
     assert builder.delete(f"/projects/{pid}/docs/{fo['id']}").status_code == 200

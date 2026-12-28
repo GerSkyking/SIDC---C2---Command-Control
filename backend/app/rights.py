@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .models import Group, GroupMember, Plan, ProjectMember, RoleGrant, User
+from .models import Group, GroupMember, Plan, RoleGrant, User
 
 # ─── Rollen ─────────────────────────────────────────────────────────────────
 
@@ -281,16 +281,9 @@ def level_of(user: User | None, plan: Plan) -> str | None:
 # ─── Projekte ───────────────────────────────────────────────────────────────
 
 def project_role(db: Session, user: User | None, project_id: str | None) -> str | None:
-    """Projekte sehen nur Missionsplaner und Admin, und zwar alle. Wer als Mitglied eingetragen ist,
-    hat die eingetragene Rolle (viewer < editor < owner), alle übrigen Planer/Admin sind owner."""
-    if not project_id or not is_manager(user):
-        return None
-    subjects = subjects_of(db, user)
-    best: str | None = None
-    for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == project_id)):
-        if (m.subject_type, m.subject_id) in subjects and rank(m.role) > rank(best):
-            best = m.role
-    return best or "owner"
+    """Projekte sehen nur Missionsplaner und Admin, und zwar alle. Sie dürfen dort alles;
+    Mitglieder und Abstufungen gibt es nicht."""
+    return "owner" if project_id and is_manager(user) else None
 
 
 # ─── Gruppen (nur noch Chat) ────────────────────────────────────────────────

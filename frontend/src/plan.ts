@@ -279,6 +279,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     is3D: false,
     currentPhaseId: "",
     view,
+    shot: false,
     lineColor: (lineColors.find((c) => c.isDefault) ?? lineColors[0]).packedColor,
     lineWidth: (lineWidths.find((w) => w.isDefault) ?? lineWidths[0]).width,
     outOpacity,

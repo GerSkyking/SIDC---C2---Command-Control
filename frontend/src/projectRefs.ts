@@ -1,7 +1,7 @@
 // Verknüpfungs-Codes ({{doc:…}}, {{task:…}}, {{plan:…}}, {{note:…}}, {{img:…}}, {{place:<karte>:<name>}}):
 // ALLE Backend-Aufrufe dafür (resolve, backlinks, search, timeline) sowie Chips, „Code kopieren" und Deep-Links.
 // Weicht die Backend-Antwort in Details ab, genügt eine Anpassung in dieser Datei.
-import { req, type ProjectSpace } from "./api";
+import { req } from "./api";
 import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
@@ -24,7 +24,6 @@ export interface RefInfo {
 export interface TimelineEntry {
   doc_id: string;
   doc_name: string;
-  space: ProjectSpace;
   heading: string;
   /** Tag (1 = Missionsbeginn-Tag); bei relativen Einträgen leer */
   day?: number | null;
@@ -50,10 +49,9 @@ export const refApi = {
     asList<RefInfo>(await req<unknown>("POST", `/projects/${pid}/refs/resolve`, { refs })),
   backlinks: async (pid: string, type: string, id: string): Promise<RefInfo[]> =>
     asList<RefInfo>(await req<unknown>("GET", `/projects/${pid}/refs/backlinks?type=${enc(type)}&id=${enc(id)}`)),
-  search: async (pid: string, q: string, o: { types?: string[]; space?: string; limit?: number } = {}): Promise<RefInfo[]> => {
+  search: async (pid: string, q: string, o: { types?: string[]; limit?: number } = {}): Promise<RefInfo[]> => {
     const p = new URLSearchParams({ q });
     if (o.types?.length) p.set("types", o.types.join(","));
-    if (o.space) p.set("space", o.space);
     p.set("limit", String(o.limit ?? 30));
     return asList<RefInfo>(await req<unknown>("GET", `/projects/${pid}/search?${p}`));
   },

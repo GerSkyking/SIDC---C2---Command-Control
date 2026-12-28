@@ -199,7 +199,7 @@ def chat_users(user: CurrentUser, db: DbDep, q: str = "") -> dict:
     my_groups = {g.id for g in user.groups}
     groups = [g for g in db.scalars(select(Group)) if (user.is_admin or g.id in my_groups) and (not ql or ql in g.name.lower())]
     projects = []
-    for p in db.scalars(select(Project).where(Project.archived.is_(False))):
+    for p in db.scalars(select(Project).where(Project.archived.is_(False), Project.deleted_at.is_(None))):
         if (not ql or ql in p.name.lower()) and project_role(db, user, p.id) is not None:
             projects.append({"id": p.id, "name": p.name})
     return {
@@ -246,7 +246,7 @@ def create_conversation(body: ConvCreateIn, user: CurrentUser, db: DbDep) -> dic
         src_name = mentions_svc.ROLE_HANDLES[body.source_id][0].title()
     elif body.source_type == "project":
         p = db.get(Project, body.source_id) if body.source_id else None
-        if p is None or project_role(db, user, p.id) is None:
+        if p is None or p.deleted_at is not None or project_role(db, user, p.id) is None:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Projekt nicht verfügbar")
         src_name = p.name
     elif not name:

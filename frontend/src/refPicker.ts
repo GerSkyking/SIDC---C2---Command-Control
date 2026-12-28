@@ -15,8 +15,6 @@ import { cleanPlaceName, codeOf, openHref, refApi, safeHref } from "./projectRef
 export interface PickerOpts {
   projectId: string;
   mode: "insert" | "search";
-  /** darf den Bereich „Missionsbau" sehen (für die Durchsuchen-Liste) */
-  isBuilder?: boolean;
 }
 
 interface Item {
@@ -190,11 +188,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       if (hit) return hit;
       let out: Item[] = [];
       if (ty === "doc") {
-        const spaces: ("public" | "builder")[] = o.isBuilder ? ["public", "builder"] : ["public"];
-        const all = await Promise.all(spaces.map((s) => api.projectDocs(pid, s).catch(() => [])));
-        out = all.flatMap((ds, k) =>
-          ds.filter((d) => d.kind === "doc").map((d) => ({ type: "doc", id: d.id, label: d.name, sub: t("proj.tab." + (spaces[k] === "builder" ? "builder" : "public")) })),
-        );
+        out = (await api.projectDocs(pid)).filter((d) => d.kind === "doc").map((d) => ({ type: "doc", id: d.id, label: d.name }));
       } else if (ty === "task") {
         out = (await api.projectTasks(pid)).map((x) => ({ type: "task", id: x.id, label: x.title, sub: t("proj.col." + x.status) }));
       } else if (ty === "plan") {
@@ -202,9 +196,7 @@ export function openRefPicker(o: PickerOpts): Promise<string | null> {
       } else if (ty === "note") {
         out = (await api.projectNotes(pid)).map((n) => ({ type: "note", id: n.id, label: (n.text.trim().split("\n")[0] || t("rp.emptyNote")).slice(0, 80) }));
       } else if (ty === "img") {
-        const spaces: ("public" | "builder")[] = o.isBuilder ? ["public", "builder"] : ["public"];
-        const all = await Promise.all(spaces.map((s) => api.projectImages(pid, s).catch(() => [])));
-        out = all.flat().map((i) => ({ type: "img", id: i.id, label: i.caption || i.filename, sub: i.plan_name }));
+        out = (await api.projectImages(pid)).map((i) => ({ type: "img", id: i.id, label: i.caption || i.filename, sub: i.plan_name }));
       }
       out.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
       browseCache.set(ty, out);

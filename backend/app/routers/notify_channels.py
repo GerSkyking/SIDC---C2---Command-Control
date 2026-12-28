@@ -16,8 +16,8 @@ from ..services import dispatcher, notify
 router = APIRouter(prefix="/notify", tags=["notify"])
 
 _MAX_CHANNELS = 10
-Kind = Literal["task_mention", "chat_mention", "assigned", "plan_shared", "project_added", "feedback_new", "doc_mention"]
-KINDS = ("task_mention", "chat_mention", "assigned", "plan_shared", "project_added", "feedback_new", "doc_mention")
+Kind = Literal["task_mention", "chat_mention", "assigned", "plan_shared", "doc_mention"]
+KINDS = ("task_mention", "chat_mention", "assigned", "plan_shared", "doc_mention")
 
 
 class ChannelIn(BaseModel):

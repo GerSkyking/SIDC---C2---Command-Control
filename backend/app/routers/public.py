@@ -168,6 +168,11 @@ async def public_upload_image(
     writable = {p.id for p in scene.phases_of(db, v.plan.id) if p.plane in v.access.write} & v.phases
     if phase_id not in writable:
         raise HTTPException(403, "In diese Phase darfst du nicht schreiben")
+    if v.user is None:  # je Gast und zusätzlich je Link, damit wechselnde Adressen nichts bringen
+        ip = request.client.host if request.client else "unknown"
+        if not (hit_limit(f"guest-img:{v.share.token}:{ip}", 20, 600)
+                and hit_limit(f"guest-img:{v.share.token}", 60, 600)):
+            raise HTTPException(429, "Zu viele Bilder hochgeladen, kurz warten")
     raw, sniff = await read_image(request, w, h)
     meta = {
         "phase_id": phase_id, "caption": caption,

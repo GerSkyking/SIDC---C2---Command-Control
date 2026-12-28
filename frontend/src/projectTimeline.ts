@@ -30,15 +30,12 @@ export function mountTimeline(host: HTMLElement, ctx: ProjCtx): void {
   syntax.before(hoverHint(t("tl.intro")));
 
   const entryHtml = (e: TimelineEntry, rel: boolean): string => {
-    const space = e.space === "builder" && ctx.isBuilder ? "builder" : "public";
     return `<li class="tl-item">
       <span class="tl-time">${rel ? "T+" : ""}${clock(e.minutes)}</span>
       <span class="tl-dot" aria-hidden="true"></span>
-      <a class="tl-card" href="${esc(projectLink(ctx.id, space, "doc=" + e.doc_id))}">
+      <a class="tl-card" href="${esc(projectLink(ctx.id, "files", "doc=" + e.doc_id))}">
         <strong class="tl-head">${esc(e.heading)}</strong>
-        <span class="tl-doc muted">${icon("notes", 12)} ${esc(e.doc_name.replace(/\.md$/i, ""))}${
-          e.space === "builder" ? ` <span class="dir-space" title="${esc(t("proj.tab.builder"))}">${icon("lock", 12)}</span>` : ""
-        }</span>
+        <span class="tl-doc muted">${icon("notes", 12)} ${esc(e.doc_name.replace(/\.md$/i, ""))}</span>
       </a></li>`;
   };
 

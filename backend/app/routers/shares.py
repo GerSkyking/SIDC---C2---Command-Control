@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..deps import CurrentUser, DbDep, PlanCtx, PlanContext
+from ..deps import CurrentUser, DbDep, PlanCtx, PlanContext, require_open
 from ..models import Phase, Plan, PublicShare, User, now
 from ..ratelimit import hit_limit
 from ..rights import ALWAYS_READ, LINK_LAYERS, Access, link_access, released_of
@@ -111,6 +111,7 @@ def _own_share(db: Session, ctx: PlanContext, user: User, token: str) -> PublicS
 
 
 def _apply(db: Session, ctx: PlanContext, s: PublicShare, body: ShareIn) -> None:
+    require_open(ctx.plan)
     if body.label is not None:
         s.label = body.label.strip()
     if body.layers is not None:

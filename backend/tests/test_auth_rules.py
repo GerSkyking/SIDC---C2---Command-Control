@@ -248,7 +248,8 @@ def test_auth_r_009_vom_admin_deaktiviert_bleibt_deaktiviert(admin, cfg, oidc):
 
     with TestClient(app) as c:
         r = oidc.callback(c, sub=sub, preferred_username=name, groups=["members"])
-        assert r.status_code == 403 and r.json()["detail"] == "Konto deaktiviert"
+        assert r.headers["location"] == "/?auth=inactive"
+        assert c.get("/auth/me").status_code == 401
     assert _db_user(uid).is_active is False
 
 
@@ -264,7 +265,9 @@ def test_auth_r_009_admin_entscheidung_schlaegt_abgleich(admin, cfg, oidc):
     admin.patch(f"/api/admin/users/{uid}", json={"is_active": False})
     assert _db_user(uid).deactivated_by_sync is False
     with TestClient(app) as c:
-        assert oidc.callback(c, sub=sub, preferred_username=name, groups=["members"]).status_code == 403
+        r = oidc.callback(c, sub=sub, preferred_username=name, groups=["members"])
+        assert r.headers["location"] == "/?auth=inactive"
+        assert c.get("/auth/me").status_code == 401
 
 
 def test_auth_r_009_start_admin_wird_nie_deaktiviert(admin, cfg, oidc):

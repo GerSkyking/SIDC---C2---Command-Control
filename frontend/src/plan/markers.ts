@@ -115,7 +115,7 @@ export function initMarkers(ctx: PlanCtx): void {
   const hitMarkerAt = (pt: maplibregl.PointLike): Marker | undefined => {
     for (const f of map.queryRenderedFeatures(pt, { layers: HIT_LAYERS })) {
       const m = markers.get(f.properties?.id as string);
-      if (m && phaseOpacity(m) > 0) return m;
+      if (m && phaseOpacity(m, true) > 0) return m;
     }
     return undefined;
   };
@@ -125,7 +125,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const id = e.features?.[0]?.properties?.id as string;
     const m = markers.get(id);
     if (!m) return; // z. B. Flächen-Symbol (nur Anzeige): Klick geht an die Karte durch
-    if (phaseOpacity(m) <= 0) return;
+    if (phaseOpacity(m, true) <= 0) return;
     if (ctx.mode !== "move" && ctx.mode !== "markermove" && !isTouchTap()) return;
     e.preventDefault();
     selectMarker(m.id);
@@ -247,7 +247,7 @@ export function initMarkers(ctx: PlanCtx): void {
   map.on("sourcedata", (e) => {
     if (!selId || e.sourceId !== "markers" || ctx.dragId) return;
     const m = markers.get(selId);
-    if (!m || phaseOpacity(m) <= 0) selectMarker(null);
+    if (!m || phaseOpacity(m, true) <= 0) selectMarker(null);
     else {
       selPopup.setLngLat([m.world_x, m.world_y]);
       placeRing(m);
@@ -269,7 +269,7 @@ export function initMarkers(ctx: PlanCtx): void {
       if (ctx.dragId) return;
       const id = e.features?.[0]?.properties?.id as string | undefined;
       const m = id ? markers.get(id) : undefined;
-      if (!m || phaseOpacity(m) <= 0) return;
+      if (!m || phaseOpacity(m, true) <= 0) return;
       ctx.hoverMarkerId = m.id;
       map.getCanvas().style.cursor = "pointer";
     });

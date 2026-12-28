@@ -252,18 +252,60 @@ export function initExport(ctx: PlanCtx): void {
       briefingBtn.disabled = false;
     }
   });
-  // Plan-Vorschaubild (Thumbnail) — bei Versions-Speichern + einmal kurz nach dem Laden.
-  async function captureThumb(): Promise<void> {
-    if (!canEdit || sig.aborted) return;
-    try {
-      await new Promise<void>((res, rej) => {
-        if (map.loaded() && !map.isMoving()) return res();
-        const to = window.setTimeout(() => rej(new Error("idle-timeout")), 8000);
-        map.once("idle", () => {
-          window.clearTimeout(to);
-          res();
-        });
+  const mapIdle = (ms: number): Promise<void> =>
+    new Promise((res, rej) => {
+      if (map.loaded() && !map.isMoving()) return res();
+      const to = window.setTimeout(() => rej(new Error("idle-timeout")), ms);
+      map.once("idle", () => {
+        window.clearTimeout(to);
+        res();
       });
+    });
+  /**
+   * Karte kurz so zeichnen, wie Spieler sie sehen (ctx.shot). Solange liegt das bisherige Kartenbild darüber.
+   * Ansicht und gewählte Phase bleiben unberührt, sonst landete eine Eingabe in der falschen Phase.
+   */
+  async function asPlayer(): Promise<() => void> {
+    const canvas = map.getCanvas();
+    map.redraw();
+    const cover = document.createElement("canvas");
+    cover.width = canvas.width;
+    cover.height = canvas.height;
+    cover.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+    cover.getContext("2d")!.drawImage(canvas, 0, 0);
+    canvas.after(cover);
+    // Bewegt jemand die Karte, passt das Standbild nicht mehr
+    const uncover = () => cover.remove();
+    map.once("movestart", uncover);
+    const paint = async () => {
+      ctx.ui.refreshAreas();
+      await ctx.ui.refreshMarkers(); // zeichnet auch die Linien neu
+    };
+    const back = () => {
+      ctx.shot = false;
+      map.off("movestart", uncover);
+      if (sig.aborted) return uncover();
+      void paint().then(() => mapIdle(2000)).catch(() => {}).finally(uncover);
+    };
+    try {
+      ctx.shot = true;
+      await paint();
+      await mapIdle(2500);
+    } catch (e) {
+      back();
+      throw e;
+    }
+    return back;
+  }
+  // Plan-Vorschaubild (Thumbnail) — bei Versions-Speichern + einmal kurz nach dem Laden. Es ist für alle dasselbe
+  // Bild und zeigt deshalb immer die Spieler-Ansicht.
+  async function captureThumb(): Promise<void> {
+    if (!canEdit || sig.aborted || ctx.shot || !access.read.includes("player")) return;
+    let restore = () => {};
+    try {
+      await mapIdle(8000);
+      if (sig.aborted) return;
+      restore = await asPlayer();
       if (sig.aborted) return;
       map.redraw();
       const mc = map.getCanvas();
@@ -273,14 +315,25 @@ export function initExport(ctx: PlanCtx): void {
       out.width = w;
       out.height = h;
       out.getContext("2d")!.drawImage(mc, 0, 0, w, h);
+      restore();
+      restore = () => {};
       const blob = await new Promise<Blob | null>((r) => out.toBlob(r, "image/png"));
       if (blob) await api.uploadThumbnail(planId, blob);
     } catch {
       /* Thumbnail ist optional */
+    } finally {
+      restore();
     }
   }
   if (canEdit && !ctx.pub) {
-    const thumbTimer = setTimeout(() => void captureThumb(), 5000);
+    let thumbTimer = 0;
+    // Nicht mitten im Tippen oder in einem Dialog
+    const busy = () => !!document.querySelector("dialog[open], .edit-modal") || !!document.activeElement?.matches("input, textarea, [contenteditable]");
+    const tryThumb = () => {
+      if (busy()) thumbTimer = window.setTimeout(tryThumb, 15000);
+      else void captureThumb();
+    };
+    thumbTimer = window.setTimeout(tryThumb, 5000);
     sig.addEventListener("abort", () => clearTimeout(thumbTimer));
   }
 

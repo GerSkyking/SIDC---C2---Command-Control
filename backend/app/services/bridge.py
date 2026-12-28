@@ -75,7 +75,7 @@ def ingest(db: Session, provider: str, channel_id: str, author_id: str, author_n
     db.add(msg)
     conv.updated_at = now()
     if ments:
-        rec = mentions_svc.mention_recipients(db, pid, ments, exclude=user.id if member else "") if pid else _chat_recipients(db, ments)
+        rec = mentions_svc.mention_recipients(db, pid, ments, exclude=user.id if member else "")
         members = set(db.scalars(select(ConversationMember.user_id).where(ConversationMember.conversation_id == conv.id)))
         notify.send(db, rec & members, "chat_mention", actor=user if member else None, title=conv.name or "", text=text,
                     conversation_id=conv.id)
@@ -83,12 +83,6 @@ def ingest(db: Session, provider: str, channel_id: str, author_id: str, author_n
     # An weitere verbundene Räume (anderer Dienst) weiterreichen
     enqueue(db, conv, msg, user.label if member and user else msg.ext_author)
     return msg
-
-
-def _chat_recipients(db: Session, ments: list[dict]) -> set[str]:
-    from ..routers.chat import _chat_recipients as rec  # gleiche Auflösung wie im Web-Chat
-
-    return rec(db, ments, "")
 
 
 def ensure_dm_channel(db: Session, user_id: str) -> None:

@@ -12,7 +12,7 @@ os.environ.update(
     BOOTSTRAP_ADMIN_PASSWORD="test-admin-pass-123",
     UPLOADS_DIR=str(_tmp),
     MAPS_DIR=str(_tmp / "maps"),
-    REDIS_URL="redis://127.0.0.1:0/0",  # nicht erreichbar -> In-Process-Fallback
+    REDIS_URL="none://",  # ungültig -> sofort In-Process-Fallback (ein toter Port kostet je Test 2 s)
 )
 
 from fastapi.testclient import TestClient  # noqa: E402

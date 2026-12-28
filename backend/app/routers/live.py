@@ -9,21 +9,23 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
 import time
 from dataclasses import dataclass
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import Float, Integer, String, case, func, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from ..db import SessionLocal
 from ..models import (
-    Annotation, ImagePlacement, InheritLink, Marker, OrbatNode, Phase, Plan, PlanImage, PlanOrbat, Stroke, User, now,
+    Annotation, ImagePlacement, InheritLink, Layer, Marker, OrbatNode, Phase, Plan, PlanImage, PlanOrbat, Stroke, User, now,
 )
 from ..rights import Access, access_for, level_of
 from ..security import SESSION_COOKIE, origin_allowed, read_session
+from ..services import placed as placed_svc
 from ..services import refs as refs_svc
 from ..services import scene
 from ..services.realtime import hub, broadcast_from_thread
@@ -137,6 +139,24 @@ def _default_phase(db: Session, plan_id: str, access: Access) -> Phase:
     raise Denied("Keine Phase zum Schreiben vorhanden")
 
 
+def _check_values(kind: str, data: dict) -> None:
+    """Zahlen müssen endlich sein, Texte passen in ihre Spalte. Gilt für alle Objektarten."""
+    for col in scene.OBJECT_MODELS[kind].__table__.columns:
+        v = data.get(col.name)
+        if v is None or col.primary_key or col.foreign_keys:
+            continue
+        if isinstance(col.type, (Float, Integer)):
+            try:
+                num = float(v)
+            except (TypeError, ValueError):
+                raise Denied("Ungültige Zahl") from None
+            if not math.isfinite(num) or abs(num) > 1e9:
+                raise Denied("Ungültige Zahl")
+            data[col.name] = int(num) if isinstance(col.type, Integer) else num
+        elif isinstance(col.type, String) and col.type.length and (isinstance(v, str) or kind == "marker"):
+            data[col.name] = str(v)[:col.type.length]
+
+
 def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | None,
                user_id: str | None = None) -> Target:
     """Prüft die Nachricht und bereinigt ``msg["data"]`` (Phasen). Wirft ``Denied``."""
@@ -144,6 +164,7 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
     kind = t.split(".")[0]
     data = msg.get("data") if isinstance(msg.get("data"), dict) else {}
     msg["data"] = data
+    _check_values(kind, data)
     if only_phases is not None:  # öffentlicher Link: nur die Phasen des Links
         for pid in [data.get("phase_id"), *_clean_ids(data.get("extra_phase_ids"))]:
             if pid and pid not in only_phases:
@@ -184,6 +205,8 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
             who = db.get(User, user_id) if user_id and t == "marker.move" else None
             if who is None or not can_move_node(db, who, obj.orbat_node_id):
                 raise Denied("ORBAT-Marker nur für Missionsplaner oder Admin")
+        if kind == "annotation" and obj.placed and not access.manage:
+            raise Denied("Notizen mit Projektinhalt nur für Missionsplaner oder Admin")
         phase = _resolve_phase(db, plan_id, obj.phase_id, access)
         if phase.plan_id != obj.plan_id:
             raise Denied("Nicht vorhanden")
@@ -191,6 +214,16 @@ def _authorize(plan_id: str, msg: dict, access: Access, only_phases: set[str] | 
         if only_phases is not None and not ({obj.phase_id, *old_extras} & only_phases):
             raise Denied("Nicht im Link enthalten")
         before = (obj.phase_id, *old_extras)
+        if t == "image.delete":
+            # Das Bild verschwindet überall, wo es liegt: dort muss man auch schreiben dürfen
+            used = {x for p in db.scalars(select(ImagePlacement).where(ImagePlacement.image_id == obj.id))
+                    for x in (p.phase_id, *_clean_ids(p.extra_phase_ids)) if x}
+            for x in used:
+                ph = db.get(Phase, x)
+                if ph is not None and ph.deleted_at is None and (
+                        ph.plane not in access.write or (only_phases is not None and x not in only_phases)):
+                    raise Denied("Das Bild liegt noch in einer Phase, die du nicht bearbeiten darfst")
+            before = tuple(dict.fromkeys((*before, *used)))
         new_phase = obj.phase_id
         if obj.plan_id != plan_id:
             # Geerbtes bearbeiten: die Dialoge schicken als Vorgabe eine Phase des geöffneten Plans
@@ -462,12 +495,12 @@ async def _handle(
         await _emit(target, "stroke", msg["id"], None, user.id)
 
     elif t == "annotation.create":
-        a = await run_in_threadpool(_create_annotation, owner, dbuid, data)
+        a = await run_in_threadpool(_create_annotation, owner, dbuid, data, access.manage)
         await _emit(target, "annotation", a["id"], {"type": "annotation.upsert", "cid": cid, "annotation": a}, user.id)
 
     elif t in ("annotation.move", "annotation.modify"):
         fields = {k: v for k, v in data.items() if k in ANNOTATION_FIELDS}
-        res = await run_in_threadpool(_update_annotation, owner, msg["id"], dbuid, fields)
+        res = await run_in_threadpool(_update_annotation, owner, msg["id"], dbuid, fields, access.manage)
         if res is not None:
             await _emit(target, "annotation", msg["id"], {"type": "annotation.upsert", "annotation": res}, user.id)
 
@@ -608,6 +641,12 @@ def _plan_node(db, plan_id: str, node_id: str | None) -> str | None:
     return node_id
 
 
+def _plan_layer(db, plan_id: str, layer_id: str | None) -> str | None:
+    """Taktischen Layer nur akzeptieren, wenn er zu diesem Plan gehört."""
+    ly = db.get(Layer, layer_id) if isinstance(layer_id, str) and layer_id else None
+    return ly.id if ly is not None and ly.plan_id == plan_id else None
+
+
 def _create_marker(plan_id: str, uid: str, data: dict) -> dict:
     with SessionLocal() as db:
         guest = _guest_of(uid, data)
@@ -615,6 +654,8 @@ def _create_marker(plan_id: str, uid: str, data: dict) -> dict:
         data = {**data, "phase_id": _need_phase(db, plan_id, data.get("phase_id"))}
         if data.get("orbat_node_id"):
             data["orbat_node_id"] = _plan_node(db, plan_id, data["orbat_node_id"])
+        if data.get("layer_id"):
+            data["layer_id"] = _plan_layer(db, plan_id, data["layer_id"])
         m = Marker(plan_id=plan_id, created_by=uid, updated_by=uid, guest_name=guest,
                    **_clean_marker_fields(data))
         db.add(m)
@@ -638,6 +679,8 @@ def _update_marker(plan_id: str, marker_id: str, uid: str, is_owner: bool, field
             fields["phase_id"] = _need_phase(db, plan_id, fields["phase_id"])
         if fields.get("orbat_node_id"):
             fields["orbat_node_id"] = _plan_node(db, plan_id, fields["orbat_node_id"])
+        if fields.get("layer_id"):
+            fields["layer_id"] = _plan_layer(db, plan_id, fields["layer_id"])
         if m.area and "area" not in fields and ("world_x" in fields or "world_y" in fields):
             dx = float(fields.get("world_x", m.world_x)) - m.world_x
             dy = float(fields.get("world_y", m.world_y)) - m.world_y
@@ -737,7 +780,7 @@ def _create_stroke(plan_id: str, uid: str, data: dict) -> dict:
             raise ValueError("points")
         s = Stroke(
             plan_id=plan_id, created_by=uid, guest_name=_guest_of(uid, data),
-            phase_id=_need_phase(db, plan_id, data.get("phase_id")), layer_id=data.get("layer_id"),
+            phase_id=_need_phase(db, plan_id, data.get("phase_id")), layer_id=_plan_layer(db, plan_id, data.get("layer_id")),
             extra_phase_ids=_clean_ids(data.get("extra_phase_ids")),
             kind=kind, points=pts,
             channel=str(data.get("channel") or ""),
@@ -780,7 +823,7 @@ def _update_stroke(plan_id: str, stroke_id: str, data: dict) -> dict | None:
         if "channel" in data:
             s.channel = str(data["channel"] or "")
         if "layer_id" in data:
-            s.layer_id = data["layer_id"] or None
+            s.layer_id = _plan_layer(db, plan_id, data["layer_id"])
         if "name" in data:
             s.name = _clean_stroke_name(data["name"])
         if "sidc" in data:
@@ -822,7 +865,7 @@ def _annotation_out(a: Annotation) -> dict:
     return {**scene.annotation_dict(a), "plan_id": a.plan_id}
 
 
-def _create_annotation(plan_id: str, uid: str, data: dict) -> dict:
+def _create_annotation(plan_id: str, uid: str, data: dict, manage: bool = False) -> dict:
     with SessionLocal() as db:
         a = Annotation(
             plan_id=plan_id, created_by=uid, updated_by=uid,
@@ -836,8 +879,10 @@ def _create_annotation(plan_id: str, uid: str, data: dict) -> dict:
             area=_clean_area(data.get("area")),
             color=_clean_color(data.get("color")),
         )
+        a.placed = placed_svc.allowed(a.text) if manage else []
         db.add(a)
         db.flush()
+        placed_svc.thaw(db, plan_id, placed_svc.keys_of(a))  # neu platziert = aktueller Stand
         _index_annotation(db, a)
         db.commit()
         return _annotation_out(a)
@@ -850,13 +895,19 @@ def _index_annotation(db: Session, a: Annotation) -> None:
         refs_svc.rebuild(db, plan.project_id, "annotation", a.id, a.text)
 
 
-def _update_annotation(plan_id: str, ann_id: str, uid: str | None, fields: dict) -> dict | None:
+def _update_annotation(plan_id: str, ann_id: str, uid: str | None, fields: dict,
+                       manage: bool = False) -> dict | None:
     with SessionLocal() as db:
         a = db.get(Annotation, ann_id)
         if a is None or a.plan_id != plan_id:
             return None
         if "text" in fields:
             fields["text"] = str(fields["text"])[:8000]
+            if manage:
+                fields["placed"] = placed_svc.allowed(fields["text"], a)
+                before = set(a.placed or [])
+                placed_svc.thaw(db, plan_id, [k for k in placed_svc.codes(fields["text"])
+                                              if ":".join(k) in fields["placed"] and ":".join(k) not in before])
         if "extra_phase_ids" in fields:
             fields["extra_phase_ids"] = _clean_ids(fields["extra_phase_ids"])
         if "phase_id" in fields:

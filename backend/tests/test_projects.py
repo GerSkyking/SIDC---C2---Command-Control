@@ -42,19 +42,13 @@ def _map(admin):
 
 @pytest.fixture
 def world(admin):
-    """builder (Missionsbauer, owner), ed (editor, kein Builder), vw (viewer), out (Außenstehender)."""
+    """builder, ed, vw: Missionsplaner mit gleichen Rechten; out: ohne Rolle."""
     a, b, c = _names()
     builder, bid = _user(admin, a, is_mission_builder=True, can_create_plans=True)
     ed, eid = _user(admin, b)
     vw, vid = _user(admin, c)
     out, oid = _user(admin, a + "x", roles=[])
     pid = builder.post("/projects", json={"name": "Op Test"}).json()["id"]
-    r = builder.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": bid, "role": "owner"},
-        {"subject_type": "user", "subject_id": eid, "role": "editor"},
-        {"subject_type": "user", "subject_id": vid, "role": "viewer"},
-    ])
-    assert r.status_code == 200, r.text
     return dict(admin=admin, builder=builder, ed=ed, vw=vw, out=out, pid=pid, bid=bid, eid=eid, vid=vid, oid=oid)
 
 
@@ -65,52 +59,29 @@ def test_create_and_visibility(world):
     assert non_builder.post("/projects", json={"name": "x"}).status_code == 403
     assert w["out"].get(f"/projects/{pid}").status_code == 404
     assert all(p["id"] != pid for p in w["out"].get("/projects").json())
-    assert w["vw"].get(f"/projects/{pid}").json()["role"] == "viewer"
+    assert w["vw"].get(f"/projects/{pid}").json()["role"] == "owner"
     # Planer/Admin sehen alle Projekte, auch ohne Mitgliedschaft
     assert w["admin"].get(f"/projects/{pid}").json()["role"] == "owner"
     assert any(p["id"] == pid for p in w["ed"].get("/projects").json())
-    # nur owner ändert
-    assert w["ed"].patch(f"/projects/{pid}", json={"name": "neu"}).status_code == 403
+    # Mitglieder gibt es nicht: jeder Planer darf alles, die Verwaltung ist weg
+    assert w["ed"].patch(f"/projects/{pid}", json={"name": "neu"}).status_code == 200
+    assert w["ed"].get(f"/projects/{pid}/members").status_code == 404
     assert w["builder"].patch(f"/projects/{pid}", json={"name": "neu"}).json()["name"] == "neu"
     assert w["builder"].get(f"/projects/{pid}").json()["is_builder"] is True
-
-
-def test_members_validation(world):
-    w = world
-    pid = w["pid"]
-    assert w["ed"].put(f"/projects/{pid}/members", json=[]).status_code == 403
-    # kein owner -> 400
-    r = w["builder"].put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": w["eid"], "role": "editor"}])
-    assert r.status_code == 400
-    # unbekannte Rolle -> 422
-    r = w["builder"].put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": w["bid"], "role": "god"}])
-    assert r.status_code == 422
-    # unbekannter Nutzer
-    r = w["builder"].put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": w["bid"], "role": "owner"},
-        {"subject_type": "user", "subject_id": "0" * 32, "role": "viewer"}])
-    assert r.status_code == 400
-    assert w["builder"].get(f"/projects/{pid}/members/candidates").status_code == 200
-    assert w["vw"].get(f"/projects/{pid}/members/candidates").status_code == 403
 
 
 def test_doc_conflict_cycle_and_scope(world):
     w = world
     pid = w["pid"]
     c = w["builder"]
-    f1 = c.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "folder", "name": "A"}).json()
-    f2 = c.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "folder", "name": "B", "parent_id": f1["id"]}).json()
+    f1 = c.post(f"/projects/{pid}/docs", json={"kind": "folder", "name": "A"}).json()
+    f2 = c.post(f"/projects/{pid}/docs", json={"kind": "folder", "name": "B", "parent_id": f1["id"]}).json()
     # Zyklus: A in B verschieben
     assert c.patch(f"/projects/{pid}/docs/{f1['id']}", json={"parent_id": f2["id"]}).status_code == 400
     assert c.patch(f"/projects/{pid}/docs/{f1['id']}", json={"parent_id": f1["id"]}).status_code == 400
-    # anderer Bereich -> 404
-    fb = c.post(f"/projects/{pid}/docs", json={"space": "builder", "kind": "folder", "name": "BF"}).json()
-    doc = c.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "doc", "name": "D", "content": "v1"}).json()
-    assert c.patch(f"/projects/{pid}/docs/{doc['id']}", json={"parent_id": fb["id"]}).status_code == 404
+    doc = c.post(f"/projects/{pid}/docs", json={"kind": "doc", "name": "D", "content": "v1"}).json()
     # Doc als Parent -> 404
-    assert c.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "doc", "name": "x", "parent_id": doc["id"]}).status_code == 404
+    assert c.post(f"/projects/{pid}/docs", json={"kind": "doc", "name": "x", "parent_id": doc["id"]}).status_code == 404
     # Konflikt
     ok = c.patch(f"/projects/{pid}/docs/{doc['id']}", json={"content": "v2", "expected_updated_at": doc["updated_at"]})
     assert ok.status_code == 200, ok.text
@@ -123,10 +94,10 @@ def test_doc_conflict_cycle_and_scope(world):
     assert c.get(f"/projects/{pid}/docs/{doc['id']}").status_code == 404
     # Länge
     big = "x" * 200001
-    assert c.post(f"/projects/{pid}/docs", json={"space": "public", "kind": "doc", "name": "big", "content": big}).status_code == 422
+    assert c.post(f"/projects/{pid}/docs", json={"kind": "doc", "name": "big", "content": big}).status_code == 422
     # Dokument eines anderen Projekts nicht erreichbar
     p2 = c.post("/projects", json={"name": "P2"}).json()["id"]
-    d2 = c.post(f"/projects/{p2}/docs", json={"space": "public", "kind": "doc", "name": "o"}).json()
+    d2 = c.post(f"/projects/{p2}/docs", json={"kind": "doc", "name": "o"}).json()
     assert c.get(f"/projects/{pid}/docs/{d2['id']}").status_code == 404
 
 
@@ -142,10 +113,10 @@ def test_tasks_and_refs(world):
     assert ed.post(f"/projects/{pid}/tasks", json={"title": "x", "assignee_id": w["oid"]}).status_code == 400
     # Fremdes Dokument/Plan -> 400
     p2 = w["builder"].post("/projects", json={"name": "P2"}).json()["id"]
-    d2 = w["builder"].post(f"/projects/{p2}/docs", json={"space": "public", "kind": "doc", "name": "o"}).json()
+    d2 = w["builder"].post(f"/projects/{p2}/docs", json={"kind": "doc", "name": "o"}).json()
     assert ed.post(f"/projects/{pid}/tasks", json={"title": "x", "doc_id": d2["id"]}).status_code == 400
     # Dokument aus dem Missionsbau-Bereich referenzieren
-    bd = w["builder"].post(f"/projects/{pid}/docs", json={"space": "builder", "kind": "doc", "name": "Geheim"}).json()
+    bd = w["builder"].post(f"/projects/{pid}/docs", json={"kind": "doc", "name": "Geheim"}).json()
     bt = w["builder"].post(f"/projects/{pid}/tasks", json={"title": "mit Bezug", "doc_id": bd["id"]}).json()
     assert bt["doc_name"] == "Geheim"
     seen = next(x for x in ed.get(f"/projects/{pid}/tasks").json() if x["id"] == bt["id"])
@@ -158,8 +129,8 @@ def test_tasks_and_refs(world):
     assert ed.get(f"/projects/{pid}/tasks", params={"status": "bogus"}).status_code == 422
     # Viewer liest nur
     assert w["vw"].get(f"/projects/{pid}/tasks").status_code == 200
-    assert w["vw"].post(f"/projects/{pid}/tasks", json={"title": "x"}).status_code == 403
-    assert w["vw"].delete(f"/projects/{pid}/tasks/{tid}").status_code == 403
+    assert w["out"].post(f"/projects/{pid}/tasks", json={"title": "x"}).status_code == 404
+    assert w["out"].delete(f"/projects/{pid}/tasks/{tid}").status_code == 404
     # Übersicht
     ov = ed.get(f"/projects/{pid}/overview").json()
     assert ov["counts"]["tasks_open"] >= 1
@@ -174,7 +145,7 @@ def test_notes(world):
     assert w["ed"].post(f"/projects/{pid}/notes", json={"color": "neon"}).status_code == 422
     assert w["ed"].post(f"/projects/{pid}/notes", json={"text": "x" * 4001}).status_code == 422
     assert w["ed"].patch(f"/projects/{pid}/notes/{n['id']}", json={"x": 55, "text": "neu"}).json()["x"] == 55
-    assert w["vw"].patch(f"/projects/{pid}/notes/{n['id']}", json={"x": 1}).status_code == 403
+    assert w["out"].patch(f"/projects/{pid}/notes/{n['id']}", json={"x": 1}).status_code == 404
     assert len(w["vw"].get(f"/projects/{pid}/notes").json()) == 1
     assert w["ed"].delete(f"/projects/{pid}/notes/{n['id']}").status_code == 200
 
@@ -187,6 +158,22 @@ def test_delete_project_keeps_plans(world):
     f = w["ed"].post("/folders", json={"name": "F", "project_id": pid}).json()
     w["ed"].post(f"/plans/{plan['id']}/move", json={"folder_id": f["id"]})
     assert w["builder"].delete(f"/projects/{pid}").status_code == 200
+    # Papierkorb: Projekt weg, Plan steht normal in der Planliste
+    assert w["ed"].get(f"/projects/{pid}").status_code == 404
+    assert pid not in [p["id"] for p in w["ed"].get("/projects").json()]
+    listed = {p["id"]: p for p in w["ed"].get("/plans").json()}
+    assert listed[plan["id"]]["project_id"] is None and listed[plan["id"]]["folder_id"] is None
+    assert [(t["id"], t["plans"]) for t in w["ed"].get("/projects/trash").json() if t["id"] == pid] == [(pid, 1)]
+    assert w["out"].get("/projects/trash").json() == []
+    assert w["out"].post(f"/projects/{pid}/undelete").status_code == 404
+    # Wiederherstellen: samt Zuordnung und Ordner
+    assert w["ed"].post(f"/projects/{pid}/undelete").status_code == 200
+    back = w["ed"].get(f"/plans/{plan['id']}").json()
+    assert back["project_id"] == pid and back["folder_id"] == f["id"]
+    # Endgültig geht nur aus dem Papierkorb
+    assert w["ed"].delete(f"/projects/{pid}/purge").status_code == 404
+    w["ed"].delete(f"/projects/{pid}")
+    assert w["ed"].delete(f"/projects/{pid}/purge").status_code == 200
     got = w["ed"].get(f"/plans/{plan['id']}")
     assert got.status_code == 200 and got.json()["project_id"] is None and got.json()["folder_id"] is None
 
@@ -227,7 +214,7 @@ def test_whiteboard_links_and_refs(world):
     lid = r.json()["id"]
     assert b.post(f"/projects/{pid}/note-links", json={"from_id": n1["id"], "to_id": n2["id"]}).json()["id"] == lid
     assert b.post(f"/projects/{pid}/note-links", json={"from_id": n1["id"], "to_id": n1["id"]}).status_code == 400
-    assert w["vw"].post(f"/projects/{pid}/note-links", json={"from_id": n2["id"], "to_id": n1["id"]}).status_code == 403
+    assert w["out"].post(f"/projects/{pid}/note-links", json={"from_id": n2["id"], "to_id": n1["id"]}).status_code == 404
     assert [x["id"] for x in w["vw"].get(f"/projects/{pid}/note-links").json()] == [lid]
     assert w["out"].get(f"/projects/{pid}/note-links").status_code == 404
     # Aufgabe + Nutzer verknüpfen
@@ -266,22 +253,16 @@ def test_project_folders(admin):
     pr = b1.post("/projects", json={"name": "P1", "folder_id": f2["id"]})
     assert pr.status_code == 201 and pr.json()["folder_id"] == f2["id"]
     pid = pr.json()["id"]
-    assert b1.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": b1id, "role": "owner"},
-        {"subject_type": "user", "subject_id": plainid, "role": "viewer"}]).status_code == 200
     assert {f["id"] for f in plain.get("/project-folders").json()} == {f1["id"], f2["id"]}
     assert f2["id"] in [p["folder_id"] for p in plain.get("/projects").json()]  # Planer sehen alle
-    # Rechte: nur Ersteller/Admin aendern; Sichtbarkeit ohne Zugriff -> 404
-    assert plain.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 403
-    assert plain.delete(f"/project-folders/{f1['id']}").status_code == 403
-    assert b2.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 403
+    # Rechte: jeder Planer aendert auch fremde Ordner; Spieler -> 404
+    assert b2.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).json()["name"] == "Z"
     assert nobody.patch(f"/project-folders/{f1['id']}", json={"name": "Z"}).status_code == 404
     assert b1.patch(f"/project-folders/{f1['id']}", json={"name": "Neu"}).json()["name"] == "Neu"
     # Zyklus
     assert b1.patch(f"/project-folders/{f1['id']}", json={"parent_id": f2["id"]}).status_code == 400
     assert b1.patch(f"/project-folders/{f1['id']}", json={"parent_id": f1["id"]}).status_code == 400
-    # Projekt verschieben: nur owner; viewer 403
-    assert plain.patch(f"/projects/{pid}", json={"folder_id": None}).status_code == 403
+    assert nobody.patch(f"/projects/{pid}", json={"folder_id": None}).status_code == 404
     assert b1.patch(f"/projects/{pid}", json={"folder_id": "gibts-nicht"}).status_code == 404
     assert b1.patch(f"/projects/{pid}", json={"description": "d"}).json()["folder_id"] == f2["id"]
     # Loeschen von f1: Unterordner rueckt in die Wurzel, f2 behaelt Projekt
@@ -392,9 +373,8 @@ def test_task_thread_and_mentions(world, admin):
     assert w["out"].get(base).status_code == 404
     assert w["out"].post(base, json={"text": "x"}).status_code == 404
 
-    # Bearbeiten nur eigene; Löschen: eigene oder Projekt-Eigentümer
+    # Bearbeiten nur eigene; Löschen darf jeder Planer
     assert w["ed"].patch(f"{base}/{c['id']}", json={"text": "fremd"}).status_code == 403
-    assert w["ed"].delete(f"{base}/{c['id']}").status_code == 403
     r = w["vw"].patch(f"{base}/{c['id']}", json={"text": "nur noch @projekt"})
     assert r.status_code == 200 and r.json()["edited_at"] and len(r.json()["mentions"]) == 1
     listed = w["builder"].get(base).json()
@@ -415,4 +395,4 @@ def test_mention_recipients(world):
     with SessionLocal() as db:
         ms = resolve_mentions(db, "@projekt bitte", w["pid"])
         got = mention_recipients(db, w["pid"], ms, exclude=w["eid"])
-        assert got == {w["bid"], w["vid"]}  # ohne Autor, ohne Außenstehende
+        assert {w["bid"], w["vid"]} <= got and not got & {w["eid"], w["oid"]}  # ohne Autor, ohne Außenstehende

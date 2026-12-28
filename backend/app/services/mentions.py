@@ -12,8 +12,8 @@ import re
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Group, GroupMember, ProjectMember, User
-from ..rights import has_role
+from ..models import Group, GroupMember, User
+from ..rights import has_role, is_manager
 
 PROJECT_HANDLES = {"projekt", "project", "alle", "all"}
 # Rolle -> Handles; das erste wird vorgeschlagen, die übrigen gelten ebenfalls
@@ -35,16 +35,8 @@ def handle(s: str) -> str:
 
 
 def project_user_ids(db: Session, pid: str) -> set[str]:
-    """Aktive Nutzer mit Projektzugriff (direkt oder über Gruppe)."""
-    ids: set[str] = set()
-    for m in db.scalars(select(ProjectMember).where(ProjectMember.project_id == pid)):
-        if m.subject_type == "user":
-            ids.add(m.subject_id)
-        else:
-            ids.update(db.scalars(select(GroupMember.user_id).where(GroupMember.group_id == m.subject_id)))
-    if not ids:
-        return ids
-    return set(db.scalars(select(User.id).where(User.id.in_(ids), User.is_active.is_(True))))
+    """Aktive Nutzer mit Projektzugriff: alle Missionsplaner und Admins."""
+    return {u.id for u in db.scalars(select(User).where(User.is_active.is_(True))) if is_manager(u)}
 
 
 def role_user_ids(db: Session, role: str) -> set[str]:

@@ -21,11 +21,14 @@ import logging
 import re
 import shutil
 import sqlite3
+import threading
+import uuid
 import zipfile
 from pathlib import Path
 
 import httpx
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from ..config import get_settings
 from ..db import SessionLocal
@@ -34,6 +37,7 @@ from ..models import Map, now
 log = logging.getLogger("sidc.maps")
 _UNPACK_FACTOR = 4  # MBTiles sind schon komprimiert; großzügiges Limit gegen ZIP-Bomben
 _settings = get_settings()
+_swap_lock = threading.Lock()
 
 
 _MAP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
@@ -58,8 +62,9 @@ def map_dir(map_id: str) -> Path:
     return _settings.maps_dir / map_id
 
 
-def _import_tmp(map_id: str) -> Path:
-    return _settings.maps_dir / f".import_{map_id}.zip"
+def import_tmp(map_id: str) -> Path:
+    """Eigene Datei je Import, damit sich gleichzeitige Uploads derselben Karte nicht überschreiben."""
+    return _settings.maps_dir / f".import_{map_id}.{uuid.uuid4().hex}.zip"
 
 
 def _read_mbtiles_meta(path: Path) -> dict:
@@ -80,7 +85,11 @@ def _read_mbtiles_meta(path: Path) -> dict:
 
 def effective_maxzoom(map_id: str, layer: str, base_maxzoom: int) -> int:
     """Höchste Zoomstufe mit lückenlosen DLC-Paketen (ATAKmaps-Logik)."""
-    dlc = map_dir(map_id) / "mbtiles" / "dlc"
+    return _maxzoom_in(map_dir(map_id), layer, base_maxzoom)
+
+
+def _maxzoom_in(root: Path, layer: str, base_maxzoom: int) -> int:
+    dlc = root / "mbtiles" / "dlc"
     z = base_maxzoom
     while (dlc / f"{layer}_z{z + 1}.mbtiles").is_file():
         z += 1
@@ -89,21 +98,68 @@ def effective_maxzoom(map_id: str, layer: str, base_maxzoom: int) -> int:
 
 def download_to_tmp(map_id: str, url: str, headers: dict | None = None) -> Path:
     """Streamt die URL auf Platte (kein Voll-Puffer) und gibt den Pfad zurück."""
-    tmp = _import_tmp(map_id)
+    tmp = import_tmp(map_id)
     tmp.parent.mkdir(parents=True, exist_ok=True)
     limit = _settings.map_import_max_mb * 1024 * 1024
     written = 0
-    with httpx.stream("GET", url, follow_redirects=True, timeout=None, headers=headers or {}) as r:
-        r.raise_for_status()
-        with tmp.open("wb") as f:
-            for chunk in r.iter_bytes():
-                written += len(chunk)
-                if written > limit:
-                    f.close()
-                    tmp.unlink(missing_ok=True)
-                    raise ValueError(f"ZIP größer als {_settings.map_import_max_mb} MB")
-                f.write(chunk)
+    try:
+        with httpx.stream("GET", url, follow_redirects=True, timeout=None, headers=headers or {}) as r:
+            r.raise_for_status()
+            with tmp.open("wb") as f:
+                for chunk in r.iter_bytes():
+                    written += len(chunk)
+                    if written > limit:
+                        raise ValueError(f"ZIP größer als {_settings.map_import_max_mb} MB")
+                    f.write(chunk)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
     return tmp
+
+
+def _has_map(root: Path) -> bool:
+    return (root / "mbtiles" / "sat.mbtiles").is_file()
+
+
+def _swap(map_id: str, new: Path) -> None:
+    """Geprüften neuen Stand an die Stelle des alten setzen; klappt das nicht, bleibt der alte."""
+    from ..routers.tiles import invalidate_map  # tiles importiert dieses Modul
+
+    dest = map_dir(map_id)
+    old = _settings.maps_dir / f".old_{map_id}"
+    with _swap_lock:
+        invalidate_map(map_id)  # offene Kachel-Dateien schließen
+        if dest.exists():
+            shutil.rmtree(old, ignore_errors=True)
+            dest.rename(old)
+        try:
+            new.rename(dest)
+        except OSError:
+            if old.exists():
+                old.rename(dest)
+            raise
+        invalidate_map(map_id)
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def recover_imports() -> None:
+    """Beim Start: Reste abgebrochener Importe wegräumen. Läuft kein Import mehr, darf auch
+    keine Karte auf „importing“ stehen bleiben."""
+    for p in _settings.maps_dir.glob(".old_*"):
+        dest = _settings.maps_dir / p.name.removeprefix(".old_")
+        if dest.exists():
+            shutil.rmtree(p, ignore_errors=True)
+        else:
+            p.rename(dest)  # Abbruch mitten im Tausch: alter Stand gilt
+    for p in _settings.maps_dir.glob(".new_*"):
+        shutil.rmtree(p, ignore_errors=True)
+    for p in _settings.maps_dir.glob(".import_*.zip"):
+        p.unlink(missing_ok=True)
+    with SessionLocal() as db:
+        for m in db.scalars(select(Map).where(Map.status == "importing")):
+            m.status = "ready" if m.imported_at and _has_map(map_dir(m.id)) else "error"
+            m.error = "Import durch Neustart abgebrochen"
+        db.commit()
 
 
 def run_import(
@@ -114,34 +170,35 @@ def run_import(
 ) -> None:
     """Blockierend — vom Router in einem Thread/Task ausgeführt. Genau eins von
     url / zip_path angeben. zip_path (Direkt-Upload) wird nach dem Import gelöscht."""
-    src: Path | None = None
+    src: Path | None = Path(zip_path) if zip_path else None
+    # Erst hier entpacken und prüfen, dann tauschen: ein kaputtes Archiv lässt die alte Karte in Betrieb
+    dest = _settings.maps_dir / f".new_{map_id}.{uuid.uuid4().hex}"
     with SessionLocal() as db:
         m = db.get(Map, map_id)
         if m is None:
+            if src is not None:
+                src.unlink(missing_ok=True)
             return
         try:
-            src = Path(zip_path) if zip_path else download_to_tmp(map_id, url or "", headers)
+            if src is None:
+                src = download_to_tmp(map_id, url or "", headers)
             if not src.is_file():
                 raise ValueError("Upload-Datei fehlt")
 
-            dest = map_dir(map_id)
-            if dest.exists():
-                shutil.rmtree(dest)
             dest.mkdir(parents=True)
-
             with zipfile.ZipFile(src) as zf:
                 _safe_extract(zf, dest)
 
             sat = dest / "mbtiles" / "sat.mbtiles"
-            if not sat.is_file():
+            if not _has_map(dest):
                 raise ValueError("mbtiles/sat.mbtiles fehlt im Archiv")
 
             meta = _read_mbtiles_meta(sat)
             meta["layers"] = [
                 ly for ly in ("sat", "terrain", "grid") if (dest / "mbtiles" / f"{ly}.mbtiles").is_file()
             ]
-            meta["sat_maxzoom_effective"] = effective_maxzoom(
-                map_id, "sat", int(meta.get("maxzoom", 18))
+            meta["sat_maxzoom_effective"] = _maxzoom_in(
+                dest, "sat", int(meta.get("maxzoom", 18))
             )
             meta["dlc"] = _dlc_inventory(dest)
 
@@ -181,6 +238,7 @@ def run_import(
             if zip_path and upload_filename:
                 meta["upload_filename"] = upload_filename
                 meta["upload_timestamp"] = upload_timestamp
+            _swap(map_id, dest)
             m.status = "ready"
             m.error = None
             m.meta = meta
@@ -191,14 +249,15 @@ def run_import(
             db.rollback()
             m = db.get(Map, map_id)
             if m is not None:
-                m.status = "error"
+                # Die bisherige Karte läuft weiter, der Fehler steht trotzdem in der Verwaltung
+                m.status = "ready" if m.imported_at and _has_map(map_dir(map_id)) else "error"
                 m.error = str(exc)[:2000]
                 db.commit()
             log.exception("Karten-Import '%s' fehlgeschlagen", map_id)
         finally:
-            if zip_path and src is not None:
+            if src is not None:
                 src.unlink(missing_ok=True)
-            _import_tmp(map_id).unlink(missing_ok=True)
+            shutil.rmtree(dest, ignore_errors=True)
 
 
 def _dlc_inventory(dest: Path) -> dict[str, list[int]]:
