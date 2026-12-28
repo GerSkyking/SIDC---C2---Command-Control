@@ -8,6 +8,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .rights import can_use_api
 from .models import ApiToken, User, now
 
 TOKEN_PREFIX = "sidc_"
@@ -36,7 +37,8 @@ def resolve_token(db: Session, raw: str) -> tuple[ApiToken, User] | None:
     if tok.expires_at is not None and _aware(tok.expires_at) <= ts:
         return None
     user = db.get(User, tok.user_id)
-    if user is None or not user.is_active:
+    # Live geprüft: verliert der Nutzer seine Rollen, ruht auch der Schlüssel
+    if user is None or not can_use_api(user):
         return None
     if tok.last_used_at is None or ts - _aware(tok.last_used_at) > _LAST_USED_GRANULARITY:
         tok.last_used_at = ts

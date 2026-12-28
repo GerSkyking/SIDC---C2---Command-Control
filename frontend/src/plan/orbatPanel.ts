@@ -8,25 +8,36 @@ import { toastError } from "../notify";
 import type { PlanCtx } from "./ctx";
 
 export function initOrbatPanel(ctx: PlanCtx): void {
-  const { root, planId, canEdit, isMB } = ctx;
+  const { root, planId, access } = ctx;
+  const canAttach = !!access.orbat && !ctx.pub; // ORBATs holen und platzieren: nur Missionsplaner und Admin
   // ── ORBAT-Panel (Kräfteübersicht im Plan) ─────────────────────────────
   const orbatPanel = root.querySelector<HTMLDivElement>("#orbatPanel")!;
   const orbatBtn = root.querySelector<HTMLButtonElement>("#orbatBtn")!;
   const orbOpen = new Set<string>();
   let orbatAvail: Orbat[] = [];
   ctx.ui.ensureOrbatCache = ensureOrbatCache;
+  ctx.ui.editOrbatNode = async (nodeId, extra) => {
+    // frisch laden: sonst überschreibt das Fenster Änderungen, die andere inzwischen gespeichert haben
+    ctx.planOrbatCache = await api.planOrbats(planId, false).catch(() => ctx.planOrbatCache);
+    const orbat = ctx.planOrbatCache.find((o) => (o.nodes ?? []).some((n) => n.id === nodeId));
+    const node = orbat?.nodes?.find((n) => n.id === nodeId);
+    if (!orbat || !node) return false;
+    const { editNode } = await import("../orbat");
+    editNode(orbat.id, node, undefined, () => void refreshOrbatPanel(), extra);
+    return true;
+  };
   async function ensureOrbatCache(): Promise<void> {
     if (ctx.planOrbatCache.length) return;
-    ctx.planOrbatCache = await api.planOrbats(planId).catch(() => []);
+    ctx.planOrbatCache = await api.planOrbats(planId, ctx.view === "player").catch(() => []);
   }
   // Daten laden (Netz), dann rendern.
   async function refreshOrbatPanel(): Promise<void> {
     try {
-      ctx.planOrbatCache = await api.planOrbats(planId);
+      ctx.planOrbatCache = await api.planOrbats(planId, ctx.view === "player");
     } catch {
       /* keine */
     }
-    if (isMB) orbatAvail = await api.orbats().catch(() => []);
+    if (canAttach) orbatAvail = await api.orbats().catch(() => []);
     renderOrbatPanel();
   }
   // Reines Rendern aus dem Cache — Baum auf-/zuklappen läuft ohne Netz.
@@ -68,7 +79,10 @@ export function initOrbatPanel(ctx: PlanCtx): void {
                 : `<span class="orb-tw"></span>`) +
               `</span><span class="orb-name" title="${esc(n.name)}">${esc(n.name)}</span>` +
               `<span class="orb-qty">${n.qty_current ?? "?"}/${n.qty_planned ?? "?"}</span><span class="orb-sub-sum">${ch.length ? `+${descSum(n.id)}` : ""}</span>${st(n.status)}` +
-              (isMB && canEdit && !o.released
+              (access.orbat && !ctx.pub
+                ? `<button class="icon-btn" data-oedit="${esc(n.id)}" title="${t("orbat.editNode")}" aria-label="${t("orbat.editNode")}: ${esc(n.name)}">${icon("settings", 12)}</button>`
+                : "") +
+              (canAttach && !o.released
                 ? `<button class="icon-btn" data-oplace="${esc(n.id)}" data-osidc="${esc(n.sidc ?? "")}" data-oname="${esc(n.name ?? "")}" title="${t("orbat.placeOnMap")}">${icon("marker", 12)}</button>`
                 : "") +
               `</div>` +
@@ -87,7 +101,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             `<span class="badge aff-${o.affiliation}">${t("orbat.aff." + o.affiliation)}</span>` +
             `<strong class="grow">${esc(o.name)}</strong>` +
             (o.released ? `<span class="muted">${t("plan.readonly")}</span>` : "") +
-            (isMB ? `<button class="icon-btn" data-orm="${o.id}" title="${t("common.delete")}">${icon("x", 14)}</button>` : "") +
+            (canAttach ? `<button class="icon-btn" data-orm="${o.id}" title="${t("common.delete")}">${icon("x", 14)}</button>` : "") +
             `</div>${nodeRows(o)}` +
             (() => {
               const ns = o.nodes ?? [];
@@ -100,13 +114,13 @@ export function initOrbatPanel(ctx: PlanCtx): void {
             `</div>`,
         )
         .join("") +
-      (isMB && avail.length
+      (canAttach && avail.length
         ? `<div class="row" style="margin-top:.5rem"><select id="orb-pick" title="${t("tip.orb.pick")}" aria-label="${t("tip.orb.pick")}">${avail
             .filter((a) => !linked.some((l) => l.id === a.id))
             .map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`)
             .join("")}</select><button id="orb-link">${t("orbat.addToPlan")}</button></div>`
         : "") +
-      (isMB ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
+      (access.orbat ? `<a href="#/orbat" class="muted">${t("orbat.libraryLink")} →</a>` : "");
 
     orbatPanel.querySelectorAll<HTMLButtonElement>("[data-otw]").forEach((b) =>
       b.addEventListener("click", () => {
@@ -128,6 +142,9 @@ export function initOrbatPanel(ctx: PlanCtx): void {
         await api.removePlanOrbat(planId, b.dataset.orm!).catch(() => {});
         void refreshOrbatPanel();
       }),
+    );
+    orbatPanel.querySelectorAll<HTMLButtonElement>("[data-oedit]").forEach((b) =>
+      b.addEventListener("click", () => void ctx.ui.editOrbatNode(b.dataset.oedit!)),
     );
     orbatPanel.querySelectorAll<HTMLButtonElement>("[data-oplace]").forEach((b) =>
       b.addEventListener("click", () => {
@@ -157,7 +174,7 @@ export function initOrbatPanel(ctx: PlanCtx): void {
       }
     });
   }
-  const mvOrbat = makeMovable(orbatPanel, { plan: planId, key: "orbat", pinnable: true, resizable: true });
+  const mvOrbat = makeMovable(orbatPanel, { signal: ctx.sig, plan: planId, key: "orbat", pinnable: true, resizable: true });
   orbatBtn.addEventListener("click", () => {
     orbatPanel.hidden = !orbatPanel.hidden;
     if (!orbatPanel.hidden) {

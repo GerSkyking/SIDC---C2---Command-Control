@@ -27,7 +27,7 @@ const DE = `
 - **Screenshot** – unter **Ausgabe → Optionen** stellst du Auflösung und Format ein (PNG, JPEG, WebP). Der Export enthält den Karteninhalt. Dateiname: *Plan_Phase_Zeit*.
 - **Briefing-PDF** – je Phase eine Seite (Karte auf die Phasen-Marker gerahmt) + Notizen inkl. eingefügter Bilder.
 - **Taktische Layer** (Listen-Symbol neben Ebenen) – BLUFOR / REDFOR / Zivil-GREENFOR / Unbekannt automatisch nach Identität, dazu eigene Layer (anlegen, löschen); jeweils Haken + Deckkraft nur für dich. Eigene Layer wählst du beim Platzieren, im Bearbeiten-Panel und bei Linien.
-- **Zeus** – eigene Rolle (Admin → Nutzer/Gruppen). Missionsbauer geben Missionsbau-Phasen für Zeus frei (Standard 48 h, oder unbegrenzt); Zeus sieht dann die Spieler-Phase plus die freigegebenen Missionsbau-Phasen und kann dort arbeiten, setzt aber keine Elemente in Spieler-Phasen. Umschalter *Spieler / Zeus* im Zeitstrahl.
+- **Ebenen und Rollen** – Spieler, Missionsbau, Zeus und Planung haben je eine eigene Spur im Zeitstrahl. Wer was lesen und schreiben darf, folgt aus der Rolle (Admin → Benutzer); der Umschalter im Zeitstrahl wechselt die Ansicht. Ein Plan ist für eine Rolle erst sichtbar, wenn er für sie freigegeben ist.
 - **Mehrere Phasen** – im Bearbeiten-Panel/Marker-Baukasten unter „Weitere Phasen“ lässt sich ein Marker zusätzlich in weiteren Phasen derselben Ebene zeigen.
 - **Zeitstrahl** – Phasen wählen/anlegen/löschen; Regler = Sichtbarkeit von Markern fremder Phasen.
 - **Sprache der Kartenbeschriftung** – Sprache der Orts-/Kartenlabels.
@@ -80,7 +80,7 @@ const EN = `
 - **Screenshot** – choose the resolution and format (PNG, JPEG, WebP) under **Output → Options**. The export contains the map. Filename: *Plan_Phase_Time*.
 - **Briefing PDF** – one page per phase (map framed to that phase's markers) + notes, including any inserted images.
 - **Tactical layers** (list icon next to Layers) – BLUFOR / REDFOR / civilian-GREENFOR / unknown automatically by identity, plus custom layers (create, delete); each with checkbox + opacity just for you. Pick custom layers when placing, in the edit panel and for lines.
-- **Zeus** – its own role (Admin → users/groups). Mission builders release builder phases to Zeus (default 48 h, or unlimited); Zeus then sees the player phase plus the released builder phases and can work there, but places nothing in player phases. *Player / Zeus* switch in the timeline.
+- **Layers and roles** – player, mission building, Zeus and planning each have their own timeline lane. Your role decides what you can read and write (Admin → users); the switch in the timeline changes the view. A role only sees a plan once it has been released to it.
 - **Multiple phases** – under “More phases” in the edit panel/marker builder a marker can additionally be shown in further phases of the same plane.
 - **Timeline** – pick/add/delete phases; slider = visibility of markers from other phases.
 - **Map label language** – language of place/map labels.

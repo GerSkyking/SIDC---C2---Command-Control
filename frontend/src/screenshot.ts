@@ -90,7 +90,7 @@ export function shotOptsMarkup(label?: string): string {
 }
 
 /** Verdrahtet Panel + Persistenz. Gibt einen Getter für die aktuellen Optionen zurück. */
-export function wireShotOpts(root: HTMLElement): () => ShotOpts {
+export function wireShotOpts(root: HTMLElement, signal?: AbortSignal): () => ShotOpts {
   const caret = root.querySelector<HTMLButtonElement>("#shotOpts")!;
   const panel = root.querySelector<HTMLElement>("#shotOptsPanel")!;
   const resSel = panel.querySelector<HTMLSelectElement>('[data-so="res"]')!;
@@ -119,7 +119,7 @@ export function wireShotOpts(root: HTMLElement): () => ShotOpts {
   });
   document.addEventListener("click", (e) => {
     if (!panel.hidden && !panel.contains(e.target as Node) && e.target !== caret) panel.hidden = true;
-  });
+  }, { signal });
   const current = (): ShotOpts => ({
     res: resSel.value as ShotRes,
     fmt: fmtSel.value as ShotFormat,

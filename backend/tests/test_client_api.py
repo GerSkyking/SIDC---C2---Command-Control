@@ -91,7 +91,7 @@ def test_invalid_and_expired_tokens(admin):
 
 
 def test_deactivated_user_token_rejected(admin):
-    r = admin.post("/api/admin/users", json={"username": "tester1", "password": "tester1-pass-xx"})
+    r = admin.post("/api/admin/users", json={"username": "tester1", "password": "tester1-pass-xx", "roles": ["hq"]})
     uid = r.json()["id"]
     user = TestClient(app)
     user.post("/auth/login", json={"username": "tester1", "password": "tester1-pass-xx"})
@@ -103,7 +103,7 @@ def test_deactivated_user_token_rejected(admin):
 
 
 def test_tokens_are_per_user(admin):
-    admin.post("/api/admin/users", json={"username": "tester2", "password": "tester2-pass-xx"})
+    admin.post("/api/admin/users", json={"username": "tester2", "password": "tester2-pass-xx", "roles": ["hq"]})
     other = TestClient(app)
     other.post("/auth/login", json={"username": "tester2", "password": "tester2-pass-xx"})
     mine = _new_token(admin)
@@ -164,7 +164,7 @@ def test_ping_reports_protocol_and_user(admin):
 
 
 def test_password_reset_revokes_api_tokens(admin):
-    admin.post("/api/admin/users", json={"username": "tokuser", "password": "pw-1234567890", "role": "user"})
+    admin.post("/api/admin/users", json={"username": "tokuser", "password": "pw-1234567890", "roles": ["hq"]})
     uid = next(u["id"] for u in admin.get("/api/admin/users").json() if u["username"] == "tokuser")
     u = TestClient(app)
     assert u.post("/auth/login", json={"username": "tokuser", "password": "pw-1234567890"}).status_code == 200
@@ -186,3 +186,17 @@ def test_map_routes_reject_traversal_ids(admin):
     with pytest.raises(HTTPException):
         map_dir("..")
     assert map_dir("arland").name == "arland"
+
+
+def test_map_inventory_lists_present_and_missing_data(admin):
+    _make_map(admin)
+    inv = admin.get("/api/maps/arland/inventory")
+    assert inv.status_code == 200, inv.text
+    body = inv.json()
+    items = {i["key"]: i for i in body["items"]}
+    assert items["sat"]["present"] and items["sat"]["zooms"] == {"1": 1}
+    assert items["sat"]["minzoom"] == 1 and items["sat"]["gaps"] == []
+    assert not items["terrain"]["present"] and not body["has_3d"]  # ohne Höhenmodell kein 3D
+    assert items["contours"]["present"] and items["contours"]["empty"]  # vorhanden, aber ohne Objekte
+    assert not items["trees"]["present"]
+    assert admin.get("/api/maps/gibtsnicht/inventory").status_code == 404

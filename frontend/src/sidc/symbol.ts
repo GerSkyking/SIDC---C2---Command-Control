@@ -99,6 +99,12 @@ export function iconSrc(sidc: string, size = 28, tint?: string): string {
   const hit = srcCache.get(key);
   if (hit !== undefined) return hit;
   let src = iconUrl(sidc);
+  // APP-6E zeichnet milsymbol nur teilweise: auch mit eigener Farbe liefert der Server das Bild
+  if (tint && sidc.startsWith("16")) {
+    src += `&tint=${tint.replace("#", "")}`;
+    srcCache.set(key, src);
+    return src;
+  }
   if (!tint) {
     srcCache.set(key, src);
     return src; // <img> fällt bei Fehler über fallbackIcons() auf milsymbol zurück
@@ -163,6 +169,7 @@ const figureCache = new Map<string, SymbolFigure | null>();
 export function symbolFigure(sidc: string, size = 28): SymbolFigure | null {
   if (figureCache.has(sidc)) return figureCache.get(sidc) ?? null;
   let out: SymbolFigure | null = null;
+  if (sidc.startsWith("16")) return out; // APP-6E: Aufrufer nimmt das zusammengesetzte Bild
   try {
     const sym = new ms.Symbol(sidc, { size, standard: "APP6" });
     if (sym.isValid()) {
@@ -274,7 +281,7 @@ export function installIconFallback(): void {
     (ev) => {
       const el = ev.target;
       if (!(el instanceof HTMLImageElement) || el.dataset.msFallback) return;
-      const m = /\/assets\/app6d-icons\/(\d+)\.png/.exec(el.src);
+      const m = /\/api\/symbols\/(\d+)\.png/.exec(el.src);
       if (!m) return;
       el.dataset.msFallback = "1";
       try {

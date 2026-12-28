@@ -1,5 +1,5 @@
 // Aufgaben-Board (Kanban): Spalten Offen / In Arbeit / Review / Erledigt. Karten per Maus oder Touch ziehbar.
-import { api, type PlanItem, type ProjectMember, type ProjectTask, type TaskPriority, type TaskStatus } from "./api";
+import { api, type PlanItem, type ProjectPerson, type ProjectTask, type TaskPriority, type TaskStatus } from "./api";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
@@ -16,7 +16,7 @@ const PRIOS: TaskPriority[] = ["low", "normal", "high"];
 
 export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   let tasks: ProjectTask[] = [];
-  let members: ProjectMember[] = [];
+  let members: ProjectPerson[] = [];
   let plans: PlanItem[] = [];
   let dragging = false;
   let mineOnly = false;
@@ -56,7 +56,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   });
 
   const assigneeName = (x: ProjectTask): string =>
-    x.assignee_label || members.find((m) => m.subject_type === "user" && m.subject_id === x.assignee_id)?.name || "";
+    x.assignee_label || members.find((m) => m.user_id === x.assignee_id)?.label || "";
   const sorted = (st: TaskStatus) => tasks.filter((x) => x.status === st).sort((a, b) => a.ordering - b.ordering);
 
   const paintBar = () =>
@@ -257,9 +257,7 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
   void Promise.all([
     // Zuständige = alle Nutzer mit Zugriff, auch über Gruppen (nicht nur direkt eingetragene Mitglieder)
     api
-      .projectAssignees(ctx.id)
-      .then((a): ProjectMember[] => a.map((u) => ({ subject_type: "user", subject_id: u.user_id, role: "viewer", name: u.label })))
-      .catch((): ProjectMember[] => []),
+      .projectAssignees(ctx.id).catch((): ProjectPerson[] => []),
     api.projectPlans(ctx.id).catch((): PlanItem[] => []),
   ]).then(([m, p]) => {
     members = m;
@@ -283,16 +281,12 @@ export function mountBoard(host: HTMLElement, ctx: ProjCtx): void {
 async function openTaskDialog(
   ctx: ProjCtx,
   task: ProjectTask,
-  members: ProjectMember[],
+  users: ProjectPerson[],
   plans: PlanItem[],
   done: () => Promise<void>,
 ): Promise<void> {
-  const users = members.filter((m) => m.subject_type === "user");
-  // Dokumente für den Bezug (Missionsbau-Dokumente nur für Builder)
-  const docs = [
-    ...(await api.projectDocs(ctx.id, "public").catch(() => [])),
-    ...(ctx.isBuilder ? await api.projectDocs(ctx.id, "builder").catch(() => []) : []),
-  ].filter((d) => d.kind === "doc");
+  // Dokumente für den Bezug
+  const docs = (await api.projectDocs(ctx.id).catch(() => [])).filter((d) => d.kind === "doc");
   const ro = !ctx.canEdit;
   const dis = ro ? "disabled" : "";
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -330,9 +324,9 @@ async function openTaskDialog(
               <select id="tk-p" ${dis}>${PRIOS.map((s) => `<option value="${s}" ${s === task.priority ? "selected" : ""}>${t("proj.prio." + s)}</option>`).join("")}</select></div>
             <div class="field"><label for="tk-a">${t("proj.task.assignee")}</label>
               <select id="tk-a" ${dis}><option value="">${t("proj.unassigned")}</option>${users
-                .map((m) => `<option value="${esc(m.subject_id)}" ${m.subject_id === task.assignee_id ? "selected" : ""}>${esc(m.name || m.subject_id.slice(0, 8))}</option>`)
+                .map((m) => `<option value="${esc(m.user_id)}" ${m.user_id === task.assignee_id ? "selected" : ""}>${esc(m.label || m.user_id.slice(0, 8))}</option>`)
                 .join("")}${
-                task.assignee_id && !users.some((m) => m.subject_id === task.assignee_id)
+                task.assignee_id && !users.some((m) => m.user_id === task.assignee_id)
                   ? `<option value="${esc(task.assignee_id)}" selected>${esc(task.assignee_label || task.assignee_id.slice(0, 8))}</option>`
                   : ""
               }</select></div>
@@ -437,7 +431,7 @@ async function openTaskDialog(
     void wireRefChips(prev, ctx.id);
   };
   if (!ro) {
-    attachMdToolbar(desc, { projectId: ctx.id, isBuilder: ctx.isBuilder });
+    attachMdToolbar(desc, { projectId: ctx.id });
     const tg = back.querySelector<HTMLElement>(".mdtb-toggle");
     if (tg) {
       tg.classList.remove("icon-btn");

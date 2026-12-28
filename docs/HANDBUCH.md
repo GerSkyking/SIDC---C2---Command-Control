@@ -8,41 +8,56 @@ Betrieb/Installation im [`README`](../README.md).
 
 # Teil A – Grundprinzip
 
-## A1. Drei Gruppen
+## A1. Rollen
 
-| Gruppe | Was sie tut | Was sie sieht |
-|---|---|---|
-| **Spieler** | planen selbst auf der Karte: Marker, Linien, Textfelder, Phasen | alles für Spieler – plus das, was der Missionsbau ihnen ausdrücklich freigibt |
-| **Missionsbau** | macht die Vorgaben, plant langfristig (Projekte, Dateien, Aufgaben, Missionsbau-Phasen) und verteilt Arbeit an einzelne Leute | **alles** |
-| **Zeus** | leitet die Mission im Spiel | alles für Spieler (nur ansehen) + die Teile des Missionsbaus, die freigegeben wurden |
+| Rolle | Was sie tut |
+|---|---|
+| **Spieler** | jede angemeldete Person: freigegebene Pläne ansehen |
+| **HQ** | plant in der Spieler-Ebene: Objekte, Phasen, Links, Spieler-OPORD |
+| **Missionsbau** | baut die Mission: liest die Spieler-Ebene, schreibt Missionsbau |
+| **Missionsbau-Führung** | wie Missionsbau, zusätzlich Phasen, Links und Missionsbau-Briefing |
+| **Zeus** | leitet im Spiel: liest Spieler und Missionsbau, schreibt Zeus |
+| **Zeus-Führung** | wie Zeus, zusätzlich Phasen, Links und Zeus-Briefing |
+| **Missionsplaner** | alle Ebenen, Freigaben, Vererbung, Archiv, Projekte, ORBAT; vergibt HQ |
+| **Admin** | alles, inklusive Benutzer und Log |
+| **Techniker** | Server-Einstellungen, Kataloge und Karten |
 
-Wer zu welcher Gruppe gehört, legt der Admin unter *Benutzer & Gruppen* fest (Häkchen **Missionsbau** bzw. **Zeus** an
-Nutzer oder Gruppe). Ohne Häkchen ist man Spieler.
+Rollen vergibt der Admin unter *Benutzer & Gruppen*; wahlweise kommen HQ, Missionsbau, Zeus und Techniker aus
+OIDC-Gruppen. Eine Person kann mehrere Rollen haben.
 
-## A2. Wer sieht was? (auf einen Blick)
+## A2. Ebenen: wer sieht was?
 
-| Inhalt | Spieler | Zeus | Missionsbau |
-|---|---|---|---|
-| Spieler-Phasen und ihre Marker/Linien/Textfelder | ✔ | ✔ (nur ansehen) | ✔ |
-| Missionsbau-Phase | – | nur wenn **für Zeus freigegeben** | ✔ |
-| Missionsbau-Phase **für Spieler freigegeben** | ✔ (erscheint wie Base) | ✔ | ✔ |
-| **Missionsbau-Notizen & pinke Sterne** (Layer) | – | nur einzeln **für Zeus freigegebene** | ✔ |
-| Gelbe Sterne / normale Notizen | ✔ | ✔ | ✔ |
-| Projekt-Bereich *Missionsbau* (Dateien, Bilder) | – | – | ✔ |
+| Ebene | Spieler | HQ | Missionsbau | Zeus | Planer/Admin |
+|---|---|---|---|---|---|
+| **Spieler** | lesen | schreiben | lesen | lesen | schreiben |
+| **Missionsbau** | – | – | schreiben | lesen | schreiben |
+| **Zeus** | – | – | – | schreiben | schreiben |
+| **Planung** (Missionsplanung Global) | lesen | lesen | lesen | lesen | schreiben |
 
-Freigaben für Zeus gelten standardmäßig **72 Stunden** (wählbar: andere Frist oder unbegrenzt) und lassen sich jederzeit
-zurücknehmen.
+Ein Plan ist für Spieler/HQ, Missionsbau und Zeus erst sichtbar, wenn er **für diese Rolle freigegeben** ist. Missionsplaner,
+Admin und wer den Plan angelegt hat, sehen ihn immer.
+
+Inhalte der **Missionsplanung** sieht jeder, der den Plan öffnen darf, auch über öffentliche Links. Er erscheint als
+*Missionsplanung Global* und lässt sich mit einem eigenen Regler abdunkeln. Interne Entwürfe gehören deshalb in einen
+eigenen Plan, den du niemandem freigibst.
+
+Die **Ansicht** oben im Plan gibt dir die Rechte der gewählten Rolle. Die Ansicht *Spieler* ist für HQ die Arbeitsansicht
+(Spieler plus HQ). Missionsplaner und Admin sind in jeder Ansicht die Führung dieser Rolle und können dort schreiben,
+Phasen anlegen und Links erstellen. Alle anderen haben in einer fremden Ansicht nur, was sie dort dürfen: Missionsbau
+und Zeus lesen in der Ansicht *Spieler* nur. Der Wechsel baut die Ansicht neu auf, der Kartenausschnitt bleibt. Notizen schreibt, wer in der
+Ebene der Phase schreiben darf. ORBAT-Marker setzen und ändern nur Missionsplaner und Admin, und zwar in der
+Planer-Ansicht. Ein **Local-Admin** hat alle Rollen.
 
 ## A3. Begriffe
 
 | Begriff | Bedeutung |
 |---|---|
 | **Plan** | eine Karte mit Markern, Linien, Textfeldern, Bildern – gemeinsam in Echtzeit bearbeitet |
-| **Phase** | ein Zeitabschnitt im Zeitstrahl. Jedes Element gehört zu einer Phase (Standard: die gerade aktive). Es gibt **Spieler-Phasen** (obere Spur) und **Missionsbau-Phasen** (untere Spur, nur Missionsbau) |
-| **Layer** | eine Sichtbarkeits-Gruppe, die du ein-/ausblenden und abdunkeln kannst: automatisch nach Identität (BLUFOR/REDFOR/…), eigene Layer pro Plan und – im Projekt-Plan – **Missionsbau-Notizen & Sterne** |
+| **Phase** | ein Zeitabschnitt im Zeitstrahl. Jedes Element gehört zu einer Phase (Standard: die gerade aktive). Jede Ebene hat ihre eigene Spur |
+| **Layer** | eine Sichtbarkeits-Gruppe, die du ein-/ausblenden und abdunkeln kannst: automatisch nach Identität (BLUFOR/REDFOR/…), eigene Layer pro Plan |
 | **Karte** | die Grundkarte selbst (Satellit, Gitter, Höhenlinien, Orte …) – im Menü *Karte* |
-| **Projekt** | die Klammer um eine Mission im Bereich *Missionsbau*: Dateien, Pläne, Aufgaben, Whiteboard, Feedback |
-| **Stern** | ein markierter Ort im Plan, der auf etwas im Projekt zeigt (Aufgabe, Haftnotiz, Datei …). **Gelb** = für alle, **pink** = nur Missionsbau |
+| **Projekt** | die Klammer um eine Mission im Bereich *Missionsbau*: Dateien, Pläne, Aufgaben, Whiteboard |
+| **Stern** | ein markierter Ort im Plan, der auf etwas im Projekt zeigt (Aufgabe, Haftnotiz, Datei …). **Gelb** = Spieler-Ebene, **pink** = Missionsbau |
 
 ---
 
@@ -51,12 +66,17 @@ zurücknehmen.
 ## B1. Einen Plan anlegen und teilen
 
 1. Sidebar → **Pläne** → Name und Karte wählen → *Erstellen*. Pläne lassen sich in **Ordnern** ablegen (Drag & Drop).
-2. Im Plan oben rechts **Zugriff / Freigaben** (nur Owner): Nutzer oder Gruppen als *Betrachter*, *Bearbeiter* oder
-   *Owner* eintragen. Bearbeiter bekommen vier Einzelrechte: **setzen · bewegen · löschen · malen**.
-3. Optional einen **öffentlichen Link** (nur ansehen, ohne Login, mit Ablaufdatum, widerrufbar) erzeugen.
+2. Beim ersten Öffnen fragt C2 den **Missionsbeginn** ab und legt daraus die ersten Phasen an.
+3. Unter **Export & Freigabe → Berechtigungen** den Plan pro Rolle freigeben (Spieler, Missionsbau, Zeus).
+4. Unter **Teilen** **öffentliche Links** erzeugen: Ebenen, Phasen, Lesen oder Schreiben, Ablauf (Standard 1 Woche) oder
+   „bis zur Archivierung“. Anmelden muss sich niemand; Gäste wählen einmal einen Namen.
+5. **Archivieren** (im Freigabe-Dialog) friert den Plan ein: Vererbtes, ORBAT und platzierte
+   Projektinhalte werden als Kopie mitgenommen und ändern sich nicht mehr. Im *Archiv* kann man den Plan umbenennen,
+   verschieben, ansehen, klonen, zurückholen und löschen. Beim **Zurückholen** wählst du: *alten Stand behalten* oder
+   *Verknüpfungen wiederherstellen*.
 
-*Klonen* kopiert einen Plan samt Phasen, Layern, Markern und Linien in einen Zielordner (Textfelder/Sterne werden nicht
-mitkopiert).
+*Klonen* kopiert einen Plan samt Phasen, Layern, Markern, Linien und Textfeldern in einen Zielordner; das Briefing (OPORD)
+kommt mit, solange das Häkchen dafür gesetzt ist.
 
 ## B2. Auf der Karte planen
 
@@ -108,36 +128,38 @@ Klonen, Als Favorit speichern.
 
 ## B3. Mit Phasen arbeiten
 
-- Der **Zeitstrahl** oben zeigt die Phasen als Balken. Klick wählt eine Phase, Ziehen verschiebt sie, an den Kanten
-  änderst du die Dauer. **+ Phasen** legt eine neue an. Die erste Phase **Base** ist gesperrt.
-- Neue Elemente landen in der **aktiven Phase**. Im Bearbeiten-Fenster lässt sich die Phase ändern; über *Weitere Phasen*
-  erscheint ein Element in mehreren Phasen.
-- **Sichtbarkeit fremder Phasen** (Regler): wie stark Elemente anderer Phasen durchscheinen.
+- Der **Zeitstrahl** oben zeigt je Ebene eine Spur. Klick wählt eine Phase, Ziehen verschiebt sie, an den Kanten änderst du
+  die Dauer (mindestens 5 Minuten). **+** an der Spur legt eine Phase an, die an die letzte Phase **derselben Spur**
+  anschließt; andere Phasen verschieben sich nie. Phasen derselben Spur, die sich zeitlich überschneiden, bleiben fast voll
+  sichtbar (90 %).
+- Neue Elemente landen in der **aktiven Phase**; über *Weitere Phasen* erscheint ein Element auch in anderen Phasen derselben Ebene.
+- **Ansicht** (Spieler · Missionsbau · Zeus · Planer) und die **Regler** bestimmen, wie stark andere Ebenen und Phasen durchscheinen.
 - **Phasen-Notizen** (`Y` oder Doppelklick auf einen Balken): Markdown-Text je Phase, auch mit Bildern.
-- Wird eine Spieler-Phase gelöscht, bleiben ihre Elemente als „global“ (immer sichtbar) erhalten; Inhalte gelöschter
-  Missionsbau-Phasen werden mitgelöscht.
+- Gelöschte Phasen liegen samt Inhalt im **Phasen-Papierkorb**; endgültig löschen nur Missionsplaner und Admin.
+- **Vererben** (Missionsplaner/Admin, Planer-Ansicht): Du wählst im **eigenen** Plan eine oder mehrere Phasen und die
+  Zielpläne (gleiche Karte); eine Vorschau sagt, wer den Inhalt dort sieht. Änderungen am Ursprung wirken überall.
+  Im Zielplan legst du unter **Neue Objekte in** fest, ob Neues in die aktuelle Phase oder in eine Ursprungsphase kommt
+  (das gilt nur, solange du eine Phase derselben Ebene gewählt hast).
+- **Projektinhalte platzieren:** Setzt ein Missionsplaner oder Admin einen Stern oder ein Textfeld mit einem Verweis auf
+  Datei, Aufgabe, Haftnotiz oder Bild in eine Phase, öffnet sich der Inhalt für alle, die die Notiz sehen (auch Zeus,
+  Missionsbau und öffentliche Links), in einem Fenster; *In neuem Browserfenster öffnen* zeigt ihn als eigene Seite
+  mit *Drucken / als PDF speichern*. Zugriff auf das Projekt braucht man dafür nicht. Solche Notizen bearbeiten,
+  verschieben oder löschen nur Missionsplaner und Admin.
 
 ## B4. Eine Mission bauen (Missionsbau)
 
-1. **Projekt anlegen:** Sidebar → **Missionsbau** → *Neues Projekt*. Du bist Owner. Unter **Mitglieder** holst du
-   Leute oder Gruppen dazu (*Betrachter* lesen, *Bearbeiter* schreiben) – so lagerst du Teile an Einzelne aus.
-2. **Konzept schreiben:** Reiter **Missionsbau** = Dateibaum mit Markdown-Dateien (nur Missionsbau). *Neue Datei* bietet
+1. **Projekt anlegen:** Sidebar → **Projekte** → *Neues Projekt* (nur Missionsplaner und Admin). Alle
+   Missionsplaner und Admins sehen und bearbeiten jedes Projekt.
+2. **Konzept schreiben:** Reiter **Dateien** = Dateibaum mit Markdown-Dateien. *Neue Datei* bietet
    Vorlagen (Missionskonzept, Befehl 5-Absatz, Briefing, Charakter, Fraktion, Ort, Szene). Überschriften mit Uhrzeit
    (`## 06:30 Anmarsch`, `## T+01:30 Feindkontakt`) erscheinen automatisch in der **Zeitleiste**; der Reiter
    **Verzeichnis** sortiert die Dateien nach Typ.
-3. **Plan im Projekt anlegen:** Reiter **Pläne** → Plan erstellen. Pläne behalten ihre eigene Freigabe (B1) – die
-   Projektrolle gibt keine Planrechte.
+3. **Plan im Projekt anlegen:** Reiter **Pläne** → Plan erstellen. Pläne behalten ihre eigene Freigabe (B1).
 4. **Orte markieren:** im Plan Werkzeug **Ort markieren** (Kartennadel mit Stern) – siehe **B5**.
 5. **Arbeit verteilen:** Reiter **Aufgaben** (Kanban: Offen · In Arbeit · Review · Erledigt) mit Zuständigen, Fälligkeit,
    Priorität; Fragen klärst du in der *Diskussion* der Aufgabe (`@name`, `@projekt`).
-6. **Vorgaben im Plan:** Missionsbau-Phasen (untere Spur im Zeitstrahl) enthalten, was nur der Missionsbau sehen soll.
-   Ansicht oben umschalten: **Spieler** (Vorschau wie ein Spieler, nur deine Sterne/Notizen bleiben sichtbar) ·
-   **Missionsbau** · **Zeus**.
-7. **Freigeben:** Missionsbau-Phase → Phasen-Notizen öffnen → *Für Spieler freigeben* (erscheint wie Base) oder
-   *Für Zeus freigeben* (72 h vorausgewählt, *Unbegrenzt* per Knopf). Einzelne pinke Sterne/Notizen gibst du über das
-   **Auge** an der Notiz frei (72 h).
-8. **Stand verfolgen:** **Übersicht** (offene Aufgaben je Person, Fälliges, Meilensteine, Projektstufe
-   Entwurf → Review → Test → Freigabe), **Aktivität**, **Feedback** (auch von außen, siehe C6).
+6. **Vorgaben im Plan:** Die Spur *Missionsbau* enthält, was Spieler nicht sehen sollen. Die Ansicht schaltest du im
+   Zeitstrahl um.
 
 ## B5. Orte markieren (Sterne)
 
@@ -155,9 +177,8 @@ Missionsbau und nur in Plänen, die zu einem Projekt gehören.
    - **Bestehendes verknüpfen** – vorhandene Datei, Aufgabe, Plan, Notiz, Bild oder Ort auswählen; optional mit eigener
      Bezeichnung und Beschreibung.
    - **Nur Kartennotiz** – ein normales Textfeld, ohne Eintrag im Projekt.
-3. **Sichtbar für:** *Alle (normale Notiz)* → **gelber Stern** in der gewählten Phase · *Nur Missionsbau* → **pinker
-   Stern** auf dem Layer *Missionsbau-Notizen* (phasenunabhängig, Spieler sehen ihn nie, Zeus erst nach Freigabe).
-   *Nur Missionsbau* ist vorausgewählt.
+3. **Phase wählen:** Die Ebene der Phase bestimmt, wer den Stern sieht: in einer Spieler-Phase **gelb**, in einer
+   Missionsbau-Phase **pink** (Spieler sehen ihn nie).
 4. *Anlegen*. Neues (Verzeichnis-Eintrag, Aufgabe, Haftnotiz) braucht Bearbeiter-Recht im Projekt; fehlt es, sind die
    Knöpfe gesperrt und der Dialog sagt, warum (z. B. „nicht im Projekt eingetragen“).
 
@@ -166,45 +187,47 @@ Bereich um den Stern zeichnen* oder später über den Knopf *Bereich* am Stern. 
 den (grün markierten) Startpunkt schließt die Fläche, sie wird schraffiert (Füllung 25 %, Rand 50 %). Eine offene Linie
 übernimmst du mit ✓, Enter oder Rechtsklick; Esc bricht ab. Später: Bereich anklicken → Ecken ziehen, in der Leiste
 *Fertig*, *Neu zeichnen* oder *Entfernen*. Verschiebst du den Stern, wandert der Bereich mit. Farbe und Sichtbarkeit
-folgen dem Stern (pink = nur Missionsbau, gelb = alle). Unter dem Stern steht klein die **Größe** des Bereichs (Fläche,
+folgen dem Stern (pink = Missionsbau, sonst gelb). Unter dem Stern steht klein die **Größe** des Bereichs (Fläche,
 z. B. 2,4 ha; bei offener Linie die Länge) – sie aktualisiert sich beim Zeichnen und Ecken-Ziehen.
 
 Auf der Karte: Neben dem Stern stehen die verknüpften Ziele – Klick öffnet sie (in einem neuen Tab). Die Beschreibung
-erscheint beim Überfahren. Darüber erscheinen die Knöpfe Einklappen · Zeus-Freigabe · Bearbeiten · Löschen; sie bleiben
+erscheint beim Überfahren. Darüber erscheinen die Knöpfe Einklappen · Bearbeiten · Löschen; sie bleiben
 nach dem Verlassen kurz stehen, damit du sie auch beim eingeklappten Stern erreichst. Im Projekt zeigt jedes
 Ziel unter **„Erwähnt in …“**, auf welchem Plan es markiert ist, und **Verzeichnis → Auf der Karte** listet alle Sterne
-und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle. Im Menü **Layer** blendest du *Missionsbau-Notizen &
-Sterne* aus oder ab.
+und Notizen aller Pläne (pink/gelb) mit Sprung an die Stelle.
 
-**Textfelder** (`T`) funktionieren genauso: Ein Missionsbauer wählt im Editor *Sichtbar für* (in der
-Missionsbau-Ansicht ist *Nur Missionsbau* vorausgewählt), alle anderen setzen normale Notizen in einer Phase.
+**Textfelder** (`T`) funktionieren genauso: Sie gehören zu einer Phase und damit zu deren Ebene.
 
 ## B6. Als Zeus arbeiten
 
-1. Admin setzt das Häkchen **Zeus** an Nutzer oder Gruppe.
-2. Im Plan oben auf **Zeus** umschalten. Spieler-Inhalte siehst du nur zum Ansehen.
-3. Für Zeus freigegebene Missionsbau-Phasen erscheinen in der unteren Spur – dort darfst du bearbeiten. In Spieler-Phasen
-   setzt Zeus nichts.
-4. Einzeln freigegebene pinke Sterne/Notizen siehst du nur (nicht bearbeiten). Abgelaufene Freigaben verschwinden beim
-   nächsten Laden.
+1. Admin vergibt die Rolle **Zeus** (oder sie kommt aus der Anmeldung); der Plan muss für Zeus freigegeben sein.
+2. In der Zeus-Ansicht siehst du die Zeus-Spur und darüber, was aus Spieler und Missionsbau zur selben Zeit passiert.
+3. Ändern kannst du nur die Zeus-Ebene. Phasen und Zeus-Briefing verwaltet die **Zeus-Führung**.
 
 ## B7. Briefing und Export
 
-- **Briefing-PDF** (Topbar): je Phase eine Seite mit Kartenausschnitt, Phasen-Notizen und Bildern; Missionsbauer wählen
-  *Spieler* oder *Missionsbau*.
+- **OPORD** (Start → *OPORD*): Briefing aus Bausteinen (Spieler-OPORD, Missionsbau-, Zeus-Briefing) bearbeiten und über
+  *PDF / Drucken* ausgeben. Automatik-Bausteine (Zeitraum, Phasen, ORBAT) kommen immer aus der Ebene des Briefings.
+  *Abbrechen* schließt ohne zu speichern (mit Rückfrage, wenn etwas geändert wurde).
+- **Eigene Vorlagen** (*Vorlagen* im Briefing): den Aufbau unter einem Namen speichern, wahlweise mit den Texten. Die Liste
+  zeigt Ersteller und Datum. Wer das Briefing schreiben darf, kann speichern und laden; überschreiben und löschen kann man
+  eigene Vorlagen, Missionsplaner und Admin alle. Bilder gehören zum Plan und werden nicht mitgespeichert.
+- **Vorschau:** Der Knopf im OPORD-Fenster zeigt das Dokument auf weißen Seiten, auch mit noch nicht gespeicherten
+  Änderungen. Von dort geht es direkt zu *PDF / Drucken*.
+- **PDF-Briefing** (Export & Freigabe): je Phase eine Seite mit Kartenausschnitt, Phasen-Notizen und Bildern.
 - **Screenshot** (Kamera): nur Karteninhalt, Auflösung/Format wählbar, militärischer DTG unten links.
 - **Präsentationsmodus**: Vollbild ohne Bedienelemente für die Besprechung.
 - Dateien im Projekt: *Als Markdown herunterladen* und *Drucken / PDF*.
 
 ## B8. Zusammenarbeit
 
-- **Chat** (Sidebar): Direktnachrichten, Gruppen, Chats zu einer Gruppe oder einem Projekt. Enter sendet,
+- **Chat** (Sidebar): Direktnachrichten, Gruppen, Chats zu einer Rolle, Gruppe oder einem Projekt. `@zeus`, `@missionsbau`, `@hq` usw. sprechen alle mit der Rolle an. Enter sendet,
   Umschalt+Enter = neue Zeile. Oben die feste Unterhaltung **System** mit allen Benachrichtigungen.
 - **Benachrichtigungen außerhalb der Seite** (Zahnrad → *Benachrichtigungen*): Erwähnungen, Zuweisungen und neue Zugriffe
   an *Discord-DM*, *Web-Push*, *ntfy*, *Gotify*, *Matrix*, *Webhook* oder *E-Mail*. Pro Kanal wählbar, welche Arten
   ankommen; *Testnachricht* prüft den Kanal. Auf Discord-DMs lässt sich direkt antworten. Web-Push auf dem iPhone nur,
   wenn die Seite zum Home-Bildschirm hinzugefügt wurde.
-- **Discord-Brücke:** Ein Gruppen-Chat läuft synchron mit einem Discord-Kanal (Admin → Einstellungen → *Discord-Brücke*, oder
+- **Discord-Brücke:** Ein Gruppen-Chat läuft synchron mit einem Discord-Kanal (nur Admins, Admin → Einstellungen → *Discord-Brücke*, oder
   Code aus dem Chat-Kopf mit `/c2 link` in Discord).
 
 ---
@@ -213,23 +236,39 @@ Missionsbau-Ansicht ist *Nur Missionsbau* vorausgewählt), alle anderen setzen n
 
 ## C1. Rechte im Detail
 
-| Recht | Bedeutung |
+| Thema | Regel |
 |---|---|
-| Rolle `admin` / `user` | Admin hat den Admin-Bereich und verwaltet normale (Nicht-Projekt-)Pläne; **kein** automatisches Zeus/Missionsbau und kein Zugriff auf Projekte/Projektpläne ohne Mitgliedschaft |
-| **Techniker** | Speicher + Einstellungen (Kataloge, Rechtstexte, Neustart; Karten nur ansehen – verwalten braucht zusätzlich *Karten verwalten*), Benutzer und Rechte nur lesen, Gruppen anlegen, Mitglieder rechtefreier Gruppen setzen; normale Pläne wie ein Admin |
-| **Karten verwalten** | Karten importieren/aktualisieren/löschen, ohne Admin zu sein |
-| Gruppe **public** | Systemgruppe, jeder Nutzer ist implizit Mitglied — z. B. um einen Projektplan für alle freizugeben |
-| Missionsbau im Projekt | Häkchen am Projektmitglied: Missionsbau-Recht nur in diesem Projekt und seinen Plänen; vergeben kann es nur ein globaler Missionsbauer (Rechte aus Projekt/Gruppe sind nicht weitergebbar) |
-| **Pläne erstellen** | Häkchen an Nutzer oder Gruppe |
-| **Missionsbau** / **Zeus** | Häkchen an Nutzer oder Gruppe (siehe A1) |
-| Plan `viewer` | ansehen |
-| Plan `editor` | Einzelrechte setzen · bewegen · löschen · malen |
-| Plan `owner` | alles + Freigaben, Umbenennen, Klonen, Löschen, Versionen wiederherstellen, öffentliche Links |
-| Projekt `viewer` / `editor` / `owner` | lesen / schreiben (Dateien, Aufgaben, Whiteboard) / zusätzlich Mitglieder, Archivieren, Löschen |
-| Marker-Sperre | gesperrte Marker ändert/löscht nur der Plan-Owner; sperren und entsperren darf, wer bewegen darf |
+| Ebenen | siehe A2; Gruppen geben keine Planrechte, sie dienen nur dem Chat |
+| Phasen anlegen/ändern | HQ (Spieler), Missionsbau-Führung, Zeus-Führung; Missionsplaner und Admin überall |
+| Links erzeugen | HQ, Missionsbau-/Zeus-Führung, Missionsplaner, Admin – nie mehr, als man selbst darf |
+| Vererben, Archivieren, Endgültig löschen | Missionsplaner und Admin |
+| Freigeben (*Berechtigungen*) | Missionsplaner, Admin und wer den Plan angelegt hat (Führungen nicht, sie könnten sich sonst selbst aussperren) |
+| Phasen-Notizen schreiben | wer in der Ebene schreiben darf (HQ bei Spieler, Missionsbau, Zeus, Planer/Admin) |
+| Schreiben über einen Link | je Ebene wählbar, nur in Ebenen, in denen der Ersteller selbst schreibt |
+| Pläne erstellen | Rollen aus `CREATE_PLAN_ROLES` (Standard HQ, Missionsplaner, Admin) oder Häkchen am Konto |
+| Projekte | nur Missionsplaner und Admin sehen den Bereich |
+| ORBAT | siehe unten |
+| API-Schlüssel | alle außer reine Spieler; ein Schlüssel gilt nur, solange sein Konto eine Rolle dafür hat |
+| Marker-Sperre | gesperrte Marker ändert/löscht nur der Plan-Owner |
 
-Alle Rechte prüft der Server bei jeder Aktion. Plan-Ordner: anlegen darf, wer Pläne erstellen darf; umbenennen, verschieben,
-löschen der Ersteller und der Admin. Archivierte Projekte sind schreibgeschützt.
+Alle Rechte prüft der Server bei jeder Aktion; Rechteänderungen wirken sofort, auch in offenen Plänen und Links.
+
+**ORBAT**
+
+- Anlegen, importieren, ändern, platzieren und löschen: nur Missionsplaner und Admin. Im Plan geht das auch direkt:
+  Zahnrad in *ORBAT im Plan* oder *Einheit bearbeiten* im Bearbeiten-Fenster eines ORBAT-Markers. Ein neues Symbol wird
+  auf die Marker übernommen, die noch das alte zeigen.
+- **Freigaben** (⋯ → *Zugriff / Freigaben*) gehen an Rollen, Gruppen oder Personen, mit Suchfeld. *Lesen*: ORBAT ansehen,
+  auch im Plan mit voller Stärke. *Bewegen*: zusätzlich die Marker dieser ORBAT verschieben, aber nur in Ebenen, die man
+  ohnehin beschreiben darf. Beispiel: HQ verschiebt in der Spieler-Ebene, nicht in der Missionsplanung.
+- Spieler ohne Freigabe sehen die eigene Seite (Freund, vermutlich Freund) vollständig und sonst nur die freigegebene Stärke.
+- **Weitere Marker-Felder:** *Weitere Felder* im Assistenten und im Bearbeiten-Fenster: Menge, Typ, Geschwindigkeit,
+  Höhe/Tiefe, Kampfwert, Landeskennung, Stabskommentar, Verstärkt/Vermindert, je nach Marker-Gruppe. Auf der Karte
+  steht eine Kurzzeile, Land und Stabskommentar nur in der Info. Den Katalog *Felder je Marker-Gruppe*
+  (`SIDC_AppendixConfig.json`) lädt man wie die anderen Kataloge hoch.
+- **Seite:** alle sieben Identitäten (Pending, Unbekannt, vermutlich Freund, Freund, Neutral, Verdächtig, Feind).
+- **Symbole:** APP-6E (Version 16). Der Server setzt das Bild aus den Ebenen in `backend/app/symbols/` zusammen
+  (Herkunft und Lizenzen in `NOTICE.txt`). Ältere APP-6D-Codes behalten ihr bisheriges Bild.
 
 ## C2. Topbar im Plan
 
@@ -256,8 +295,7 @@ Reglern *Sichtbarkeit fremder Phasen* und *Transparenz Spieler ↔ Missionsbau*.
 - **Karte:** Satellit (auch vereinfacht), Gitter, Gebäude, Straßen, Gewässer, Stromleitungen, Bäume, Orte, Höhenlinien
   (alle 10 m), Höhenpunkte – je mit Deckkraft-Regler.
 - **Layer:** BLUFOR / REDFOR / Zivil-GREENFOR / Unbekannt (automatisch nach Identität), eigene Layer des Plans
-  (Bearbeiter legen sie an und ordnen Marker/Linien/Messlinien zu) und im Projekt-Plan für den Missionsbau
-  *Missionsbau-Notizen & Sterne*. Haken und Deckkraft gelten nur für dich.
+  (wer schreiben darf, legt sie an und ordnet Marker/Linien/Messlinien zu). Haken und Deckkraft gelten nur für dich.
 - **ViewCube** unten rechts: Ansicht von oben / N / S / O / W, Ziehen dreht und kippt.
 
 ## C4. Einstellungen (Zahnrad)
@@ -268,56 +306,37 @@ Satellitenbild (Helligkeit/Kontrast/Sättigung), Straßenfarben, Benachrichtigun
 
 ## C5. Projekt-Reiter
 
+Projekte sehen nur Missionsplaner und Admin.
+
 | Reiter | Inhalt |
 |---|---|
-| **Übersicht** | Stufe, Meilensteine, offene/fällige Aufgaben je Person, zuletzt Geändertes, neues Feedback |
-| **Aktivität** | wer wann was gemacht hat |
-| **Missionsbau** | Dateibaum + Markdown-Editor (`Strg+S` speichert, Konflikte werden gemeldet), Kommentare, Versionen, Bilder |
+| **Übersicht** | Stufe, Meilensteine, offene/fällige Aufgaben je Person, zuletzt Geändertes |
+| **Dateien** | Dateibaum + Markdown-Editor (`Strg+S` speichert, Konflikte werden gemeldet), Kommentare, Versionen, Bilder |
 | **Verzeichnis** | Dateien nach Typ (Personen, Fraktionen, Orte, Szenen …) und **Auf der Karte** (alle Sterne/Notizen) |
 | **Zeitleiste** | alle Überschriften mit Zeitangabe aus allen Dateien |
 | **Pläne** | Pläne des Projekts (Ordner, Drag & Drop, bestehende Pläne hierher verschieben) |
 | **Aufgaben** | Kanban mit Diskussion und Verlauf |
-| **Feedback** | Rückmeldungen (intern und extern), zu Aufgabe machen |
 | **Whiteboard** | Haftnotizen |
-| **Mitglieder** | Nutzer/Gruppen und Rollen |
 
 **Verknüpfungs-Codes:** Überall in Markdown lassen sich `{{doc:…}}`, `{{task:…}}`, `{{plan:…}}`, `{{note:…}}`,
 `{{img:…}}` und `{{place:Karte:Ort}}` einsetzen (Knopf *Verweis einfügen* in der Formatierungsleiste oder *Code kopieren*
 am Ziel). Sie erscheinen als Chip mit dem aktuellen Namen; nicht sichtbare Ziele als grauer Chip. Die Suche im
 Projektkopf (`/`) findet Titel und Inhalte.
 
-Ältere Projekte mit Dateien im früheren Bereich *Öffentlich* behalten diese; sie bleiben über Verweise, Verzeichnis und
-Zeitleiste erreichbar.
+Die früheren Bereiche *Öffentlich* und *Missionsbau* sind im Reiter *Dateien* zusammengelegt.
 
-## C6. Feedback von außen (ohne Login)
+**Löschen:** Ein gelöschtes Projekt liegt im **Papierkorb** und lässt sich dort zurückholen. Vor dem endgültigen Löschen
+zeigt C2, in welchen Plänen seine Inhalte noch benutzt werden.
 
-Der Projekt-Owner schaltet im Reiter *Feedback* die Schnittstelle ein (*Token erzeugen*). Wer den Link kennt, kann
-Rückmeldungen einsenden und sieht nur den Projektnamen. *Neu erzeugen* macht das alte Token ungültig, *Abschalten*
-schließt die Schnittstelle, archivierte Projekte nehmen nichts an. Grenzen: Titel 200, Text 5000, Name 80 Zeichen;
-10 Einsendungen je IP und 10 Minuten, 60 je Projekt und Stunde, höchstens 5000 je Projekt. Das Feld `website` ist eine
-Bot-Falle und muss leer bleiben. Hinweis: Die Sicherheitsrichtlinie der App verbietet das Einbetten per `<iframe>`; dafür
-braucht die Route `#/feedback/<token>` eine Ausnahme im Proxy.
-
-```bash
-curl https://c2.example.org/api/public/feedback/<TOKEN>
-# -> {"project":"Op Beispiel","kinds":["bug","idea","praise","other"]}
-curl -X POST https://c2.example.org/api/public/feedback/<TOKEN> -H "Content-Type: application/json" \
-  -d '{"title":"Brücke bei 040/040 fehlt","text":"Im Briefing erwähnt, auf der Karte nicht.","kind":"bug","name":"Max"}'
-# -> 201 {"ok":true}   (404 unbekanntes Token, 410 Projekt archiviert, 429 zu viele Anfragen)
-```
-
-## C7. Admin-Bereich
+## C6. Admin-Bereich
 
 Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
 
-- **Rechte vergeben** (Rollen, Häkchen an Nutzern/Gruppen) dürfen nur **lokale Admins** (ohne OIDC-Identität). Für Gruppenrechte muss der Admin nicht selbst Mitglied der Gruppe sein.
-  Mitglieder von Gruppen mit Rechten setzt nur ein lokaler Admin. Mit OIDC kommen die Rechte aus dem Identity-Provider.
-- **Rechte aus OIDC-Gruppen** (optional, per `.env`): Mit `OIDC_REQUIRED_GROUPS` kommt nur hinein, wer eine der Zugangsgruppen im Token hat
-  (sonst Ablehnungsseite, kein Konto; verliert jemand die Gruppe, wird das Konto beim nächsten Login deaktiviert und bei Rückkehr wieder aktiviert).
-  `OIDC_ADMIN_GROUPS`, `OIDC_MISSION_BUILDER_GROUPS`, `OIDC_ZEUS_GROUPS`, `OIDC_CREATE_PLANS_GROUPS`, `OIDC_TECHNICIAN_GROUPS` und
-  `OIDC_MANAGE_MAPS_GROUPS` binden je ein Recht an Gruppen: Jeder Login setzt es genau nach den Gruppen, der Admin-Bereich zeigt es bei
-  OIDC-Konten gesperrt („aus der Anmeldung“). Jede Gruppe gibt nur ihr eigenes Recht. Lokale Konten bleiben von Hand pflegbar, der Start-Admin bleibt immer Admin.
-  Ohne diese Einstellungen bleibt alles wie bisher.
+- **Rollen vergeben:** Admins vergeben alle Rollen außer *Admin*; *Admin* vergibt nur der Local-Admin (das Konto aus der
+  Server-Konfiguration). Missionsplaner vergeben *HQ*. Konten anlegen kann nur der Local-Admin.
+- **Rollen aus OIDC-Gruppen** (optional, per `.env`): `OIDC_REQUIRED_GROUPS` regelt, wer überhaupt hineinkommt.
+  `OIDC_HQ_GROUPS`, `OIDC_MISSION_BUILDER_GROUPS`, `OIDC_ZEUS_GROUPS` und `OIDC_TECHNICIAN_GROUPS` geben je eine Rolle;
+  diese sind im Admin-Bereich als „aus der Anmeldung“ markiert. Von Hand vergebene Rollen bleiben erhalten.
 - **Konto verbinden**: Ein Admin erzeugt bei einem lokalen Konto einen Einmal-Link (24 h gültig). Die Person öffnet ihn angemeldet und hängt damit ihre
   OIDC-Anmeldung an das bestehende Konto; danach gelten Passwort, alte Sitzungen und API-Tokens des Kontos nicht mehr. Der Start-Admin ist nicht verbindbar.
 - **Weitere Schalter**: `LOCAL_LOGIN=bootstrap-admin` lässt lokal nur noch den Start-Admin als Notfallzugang zu (Formular unter `/?local=1`),
@@ -335,7 +354,7 @@ Sidebar: **Benutzer & Gruppen**, **Log**, **Speicher**, **Einstellungen**.
   **Mit ZIP-Datei aktualisieren** ersetzt den Karteninhalt durch einen neuen Upload.
   Discord-Brücke, Service-Neustart.
 
-## C8. Karten-Pakete (`*_mappack_v*.zip`)
+## C7. Karten-Pakete (`*_mappack_v*.zip`)
 
 ```
 mappack.json                     (optional Manifest)
@@ -356,7 +375,7 @@ müssen im Importer verarbeitet und neu exportiert werden.
 in ATAKmaps unter *Kartenserver* Adresse und Token eintragen. Ein Token gibt nur Lesezugriff auf Kartendaten, nichts
 sonst; Widerrufen sperrt sofort. Neu importierte Karten verwirft der Client beim nächsten Abgleich aus dem Cache.
 
-## C9. SIDC – Kurzreferenz
+## C8. SIDC – Kurzreferenz
 
 30-stelliger Code, im Client zusammengesetzt:
 

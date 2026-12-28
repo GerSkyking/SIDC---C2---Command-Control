@@ -11,6 +11,7 @@ import contextlib
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
@@ -21,6 +22,7 @@ from . import __version__, audit
 from .bootstrap import ensure_bootstrap_admin, ensure_public_group, init_db
 from .config import get_settings
 from .db import SessionLocal
+from .services.maps_import import recover_imports
 from .routers import (
     admin,
     api_tokens,
@@ -36,14 +38,19 @@ from .routers import (
     maps,
     notify_channels,
     orbat,
+    phases,
     plan_images,
     plans,
-    project_feedback,
+    project_extras,
     project_folders,
     project_tools,
     projects,
     public,
+    shares,
     tiles,
+    briefings,
+    home,
+    symbols,
 )
 from .services import dispatcher
 from .services.realtime import hub
@@ -78,6 +85,7 @@ async def lifespan(app: FastAPI):
     init_db()
     ensure_bootstrap_admin()
     ensure_public_group()
+    recover_imports()
     await hub.start()
     retention_task = asyncio.create_task(_audit_retention_loop())
     dispatch_task = asyncio.create_task(dispatcher.run())
@@ -102,9 +110,15 @@ app.add_middleware(
 
 # Content-Security-Policy: mit MapLibre-GL kompatibel (Worker aus blob:, SVG-Icons
 # als data:). Kein externes Script/CSS — alles wird gebündelt ausgeliefert.
+def _logo_origin() -> str:
+    """Ein Verbandslogo (Briefing-PDF) von einer anderen Adresse muss die CSP erlauben."""
+    url = urlsplit(get_settings().unit_logo_url)
+    return f" {url.scheme}://{url.netloc}" if url.scheme in ("http", "https") and url.netloc else ""
+
+
 _CSP = (
     "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
-    "form-action 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; "
+    "form-action 'self'; img-src 'self' data: blob:" + _logo_origin() + "; worker-src 'self' blob:; "
     "child-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
     "connect-src 'self'; font-src 'self' data:"
 )
@@ -126,6 +140,7 @@ async def security_headers(request, call_next):
     return resp
 
 app.include_router(auth.router)
+app.include_router(symbols.router)
 app.include_router(api_tokens.router)
 app.include_router(client_api.router)
 app.include_router(maps.router)
@@ -134,11 +149,15 @@ app.include_router(tiles.router)
 app.include_router(plans.router)
 app.include_router(plans.folders_router)
 app.include_router(plan_images.router)
+app.include_router(phases.router)
+app.include_router(briefings.router)
+app.include_router(home.router)
+app.include_router(shares.router)
+app.include_router(shares.mine_router)
 app.include_router(project_folders.router)
 app.include_router(projects.router)
 app.include_router(project_tools.router)
-app.include_router(project_feedback.router)
-app.include_router(project_feedback.public_router)
+app.include_router(project_extras.router)
 app.include_router(chat.router)
 app.include_router(bridge.router)
 app.include_router(notify_channels.router)

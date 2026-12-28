@@ -12,7 +12,7 @@ export async function initFavorites(ctx: PlanCtx): Promise<void> {
   const { root, planId } = ctx;
   // ── Favoriten ─────────────────────────────────────────────────────────
   const favPanel = root.querySelector<HTMLDivElement>("#favPanel")!;
-  const mvFav = makeMovable(favPanel, { plan: planId, key: "fav", pinnable: true });
+  const mvFav = makeMovable(favPanel, { signal: ctx.sig, plan: planId, key: "fav", pinnable: true });
   if (mvFav.isPinned()) favPanel.hidden = false;
   let favs = await api.favorites();
   const renderFavs = () => {

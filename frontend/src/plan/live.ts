@@ -4,13 +4,13 @@ import { api, type ImagePlacement, type PlanImage } from "../api";
 import { esc } from "../esc";
 import { icon } from "../icons";
 import { t } from "../i18n";
-import { toast } from "../notify";
+import { toast, toastError } from "../notify";
 import type { WsMessage } from "../ws";
 import type { Annot, Marker, PhaseT, PlanCtx, Stroke } from "./ctx";
 
 export function initLive(ctx: PlanCtx): void {
-  const { root, me, planId, markers, strokes, annots, images, placements, phases, caps, canZeus, peers } = ctx;
-  const { upsertPeer, playerPhases } = ctx.model;
+  const { root, me, planId, markers, strokes, annots, images, placements, phases, peers, access } = ctx;
+  const { upsertPeer, rememberInherited, defaultPhaseId, phaseById } = ctx.model;
   // ── WebSocket ──────────────────────────────────────────────────────────
   const socket = ctx.socket;
   let lastDropToast = 0;
@@ -38,18 +38,85 @@ export function initLive(ctx: PlanCtx): void {
   };
   new ResizeObserver(() => renderPresence()).observe(presenceEl.parentElement ?? presenceEl);
 
+  // Rechte geändert (Rolle, Freigabe, Link): alles neu aufbauen
+  let reloading = false;
+  const checkAccess = (next: unknown): void => {
+    if (reloading || !next || JSON.stringify(next) === JSON.stringify(ctx.serverAccess)) return;
+    reloading = true;
+    toast(t("rights.changed"), { kind: "info" });
+    window.setTimeout(() => location.reload(), 800);
+  };
+
+  // Kleiner Hinweis, wenn jemand anderes gerade etwas geändert hat
+  const hintEl = document.createElement("div");
+  hintEl.className = "live-hint";
+  hintEl.setAttribute("role", "status");
+  hintEl.hidden = true;
+  root.appendChild(hintEl);
+  let hintTimer = 0;
+  const changedBy = (by: unknown): void => {
+    const name = typeof by === "string" && by !== me.id ? names.get(by) : undefined;
+    if (!name) return;
+    hintEl.textContent = t("live.changedBy").replace("{name}", () => name);
+    hintEl.hidden = false;
+    window.clearTimeout(hintTimer);
+    hintTimer = window.setTimeout(() => (hintEl.hidden = true), 3000);
+  };
+
+  // Änderungen an geerbten Inhalten wirken im Ursprungsplan: beim ersten Mal je Phase sagen, wen das betrifft
+  const warned = new Set<string>();
+  const warnAffected = (phase: string): void => {
+    if (warned.has(phase)) return;
+    warned.add(phase);
+    void api.inheritAffected(planId, phase)
+      .then((r) => toast(t("inherit.affects").replace("{n}", String(r.count)) + " " + r.plans.join(", "), { kind: "info", timeout: 8000 }))
+      .catch(() => {});
+  };
+  let rejectTimer = 0;
+  const rawSend = socket.send.bind(socket);
+  socket.send = (msg: WsMessage): boolean => {
+    // Neues in die gewählte Ursprungsphase lenken (nur Planer/Admin in der Planung)
+    if (/^(marker|annotation|placement)\.create$|^stroke\.commit$/.test(msg.type)) {
+      const origin = access.manage ? ctx.inheritedSources.find((x) => x.phase_id === ctx.originTarget) : undefined;
+      // Nur umlenken, wenn gerade dieselbe Ebene bearbeitet wird: sonst landete z. B. ein Zeus-Objekt
+      // unbemerkt in der Missionsplanung und damit in allen erbenden Plänen
+      const here = ctx.model.layerOfPhase((msg.data as { phase_id?: string } | undefined)?.phase_id ?? ctx.currentPhaseId);
+      if (origin && msg.data && origin.layer === (here === "planning" ? "global" : here)) {
+        msg = { ...msg, data: { ...(msg.data as Record<string, unknown>), phase_id: origin.phase_id, extra_phase_ids: [] } };
+        ctx.inheritedPhases.set(origin.phase_id, origin.layer);
+        warnAffected(origin.phase_id);
+      }
+    }
+    const id = msg.id as string | undefined;
+    const obj = id && /\.(modify|delete|move)$/.test(msg.type)
+      ? markers.get(id) ?? strokes.get(id) ?? annots.get(id) ?? images.get(id) ?? placements.get(id)
+      : undefined;
+    const phase = (obj as { phase_id?: string | null } | undefined)?.phase_id;
+    if (phase && ctx.inheritedPhases.has(phase)) warnAffected(phase);
+    return rawSend(msg);
+  };
+
   socket.on((msg: WsMessage) => {
+    if (/\.(upsert|delete)$/.test(msg.type)) changedBy(msg.by);
+    for (const o of [msg.marker, msg.stroke, msg.annotation, msg.image, msg.placement])
+      if (o) rememberInherited(o);
     switch (msg.type) {
       case "hello":
-        Object.assign(caps, msg.caps);
+        checkAccess(msg.access);
         // Bereits Anwesende kommen im hello (Join-Nachrichten davor hat dieser Client nie gesehen)
         names.clear();
         for (const p of (msg.peers as { uid: string; user: string }[] | undefined) ?? []) if (p.uid !== me.id) names.set(p.uid, p.user);
         renderPresence();
         ctx.ui.applyCaps();
         break;
+      case "access.changed":
+        checkAccess(msg.access);
+        break;
       case "reject":
-        if (msg.reason) console.warn("abgelehnt:", msg.reason);
+        if (msg.reason) toast(String(msg.reason), { kind: "error" });
+        // Die Karte zeigt die eigene Änderung schon: zurück auf den Stand des Servers
+        window.clearTimeout(rejectTimer);
+        rejectTimer = window.setTimeout(() => void resync().catch(toastError), 250);
         break;
       case "presence.join":
         if (msg.uid !== me.id) names.set(msg.uid, msg.user);
@@ -106,11 +173,6 @@ export function initLive(ctx: PlanCtx): void {
           ctx.pendingStarArea.delete(msg.cid);
           ctx.ui.startAreaDraw(msg.annotation.id);
         }
-        if (msg.cid && ctx.pendingStarZeus.has(msg.cid)) {
-          const z = ctx.pendingStarZeus.get(msg.cid)!;
-          ctx.pendingStarZeus.delete(msg.cid);
-          socket.send({ type: "annotation.modify", id: msg.annotation.id, data: z });
-        }
         break;
       }
       case "annotation.delete":
@@ -144,17 +206,22 @@ export function initLive(ctx: PlanCtx): void {
     }
   });
   socket.connect();
-  window.addEventListener("hashchange", () => socket.close(), { once: true });
-  // Phasen-Freigaben (Zeus) oder Phasen/Inhalte haben sich geändert → alles neu holen
+  ctx.sig.addEventListener("abort", () => {
+    window.clearTimeout(rejectTimer);
+    socket.close();
+  });
+  // Phasen oder geerbte Inhalte haben sich geändert → alles neu holen
   let resyncSeq = 0;
   const resync = async (): Promise<void> => {
     const seq = ++resyncSeq;
     const sn = ctx.pub ? await api.publicSnapshot(ctx.pub.token) : await api.snapshot(planId);
     if (seq !== resyncSeq) return; // neuere Anfrage läuft/ist durch → diese (ältere) Antwort verwerfen
-    const sorted = [...(sn.phases ?? [])].sort(
-      (a: PhaseT, b: PhaseT) => a.ordering - b.ordering || (a.sub_ordering ?? 0) - (b.sub_ordering ?? 0),
-    );
-    phases.splice(0, phases.length, ...sorted);
+    checkAccess(sn.access);
+    phases.splice(0, phases.length, ...[...((sn.phases ?? []) as PhaseT[])].sort((a, b) => a.ordering - b.ordering));
+    ctx.inheritedPhases.clear();
+    ctx.inheritedSources = sn.inherited_sources ?? [];
+    for (const list of [sn.markers, sn.strokes, sn.annotations, sn.images, sn.image_placements])
+      for (const o of list ?? []) rememberInherited(o);
     markers.clear();
     for (const m of sn.markers as Marker[]) markers.set(m.id, m);
     strokes.clear();
@@ -165,8 +232,7 @@ export function initLive(ctx: PlanCtx): void {
     for (const i of (sn.images ?? []) as PlanImage[]) images.set(i.id, i);
     placements.clear();
     for (const p of (sn.image_placements ?? []) as ImagePlacement[]) placements.set(p.id, p);
-    if (!phases.some((x) => x.id === ctx.currentPhaseId)) ctx.currentPhaseId = playerPhases()[0]?.id ?? "";
-    if (ctx.actAs === "zeus" && !canZeus) ctx.actAs = "player";
+    if (!phaseById(ctx.currentPhaseId)) ctx.currentPhaseId = defaultPhaseId();
     ctx.ui.applyPhase();
     ctx.ui.refreshStrokes();
     ctx.ui.renderAnnots();

@@ -1,7 +1,6 @@
 """Missionsbau-Werkzeuge (Phase 1): Verknüpfungs-Codes auflösen, Rückverweise, Suche, Zeitleiste.
 
-Rechte wie im Projekt: Projektmitglieder lesen; der Missionsbau-Bereich (space == "builder",
-auch Bilder aus Builder-Phasen) nur Missionsbauer; Pläne nur bei Plan-Recht (effective_level).
+Rechte wie im Projekt: nur Missionsplaner und Admin.
 Nicht erlaubte oder fehlende Ziele erscheinen als ``ok: false`` ohne Namen. Spezifikation:
 docs/MISSIONSBAU-WERKZEUGE.md. Alle Endpunkte sind plain ``def`` (Threadpool).
 """
@@ -32,17 +31,16 @@ from ..models import (
     ProjectTimelineEntry,
     User,
 )
-from ..permissions import effective_level, effective_mission_builder
+from ..rights import is_manager, level_of
 from ..services.maps_import import map_dir
-from ..services.notes_layer import annotation_zeus_open
-from .projects import _SPACE_Q, _ctx, _image_spaces
+from .projects import _ctx
 
 router = APIRouter(prefix="/projects", tags=["project-tools"])
 
 RefType = Literal["doc", "task", "plan", "note", "img", "place"]
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 _MAX_RESOLVE = 200
-_SPACE_LABEL = {"public": "Öffentlich", "builder": "Missionsbau"}
+_FILE_LABEL = "Datei"
 _STATUS_LABEL = {"open": "Offen", "doing": "In Arbeit", "review": "Review", "done": "Erledigt"}
 _SEARCH_TYPES = ("doc", "task", "plan", "note", "img")
 
@@ -97,8 +95,8 @@ def _first_line(text: str, n: int = 80) -> str:
     return "(leere Notiz)"
 
 
-def _href_doc(pid: str, space: str, doc_id: str) -> str:
-    return f"#/projects/{pid}/{space}?doc={doc_id}"
+def _href_doc(pid: str, doc_id: str) -> str:
+    return f"#/projects/{pid}/files?doc={doc_id}"
 
 
 def _item(typ: str, tid: str, label: str, sub: str, href: str) -> dict:
@@ -111,7 +109,7 @@ def _missing(typ: str, tid: str) -> dict:
 
 def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]]) -> list[dict]:
     """Ein Ergebnis je Eingabe (gleiche Reihenfolge). Prüft Projektzugehörigkeit, Bereich und Plan-Rechte."""
-    is_b = effective_mission_builder(db, user, pid)
+    is_b = is_manager(user)
     ids: dict[str, set[str]] = {t: set() for t in ("doc", "task", "plan", "note", "img", "annotation")}
     for typ, tid in refs:
         if typ in ids and _HEX32.match(tid):
@@ -121,10 +119,7 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
     if ids["doc"]:
         for d in db.scalars(select(ProjectDoc).where(
                 ProjectDoc.project_id == pid, ProjectDoc.id.in_(ids["doc"]), ProjectDoc.kind == "doc")):
-            if d.space == "builder" and not is_b:
-                continue
-            found[("doc", d.id)] = _item("doc", d.id, d.name, _SPACE_LABEL.get(d.space, d.space),
-                                         _href_doc(pid, d.space, d.id))
+            found[("doc", d.id)] = _item("doc", d.id, d.name, _FILE_LABEL, _href_doc(pid, d.id))
     if ids["task"]:
         for t in db.scalars(select(ProjectTask).where(
                 ProjectTask.project_id == pid, ProjectTask.id.in_(ids["task"]))):
@@ -136,7 +131,7 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
         mids = {p.map_id for p in plans if p.map_id}
         mnames = {m.id: m.name for m in db.scalars(select(Map).where(Map.id.in_(mids)))} if mids else {}
         for p in plans:
-            if effective_level(db, user, p) is not None:
+            if level_of(user, p) is not None:
                 found[("plan", p.id)] = _item("plan", p.id, p.name, mnames.get(p.map_id or "", ""),
                                               f"#/plans/{p.id}")
     if ids["note"]:
@@ -148,14 +143,10 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
         imgs = list(db.scalars(
             select(PlanImage).join(Plan, Plan.id == PlanImage.plan_id)
             .where(PlanImage.project_id == pid, PlanImage.id.in_(ids["img"]), Plan.deleted_at.is_(None))))
-        spaces = _image_spaces(db, imgs)
         pn = {p.id: p.name for p in db.scalars(select(Plan).where(Plan.id.in_({i.plan_id for i in imgs})))} if imgs else {}
         for i in imgs:
-            sp = spaces[i.id]
-            if sp == "builder" and not is_b:
-                continue
             found[("img", i.id)] = _item("img", i.id, i.caption or i.filename, pn.get(i.plan_id, ""),
-                                         f"#/projects/{pid}/{sp}?img={i.id}")
+                                         f"#/projects/{pid}/files?img={i.id}")
 
     if ids["annotation"]:  # nur als Rückverweis-Quelle: Annotation auf der Karte eines Plans dieses Projekts
         rows = list(db.execute(
@@ -163,12 +154,13 @@ def resolve_refs(db: Session, user: User, pid: str, refs: list[tuple[str, str]])
             .where(Plan.project_id == pid, Plan.deleted_at.is_(None), Annotation.id.in_(ids["annotation"]))).all())
         pids_ = {a.phase_id for a, _ in rows if a.phase_id}
         planes = dict(db.execute(select(Phase.id, Phase.plane).where(Phase.id.in_(pids_))).all()) if pids_ else {}
+        trashed = set(db.scalars(select(Phase.id).where(Phase.id.in_(pids_), Phase.deleted_at.is_not(None))))
         levels: dict[str, bool] = {}
         for a, p in rows:
-            if planes.get(a.phase_id or "") == "builder" and not is_b:
+            if a.phase_id in trashed or (planes.get(a.phase_id or "", "player") != "player" and not is_b):
                 continue
             if p.id not in levels:
-                levels[p.id] = effective_level(db, user, p) is not None
+                levels[p.id] = level_of(user, p) is not None
             if levels[p.id]:
                 found[("annotation", a.id)] = _item("annotation", a.id, f"{p.name} (Karte)", "Karten-Verweis", f"#/plans/{p.id}")
 
@@ -239,11 +231,10 @@ def search(
     pid: str, user: CurrentUser, db: DbDep,
     q: Annotated[str, Query(max_length=100)],
     types: Annotated[str | None, Query(max_length=60)] = None,
-    space: Annotated[str | None, Query(pattern=r"^(public|builder)$")] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> list[dict]:
     """Treffer in Titel und Inhalt (Dateien, Aufgaben inkl. Beschreibung, Notizen, Plan- und Bildnamen);
-    Titeltreffer zuerst. ``space`` beschränkt Dateien und Bilder auf einen Bereich."""
+    Titeltreffer zuerst."""
     _ctx(db, user, pid)
     q = q.strip()
     if len(q) < 2:
@@ -251,9 +242,6 @@ def search(
     want = [x for x in (types or "").split(",") if x] or list(_SEARCH_TYPES)
     if any(x not in _SEARCH_TYPES for x in want):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Typ")
-    is_b = effective_mission_builder(db, user, pid)
-    if space == "builder" and not is_b:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
     pat = _like(q)
     title_hits: list[dict] = []
     body_hits: list[dict] = []
@@ -263,19 +251,15 @@ def search(
 
     if "doc" in want:
         base = select(ProjectDoc).where(ProjectDoc.project_id == pid, ProjectDoc.kind == "doc")
-        if space:
-            base = base.where(ProjectDoc.space == space)
-        elif not is_b:
-            base = base.where(ProjectDoc.space == "public")
         seen: set[str] = set()
         for d in db.scalars(base.where(ProjectDoc.name.ilike(pat, escape="\\")).order_by(ProjectDoc.name).limit(limit)):
             seen.add(d.id)
-            add(title_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _SPACE_LABEL[d.space],
-                             "href": _href_doc(pid, d.space, d.id), "snippet": _snippet(d.content, q)})
+            add(title_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _FILE_LABEL,
+                             "href": _href_doc(pid, d.id), "snippet": _snippet(d.content, q)})
         for d in db.scalars(base.where(ProjectDoc.content.ilike(pat, escape="\\")).order_by(ProjectDoc.name).limit(limit)):
             if d.id not in seen:
-                add(body_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _SPACE_LABEL[d.space],
-                                "href": _href_doc(pid, d.space, d.id), "snippet": _snippet(d.content, q)})
+                add(body_hits, {"type": "doc", "id": d.id, "label": d.name, "sub": _FILE_LABEL,
+                                "href": _href_doc(pid, d.id), "snippet": _snippet(d.content, q)})
     if "task" in want:
         base = select(ProjectTask).where(ProjectTask.project_id == pid)
         seen = set()
@@ -300,7 +284,7 @@ def search(
                 .order_by(Plan.name)):
             if n_ok >= limit:
                 break
-            if effective_level(db, user, p) is not None:
+            if level_of(user, p) is not None:
                 n_ok += 1
                 add(title_hits, {"type": "plan", "id": p.id, "label": p.name, "sub": "Plan",
                                  "href": f"#/plans/{p.id}", "snippet": ""})
@@ -312,16 +296,10 @@ def search(
                        PlanImage.note.ilike(pat, escape="\\")))
             .order_by(PlanImage.created_at.desc())
         ))
-        spaces = _image_spaces(db, rows)
-        n_ok = 0
-        for i in rows:
-            sp = spaces[i.id]
-            if (sp == "builder" and not is_b) or (space and sp != space) or n_ok >= limit:
-                continue
-            n_ok += 1
+        for i in rows[:limit]:
             label = i.caption or i.filename
-            hit = {"type": "img", "id": i.id, "label": label, "sub": _SPACE_LABEL[sp],
-                   "href": f"#/projects/{pid}/{sp}?img={i.id}", "snippet": _snippet(i.note, q)}
+            hit = {"type": "img", "id": i.id, "label": label, "sub": "Bild",
+                   "href": f"#/projects/{pid}/files?img={i.id}", "snippet": _snippet(i.note, q)}
             title = q.lower() in (i.filename or "").lower() or q.lower() in (i.caption or "").lower()
             add(title_hits if title else body_hits, hit)
     return (title_hits + body_hits)[:limit]
@@ -343,30 +321,27 @@ def map_notes(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
     """Liste "Auf der Karte": alle Kartennotizen und Stern-Pins aller Pläne des Projekts
     (nur Missionsbauer; nur Pläne mit Zugriff). ``mb`` = liegt auf dem Layer "Missionsbau-Notizen"."""
     _ctx(db, user, pid)
-    if not effective_mission_builder(db, user, pid):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nicht gefunden")
     plans = {
         p.id: p for p in db.scalars(select(Plan).where(Plan.project_id == pid, Plan.deleted_at.is_(None)))
     }
-    plans = {k: p for k, p in plans.items() if effective_level(db, user, p) is not None}
+    plans = {k: p for k, p in plans.items() if level_of(user, p) is not None}
     if not plans:
         return []
     rows = list(db.execute(
-        select(Annotation, Phase.role, User.display_name, User.username)
+        select(Annotation, Phase.plane, User.display_name, User.username)
         .outerjoin(Phase, Phase.id == Annotation.phase_id)
         .outerjoin(User, User.id == Annotation.updated_by)
-        .where(Annotation.plan_id.in_(plans))
+        .where(Annotation.plan_id.in_(plans), Phase.deleted_at.is_(None))
     ))
     out = []
-    for a, role, display, username in rows:
+    for a, plane, display, username in rows:
         ts = a.updated_at
         out.append({
             "id": a.id, "plan_id": a.plan_id, "plan_name": plans[a.plan_id].name,
-            "text": a.text or "", "title": _title_of(a.text or ""), "mb": role == "notes",
+            "text": a.text or "", "title": _title_of(a.text or ""), "mb": plane in ("mb", "zeus", "planning"), "layer": plane,
             "world_x": a.world_x, "world_y": a.world_y,
-            "zeus_released": annotation_zeus_open(a),
-            "zeus_until": (a.zeus_until.isoformat() if a.zeus_until is not None else None)
-            if annotation_zeus_open(a) else None,
             "updated_at": ts.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if ts.tzinfo
             else ts.isoformat() + "Z",
             "updated_by_label": (display or username or "") if (display or username) else "",
@@ -379,20 +354,17 @@ def map_notes(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.get("/{pid}/timeline")
 def timeline(pid: str, user: CurrentUser, db: DbDep) -> list[dict]:
-    """Zeitleisten-Einträge aller Dateien, sortiert (Tag/Uhrzeit, dann relative Zeiten); Missionsbau
-    nur für Missionsbauer."""
+    """Zeitleisten-Einträge aller Dateien, sortiert (Tag/Uhrzeit, dann relative Zeiten)."""
     _ctx(db, user, pid)
     q = select(ProjectTimelineEntry).where(ProjectTimelineEntry.project_id == pid)
-    if not effective_mission_builder(db, user, pid):
-        q = q.where(ProjectTimelineEntry.space == "public")
     rows = list(db.scalars(q))
     names = {d.id: d.name for d in db.scalars(select(ProjectDoc).where(
         ProjectDoc.id.in_({r.doc_id for r in rows})))} if rows else {}
     rows = [r for r in rows if r.doc_id in names]
     rows.sort(key=lambda r: (r.ord_key, names[r.doc_id].lower(), r.position))
     return [
-        {"doc_id": r.doc_id, "doc_name": names[r.doc_id], "space": r.space, "heading": r.heading,
+        {"doc_id": r.doc_id, "doc_name": names[r.doc_id], "heading": r.heading,
          "level": r.level, "day": r.day, "minutes": r.minutes, "relative": bool(r.relative),
-         "position": r.position, "href": f"{_href_doc(pid, r.space, r.doc_id)}&line={r.position}"}
+         "position": r.position, "href": f"{_href_doc(pid, r.doc_id)}&line={r.position}"}
         for r in rows
     ]

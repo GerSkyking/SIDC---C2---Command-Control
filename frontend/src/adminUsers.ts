@@ -1,32 +1,25 @@
 // Administration → Benutzer & Gruppen: Explorer-Listen mit Aktionsmenü, Anlegen und Bearbeiten in Dialogen.
-// Die Rechte-Regeln entsprechen der bisherigen Tabelle (Server-Konto, Rechte aus der Anmeldung, Systemgruppe).
-import { api, type AdminGroup, type AdminUser } from "./api";
+// Rechte sind Rollen; wer welche vergeben darf, sagt der Server (me.grantable_roles). Gruppen dienen nur noch dem Chat.
+import { api, type AdminGroup, type AdminUser, type Me, type Role } from "./api";
 import { esc } from "./esc";
 import { action, rowActions } from "./explorerActions";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, promptDialog, toast, toastError } from "./notify";
-import { creationChoice } from "./ui";
 
-type RightKey = "can_create_plans" | "is_mission_builder" | "is_zeus" | "is_technician" | "can_manage_maps";
-const RIGHTS: { key: RightKey; label: string; tip: string }[] = [
-  { key: "can_create_plans", label: "admin.canCreatePlans", tip: "tip.admin.ccp" },
-  { key: "is_mission_builder", label: "admin.missionBuilder", tip: "tip.admin.mb" },
-  { key: "is_zeus", label: "admin.zeus", tip: "tip.admin.zeus" },
-  { key: "is_technician", label: "admin.technician", tip: "tip.admin.technician" },
-  { key: "can_manage_maps", label: "admin.mapManager", tip: "tip.admin.mapManager" },
-];
+const ROLES: Role[] = ["hq", "mb", "mb_lead", "zeus", "zeus_lead", "planner", "technician", "admin"];
 
 export interface UsersContext {
-  staff: boolean;
-  canGrant: boolean;
+  me: Me;
 }
 
-/** Kurzfassung der Rechte für die Zeile. */
-function rightsSummary(o: Partial<Record<RightKey, boolean | undefined>>): string {
-  const badges = RIGHTS.filter((r) => o[r.key])
-    .map((r) => `<span class="badge">${esc(t(r.label))}</span>`).join("");
-  return `<span class="admin-row-badges">${badges}</span>`;
+const badge = (label: string, tip = "") => `<span class="badge" title="${esc(tip)}">${esc(label)}</span>`;
+
+/** Rollen und Plan-Recht als Kurzfassung für die Zeile. */
+function rightsSummary(u: AdminUser): string {
+  const roles = [...new Set([...u.roles, ...u.oidc_roles])].map((r) => badge(t("role." + r), u.oidc_roles.includes(r) ? t("tip.admin.managed") : ""));
+  if (u.can_create_plans_effective) roles.push(badge(t("admin.canCreatePlans")));
+  return `<span class="admin-row-badges">${roles.join("")}</span>`;
 }
 
 function protectedLock(hint: string): string {
@@ -101,20 +94,30 @@ function adminDialog(labelId: string, title: string, body: string, saveLabel: st
   return { dialog, form, onSubmit, invalid, show: () => dialog.showModal() };
 }
 
-function rightsFieldset(prefix: string, values: Partial<Record<RightKey, boolean | undefined>>, disabled: (k: RightKey) => boolean, managed?: Set<string>): string {
+function rolesFieldset(prefix: string, me: Me, u: AdminUser | null, canPlans: boolean): string {
+  const manual = new Set<string>(u?.roles ?? []);
+  const oidc = new Set<string>(u?.oidc_roles ?? []);
+  const grantable = new Set<string>(u?.protected ? [] : me.grantable_roles);
   return `<fieldset class="plan-create-grant admin-rights">
       <legend>${t("admin.rights")}</legend>
-      <div class="plan-create-flags">${RIGHTS.map((r) => {
-        const lock = managed?.has(r.key);
-        return `<label title="${t(lock ? "tip.admin.managed" : r.tip)}"><input type="checkbox" name="${prefix}-${r.key}" data-right="${r.key}"
-          ${values[r.key] ? "checked" : ""} ${lock || disabled(r.key) ? "disabled" : ""} />${t(r.label)}${lock ? ` <span class="badge">${t("admin.managed")}</span>` : ""}</label>`;
-      }).join("")}</div>
-      ${managed?.size ? `<p class="muted admin-hint">${t("admin.managedHint")}</p>` : ""}
+      <div class="plan-create-flags">${ROLES.map((r) => {
+        const managed = oidc.has(r);
+        return `<label title="${esc(t(managed ? "tip.admin.managed" : "tip.role." + r))}"><input type="checkbox" name="${prefix}-${r}" data-role="${r}"
+          ${manual.has(r) || managed ? "checked" : ""} ${managed || !grantable.has(r) ? "disabled" : ""} />${t("role." + r)}${managed ? ` <span class="badge">${t("admin.managed")}</span>` : ""}</label>`;
+      }).join("")}
+        <label title="${esc(t("tip.admin.ccp"))}"><input type="checkbox" data-plans ${u?.can_create_plans ? "checked" : ""} ${canPlans ? "" : "disabled"} />${t("admin.canCreatePlans")}</label>
+      </div>
+      ${oidc.size ? `<p class="muted admin-hint">${t("admin.managedHint")}</p>` : ""}
     </fieldset>`;
 }
 
-const readRights = (root: HTMLElement): Record<RightKey, boolean> =>
-  Object.fromEntries(RIGHTS.map((r) => [r.key, !!root.querySelector<HTMLInputElement>(`[data-right="${r.key}"]`)?.checked])) as Record<RightKey, boolean>;
+/** Nur die von Hand änderbaren Rollen (gesperrte Häkchen bleiben, wie der Server sie kennt). */
+function readRoles(root: HTMLElement, me: Me, u: AdminUser | null): Role[] {
+  const grantable = new Set<string>(me.grantable_roles);
+  const kept = (u?.roles ?? []).filter((r) => !grantable.has(r));
+  const picked = [...root.querySelectorAll<HTMLInputElement>("[data-role]:checked:not(:disabled)")].map((i) => i.dataset.role as Role);
+  return [...new Set([...kept, ...picked])];
+}
 
 // ─── Seite ───────────────────────────────────────────────────────────────
 
@@ -133,13 +136,13 @@ export function usersPageHtml(ctx: UsersContext): string {
       <div class="admin-lists" id="au-lists" hidden>
         <div class="proj-tabs admin-tabs" role="tablist" aria-label="${t("admin.usersGroups")}">
           <button type="button" class="proj-tab active" role="tab" id="au-tab-users" aria-controls="au-panel-users" aria-selected="true">${icon("users", 16)} ${t("admin.tabUsers")}</button>
-          <button type="button" class="proj-tab" role="tab" id="au-tab-groups" aria-controls="au-panel-groups" aria-selected="false" tabindex="-1">${icon("groups", 16)} ${t("admin.groups")}</button>
+          <button type="button" class="proj-tab" role="tab" id="au-tab-groups" aria-controls="au-panel-groups" aria-selected="false" tabindex="-1" ${ctx.me.is_admin ? "" : "hidden"}>${icon("groups", 16)} ${t("admin.groups")}</button>
         </div>
         <section role="tabpanel" id="au-panel-users" aria-labelledby="au-tab-users">
           <div class="admin-section-head">
             <h2 class="visually-hidden" id="au-users-h">${t("admin.users")}</h2>
             <p class="muted admin-section-note">${t("admin.users")}</p>
-            ${ctx.canGrant ? `<button type="button" class="primary" id="nu-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newUser")}</button>` : ""}
+            ${ctx.me.is_local_admin ? `<button type="button" class="primary" id="nu-open" aria-haspopup="dialog">${icon("plus", 16)} ${t("admin.newUser")}</button>` : ""}
           </div>
           <div class="plan-tree workspace-explorer admin-list" id="au-users"></div>
         </section>
@@ -156,6 +159,7 @@ export function usersPageHtml(ctx: UsersContext): string {
 }
 
 export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promise<void> {
+  const me = ctx.me;
   const $ = <T extends HTMLElement>(s: string) => app.querySelector<T>(s)!;
   const lists = $("#au-lists");
   const loadState = $("#au-load");
@@ -189,7 +193,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   });
   try {
     const saved = tabs.find((b) => b.id === localStorage.getItem(USERS_TAB_KEY));
-    if (saved) selectTab(saved);
+    if (saved && !saved.hidden) selectTab(saved);
   } catch {
     /* ignore */
   }
@@ -251,25 +255,24 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
           ${u.display_name && u.display_name !== u.username ? `<span class="tree-map">${esc(u.display_name)}</span>` : ""}
           ${statuses}
         </span>
-        ${u.managed_fields?.includes("role")
-          ? `<span class="badge" title="${t("tip.admin.managed")}">${esc(u.role)} · ${t("admin.managed")}</span>`
-          : `<span class="badge" title="${t("tip.admin.role")}">${esc(u.role)}</span>`}
         ${memberships.length ? `<span class="admin-row-badges admin-memberships" role="group" aria-label="${esc(t("admin.groups"))}">
           ${memberships.map((name) => `<span class="badge">${icon("groups", 12)}<span>${esc(name)}</span></span>`).join("")}
         </span>` : ""}
         ${rightsSummary(u)}
       </span>`;
-    const canReset = u.is_local && !u.protected;
-    const canLink = oidcOn && !hasOidc && !u.is_bootstrap && !u.protected;
+    // Konten verwaltet der Admin, Admin-Konten nur der Local-Admin
+    const manage = me.is_admin && (me.is_local_admin || u.id === me.id || !(u.roles.includes("admin") || u.oidc_roles.includes("admin")));
+    const canReset = manage && u.is_local && !u.protected;
+    const canLink = me.is_local_admin && oidcOn && !hasOidc && !u.is_bootstrap && !u.protected;
     const dcTip = discordIds[u.id] ? t("tip.admin.discordOn").replace("{id}", () => discordIds[u.id]) : t("tip.admin.discordOff");
     rowActions(row, u.username,
       action(t("admin.editUser"), "edit", "data-edit") +
-      action(t("admin.discordShort"), "link", `data-dc title="${esc(dcTip)}"`) +
+      (me.is_admin ? action(t("admin.discordShort"), "link", `data-dc title="${esc(dcTip)}"`) : "") +
       (canReset ? action(t("admin.resetPassword"), "lock", `data-reset title="${t("tip.admin.pwReset")}"`) : "") +
       (canLink ? action(t("admin.oidcLinkLong"), "link", `data-oidclink title="${t("tip.admin.oidcLink")}"`) : "") +
-      (u.protected ? "" : action(t("common.delete"), "trash", "data-del", true)));
+      (u.protected || !manage ? "" : action(t("common.delete"), "trash", "data-del", true)));
     row.querySelector("[data-edit]")!.addEventListener("click", () => editUser(u));
-    row.querySelector("[data-dc]")!.addEventListener("click", async () => {
+    row.querySelector("[data-dc]")?.addEventListener("click", async () => {
       const cur = discordIds[u.id] ?? "";
       const v = await promptDialog(t("admin.discordId"), { value: cur });
       if (v === null) return;
@@ -298,9 +301,9 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   };
 
   const editUser = (u: AdminUser) => {
-    const managed = new Set(u.managed_fields ?? []);
-    const rlock = !!u.protected || !ctx.canGrant;
-    const editable = ctx.canGrant && !u.protected;
+    const adminTarget = u.roles.includes("admin") || u.oidc_roles.includes("admin");
+    const editable = !u.protected && me.is_admin && (me.is_local_admin || u.id === me.id || !adminTarget);
+    const canRoles = !u.protected && me.grantable_roles.length > 0;
     const d = adminDialog("eu-title", t("admin.editUser"), `
       <div class="admin-user-fields">
         <div class="field admin-login-name" title="${esc(t("admin.loginNameFixed"))}">
@@ -315,16 +318,18 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
         <div><strong>${t("admin.protected")}</strong><p class="muted">${t("admin.protectedHint")}</p></div>
       </div>` : ""}
       <label class="admin-check" title="${t("tip.admin.active")}"><input type="checkbox" class="sw" role="switch" id="eu-active" ${u.is_active ? "checked" : ""} ${editable ? "" : "disabled"} /> ${t("admin.activeLong")}</label>
-      ${rightsFieldset("eu", u, () => rlock, managed)}`, t("common.save"), !editable && rlock);
+      ${rolesFieldset("eu", me, u, editable)}`, t("common.save"), !editable && !canRoles);
     d.dialog.querySelector<HTMLInputElement>("#eu-name")!.value = u.display_name ?? "";
     d.onSubmit(() => {
-      const r = readRights(d.dialog);
       const body: Parameters<typeof api.patchUser>[1] = {};
       const name = d.dialog.querySelector<HTMLInputElement>("#eu-name")!.value.trim();
-      if (name !== (u.display_name ?? "")) body.display_name = name;
+      if (editable && name !== (u.display_name ?? "")) body.display_name = name;
       const active = d.dialog.querySelector<HTMLInputElement>("#eu-active")!.checked;
-      if (active !== u.is_active) body.is_active = active;
-      for (const k of RIGHTS.map((x) => x.key)) if (!managed.has(k) && !rlock && r[k] !== !!u[k]) body[k] = r[k];
+      if (editable && active !== u.is_active) body.is_active = active;
+      const plans = d.dialog.querySelector<HTMLInputElement>("[data-plans]")!.checked;
+      if (editable && plans !== u.can_create_plans) body.can_create_plans = plans;
+      const roles = readRoles(d.dialog, me, u);
+      if (canRoles && [...roles].sort().join() !== [...u.roles].sort().join()) body.roles = roles;
       return Object.keys(body).length ? api.patchUser(u.id, body) : Promise.resolve();
     }, () => { toast(t("admin.saved"), { kind: "success" }); void refresh(u.username); });
     d.show();
@@ -338,11 +343,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       <div class="field"><label for="nu-pw">${t("auth.password")}</label>
         <input id="nu-pw" type="password" autocomplete="new-password" aria-required="true" aria-describedby="nu-pw-hint" />
         <small class="muted" id="nu-pw-hint">${t("admin.pwHint")}</small></div>
-      <fieldset class="plan-create-options">
-        <legend title="${t("tip.admin.role")}">${t("admin.role")}</legend>
-        <div class="plan-create-roles">${["user", "admin"].map((r, i) => creationChoice("nu-role", r, r, i === 0)).join("")}</div>
-      </fieldset>
-      ${rightsFieldset("nu", {}, () => false)}`, `${icon("plus", 14)} ${t("common.create")}`);
+      ${rolesFieldset("nu", me, null, true)}`, `${icon("plus", 14)} ${t("common.create")}`);
     const name = d.dialog.querySelector<HTMLInputElement>("#nu-name")!;
     const pw = d.dialog.querySelector<HTMLInputElement>("#nu-pw")!;
     d.onSubmit(() => {
@@ -351,8 +352,9 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
       return api.createUser({
         username: name.value.trim(),
         password: pw.value,
-        role: new FormData(d.form).get("nu-role")?.toString() || "user",
-        ...readRights(d.dialog),
+        display_name: "",
+        roles: readRoles(d.dialog, me, null),
+        can_create_plans: d.dialog.querySelector<HTMLInputElement>("[data-plans]")!.checked,
       });
     }, () => { toast(t("admin.userCreated").replace("{name}", () => name.value.trim()), { kind: "success" }); void refresh(name.value.trim()); });
     d.show();
@@ -362,9 +364,6 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   // ── Gruppen ──
   const groupRow = (g: AdminGroup): HTMLElement => {
     const sys = !!g.is_system;
-    const hasRights = RIGHTS.some((r) => !!g[r.key]);
-    const membersLocked = sys || !ctx.staff || (hasRights && !ctx.canGrant);
-    const canDelete = !sys && ctx.staff && !(hasRights && !ctx.canGrant);
     const row = document.createElement("div");
     row.className = "tree-row tree-leaf";
     const membership = sys ? t("admin.allUsers") : (g.member_ids.length === 1
@@ -375,14 +374,13 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
           ${sys ? protectedLock(t("admin.publicHint")) : ""}
         </span>
         <span class="tree-map">${membership}</span>
-        ${rightsSummary(g)}
       </span>`;
     rowActions(row, g.name,
       action(t("admin.editGroup"), "edit", "data-edit") +
       (sys ? "" : action(t("admin.editMembers"), "users", "data-members")) +
-      (canDelete ? action(t("common.delete"), "trash", "data-delg", true) : ""));
+      (sys ? "" : action(t("common.delete"), "trash", "data-delg", true)));
     row.querySelector("[data-edit]")!.addEventListener("click", () => editGroup(g));
-    row.querySelector("[data-members]")?.addEventListener("click", () => editMembers(g, membersLocked));
+    row.querySelector("[data-members]")?.addEventListener("click", () => editMembers(g, sys));
     row.querySelector("[data-delg]")?.addEventListener("click", async () => {
       if (await confirmDialog(t("admin.confirmDeleteGroup"), { danger: true, trash: true, okLabel: t("common.delete") }))
         void guard(() => api.deleteGroup(g.id), t("admin.deleted").replace("{name}", () => g.name));
@@ -391,18 +389,15 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   };
 
   const editGroup = (g: AdminGroup) => {
-    const locked = !!g.is_system || !ctx.canGrant;
     const d = adminDialog("eg-title", `${t("admin.editGroup")}: ${g.name}`, `
       ${g.is_system ? `<p class="muted admin-hint">${icon("lock", 12)} ${t("admin.publicHint")}</p>` : ""}
       <div class="field"><label for="eg-name">${t("admin.groupName")}</label>
-        <input id="eg-name" autocomplete="off" aria-required="true" ${g.is_system || !ctx.staff ? "disabled" : ""} /></div>
-      ${rightsFieldset("eg", g, () => locked)}`, t("common.save"), !!g.is_system);
+        <input id="eg-name" autocomplete="off" aria-required="true" ${g.is_system ? "disabled" : ""} /></div>`, t("common.save"), !!g.is_system);
     const name = d.dialog.querySelector<HTMLInputElement>("#eg-name")!;
     name.value = g.name;
     d.onSubmit(() => {
       if (!name.value.trim()) return d.invalid(name, t("admin.needGroupName"));
-      const r = locked ? Object.fromEntries(RIGHTS.map((x) => [x.key, !!g[x.key]])) as Record<RightKey, boolean> : readRights(d.dialog);
-      return api.patchGroup(g.id, { name: name.value.trim(), ...r });
+      return api.patchGroup(g.id, name.value.trim());
     }, () => { toast(t("admin.saved"), { kind: "success" }); void refresh(name.value.trim()); });
     d.show();
     name.focus();
@@ -428,19 +423,18 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
   const newGroup = () => {
     const d = adminDialog("ng-title", t("admin.newGroup"), `
       <div class="field"><label for="ng-name">${t("admin.groupName")}</label>
-        <input id="ng-name" autocomplete="off" aria-required="true" /></div>
-      ${rightsFieldset("ng", {}, () => !ctx.canGrant)}`, `${icon("plus", 14)} ${t("common.create")}`);
+        <input id="ng-name" autocomplete="off" aria-required="true" /></div>`, `${icon("plus", 14)} ${t("common.create")}`);
     const name = d.dialog.querySelector<HTMLInputElement>("#ng-name")!;
     d.onSubmit(() => {
       if (!name.value.trim()) return d.invalid(name, t("admin.needGroupName"));
-      return api.createGroup({ name: name.value.trim(), ...readRights(d.dialog) });
+      return api.createGroup(name.value.trim());
     }, () => { toast(t("admin.groupCreated").replace("{name}", () => name.value.trim()), { kind: "success" }); void refresh(name.value.trim()); });
     d.show();
     name.focus();
   };
 
   app.querySelector("#nu-open")?.addEventListener("click", newUser);
-  $("#ng-open").addEventListener("click", newGroup);
+  app.querySelector("#ng-open")?.addEventListener("click", newGroup);
 
   const load = async () => {
     const returnFocus = document.activeElement === retry;
@@ -448,7 +442,7 @@ export async function mountUsersPage(app: HTMLElement, ctx: UsersContext): Promi
     try {
       const [u, g, dc, oidc] = await Promise.all([
         api.adminUsers(),
-        api.adminGroups(),
+        me.is_admin ? api.adminGroups() : Promise.resolve([] as AdminGroup[]),
         api.bridgeAdminIdentities().catch(() => ({}) as Record<string, string>),
         api.oidcEnabled().catch(() => ({ enabled: false })),
       ]);

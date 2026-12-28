@@ -42,9 +42,10 @@ export function withModifiers(base: string, m: SidcModifiers): string {
 
 /** Revision des PNG-Satzes: bei neuen/geänderten Icons erhöhen — Browser und CDN haben fehlende Icons
  *  (404) bis zu 4 h gecacht, die geänderte URL umgeht das. */
-const ICON_REV = "2";
+const ICON_REV = "3";
+/** Der Server setzt das Symbol aus den APP-6E-Ebenen zusammen (ältere APP-6D-Codes: vorhandenes Bild). */
 export function iconUrl(sidc: string): string {
-  return `/assets/app6d-icons/${sidc}.png?r=${ICON_REV}`;
+  return `/api/symbols/${sidc}.png?r=${ICON_REV}`;
 }
 export function arrowUrl(icon: string): string {
   return `/assets/arrows/${icon}`;
@@ -54,21 +55,24 @@ export interface AffiliationOption {
   digit: string;
   label: string;
 }
-// Nur die vier tatsächlich genutzten Zugehörigkeiten (kein "Assumed").
+// Alle sieben Identitäten wie im Spiel; die vier häufigsten zuerst.
 export const AFFILIATIONS: AffiliationOption[] = [
-  { digit: "1", label: "Unknown" },
   { digit: "3", label: "Friend (BLUFOR)" },
-  { digit: "4", label: "Neutral (INDFOR/Civilian)" },
   { digit: "6", label: "Hostile (OPFOR)" },
+  { digit: "4", label: "Neutral (INDFOR/Civilian)" },
+  { digit: "1", label: "Unknown" },
+  { digit: "2", label: "Assumed Friend" },
+  { digit: "5", label: "Suspect" },
+  { digit: "0", label: "Pending" },
 ];
 
 export const IDENTITY_TO_AFFILIATION: Record<string, string> = {
   UNKNOWN: "1",
-  ASSUMED_BLUFOR: "3",
+  ASSUMED_BLUFOR: "2",
   BLUFOR: "3",
   INDFOR: "4",
   CIVILIAN: "4",
-  ASSUMED_OPFOR: "6",
+  ASSUMED_OPFOR: "5",
   OPFOR: "6",
 };
 

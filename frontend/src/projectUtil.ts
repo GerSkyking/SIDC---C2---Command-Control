@@ -1,18 +1,39 @@
-// Gemeinsame Helfer der Missionsbau-Projekte (Tabs: Dokumente, Aufgaben, Whiteboard, Übersicht, Mitglieder).
-import type { Me, ProjectDetail, ProjectRole } from "./api";
+// Gemeinsame Helfer der Missionsbau-Projekte (Tabs: Übersicht, Dateien, Aufgaben, Whiteboard …).
+import { api, type Me, type ProjectDetail, type ProjectUsage } from "./api";
 import { getLang, t } from "./i18n";
+import { confirmDialog, toastError } from "./notify";
 
 /** Kontext, den projects.ts an jeden Tab weiterreicht. */
 export interface ProjCtx {
   id: string;
   project: ProjectDetail;
   me: Me;
-  role: ProjectRole;
-  /** editor oder owner (oder Admin): darf schreiben */
+  /** Archivierte Projekte sind schreibgeschützt; sonst darf hier jeder alles (nur Planer und Admins kommen her). */
   canEdit: boolean;
-  isOwner: boolean;
-  /** darf den Bereich „Missionsbau" sehen */
-  isBuilder: boolean;
+}
+
+/** Projekt in den Papierkorb legen; sagt vorher, wie viele Pläne das betrifft. true = gelöscht. */
+export async function deleteProjectDialog(id: string): Promise<boolean> {
+  try {
+    const u = await api.projectUsage(id);
+    if (!(await confirmDialog([t("proj.deleteConfirm"), ...usageLines(u)].join("\n\n"), { danger: true, trash: true, okLabel: t("common.delete") }))) return false;
+    await api.deleteProject(id);
+    return true;
+  } catch (e) {
+    toastError(e);
+    return false;
+  }
+}
+
+/** Welche Pläne ein Projekt betrifft, als Sätze für Rückfragen. */
+export function usageLines(u: ProjectUsage): string[] {
+  const out: string[] = [];
+  if (u.plans) out.push(t("proj.usage.plans").replace("{n}", String(u.plans)));
+  if (u.placed) {
+    const more = u.placed - u.placed_plans.length;
+    out.push(t("proj.usage.placed").replace("{n}", String(u.placed)).replace("{list}", () => u.placed_plans.join(", ") + (more > 0 ? ` (+${more})` : "")));
+  }
+  return out;
 }
 
 export const POLL_MS = 5000;

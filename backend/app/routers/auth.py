@@ -12,37 +12,53 @@ import json
 import logging
 import tempfile
 import zipfile
-from datetime import datetime
+from datetime import date, datetime
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from authlib.jose.errors import JoseError
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, StreamingResponse
+from joserfc.errors import JoseError as TokenError
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import defer
 
-from .. import audit, oidc_access
+from .. import audit, oidc_access, rights
 from ..config import get_settings
 from ..deps import CurrentUser, DbDep
 from ..models import (
     Annotation,
     ApiToken,
     AuditLog,
+    BridgeIdentity,
+    Briefing,
+    BriefingTemplate,
+    ConversationMember,
+    DocComment,
     Favorite,
     Marker,
+    Message,
+    Notification,
+    NotificationChannel,
     OidcIdentity,
+    Orbat,
     Plan,
-    PlanACL,
     PlanImage,
     PlanVersion,
+    Project,
+    ProjectActivity,
+    ProjectDoc,
+    ProjectDocVersion,
+    ProjectNote,
+    ProjectTask,
     PublicShare,
+    RecentOpen,
     Stroke,
+    TaskComment,
     User,
     now,
 )
-from ..permissions import can_create_plans
 from ..ratelimit import check_and_hit, reset
 from ..schemas import LoginIn, MeOut
 from ..security import (
@@ -52,6 +68,7 @@ from ..security import (
     set_session_cookie,
     verify_password,
 )
+from .orbat import has_any_orbat
 
 log = logging.getLogger("sidc.auth")
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -201,12 +218,8 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
         "id": user.id,
         "username": user.username,
         "display_name": user.display_name,
-        "role": user.role,
+        "roles": [{"role": g.role, "source": g.source} for g in user.grants],
         "can_create_plans": user.can_create_plans,
-        "is_mission_builder": user.is_mission_builder,
-        "is_zeus": user.is_zeus,
-        "is_technician": user.is_technician,
-        "can_manage_maps": user.can_manage_maps,
         "is_active": user.is_active,
         "created_at": _iso(user.created_at),
         "ui_settings": user.ui_settings or {},
@@ -219,13 +232,6 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
             "channel": f.channel, "created_at": _iso(f.created_at),
         }
         for f in db.scalars(select(Favorite).where(Favorite.user_id == user.id))
-    ]
-
-    plan_access = [
-        {
-            "plan_id": a.plan_id, "plan_name": plan_names.get(a.plan_id, "—"), "level": a.level,
-        }
-        for a in db.scalars(select(PlanACL).where(PlanACL.subject_type == "user", PlanACL.subject_id == user.id))
     ]
 
     plans_created = [
@@ -249,6 +255,48 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
          "label": s.label, "created_at": _iso(s.created_at)}
         for s in db.scalars(select(PublicShare).where(PublicShare.created_by == user.id))
     ]
+
+    def _rows(model, column, *fields: str) -> list[dict]:
+        """Eigene Zeilen einer Tabelle mit den genannten Spalten."""
+        return [
+            {f: _iso(v) if isinstance(v := getattr(r, f), datetime) else v.isoformat() if isinstance(v, date) else v
+             for f in fields}
+            for r in db.scalars(select(model).where(column == user.id))
+        ]
+
+    account = {
+        "sign_in_identities": _rows(OidcIdentity, OidcIdentity.user_id, "issuer", "subject"),
+        "bridge_identities": _rows(BridgeIdentity, BridgeIdentity.user_id, "provider", "external_id", "created_at"),
+        "api_tokens": _rows(ApiToken, ApiToken.user_id, "name", "created_at", "last_used_at", "revoked_at"),
+        # ohne Zugangsdaten: die liegen verschlüsselt und gehören zum jeweiligen Dienst
+        "notification_channels": _rows(NotificationChannel, NotificationChannel.user_id,
+                                       "type", "name", "kinds", "enabled", "created_at"),
+        "notifications": _rows(Notification, Notification.user_id, "kind", "title", "text", "read_at", "created_at"),
+        "recently_opened": _rows(RecentOpen, RecentOpen.user_id, "plan_id", "at"),
+    }
+    chat = {
+        "conversations": _rows(ConversationMember, ConversationMember.user_id,
+                               "conversation_id", "last_read_at", "hidden_at"),
+        "messages": _rows(Message, Message.user_id, "conversation_id", "text", "created_at", "edited_at"),
+    }
+    project_content = {
+        "projects": _rows(Project, Project.created_by, "id", "name", "description", "created_at"),
+        "docs": _rows(ProjectDoc, ProjectDoc.created_by, "id", "project_id", "kind", "name", "content", "created_at"),
+        "doc_versions": _rows(ProjectDocVersion, ProjectDocVersion.saved_by, "doc_id", "name", "created_at"),
+        "doc_comments": _rows(DocComment, DocComment.user_id, "doc_id", "text", "created_at", "edited_at"),
+        "notes": _rows(ProjectNote, ProjectNote.created_by, "id", "project_id", "text", "created_at"),
+        "tasks_created": _rows(ProjectTask, ProjectTask.created_by, "id", "project_id", "title", "description",
+                               "status", "due_date", "created_at"),
+        "tasks_assigned": _rows(ProjectTask, ProjectTask.assignee_id, "id", "project_id", "title", "status", "due_date"),
+        "task_comments": _rows(TaskComment, TaskComment.user_id, "task_id", "text", "created_at", "edited_at"),
+        "activity": _rows(ProjectActivity, ProjectActivity.user_id, "project_id", "kind", "target_type",
+                          "target_title", "created_at"),
+    }
+    planning = {
+        "orbats": _rows(Orbat, Orbat.created_by, "id", "name", "affiliation", "notes", "created_at"),
+        "briefings_last_saved": _rows(Briefing, Briefing.updated_by, "plan_id", "kind", "blocks", "updated_at"),
+        "briefing_templates": _rows(BriefingTemplate, BriefingTemplate.created_by, "kind", "name", "blocks", "updated_at"),
+    }
     images = list(db.scalars(select(PlanImage.id).where(PlanImage.created_by == user.id)))
     images_meta = [
         {"id": im.id, "plan_id": im.plan_id, "plan_name": plan_names.get(im.plan_id, "—"),
@@ -266,7 +314,6 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("profile.json", json.dumps(profile, ensure_ascii=False, indent=2))
         zf.writestr("favorites.json", json.dumps(favorites, ensure_ascii=False, indent=2))
-        zf.writestr("plan_access.json", json.dumps(plan_access, ensure_ascii=False, indent=2))
         zf.writestr("plans_created.json", json.dumps(plans_created, ensure_ascii=False, indent=2))
         zf.writestr(
             "created_content.json",
@@ -279,6 +326,9 @@ def export_my_data(user: CurrentUser, db: DbDep) -> StreamingResponse:
                 ensure_ascii=False, indent=2,
             ),
         )
+        for name, data in (("account", account), ("chat", chat), ("projects", project_content),
+                           ("orbats_briefings", planning)):
+            zf.writestr(f"{name}.json", json.dumps(data, ensure_ascii=False, indent=2))
         zf.writestr("audit_log.json", json.dumps(audit_log, ensure_ascii=False, indent=2))
         for image_id in images:  # Bilder einzeln laden und wieder freigeben
             im = db.get(PlanImage, image_id)
@@ -316,17 +366,14 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
     if is_protected_admin(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Lokales Admin-Konto ist geschützt und nicht löschbar")
     if user.is_admin:
-        others = db.scalar(
-            select(User.id).where(User.role == "admin", User.is_active.is_(True), User.id != user.id)
-        )
-        if others is None:
+        others = [u for u in rights.users_with_role(db, "admin") if u != user.id]
+        if not others:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 "Letzter aktiver Administrator — Konto kann nicht gelöscht werden.",
             )
 
     audit.record(db, "user.self_delete", user_id=user.id, target_type="user", target_id=user.id, request=request)
-    db.query(PlanACL).filter(PlanACL.subject_type == "user", PlanACL.subject_id == user.id).delete()
     db.delete(user)
     db.commit()
     response.delete_cookie(SESSION_COOKIE, path="/")
@@ -334,28 +381,19 @@ def delete_my_account(request: Request, response: Response, user: CurrentUser, d
 
 
 def _me(db: DbDep, user: User) -> MeOut:
-    from ..permissions import (
-        effective_map_manager, effective_mission_builder, effective_technician, effective_zeus, is_local_admin, is_staff,
-    )
-
     return MeOut(
         id=user.id,
         username=user.username,
         display_name=user.display_name,
-        role=user.role,
-        can_create_plans=user.can_create_plans,
-        is_mission_builder=user.is_mission_builder,
-        is_zeus=user.is_zeus,
-        is_technician=user.is_technician,
-        can_manage_maps=user.can_manage_maps,
-        is_staff=is_staff(db, user),
-        is_technician_effective=effective_technician(db, user),
-        can_manage_maps_effective=effective_map_manager(db, user),
-        can_grant_rights=is_local_admin(db, user),
+        roles=sorted(rights.roles_of(user)),
+        can_create_plans=rights.can_create_plans(user),
+        is_manager=rights.is_manager(user),
+        is_admin=rights.is_admin(user),
+        is_local_admin=rights.is_local_admin(user),
+        has_orbats=has_any_orbat(db, user),
+        can_manage_settings=rights.can_manage_settings(user),
+        grantable_roles=sorted(rights.grantable_roles(user)),
         name_locked=name_locked(db, user),
-        can_create_plans_effective=can_create_plans(db, user),
-        is_mission_builder_effective=effective_mission_builder(db, user),
-        is_zeus_effective=effective_zeus(db, user),
         ui_settings=user.ui_settings or {},
     )
 
@@ -448,7 +486,7 @@ async def oidc_callback(request: Request, response: Response, db: DbDep):
     try:
         # authlib prüft hier `state` gegen die Sitzung und `nonce` im ID-Token (AUTH-R-011).
         token = await _oauth.oidc.authorize_access_token(request)
-    except (OAuthError, JoseError) as exc:
+    except (OAuthError, JoseError, TokenError) as exc:
         log.warning("OIDC-Rückruf abgelehnt (%s)", type(exc).__name__)
         await run_in_threadpool(audit.record, db, "oidc.fail", request=request, reason=type(exc).__name__)
         return _back_to_login("failed")
@@ -480,7 +518,7 @@ def _oidc_sign_in(
     session_uid: str | None = None,
 ) -> User | str:
     """Person aus dem geprüften Token anmelden. Gibt den Nutzer zurück oder den Grund der
-    Ablehnung (``denied``, ``link-failed``, ``link-login-first``) für die Anmeldeseite. Ins Audit-Protokoll kommen
+    Ablehnung (``denied``, ``inactive``, ``link-failed``, ``link-login-first``) für die Anmeldeseite. Ins Audit-Protokoll kommen
     nur Vorgang und Grund, nie Token oder Claims (AUTH-R-013)."""
     groups = oidc_access.token_groups(claims)
     identity = db.scalar(
@@ -529,22 +567,20 @@ def _oidc_sign_in(
         user = target
     elif identity is None:
         username = _unique_username(db, oidc_access.username_base(claims, subject))
-        user = User(username=username, role="user", can_create_plans=False)
+        user = User(username=username)
         db.add(user)
         db.flush()
         db.add(OidcIdentity(user_id=user.id, issuer=issuer, subject=subject))
-        from ..permissions import assign_default_group
-
-        assign_default_group(db, user.id)
+        rights.assign_default_group(db, user.id)
         db.commit()
         log.info("OIDC-User '%s' angelegt", username)
         audit.record(db, "oidc.user_create", user_id=user.id, target_type="user", target_id=user.id, request=request)
 
     if user is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto deaktiviert")
+        return "inactive"
     if not user.is_active:
         if not user.deactivated_by_sync:  # vom Admin deaktiviert: bleibt es
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto deaktiviert")
+            return "inactive"
         # AUTH-R-009: Der Abgleich hatte deaktiviert, die Zugangsgruppe ist wieder da.
         user.is_active = True
         user.deactivated_by_sync = False

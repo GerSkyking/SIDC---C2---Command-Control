@@ -1,5 +1,10 @@
 # Missionsbau-Projekte – Spezifikation
 
+> **Stand Dezember 2026:** Mitglieder, Projektrollen (`viewer`/`editor`/`owner`) und Feedback gibt es nicht mehr (Migration 0060).
+> Projekte sehen und bearbeiten alle Missionsplaner und Admins, sonst niemand. *Öffentlich* und *Missionsbau* sind ein
+> gemeinsamer Bereich *Dateien* (`space` ist immer `public`, Migration 0061). Gelöschte Projekte liegen im Papierkorb.
+> Wo der Text unten etwas anderes sagt, gilt dieser Hinweis; maßgeblich sind `rights.py` und `docs/HANDBUCH.md`.
+
 Neue Kategorie **Missionsbau** (Sidebar, parallel zu „Pläne"). Ein **Projekt** ist der Hauptordner und hat
 drei feste Unterbereiche: **Öffentlich**, **Missionsbau**, **Pläne**. Dazu kommen Aufgaben-Board,
 Haftnotizen-Whiteboard, Projektübersicht, Mitglieder und (nur Admin) Speicherauswertung.

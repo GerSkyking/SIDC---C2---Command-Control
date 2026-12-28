@@ -1,6 +1,7 @@
 // Kartendarstellung: GeoJSON-Quellen und Layer für Marker (Icon/Text/Richtungspfeile/Ketten), Phasenlinien,
 // Linien-Entwurf, Lineal, Stützpunkte und Präsenz-Zeiger; dazu die Refresh-Funktionen und die
 // Auswahl der gerade bearbeiteten Linie/Messlinie.
+import { extrasLine } from "../sidc/amplifiers";
 import type * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import { isTextMarker, markerLabelCategory } from "../sidc/sidc";
@@ -87,7 +88,7 @@ export function initRender(ctx: PlanCtx): void {
           labelcat: markerLabelCategory(m.sidc),
           // Karte: nur der eingegebene Einheitstext (Symbolname/Modifikatoren stehen in Info, Liste, Tooltip)
           label: isTextMarker(m.sidc) ? markerLabel(m) : m.unit_text || "",
-          ai: m.ai_text || "",
+          ai: [m.ai_text, extrasLine(m.extras)].filter(Boolean).join("\n"),
           unitOff: labelOff.unit,
           aiOff: labelOff.ai,
           rot: m.icon_rotation || 0,
@@ -765,7 +766,9 @@ export function initRender(ctx: PlanCtx): void {
     (map.getSource("strokeverts") as GeoJSONSource)?.setData({ type: "FeatureCollection", features: feats });
   };
   const setEditStroke = (id: string | null) => {
-    ctx.editStrokeId = id;
+    // Nur auswählen, was man auch ändern darf
+    const picked = id ? ctx.strokes.get(id) : undefined;
+    ctx.editStrokeId = picked && !ctx.model.canWriteObj(picked) ? null : id;
     refreshStrokeVerts();
     ctx.ui.positionLineDone();
   };
@@ -776,7 +779,7 @@ export function initRender(ctx: PlanCtx): void {
   Object.assign(ctx.ui, { refreshMarkers, refreshStrokes, refreshDir, refreshStrokeVerts, setEditStroke, editPts, refreshPeers });
   // Hervorhebung läuft aus / Zeiger verschwindet, auch ohne neue Nachricht
   const peerTick = window.setInterval(() => peers.size && refreshPeers(), 500);
-  window.addEventListener("hashchange", () => window.clearInterval(peerTick), { once: true });
+  ctx.sig.addEventListener("abort", () => window.clearInterval(peerTick));
   map.on("move", () => {
     if ([...peers.values()].some((p) => p.arrow)) refreshPeers(); // Pfeilspitze hat feste Bildschirmgröße
   });

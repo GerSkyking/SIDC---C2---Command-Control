@@ -15,8 +15,8 @@ def test_trash_visibility(admin):
     for n in ("trash_a", "trash_b"):
         assert admin.post("/api/admin/users", json={"username": n, "password": pw, "can_create_plans": True}).status_code == 201
     a, b = _login("trash_a", pw), _login("trash_b", pw)
-    maps = admin.get("/api/maps").json() if admin.get("/api/maps").status_code == 200 else []
-    map_id = maps[0]["id"] if maps else "m1"
+    admin.post("/api/maps", json={"id": "m1", "name": "M1", "url": "http://x.invalid/a.zip"})
+    map_id = "m1"
     pa = a.post("/plans", json={"name": "A-Plan", "map_id": map_id}).json()["id"]
     pb = b.post("/plans", json={"name": "B-Plan", "map_id": map_id}).json()["id"]
     assert a.delete(f"/plans/{pa}").status_code == 200

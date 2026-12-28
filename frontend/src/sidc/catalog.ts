@@ -7,6 +7,7 @@ export interface CatalogEntry {
   sidc: string;
   languageKey: string;
   subCategory?: string; // Schlüssel in den Modifier-Katalog (z. B. "Land_Unit")
+  appendix?: string; // Feldgruppe (z. B. "D_LAND"), siehe amplifiers.ts
   isMultiPointLine?: boolean;
   maxLinePoints?: number;
   defaultTimestampVisible?: boolean;
@@ -105,7 +106,7 @@ export function groupByCategory(entries: CatalogEntry[]): CatalogCategory[] {
 }
 
 /** Öffentliche Links laden die Kataloge über den Link statt über die Anmeldung. */
-const catBase = (): string => (pubMode.token ? `/public/plans/${pubMode.token}/catalog` : "/api/catalog");
+export const catBase = (): string => (pubMode.token ? `/public/plans/${pubMode.token}/catalog` : "/api/catalog");
 
 async function tryFetch<T>(url: string): Promise<T | null> {
   try {

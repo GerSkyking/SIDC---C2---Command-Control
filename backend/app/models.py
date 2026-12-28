@@ -36,15 +36,8 @@ class User(Base):
     # Frei änderbarer Anzeigename; wird anderen Nutzern statt username gezeigt.
     display_name: Mapped[str] = mapped_column(String(64), default="", server_default="")
     password_hash: Mapped[str | None] = mapped_column(String(255))  # None = nur OIDC
-    role: Mapped[str] = mapped_column(String(16), default="user")   # 'admin' | 'user'
+    # Von Hand gesetztes Erstellrecht; der Standard kommt zusätzlich aus der Rolle (rights.py).
     can_create_plans: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_mission_builder: Mapped[bool] = mapped_column(Boolean, default=False)
-    # Zeus: Unterrolle des Missionsbaus — sieht/bearbeitet nur dafür freigegebene Missionsbau-Phasen.
-    is_zeus: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    # Techniker: Speicher + Einstellungen, Nutzer/Rechte nur lesen (siehe permissions.py)
-    is_technician: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    # Karten importieren/aktualisieren/löschen, ohne Admin zu sein
-    can_manage_maps: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     # True = der Abgleich beim OIDC-Login hat das Konto deaktiviert (Zugangsgruppe fehlte) und darf
     # es wieder aktivieren. Ein Admin, der "aktiv" von Hand setzt, löscht die Markierung (AUTH-R-009).
@@ -59,14 +52,42 @@ class User(Base):
 
     groups: Mapped[list["Group"]] = relationship(secondary="group_members", back_populates="members")
 
+    grants: Mapped[list["RoleGrant"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin", back_populates="user"
+    )
+
     @property
     def is_admin(self) -> bool:
-        return self.role == "admin"
+        return any(g.role in ("admin", "local_admin") for g in self.grants)
+
+    def has_grant(self, role: str, source: str | None = None) -> bool:
+        return any(g.role == role and (source is None or g.source == source) for g in self.grants)
+
+    def add_role(self, role: str, source: str = "manual") -> None:
+        if not self.has_grant(role, source):
+            self.grants.append(RoleGrant(role=role, source=source))
+
+    def remove_role(self, role: str, source: str = "manual") -> None:
+        for g in [g for g in self.grants if g.role == role and g.source == source]:
+            self.grants.remove(g)
 
     @property
     def label(self) -> str:
         """Für andere Nutzer sichtbarer Name (Anzeigename, sonst Login-Name)."""
         return self.display_name or self.username
+
+
+class RoleGrant(Base):
+    """Eine Rolle einer Person, je Quelle getrennt: ``manual`` (Verwaltung) und ``oidc``
+    (Anmeldung). Die Rolle gilt, solange mindestens eine Quelle sie vergibt."""
+
+    __tablename__ = "role_grants"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(16), primary_key=True)
+    source: Mapped[str] = mapped_column(String(8), primary_key=True, default="manual")
+
+    user: Mapped[User] = relationship(back_populates="grants")
 
 
 class OidcIdentity(Base):
@@ -99,12 +120,7 @@ class Group(Base):
 
     id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
     name: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    can_create_plans: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_mission_builder: Mapped[bool] = mapped_column(Boolean, default=False)
-    is_zeus: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    is_technician: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    can_manage_maps: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    # Systemgruppe ("public"): enthält implizit jeden Nutzer; nicht umbenenn-/löschbar, ohne Rechte
+    # Systemgruppe ("public"): enthält implizit jeden Nutzer; nicht umbenenn-/löschbar. Gruppen geben keine Rechte.
     is_system: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -213,34 +229,13 @@ class Plan(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     deleted_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     h_hour: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Operationsbeginn (Zeitstrahl)
-
-    acl: Mapped[list["PlanACL"]] = relationship(
-        back_populates="plan", cascade="all, delete-orphan"
-    )
-
-
-class PlanACL(Base):
-    __tablename__ = "plan_acl"
-    __table_args__ = (
-        UniqueConstraint("plan_id", "subject_type", "subject_id", name="uq_plan_acl_subject"),
-    )
-
-    id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
-    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
-    subject_type: Mapped[str] = mapped_column(String(8))  # 'user' | 'group'
-    subject_id: Mapped[str] = mapped_column(UuidPk)
-    level: Mapped[str] = mapped_column(String(8))         # 'viewer' | 'editor' | 'owner'
-    # Feingranulare Rechte — nur relevant bei level == 'editor' (owner/admin = alles).
-    can_place: Mapped[bool] = mapped_column(Boolean, default=True)
-    can_move: Mapped[bool] = mapped_column(Boolean, default=True)
-    can_delete: Mapped[bool] = mapped_column(Boolean, default=True)
-    can_draw: Mapped[bool] = mapped_column(Boolean, default=True)
-
-    plan: Mapped[Plan] = relationship(back_populates="acl")
+    released: Mapped[list] = mapped_column(JSON, default=list)  # Freigabe pro Rolle: player, mb, zeus
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    archived_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
 class Phase(Base):
-    """Abschnitt auf dem Zeitstrahl. phase_id NULL an einem Marker = 'global'."""
+    """Abschnitt auf dem Zeitstrahl. Jede Phase gehört zu einer Ebene, jedes Objekt zu einer Phase."""
 
     __tablename__ = "phases"
 
@@ -248,25 +243,68 @@ class Phase(Base):
     plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(128))
     ordering: Mapped[int] = mapped_column(Integer, default=0)
-    # Parallele Ebenen: 'player' (Standard) | 'builder' (nur Missionsbau sichtbar).
-    plane: Mapped[str] = mapped_column(String(8), default="player")
-    parent_id: Mapped[str | None] = mapped_column(ForeignKey("phases.id", ondelete="CASCADE"))
-    sub_ordering: Mapped[int] = mapped_column(Integer, default=0)
-    start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # optionaler Start
-    end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # optionales Ende
+    plane: Mapped[str] = mapped_column(String(8), default="player")  # Ebene: player|mb|zeus|planning|global
+    start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str] = mapped_column(Text, default="")  # Markdown-Notizen zur Phase
+    notes_by: Mapped[str | None] = mapped_column(String(32))  # wer die Notizen zuletzt geändert hat
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    # Nur die initiale "Base"-Spielerphase: nicht löschbar, und ihre gepaarte
-    # Missionsbau-Phase ist für ALLE (nicht nur Missionsbauer) sichtbar — aber
-    # weiterhin nur von Missionsbauern bearbeitbar (siehe live.py/plans.py).
-    locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    # Freigabe einer Missionsbau-Phase für Zeus (optional zeitlich begrenzt; None = unbegrenzt).
-    zeus_released: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    zeus_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    # Missionsbau-Phase für Spieler freigegeben: Inhalt erscheint wie die Base-Phase (Phase selbst bleibt verborgen).
-    player_released: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    # Feste Rolle: 'notes' = Layer "Missionsbau-Notizen" (Projekt-Pläne, Annotationen mit mb_layer), nicht löschbar.
-    role: Mapped[str | None] = mapped_column(String(16))
+    # Papierkorb: die Phase verschwindet mit allen ihren Objekten, bis sie wiederhergestellt wird.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    deleted_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Feste Kopie einer Vererbung (Archiv / gelöschter Ursprung): ID des InheritLink
+    copy_of: Mapped[str | None] = mapped_column(String(32))
+
+
+class Briefing(Base):
+    """Briefing (OPORD) eines Plans: eine Liste von Bausteinen je Art (siehe ``rights.BRIEFINGS``)."""
+
+    __tablename__ = "briefings"
+
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(8), primary_key=True)
+    blocks: Mapped[list] = mapped_column(JSON, default=list)
+    updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class BriefingTemplate(Base):
+    """Selbst gespeicherte Briefing-Vorlage (planübergreifend), je Art unter eigenem Namen."""
+
+    __tablename__ = "briefing_templates"
+    __table_args__ = (UniqueConstraint("kind", "name", name="uq_briefing_template_name"),)
+
+    id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
+    kind: Mapped[str] = mapped_column(String(8), index=True)
+    name: Mapped[str] = mapped_column(String(120))
+    blocks: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class InheritLink(Base):
+    """Vererbung: Phase eines anderen Plans erscheint (lebend) in ``plan_id``."""
+
+    __tablename__ = "inherit_links"
+    __table_args__ = (UniqueConstraint("plan_id", "source_phase_id", name="uq_inherit_plan_phase"),)
+
+    id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
+    source_phase_id: Mapped[str] = mapped_column(ForeignKey("phases.id", ondelete="CASCADE"), index=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")  # False = ruht (Archiv)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RecentOpen(Base):
+    """Zuletzt geöffnete Pläne und erhaltene Links (Dashboard)."""
+
+    __tablename__ = "recent_opens"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), primary_key=True)
+    share_token: Mapped[str] = mapped_column(String(48), primary_key=True, default="")  # "" = direkt geöffnet
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Layer(Base):
@@ -327,6 +365,9 @@ class Marker(Base):
     # Bereich um den Marker: {"pts": [[lng, lat], ...], "closed": bool, optional color/pattern/strength}
     area: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
+    # Zusatzfelder des SIDC-Frameworks, siehe services/marker_extras.py
+    extras: Mapped[dict | None] = mapped_column(JSON, default=dict)
+
     guest_name: Mapped[str | None] = mapped_column(String(32), nullable=True)  # Name eines Gasts (öffentlicher Link)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -355,15 +396,30 @@ class Annotation(Base):
     ref_zoom: Mapped[float] = mapped_column(Float, default=0)
     # Optionaler Bereich um den Pin: {"pts": [[lng, lat], ...], "closed": bool}; geschlossen = schraffierte Fläche
     area: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Projektinhalte, die ein Missionsplaner/Admin hier freigegeben hat: ["doc:<id>", …] (services/placed.py)
+    placed: Mapped[list | None] = mapped_column(JSON, default=list)
     # Eigene Farbe des Stern-Pins (und seines Bereichs) als "#rrggbb"; leer = Standard (gelb / Missionsbau pink)
     color: Mapped[str] = mapped_column(String(7), default="", server_default="")
-    # Einzelfreigabe für Zeus (nur Annotationen auf dem Layer "Missionsbau-Notizen"; None = unbegrenzt).
-    zeus_released: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
-    zeus_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     updated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class PlacedCopy(Base):
+    """Feste Kopie eines platzierten Projektinhalts (Archiv, endgültig gelöschtes Projekt)."""
+
+    __tablename__ = "placed_copies"
+    __table_args__ = (UniqueConstraint("plan_id", "type", "target_id", name="uq_placed_copy"),)
+
+    id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
+    plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(8))  # doc | task | note | img
+    target_id: Mapped[str] = mapped_column(String(32))
+    label: Mapped[str] = mapped_column(String(300), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    content_type: Mapped[str] = mapped_column(String(64), default="")
+    data: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
 
 class PlanImage(Base):
@@ -460,23 +516,22 @@ class PlanVersion(Base):
 
 
 class PublicShare(Base):
-    """Öffentlicher Nur-Lese-Link zu einem Plan (ohne Login)."""
+    """Öffentlicher Link zu einem Plan (Anmeldung möglich, nicht nötig). Die Rechte werden bei
+    jedem Aufruf gegen die aktuellen Rechte des Erstellers gekürzt (rights.link_access)."""
 
     __tablename__ = "public_shares"
 
     token: Mapped[str] = mapped_column(String(48), primary_key=True)
     plan_id: Mapped[str] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), index=True)
-    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     label: Mapped[str] = mapped_column(String(128), default="")
-    include_builder: Mapped[bool] = mapped_column(Boolean, default=False)  # Missionsbau-Phasen mit freigeben
-    # Rechte je Link
-    can_point: Mapped[bool] = mapped_column(Boolean, default=True)   # zeigen (Cursor)
-    can_edit: Mapped[bool] = mapped_column(Boolean, default=False)   # anlegen/ändern/löschen
-    can_move: Mapped[bool] = mapped_column(Boolean, default=False)   # Marker verschieben
-    # Eingrenzung: entweder feste Phasen-IDs ODER Zeitfenster (Plan-Zeitstrahl)
+    layers: Mapped[list] = mapped_column(JSON, default=list)      # player, mb, zeus
     phase_ids: Mapped[list] = mapped_column(JSON, default=list)
-    date_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    date_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    all_phases: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # auch künftige
+    can_write: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Ebenen, in denen der Link schreibt; None = Link von früher (dann alle Ebenen, wenn can_write)
+    write_layers: Mapped[list | None] = mapped_column(JSON)
+    until_archive: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -525,6 +580,11 @@ class Orbat(Base):
     notes: Mapped[str] = mapped_column(Text, default="")
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Kopie für einen archivierten Plan: gehört nur ihm und steht nicht in der Bibliothek
+    archive_plan_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    copy_of: Mapped[str | None] = mapped_column(String(32))  # ORBAT, von dem die Kopie stammt
+    # Das Original hing nicht selbst am Plan, sondern kam nur mit geerbten Phasen
+    copy_inherited: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class OrbatNode(Base):
@@ -544,6 +604,7 @@ class OrbatNode(Base):
     rel_visible: Mapped[bool] = mapped_column(Boolean, default=False)
     rel_show_type: Mapped[bool] = mapped_column(Boolean, default=False)
     rel_strength: Mapped[int] = mapped_column(Integer, default=50)  # -1 = verborgen, sonst % von Soll
+    copy_of: Mapped[str | None] = mapped_column(String(32))  # Einheit im Original (nur Archivkopien)
 
 
 class OrbatACL(Base):
@@ -599,22 +660,12 @@ class Project(Base):
     )
     # Missionsstatus: draft | review | test | release
     stage: Mapped[str] = mapped_column(String(8), default="draft", server_default="draft")
-    # Token der öffentlichen Feedback-Schnittstelle (secrets.token_urlsafe(30), 40 Zeichen); NULL = aus
-    feedback_token: Mapped[str | None] = mapped_column(String(40), unique=True, index=True, nullable=True)
+    # Papierkorb: die Zuordnung der Pläne bleibt, bis endgültig gelöscht wird
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    deleted_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
-
-
-class ProjectMember(Base):
-    __tablename__ = "project_members"
-
-    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
-    subject_type: Mapped[str] = mapped_column(String(8), primary_key=True)  # 'user' | 'group'
-    subject_id: Mapped[str] = mapped_column(UuidPk, primary_key=True)
-    role: Mapped[str] = mapped_column(String(8))  # viewer | editor | owner
-    # Missionsbau nur in diesem Projekt (und seinen verknüpften Plänen); gibt nur der Projekt-Owner
-    is_builder: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class ProjectDoc(Base):
@@ -622,7 +673,7 @@ class ProjectDoc(Base):
 
     id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
-    space: Mapped[str] = mapped_column(String(8))  # public | builder
+    space: Mapped[str] = mapped_column(String(8), default="public")  # früher public | builder, heute immer public
     parent_id: Mapped[str | None] = mapped_column(
         ForeignKey("project_docs.id", ondelete="CASCADE"), index=True, nullable=True
     )
@@ -744,7 +795,7 @@ class ProjectActivity(Base):
     target_type: Mapped[str] = mapped_column(String(16))  # task | doc | note | project
     target_id: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
     target_title: Mapped[str] = mapped_column(String(200), default="", server_default="")
-    space: Mapped[str | None] = mapped_column(String(8), nullable=True)  # 'builder' = nur für Missionsbauer sichtbar
+    space: Mapped[str | None] = mapped_column(String(8), nullable=True)  # nicht mehr benutzt
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
@@ -762,30 +813,6 @@ class TaskComment(Base):
     mentions: Mapped[list] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class ProjectFeedback(Base):
-    """Rückmeldung zum Projekt: intern (Mitglieder) oder extern (öffentliches Formular / API)."""
-
-    __tablename__ = "project_feedback"
-    __table_args__ = (Index("ix_project_feedback_status", "project_id", "status"),)
-
-    id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
-    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
-    title: Mapped[str] = mapped_column(String(200))
-    text: Mapped[str] = mapped_column(Text, default="", server_default="")
-    kind: Mapped[str] = mapped_column(String(8), default="other", server_default="other")  # bug|idea|praise|other
-    status: Mapped[str] = mapped_column(String(8), default="new", server_default="new")  # new|doing|done|rejected
-    source: Mapped[str] = mapped_column(String(8), default="internal", server_default="internal")  # internal|external
-    author_name: Mapped[str] = mapped_column(String(80), default="", server_default="")
-    author_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    plan_id: Mapped[str | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"), nullable=True)
-    doc_id: Mapped[str | None] = mapped_column(ForeignKey("project_docs.id", ondelete="SET NULL"), nullable=True)
-    task_id: Mapped[str | None] = mapped_column(ForeignKey("project_tasks.id", ondelete="SET NULL"), nullable=True)
-    note: Mapped[str] = mapped_column(Text, default="", server_default="")  # interne Notiz der Bearbeiter
-    handled_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
 
 class ProjectMilestone(Base):
@@ -875,7 +902,7 @@ class Notification(Base):
 
     id: Mapped[str] = mapped_column(UuidPk, primary_key=True, default=uuid_str)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(16))  # task_mention | chat_mention | assigned | plan_shared | project_added | Opt-in: feedback_new | doc_mention (doc_mention: plan_id = Datei-ID)
+    kind: Mapped[str] = mapped_column(String(16))  # task_mention | chat_mention | assigned | plan_shared | Opt-in: doc_mention (doc_mention: plan_id = Datei-ID)
     actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     title: Mapped[str] = mapped_column(String(200), default="", server_default="")
     text: Mapped[str] = mapped_column(String(300), default="", server_default="")

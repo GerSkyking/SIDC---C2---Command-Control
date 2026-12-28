@@ -25,8 +25,7 @@ _SEND_TIMEOUT = 5.0  # Sekunden je Client
 class Hub:
     def __init__(self) -> None:
         self._rooms: dict[str, set[WebSocket]] = defaultdict(set)
-        self._builders: set[WebSocket] = set()  # Sockets mit Missionsbau-Rolle
-        self._zeus: set[WebSocket] = set()      # Sockets mit Zeus-Rolle
+        self._read: dict[WebSocket, set[str]] = {}  # Ebenen, die der Socket lesen darf
         # Pro-Socket-Filter (z. B. öffentliche Share-Links): bekommt die Nachricht als dict und
         # liefert die auszuliefernde (ggf. bereinigte) Fassung oder None = nicht senden.
         self._filters: dict[WebSocket, Callable[[dict], dict | None]] = {}
@@ -77,16 +76,16 @@ class Hub:
             delay = min(delay * 2, 30.0)
 
     async def join(
-        self, plan_id: str, ws: WebSocket, is_builder: bool = False, is_zeus: bool = False,
+        self, plan_id: str, ws: WebSocket, read: set[str] | None = None,
         visible: Callable[[dict], dict | None] | None = None,
     ) -> None:
         self._rooms[plan_id].add(ws)
+        self._read[ws] = set(read or ())
         if visible is not None:
             self._filters[ws] = visible
-        if is_builder:
-            self._builders.add(ws)
-        if is_zeus:
-            self._zeus.add(ws)
+
+    def set_read(self, ws: WebSocket, read: set[str]) -> None:
+        self._read[ws] = set(read)
 
     def set_who(self, ws: WebSocket, uid: str, label: str) -> None:
         self._who[ws] = (uid, label)
@@ -103,15 +102,9 @@ class Hub:
     def uid_present(self, plan_id: str, uid: str) -> bool:
         return any((self._who.get(ws) or ("",))[0] == uid for ws in self._rooms.get(plan_id, ()))
 
-    def set_roles(self, ws: WebSocket, *, is_builder: bool, is_zeus: bool) -> None:
-        """Builder-/Zeus-Zugehörigkeit eines bereits verbundenen Sockets ändern."""
-        (self._builders.add if is_builder else self._builders.discard)(ws)
-        (self._zeus.add if is_zeus else self._zeus.discard)(ws)
-
     def leave(self, plan_id: str, ws: WebSocket) -> None:
         self._rooms[plan_id].discard(ws)
-        self._builders.discard(ws)
-        self._zeus.discard(ws)
+        self._read.pop(ws, None)
         self._filters.pop(ws, None)
         self._who.pop(ws, None)
         if not self._rooms[plan_id]:
@@ -121,15 +114,14 @@ class Hub:
         return len(self._rooms.get(plan_id, ()))
 
     async def broadcast(
-        self, plan_id: str, message: dict, *, builder_only: bool = False, zeus_ok: bool = False,
-        zeus_only: bool = False,
+        self, plan_id: str, message: dict, *, layers: set[str] | None = None, hidden_from: set[str] | None = None,
     ) -> None:
-        if builder_only:
-            message = {**message, "_bo": True}
-            if zeus_ok or zeus_only:  # auch an Zeus-Sockets (Phase/Notiz ist für Zeus freigegeben)
-                message["_zo"] = True
-            if zeus_only:  # nur an Zeus (z. B. Freigabe zurückgenommen), nicht an den Missionsbau
-                message["_zx"] = True
+        """``layers``: nur an Sockets, die eine dieser Ebenen lesen. ``hidden_from``: nicht an
+        Sockets, die eine davon lesen (sie haben die Änderung schon als Änderung bekommen)."""
+        if layers is not None:
+            message = {**message, "_l": sorted(layers)}
+        if hidden_from:
+            message = {**message, "_x": sorted(hidden_from)}
         payload = json.dumps(message)
         if self._redis is not None:
             try:
@@ -140,36 +132,24 @@ class Hub:
         await self._local_send(plan_id, payload)
 
     async def _local_send(self, plan_id: str, payload: str) -> None:
-        builder_only = '"_bo": true' in payload or '"_bo":true' in payload
-        zeus_ok = '"_zo": true' in payload or '"_zo":true' in payload
-        zeus_only = '"_zx": true' in payload or '"_zx":true' in payload
-        send_payload = payload
-        if builder_only:
-            # das interne Flag nicht an den Client durchreichen
-            try:
-                obj = json.loads(payload)
-                obj.pop("_bo", None)
-                obj.pop("_zo", None)
-                obj.pop("_zx", None)
-                send_payload = json.dumps(obj)
-            except ValueError:
-                pass
-        parsed: dict | None = None
+        try:
+            obj = json.loads(payload)
+        except ValueError:
+            return
+        layers = obj.pop("_l", None)
+        hidden_from = set(obj.pop("_x", None) or ())
+        send_payload = json.dumps(obj)
         targets: list[tuple[WebSocket, str]] = []
         for ws in list(self._rooms.get(plan_id, ())):
-            if builder_only and ws not in self._builders and not (zeus_ok and ws in self._zeus):
+            read = self._read.get(ws, set())
+            if layers is not None and not read.intersection(layers):
                 continue
-            if zeus_only and ws in self._builders:
+            if read & hidden_from:
                 continue
             out = send_payload
             flt = self._filters.get(ws)
             if flt is not None:
-                if parsed is None:
-                    try:
-                        parsed = json.loads(send_payload)
-                    except ValueError:
-                        parsed = {}
-                shown = flt(parsed) if isinstance(parsed, dict) else None
+                shown = flt(obj)
                 if shown is None:
                     continue
                 out = json.dumps(shown)

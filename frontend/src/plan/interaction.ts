@@ -40,7 +40,7 @@ export function initContextMenu(ctx: PlanCtx): void {
   let rightDown: { x: number; y: number } | null = null;
   map.getCanvas().addEventListener("mousedown", (ev) => {
     rightDown = ev.button === 2 ? { x: ev.clientX, y: ev.clientY } : null;
-  });
+  }, { signal: sig });
 
   // ── Rechtsklick-Menü im Karten-Werkzeug: alle anderen Werkzeuge ───────
   let ctxMenuEl: HTMLElement | null = null;

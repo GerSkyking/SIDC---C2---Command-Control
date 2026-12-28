@@ -16,14 +16,12 @@ from sqlalchemy.orm import Session
 from .config import Settings, get_settings
 from .models import OidcIdentity, OidcLinkCode, User, now
 
-# Feld am Nutzer -> Einstellung mit den Rechtegruppen (AUTH-R-007).
+# Rolle -> Einstellung mit den Gruppen (AUTH-R-007). Admin und Missionsplaner kommen nie von dort.
 _RIGHT_SETTINGS = {
-    "role": "oidc_admin_groups",
-    "is_mission_builder": "oidc_mission_builder_groups",
-    "is_zeus": "oidc_zeus_groups",
-    "can_create_plans": "oidc_create_plans_groups",
-    "is_technician": "oidc_technician_groups",
-    "can_manage_maps": "oidc_manage_maps_groups",
+    "hq": "oidc_hq_groups",
+    "mb": "oidc_mission_builder_groups",
+    "zeus": "oidc_zeus_groups",
+    "technician": "oidc_technician_groups",
 }
 
 # Gültigkeit eines Verknüpfungscodes (AUTH-R-014). Lang genug, um den Link weiterzugeben,
@@ -42,14 +40,14 @@ def required_groups(s: Settings | None = None) -> set[str]:
 
 
 def right_groups(s: Settings | None = None) -> dict[str, set[str]]:
-    """Angebundene Rechte: Feld am Nutzer -> Rechtegruppen. Nicht angebundene fehlen."""
+    """Angebundene Rollen: Rolle -> Gruppen. Nicht angebundene fehlen."""
     s = s or get_settings()
-    out = {field: _csv(getattr(s, name)) for field, name in _RIGHT_SETTINGS.items()}
-    return {field: groups for field, groups in out.items() if groups}
+    out = {role: _csv(getattr(s, name)) for role, name in _RIGHT_SETTINGS.items()}
+    return {role: groups for role, groups in out.items() if groups}
 
 
-def managed_fields(s: Settings | None = None) -> list[str]:
-    """Felder, die der Abgleich bei OIDC-Konten setzt und die Verwaltung deshalb sperrt."""
+def managed_roles(s: Settings | None = None) -> list[str]:
+    """Rollen, die der Abgleich bei OIDC-Konten setzt."""
     return list(right_groups(s))
 
 
@@ -77,21 +75,21 @@ def is_bootstrap_admin(user: User) -> bool:
 
 
 def sync_rights(user: User, groups: set[str], s: Settings | None = None) -> dict[str, list]:
-    """AUTH-R-008: angebundene Rechte genau nach den Gruppen setzen. Gibt die Änderungen als
-    ``{feld: [alt, neu]}`` zurück (leer, wenn nichts zu ändern war). Der Start-Admin bleibt
-    immer Admin (AUTH-R-010). Schreibt nicht selbst in die Datenbank."""
-    s = s or get_settings()
+    """AUTH-R-008: die Anmeldung setzt nur ihre eigenen Zuweisungen (Quelle ``oidc``); von Hand
+    vergebene Rollen bleiben unberührt. Rollen ohne eingestellte Gruppe werden entzogen.
+    Gibt die Änderungen als ``{rolle: [alt, neu]}`` zurück. Schreibt nicht selbst."""
+    linked = right_groups(s or get_settings())
     changes: dict[str, list] = {}
-    for field, wanted_groups in right_groups(s).items():
-        granted = bool(wanted_groups & groups)
-        if field == "role":
-            new: object = "admin" if granted or is_bootstrap_admin(user) else "user"
+    for role in _RIGHT_SETTINGS:
+        new = bool(linked.get(role, set()) & groups)
+        old = user.has_grant(role, "oidc")
+        if old == new:
+            continue
+        if new:
+            user.add_role(role, "oidc")
         else:
-            new = granted
-        old = getattr(user, field)
-        if old != new:
-            setattr(user, field, new)
-            changes[field] = [old, new]
+            user.remove_role(role, "oidc")
+        changes[role] = [old, new]
     return changes
 
 

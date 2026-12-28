@@ -6,27 +6,22 @@ WebSocket (`image.move` / `image.modify` / `image.delete` in ``live.py``).
 from __future__ import annotations
 
 import struct
-from typing import Annotated
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import Response
-from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from ..config import get_settings
-from ..deps import CurrentUser, DbDep, require_plan_level
-from ..models import Plan, PlanImage
-from ..permissions import effective_mission_builder, effective_zeus
+from ..db import SessionLocal
+from ..deps import CurrentUser, DbDep, PlanCtx
+from ..models import Phase, PlanImage
+from ..services import scene
 from ..services.realtime import hub
-from .live import _author_of, _create_image, _image_out, _phase_is_builder
-from .plans import _builder_phase_ids, _released_builder_phase_ids, _zeus_released_phase_ids
+from .live import _create_image
 
 router = APIRouter(prefix="/plans", tags=["plan-images"])
 _settings = get_settings()
-
-EditorPlan = Annotated[Plan, Depends(require_plan_level("editor"))]
-ViewerPlan = Annotated[Plan, Depends(require_plan_level("viewer"))]
 
 _ALLOWED = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 
@@ -78,15 +73,37 @@ def _sniff(raw: bytes) -> tuple[str, int, int] | None:
     return None
 
 
-def _builder_phase_forbidden(db, user, plan_id: str, pid: str) -> bool:
-    return not effective_mission_builder(db, user, _plan_project(db, plan_id)) and _phase_is_builder(plan_id, pid)
+def _upload_phase(plan_id: str, pid: str, write: frozenset[str]) -> str | None:
+    """Zielphase des Uploads (ohne Angabe die erste Spieler-Phase); None = nicht erlaubt."""
+    with SessionLocal() as db:
+        if not pid:
+            return next((p.id for p in scene.phases_of(db, plan_id) if p.plane == "player" and p.plane in write), None)
+        p = db.get(Phase, pid)
+        ok = p is not None and p.plan_id == plan_id and p.deleted_at is None and p.plane in write
+        return pid if ok else None
 
 
 @router.post("/{plan_id}/images", status_code=status.HTTP_201_CREATED)
 async def upload_image(
-    plan: EditorPlan, request: Request, user: CurrentUser, db: DbDep,
+    ctx: PlanCtx, request: Request, user: CurrentUser,
     phase_id: str = "", caption: str = "", w: int = 0, h: int = 0,
 ) -> dict:
+    raw, sniff = await read_image(request, w, h)
+    phase_id = await run_in_threadpool(_upload_phase, ctx.plan.id, phase_id, ctx.access.write)
+    if phase_id is None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "In diese Phase darfst du nicht schreiben")
+    fname = unquote(request.headers.get("x-filename", ""))[:255]
+    meta = {"phase_id": phase_id, "caption": caption, "filename": fname}
+    try:
+        out = await run_in_threadpool(_create_image, ctx.plan.id, user.id, meta, raw, sniff)
+    except ValueError:  # phase_id gehört nicht zu diesem Plan
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültige Phase")
+    await broadcast_image(phase_id, out)
+    return out
+
+
+async def read_image(request: Request, w: int, h: int) -> tuple[bytes, tuple[str, int, int]]:
+    """Upload-Rumpf lesen und prüfen (angemeldet und über öffentliche Links gleich)."""
     limit = _settings.image_max_mb * 1024 * 1024
     declared = request.headers.get("content-length", "")
     if declared.isdigit() and int(declared) > limit:
@@ -99,59 +116,36 @@ async def upload_image(
     raw = bytes(buf)
     if not raw:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Leerer Upload")
-    if len(raw) > _settings.image_max_mb * 1024 * 1024:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Bild zu groß")
     sniff = _sniff(raw)
     if sniff is None or sniff[0] not in _ALLOWED:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nur PNG, JPEG, GIF oder WebP")
     ct, sw, sh = sniff
     if (sw == 0 or sh == 0) and w > 0 and h > 0:
         sniff = (ct, max(1, min(w, 20000)), max(1, min(h, 20000)))
-
-    pid = phase_id or None
-    if pid and await run_in_threadpool(_builder_phase_forbidden, db, user, plan.id, pid):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Ebene")
-
-    fname = unquote(request.headers.get("x-filename", ""))[:255]
-    meta = {"phase_id": pid, "caption": caption, "filename": fname}
-    try:
-        out = await run_in_threadpool(_create_image, plan.id, user.id, meta, raw, sniff)
-    except ValueError:  # phase_id gehört nicht zu diesem Plan
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ungültige Phase")
-    await hub.broadcast(
-        plan.id, {"type": "image.upsert", "image": out}, builder_only=_phase_is_builder(plan.id, pid)
-    )
-    return out
+    return raw, sniff
 
 
-def _plan_project(db, plan_id: str) -> str | None:
-    return db.scalar(select(Plan.project_id).where(Plan.id == plan_id))
+async def broadcast_image(phase_id: str, image: dict) -> None:
+    for plan_id, layer, inherited in await run_in_threadpool(_targets, phase_id):
+        payload = {**image, "inherited": layer} if inherited else image
+        await hub.broadcast(plan_id, {"type": "image.upsert", "image": payload}, layers={layer})
 
 
-def _hidden_phase_ids(db, user, plan_id: str) -> set[str]:
-    """Missionsbau-Phasen, die dieser Nutzer nicht sehen darf (wie get_snapshot)."""
-    if effective_mission_builder(db, user, _plan_project(db, plan_id)):
-        return set()
-    hide = _builder_phase_ids(db, plan_id) - _released_builder_phase_ids(db, plan_id)
-    if effective_zeus(db, user):
-        hide -= _zeus_released_phase_ids(db, plan_id)
-    return hide
+def _targets(phase_id: str) -> list[tuple[str, str, bool]]:
+    with SessionLocal() as db:
+        return scene.targets_of(db, phase_id)
 
 
 @router.get("/{plan_id}/images")
-def list_images(plan: ViewerPlan, user: CurrentUser, db: DbDep) -> list[dict]:
-    hide = _hidden_phase_ids(db, user, plan.id)
-    return [
-        _image_out(i, _author_of(db, i))
-        for i in db.scalars(select(PlanImage).where(PlanImage.plan_id == plan.id).order_by(PlanImage.created_at))
-        if i.phase_id not in hide
-    ]
+def list_images(ctx: PlanCtx, db: DbDep) -> list[dict]:
+    snap = scene.snapshot(db, ctx.plan, ctx.access.read)
+    return snap["images"]
 
 
 @router.get("/{plan_id}/images/{image_id}/raw")
-def image_raw(plan: ViewerPlan, image_id: str, user: CurrentUser, db: DbDep) -> Response:
+def image_raw(ctx: PlanCtx, image_id: str, db: DbDep) -> Response:
     i = db.get(PlanImage, image_id)
-    if i is None or i.plan_id != plan.id or i.phase_id in _hidden_phase_ids(db, user, plan.id):
+    if i is None or not scene.visible_image(db, ctx.plan, i, ctx.access.read):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return Response(
         i.data, media_type=i.content_type,

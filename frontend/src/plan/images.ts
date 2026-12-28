@@ -13,7 +13,7 @@ import { appendTipRows } from "./tipRows";
 import type { PlanCtx } from "./ctx";
 
 export function initImages(ctx: PlanCtx): void {
-  const { map, socket, root, planId, images, placements, phases, isMB, canEdit, sig, phaseListeners } = ctx;
+  const { map, socket, root, planId, images, placements, phases, canEdit, sig, phaseListeners } = ctx;
   const { phaseNameOf } = ctx.model;
   let imageRail: { refresh: () => void } | null = null;
   let imgClickSuppressed = false;
@@ -47,6 +47,7 @@ export function initImages(ctx: PlanCtx): void {
     if (!p || !img) return;
     openImageEdit(p, img, {
       selectablePhases: () => ctx.model.selectablePhases(),
+      phaseLabel: (p) => ctx.model.phaseLabel(p),
       samePlanePhases: (pid) => ctx.model.samePlanePhases(pid),
       send: (m) => socket.send(m),
       getMapZoom: () => map.getZoom(),
@@ -155,7 +156,7 @@ export function initImages(ctx: PlanCtx): void {
     for (const p of placements.values()) {
       const i = images.get(p.image_id);
       if (!i) continue; // Bild noch nicht geladen/bereits gelöscht
-      const op = ctx.model.multiPhaseOpacity(p.phase_id, p.extra_phase_ids);
+      const op = ctx.model.multiPhaseOpacity(p.phase_id, p.extra_phase_ids, true);
       if (op <= 0.001) continue; // fremde/versteckte Phase
       const el = document.createElement("div");
       el.className = "pimg";
@@ -293,12 +294,12 @@ export function initImages(ctx: PlanCtx): void {
     const mapContainer = map.getContainer();
     mapContainer.addEventListener("dragenter", (ev) => {
       if (ev.dataTransfer?.types.includes(IMAGE_DND_TYPE)) ev.preventDefault();
-    });
+    }, { signal: sig });
     mapContainer.addEventListener("dragover", (ev) => {
       if (!ev.dataTransfer?.types.includes(IMAGE_DND_TYPE)) return;
       ev.preventDefault();
       ev.dataTransfer.dropEffect = "copy";
-    });
+    }, { signal: sig });
     mapContainer.addEventListener("drop", (ev) => {
       const imageId = ev.dataTransfer?.getData(IMAGE_DND_TYPE);
       const cur = imageId ? images.get(imageId) : undefined;
@@ -313,7 +314,7 @@ export function initImages(ctx: PlanCtx): void {
           world_x: ll.lng, world_y: ll.lat, ref_zoom: map.getZoom(),
         },
       });
-    });
+    }, { signal: sig });
   }
 
   imageRail = mountImageRail(root, {
@@ -321,7 +322,8 @@ export function initImages(ctx: PlanCtx): void {
     images,
     placements,
     phases,
-    isMB,
+    viewLayers: () => ctx.model.viewLayers(),
+    layerOf: (id) => ctx.model.layerOfPhase(id),
     canEdit: canEdit && (!ctx.pub || ctx.caps.place), // Links ohne Bearbeiten-Recht: Leiste nur zum Ansehen
     imageMaxMb: IMAGE_MAX_MB,
     getCurrentPhaseId: () => ctx.currentPhaseId,

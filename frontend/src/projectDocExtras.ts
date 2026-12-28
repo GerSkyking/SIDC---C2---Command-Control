@@ -4,7 +4,7 @@ import { esc } from "./esc";
 import { icon } from "./icons";
 import { t } from "./i18n";
 import { confirmDialog, formDialog, toast, toastError } from "./notify";
-import { type DocVersion, docCommentApi, docVersionApi, versionAuthor } from "./projectFeedbackApi";
+import { type DocVersion, docCommentApi, docVersionApi, versionAuthor } from "./projectExtrasApi";
 import { wireRefChips } from "./projectRefs";
 import { mountThread } from "./projectThread";
 import { type ProjCtx, fmtBytes, relTime } from "./projectUtil";
@@ -52,17 +52,22 @@ export function downloadMarkdown(title: string, content: string): void {
  * Druckansicht: nur die gerenderte Datei (Titel + Inhalt), Projekt-Chips als Text. Der Rest der Seite wird per
  * Druck-Stylesheet (`body.printing`) ausgeblendet; `window.print()` öffnet den Druck-/PDF-Dialog.
  */
-export async function printDoc(ctx: ProjCtx, title: string, content: string, render: (s: string) => string): Promise<void> {
+export function printDoc(ctx: ProjCtx, title: string, content: string, render: (s: string) => string): Promise<void> {
+  return printHtml(title, render(content), ctx.project.name, (root) => wireRefChips(root, ctx.id));
+}
+
+/** Titel + fertiger Inhalt auf Papier; `prepare` füllt vorher die Namen der Verweise. */
+export async function printHtml(title: string, html: string, meta = "", prepare?: (root: HTMLElement) => Promise<void>): Promise<void> {
   document.getElementById("printRoot")?.remove();
   const root = document.createElement("div");
   root.id = "printRoot";
   root.className = "print-doc md-preview";
   root.innerHTML = `<h1 class="print-title">${esc(title.replace(/\.md$/i, ""))}</h1>
-    <p class="print-meta">${esc(ctx.project.name)} · ${esc(new Date().toLocaleDateString())}</p>
-    <div class="print-body">${render(content)}</div>`;
+    <p class="print-meta">${esc([meta, new Date().toLocaleDateString()].filter(Boolean).join(" · "))}</p>
+    <div class="print-body">${html}</div>`;
   document.body.appendChild(root);
   try {
-    await wireRefChips(root, ctx.id); // Namen auflösen …
+    await prepare?.(root); // Namen auflösen …
   } catch {
     /* Chips bleiben dann mit Typnamen */
   }

@@ -23,7 +23,7 @@ Kompakte Übersicht, **was das Tool heute kann** (Stand 2026-11-15). Details und
 Alle Rechte werden serverseitig je Operation geprüft.
 
 ## 3. Pläne
-- Ordner/Unterordner mit Drag & Drop, klonen (inkl. Phasen, Layer, Marker, Linien), Papierkorb.
+- Ordner/Unterordner mit Drag & Drop, klonen (inkl. Phasen, Layer, Marker, Linien, Textfelder, auf Wunsch OPORD), Papierkorb für Pläne und Projekte.
 - Der Papierkorb merkt sich, wer einen Plan gelöscht hat.
 - **Versionsverlauf** mit Wiederherstellen, **öffentliche Nur-Ansehen-Links** (Token, Ablauf, widerrufbar, Phasen/Zeit-Eingrenzung).
 - ACL-Editor, Briefing-**PDF-Export** (je Phase eine Seite inkl. Notizen und Bilder), **Screenshot** (Auflösung/Format wählbar, DTG).

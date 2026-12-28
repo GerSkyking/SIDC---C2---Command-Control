@@ -19,7 +19,7 @@ import { afterDraw, appendTipRows } from "./tipRows";
 
 export function initStrokes(ctx: PlanCtx): void {
   const { map, socket, root, strokes, canEdit, caps, cal, sig, lineColors, lineWidths, phaseListeners } = ctx;
-  const { zeusBlocked, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
+  const { writeBlocked, canWriteObj, selectablePhases, samePlanePhases, measureVisible } = ctx.model;
   ctx.measurePhaseId = ctx.currentPhaseId || null;
   // Phase: immer die aktive Phase; taktischer Layer: gemeinsame Auswahl im Panel „Taktischer Layer“ (layerPick.ts)
   {
@@ -333,7 +333,7 @@ export function initStrokes(ctx: PlanCtx): void {
     const n = ctx.measureActive.length;
     if (n >= 2 && ctx.measureActive[n - 1][0] === ctx.measureActive[n - 2][0] && ctx.measureActive[n - 1][1] === ctx.measureActive[n - 2][1])
       ctx.measureActive.pop();
-    if (ctx.measureActive.length >= 2 && caps.draw && !zeusBlocked())
+    if (ctx.measureActive.length >= 2 && caps.draw && !writeBlocked())
       commitStroke({
         kind: MEASURE_KIND, // gespeichert + synchronisiert wie eine Zeichenlinie, mit Distanz-Labels
         points: ctx.measureActive.map((p) => [p[0], p[1]]),
@@ -377,7 +377,7 @@ export function initStrokes(ctx: PlanCtx): void {
     ctx.linePhaseId = ctx.currentPhaseId || null;
   });
   const finishLine = () => {
-    if (ctx.linePts.length >= 2 && zeusBlocked()) return;
+    if (ctx.linePts.length >= 2 && writeBlocked()) return;
     if (ctx.linePts.length >= 2) commitStroke(lineData(ctx.linePts));
     ctx.linePts = [];
     refreshLineDraft();
@@ -396,7 +396,7 @@ export function initStrokes(ctx: PlanCtx): void {
   // Linie zur Fläche geschlossen → gleich als Fläche speichern (Standardfüllung) und den normalen
   // Linien-Dialog öffnen; Name, Symbol und Füllung werden dort gesetzt (kein eigener Benennen-Dialog mehr)
   const closeLine = () => {
-    if (ctx.linePts.length < 3 || zeusBlocked()) return;
+    if (ctx.linePts.length < 3 || writeBlocked()) return;
     const base = lineData([...ctx.linePts]);
     ctx.linePts = [];
     ctx.lineCursor = null;
@@ -459,7 +459,7 @@ export function initStrokes(ctx: PlanCtx): void {
               ${selectablePhases()
                 .map(
                   (ph) =>
-                    `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                    `<option value="${esc(ph.id)}" ${ph.id === s.phase_id ? "selected" : ""}>${esc(ctx.model.phaseLabel(ph))}</option>`,
                 )
                 .join("")}
             </select></div>
@@ -670,7 +670,7 @@ export function initStrokes(ctx: PlanCtx): void {
     if (!wantDrag) return;
     const id = e.features?.[0]?.properties?.id as string | undefined;
     const s = id ? strokes.get(id) : undefined;
-    if (!id || !s || !isStrokeDot(s) || !s.points.length) return;
+    if (!id || !s || !isStrokeDot(s) || !s.points.length || !canWriteObj(s)) return;
     if (ctx.editStrokeId === id) return; // ausgewählter Punkt: sein Stützpunkt-Griff (strokeverts-hit) übernimmt
     e.preventDefault();
     e.originalEvent.preventDefault(); // Mittelklick-Autoscroll unterdrücken

@@ -1,0 +1,8 @@
+APP-06 E (Version 2) symbol layers, generated with the SIDC-Builder tool.
+
+The images are derived from:
+- jmsfx        https://github.com/ctggames/jmsfx                      (commit 98e96f0), Apache License 2.0
+- mil-sym-ts   https://github.com/missioncommand/mil-sym-ts           (2.11.1),        Apache License 2.0
+
+Changes: rendered to PNG layers (frames, icons, modifiers, amplifiers) on a common canvas,
+file names are the SIDC of the layer. See LICENSE-jmsfx.txt and LICENSE-mil-sym-ts.txt.

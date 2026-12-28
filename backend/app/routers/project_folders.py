@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..deps import CurrentUser, DbDep
-from ..models import GroupMember, Project, ProjectFolder, ProjectMember, User
-from ..permissions import effective_mission_builder, subjects_of
+from ..models import Project, ProjectFolder, User
+from ..rights import is_manager
 from ..schemas import ProjectFolderIn, ProjectFolderPatchIn
 
 router = APIRouter(prefix="/project-folders", tags=["projects"])
@@ -20,36 +20,19 @@ def _out(f: ProjectFolder) -> dict:
 
 
 def visible_project_ids(db: Session, user: User) -> set[str]:
-    """Projekte, in denen der Nutzer Mitglied ist (auch über Gruppen/„public“). Admins haben keine Sonderrechte."""
-    subj = subjects_of(db, user)
-    return {m.project_id for m in db.scalars(select(ProjectMember)) if (m.subject_type, m.subject_id) in subj}
+    """Projekte sehen nur Missionsplaner und Admin (dann alle)."""
+    return set(db.scalars(select(Project.id))) if is_manager(user) else set()
 
 
 def visible_folder_ids(db: Session, user: User) -> set[str]:
-    """Admin: alle. Sonst Ordner mit sichtbaren Projekten (auch indirekt), deren Vorfahren,
-    plus selbst angelegte Ordner (samt Vorfahren)."""
-    folders = {f.id: f for f in db.scalars(select(ProjectFolder))}
-    if user.is_admin:
-        return set(folders)
-    vis_proj = visible_project_ids(db, user)
-    seeds: set[str] = set()
-    if vis_proj:
-        seeds = {p.folder_id for p in db.scalars(select(Project).where(Project.id.in_(vis_proj))) if p.folder_id}
-    seeds |= {f.id for f in folders.values() if f.created_by == user.id}
-    out: set[str] = set()
-    for fid in seeds:
-        cur = fid
-        while cur and cur in folders and cur not in out:
-            out.add(cur)
-            cur = folders[cur].parent_id
-    return out
+    return set(db.scalars(select(ProjectFolder.id))) if is_manager(user) else set()
 
 
 def can_use_folder(db: Session, user: User, folder_id: str) -> bool:
     """Darf der Nutzer ein Projekt/einen Ordner in diesen Ordner legen/verschieben?"""
     if db.get(ProjectFolder, folder_id) is None:
         return False
-    return effective_mission_builder(db, user) or folder_id in visible_folder_ids(db, user)
+    return is_manager(user)
 
 
 def _is_descendant(db: Session, folder_id: str, maybe_ancestor_id: str) -> bool:
@@ -64,12 +47,10 @@ def _is_descendant(db: Session, folder_id: str, maybe_ancestor_id: str) -> bool:
     return False
 
 
-def _owned(db: Session, user: User, folder_id: str) -> ProjectFolder:
+def _folder(db: Session, user: User, folder_id: str) -> ProjectFolder:
     f = db.get(ProjectFolder, folder_id)
-    if f is None or (not user.is_admin and folder_id not in visible_folder_ids(db, user)):
+    if f is None or not is_manager(user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Ordner nicht gefunden")
-    if not user.is_admin and f.created_by != user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Admin oder Ersteller des Ordners")
     return f
 
 
@@ -82,8 +63,8 @@ def list_folders(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_folder(body: ProjectFolderIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    if not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsbauer dürfen Projekt-Ordner anlegen")
+    if not is_manager(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Missionsplaner und Admin dürfen Projekt-Ordner anlegen")
     name = body.name.strip()
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")
@@ -101,7 +82,7 @@ def create_folder(body: ProjectFolderIn, request: Request, user: CurrentUser, db
 @router.patch("/{folder_id}")
 def patch_folder(folder_id: str, body: ProjectFolderPatchIn, request: Request,
                  user: CurrentUser, db: DbDep) -> dict:
-    f = _owned(db, user, folder_id)
+    f = _folder(db, user, folder_id)
     if body.name is not None:
         if not body.name.strip():
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")
@@ -124,7 +105,7 @@ def patch_folder(folder_id: str, body: ProjectFolderPatchIn, request: Request,
 
 @router.delete("/{folder_id}")
 def delete_folder(folder_id: str, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    f = _owned(db, user, folder_id)
+    f = _folder(db, user, folder_id)
     # Inhalt (Unterordner + Projekte) rückt eine Ebene nach oben (explizit: SQLite ohne FK-Erzwingung)
     db.execute(update(ProjectFolder).where(ProjectFolder.parent_id == folder_id).values(parent_id=f.parent_id))
     db.execute(update(Project).where(Project.folder_id == folder_id).values(folder_id=f.parent_id))

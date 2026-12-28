@@ -28,7 +28,7 @@ function symbolSlot(sidc: string): string {
 import { creationChoice, navAdmin, sidebar, wireSidebar, userMenu } from "./ui";
 import { action, explorerFolderLabel, explorerLeafLabel, rowActions, syncExplorerFolderToggle } from "./explorerActions";
 
-const AFFIL = ["friend", "hostile", "neutral", "unknown"] as const;
+const AFFIL = ["friend", "hostile", "neutral", "unknown", "assumed", "suspect", "pending"] as const;
 const ROOT_OPEN_KEY = "sidc_orbat_root_open";
 /** Suchbegriff je ORBAT, bleibt über Neuaufbauten nach Änderungen erhalten. */
 const searchState = { id: "", query: "" };
@@ -49,7 +49,7 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
   const fromExplorer = !!document.activeElement?.closest(".orbat-explorer");
   app.innerHTML = `
    <div class="shell workspace-shell">
-    ${sidebar("orbat", { ...navAdmin(me), username: me.display_name || me.username, isMissionBuilder: true })}
+    ${sidebar("orbat", { ...navAdmin(me), username: me.display_name || me.username })}
     <div class="shell-main">
     <div class="topbar">
       <strong>${t("nav.orbat")}</strong>
@@ -60,9 +60,9 @@ export async function renderOrbatLibrary(app: HTMLElement, me: Me, selectedId?: 
       <header class="plan-workspace-heading">
         <h1 id="orbatTitle">${t("common.overview")}</h1>
         <div class="proj-list-actions">
-          <button type="button" id="o-import" title="${t("tip.orb.import")}">${icon("upload", 16)} ${t("orbat.import")}</button>
+          ${me.is_manager ? `<button type="button" id="o-import" title="${t("tip.orb.import")}">${icon("upload", 16)} ${t("orbat.import")}</button>` : ""}
           <input id="o-import-file" type="file" accept=".json,application/json" hidden />
-          <button type="button" class="primary" id="o-new" aria-haspopup="dialog" aria-controls="o-dialog">${icon("plus", 16)} ${t("orbat.newTitle")}</button>
+          ${me.is_manager ? `<button type="button" class="primary" id="o-new" aria-haspopup="dialog" aria-controls="o-dialog">${icon("plus", 16)} ${t("orbat.newTitle")}</button>` : ""}
         </div>
       </header>
       <div class="proj-load-state" id="o-load-state">
@@ -680,11 +680,12 @@ function workspaceDialog(labelId: string, inner: string): { dialog: HTMLDialogEl
 
 const STATUS = ["active", "damaged", "destroyed"] as const;
 
-function editNode(
+export function editNode(
   orbatId: string,
   existing: OrbatNode | null,
   parentId: string | null | undefined,
   onDone: () => void,
+  extra?: { label: string; run: () => void },
 ): void {
   const isNew = !existing;
   const n: Partial<OrbatNode> = existing
@@ -725,6 +726,7 @@ function editNode(
         <p class="create-msg" id="on-msg" role="status"></p>
       </div>
       <footer class="plan-create-foot">
+        ${extra ? `<button type="button" data-extra>${esc(extra.label)}</button>` : ""}
         <button type="button" data-close>${t("common.cancel")}</button>
         <button class="primary" type="submit" data-save>${isNew ? `${icon("plus", 14)} ${t("common.create")}` : t("common.save")}</button>
       </footer>
@@ -847,6 +849,10 @@ function editNode(
       closers.forEach((b) => (b.disabled = false));
     }
   });
+  dialog.querySelector("[data-extra]")?.addEventListener("click", () => {
+    dialog.close();
+    extra!.run();
+  });
   dialog.showModal();
   name.focus();
 }
@@ -884,48 +890,55 @@ function openOrbatAcl(orbatId: string): void {
   let candidates: { subject_type: string; subject_id: string; name: string }[] = [];
   const label = (g: { subject_type: string; subject_id: string }) => {
     const c = candidates.find((x) => key(x) === key(g));
-    // Der Server liefert Gruppen bereits als „Gruppe: …“
-    return c?.name ?? g.subject_id.slice(0, 8);
+    const name = c?.name ?? g.subject_id.slice(0, 8);
+    if (g.subject_type === "role") return `${t("orbat.aclRole")}: ${t("role." + g.subject_id)}`;
+    return g.subject_type === "group" ? `${t("orbat.aclGroup")}: ${name}` : name;
+  };
+  let query = "";
+  const filter = () => {
+    const q = query.trim().toLowerCase();
+    body.querySelectorAll<HTMLElement>("[data-cand]").forEach((el) => (el.hidden = !!q && !el.textContent!.toLowerCase().includes(q)));
   };
 
   const draw = (focus?: string) => {
     body.innerHTML = `
       <fieldset class="plan-create-options">
         <legend>${t("plans.wizardSelectAccess")}</legend>
-        <div class="plan-create-list">${candidates.length
-          ? candidates.map((c) => `<label class="plan-create-choice">
+        <input type="search" data-q value="${esc(query)}" placeholder="${t("orbat.aclSearch")}" aria-label="${t("orbat.aclSearch")}" />
+        <div class="plan-create-list">${candidates.map((c) => `<label class="plan-create-choice" data-cand>
               <input type="checkbox" data-subject value="${esc(key(c))}" ${grants.some((g) => key(g) === key(c)) ? "checked" : ""} />
-              <span>${esc(label(c))}</span></label>`).join("")
-          : `<p class="muted">${t("orbat.aclNoCandidates")}</p>`}</div>
+              <span>${esc(label(c))}</span></label>`).join("")}</div>
       </fieldset>
       <div class="orb-acl-grants">${grants.length ? grants.map((g, i) => `
         <fieldset class="plan-create-grant">
           <legend>${esc(label(g))}</legend>
           <div class="plan-create-grant-role">
-            <div class="plan-create-roles" role="group" aria-label="${t("acl.role")}" title="${t("tip.orb.aclLevel")}">
-              ${(["viewer", "editor"] as const).map((r) => creationChoice(`oa-role-${i}`, r, t("acl.role." + r), g.level === r, `data-role="${i}"`)).join("")}
+            <div class="plan-create-flags">
+              <label><input type="checkbox" checked disabled />${t("orbat.canReadLong")}</label>
+              <label title="${t("tip.orb.canMove")}"><input type="checkbox" data-move data-i="${i}" ${g.can_move ? "checked" : ""} />${t("orbat.canMoveLong")}</label>
             </div>
             <button type="button" class="icon-btn" data-remove="${i}" aria-label="${t("common.delete")}: ${esc(label(g))}">${icon("x", 16)}</button>
           </div>
-          <div class="plan-create-flags">
-            <label title="${t("tip.orb.canPlace")}"><input type="checkbox" data-flag="can_place" data-i="${i}" ${g.can_place ? "checked" : ""} />${t("orbat.canPlaceLong")}</label>
-            <label title="${t("tip.orb.canMove")}"><input type="checkbox" data-flag="can_move" data-i="${i}" ${g.can_move ? "checked" : ""} />${t("orbat.canMoveLong")}</label>
-          </div>
         </fieldset>`).join("") : `<p class="plan-create-private">${t("orbat.aclPrivate")}</p>`}</div>`;
+    filter();
     if (focus) body.querySelector<HTMLElement>(focus)?.focus();
   };
 
+  body.addEventListener("input", (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.dataset.q === undefined) return;
+    query = el.value;
+    filter();
+  });
   body.addEventListener("change", (e) => {
     const el = e.target as HTMLInputElement;
     if (el.dataset.subject !== undefined) {
       const c = candidates.find((x) => key(x) === el.value)!;
-      if (el.checked) grants.push({ subject_type: c.subject_type, subject_id: c.subject_id, level: "viewer", can_place: true, can_move: true });
+      if (el.checked) grants.push({ subject_type: c.subject_type, subject_id: c.subject_id, level: "viewer", can_place: false, can_move: false });
       else grants = grants.filter((g) => key(g) !== el.value);
       draw(`input[data-subject][value="${CSS.escape(el.value)}"]`);
-    } else if (el.dataset.role !== undefined) {
-      grants[Number(el.dataset.role)].level = el.value as OrbatGrant["level"];
-    } else if (el.dataset.flag) {
-      grants[Number(el.dataset.i)][el.dataset.flag as "can_place" | "can_move"] = el.checked;
+    } else if (el.dataset.move !== undefined) {
+      grants[Number(el.dataset.i)].can_move = el.checked;
     }
   });
   body.addEventListener("click", (e) => {

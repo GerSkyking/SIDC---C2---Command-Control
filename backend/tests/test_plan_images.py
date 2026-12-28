@@ -1,6 +1,8 @@
 """Plan-Bilder: Upload (BLOB), Auslieferung, Snapshot, WS-Edit, Admin, Public."""
 import base64
 
+from conftest import anon_get, anon_socket
+
 # 2×2 rote PNG
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg=="
@@ -69,7 +71,7 @@ def test_reject_bad_and_oversize(admin):
 def test_builder_phase_requires_mission_builder(admin, client):
     pid = _plan(admin)
     phases = admin.get(f"/plans/{pid}/phases").json()
-    builder_ph = next(p for p in phases if p["plane"] == "builder")
+    builder_ph = next(p for p in phases if p["plane"] == "mb")
 
     # zweiter User ohne MB-Rolle, als Editor auf den Plan
     admin.post("/api/admin/users", json={"username": "ed", "password": "pw-1234567890", "role": "user"})
@@ -100,6 +102,8 @@ def test_placement_multi_phase_reuse(admin):
             "data": {"image_id": img["id"], "phase_id": p1["id"], "world_x": 1.0, "world_y": 2.0},
         })
         m1 = ws.receive_json()
+        while m1["type"] == "image.upsert":
+            m1 = ws.receive_json()
         assert m1["type"] == "placement.upsert" and m1["cid"] == "pl1"
         pl1_id = m1["placement"]["id"]
 
@@ -108,6 +112,9 @@ def test_placement_multi_phase_reuse(admin):
             "data": {"image_id": img["id"], "phase_id": p2["id"], "world_x": 3.0, "world_y": 4.0},
         })
         m2 = ws.receive_json()
+        while m2["type"] == "image.upsert":
+            m2 = ws.receive_json()
+        assert m2["type"] == "placement.upsert", m2
         pl2_id = m2["placement"]["id"]
         assert pl2_id != pl1_id
 
@@ -120,11 +127,15 @@ def test_placement_multi_phase_reuse(admin):
         assert len(snap["images"]) == 1
 
         ws.send_json({"type": "placement.move", "id": pl1_id, "data": {"world_x": 9.0, "world_y": 9.0}})
-        moved = ws.receive_json()["placement"]
+        msg = ws.receive_json()
+        while msg["type"] == "image.upsert":  # Bild-Datensatz für andere Phasen
+            msg = ws.receive_json()
+        moved = msg["placement"]
         assert moved["world_x"] == 9.0
 
         ws.send_json({"type": "placement.delete", "id": pl1_id})
-        assert ws.receive_json() == {"type": "placement.delete", "id": pl1_id}
+        gone = ws.receive_json()
+        assert gone["type"] == "placement.delete" and gone["id"] == pl1_id
 
     snap = admin.get(f"/plans/{pid}/snapshot").json()
     ids = {p["id"] for p in snap["image_placements"]}
@@ -135,7 +146,8 @@ def test_placement_multi_phase_reuse(admin):
         assert ws.receive_json()["type"] == "hello"
         assert ws.receive_json()["type"] == "presence.join"
         ws.send_json({"type": "image.delete", "id": img["id"]})
-        assert ws.receive_json() == {"type": "image.delete", "id": img["id"]}
+        gone = ws.receive_json()
+        assert gone["type"] == "image.delete" and gone["id"] == img["id"]
     snap = admin.get(f"/plans/{pid}/snapshot").json()
     assert snap["images"] == [] and snap["image_placements"] == []
 
@@ -148,11 +160,11 @@ def test_public_share_phase_visibility(admin):
     shown = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()
 
     tok = admin.post(f"/plans/{pid}/shares", json={"phase_ids": [p_player["id"]]}).json()["token"]
-    snap = admin.get(f"/public/plans/{tok}").json()
+    snap = anon_get(admin, f"/public/plans/{tok}").json()
     ids = {i["id"] for i in snap["images"]}
     assert shown["id"] in ids and hidden["id"] not in ids
-    assert admin.get(f"/public/plans/{tok}/images/{shown['id']}/raw").status_code == 200
-    assert admin.get(f"/public/plans/{tok}/images/{hidden['id']}/raw").status_code == 404
+    assert anon_get(admin, f"/public/plans/{tok}/images/{shown['id']}/raw").status_code == 200
+    assert anon_get(admin, f"/public/plans/{tok}/images/{hidden['id']}/raw").status_code == 404
 
 
 def test_builder_images_hidden_from_plain_viewer(admin, client):
@@ -161,7 +173,7 @@ def test_builder_images_hidden_from_plain_viewer(admin, client):
     player_ph = next(p for p in phases if p["plane"] == "player")
     # Zwischenphase 1.1 ist verborgen (anders als die für alle sichtbare Base-Spiegelphase)
     builder_ph = admin.post(
-        f"/plans/{pid}/phases", json={"name": "1.1", "plane": "builder", "parent_id": player_ph["id"]}
+        f"/plans/{pid}/phases", json={"name": "1.1", "plane": "mb"}
     ).json()
     secret = _upload(admin, pid, PNG, phase_id=builder_ph["id"]).json()
     plain = _upload(admin, pid, PNG, phase_id=player_ph["id"]).json()
@@ -189,7 +201,7 @@ def test_public_live_respects_share_scope(admin, client):
     p_other = admin.post(f"/plans/{pid}/phases", json={"name": "Verdeckt"}).json()
     tok = admin.post(f"/plans/{pid}/shares", json={"phase_ids": [p_player["id"]]}).json()["token"]
 
-    with client.websocket_connect(f"/public/plans/{tok}/live") as pub:
+    with anon_socket(client, f"/public/plans/{tok}/live") as pub:
         _upload(admin, pid, PNG, phase_id=p_other["id"])  # außerhalb -> nicht zustellen
         shown = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()
         msg = pub.receive_json()
@@ -213,13 +225,13 @@ def test_public_edit_link_persists_placement_move(admin, client):
             msg = ws.receive_json()
         return msg
 
-    with client.websocket_connect(f"/public/plans/{tok}/live?name=Tester") as pub:
+    with anon_socket(client, f"/public/plans/{tok}/live?name=Tester") as pub:
         pub.send_json({"type": "placement.create", "cid": "a", "data": {
             "image_id": img["id"], "phase_id": p_player["id"], "world_x": 0.1, "world_y": 0.2}})
         pl_id = next_of(pub, "placement.upsert")["placement"]["id"]
         pub.send_json({"type": "placement.move", "id": pl_id, "data": {"world_x": 0.25, "world_y": 0.75}})
         next_of(pub, "placement.upsert")
-    after = admin.get(f"/public/plans/{tok}").json()["image_placements"]
+    after = anon_get(admin, f"/public/plans/{tok}").json()["image_placements"]
     assert [(p["world_x"], p["world_y"]) for p in after] == [(0.25, 0.75)]
 
 
@@ -229,7 +241,7 @@ def test_guest_authorship_everywhere(admin, client):
     p_player = next(p for p in admin.get(f"/plans/{pid}/phases").json() if p["plane"] == "player")
     img = _upload(admin, pid, PNG, phase_id=p_player["id"]).json()  # vom Admin hochgeladen
     tok = admin.post(f"/plans/{pid}/shares", json={"can_edit": True}).json()["token"]
-    with client.websocket_connect(f"/public/plans/{tok}/live?name=Dirk") as pub:
+    with anon_socket(client, f"/public/plans/{tok}/live?name=Dirk") as pub:
         pub.send_json({"type": "placement.create", "cid": "a", "data": {
             "image_id": img["id"], "phase_id": p_player["id"], "world_x": 0.1, "world_y": 0.2}})
         pub.send_json({"type": "stroke.commit", "cid": "b", "data": {
@@ -251,6 +263,6 @@ def test_guest_authorship_everywhere(admin, client):
     assert [p["author"] for p in snap["image_placements"]] == ["Dirk (Gast)"]
     assert [s_["author"] for s_ in snap["strokes"]] == ["Dirk (Gast)"]
     assert [m_["author"] for m_ in snap["markers"] if m_["author"]] == ["Dirk (Gast)"]
-    pubsnap = client.get(f"/public/plans/{tok}").json()
+    pubsnap = anon_get(client, f"/public/plans/{tok}").json()
     assert [p["author"] for p in pubsnap["image_placements"]] == ["Dirk (Gast)"]
     assert [i["author"] for i in pubsnap["images"]] == ["admin"] or pubsnap["images"][0]["author"]

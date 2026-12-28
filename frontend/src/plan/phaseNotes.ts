@@ -1,5 +1,4 @@
-// Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase (Markdown, Bilder, Zeiten,
-// Missionsbau-Freigaben für Spieler/Zeus).
+// Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase (Markdown, Bilder, Zeiten), nach Ebenen gruppiert.
 import { api } from "../api";
 import { esc } from "../esc";
 import { t } from "../i18n";
@@ -7,13 +6,17 @@ import { icon } from "../icons";
 import { renderMarkdown } from "../md";
 import { attachMdToolbar } from "../mdtoolbar";
 import { toastError } from "../notify";
+import { askConflict, conflictOf } from "./conflict";
 import type { PlanCtx } from "./ctx";
 import { parseNaive } from "./geo";
+import { layerLabel } from "./model";
 
 export function initPhaseNotes(ctx: PlanCtx): void {
-  const { root, planId, phases, phaseListeners, isMB, projectId, sig } = ctx;
-  const canEdit = ctx.canEdit && !ctx.pub;
-  const { isNotesPhase, pickPlanImage, wireNoteImageRefs, wireRefs } = ctx.model;
+  const { root, planId, phases, phaseListeners, access, projectId, sig } = ctx;
+  const canEdit = !ctx.pub && ctx.access.write.length > 0;
+  const { pickPlanImage, wireNoteImageRefs, wireRefs, viewLayers, layerPhases, layerOfPhase } = ctx.model;
+  // Notizen ändern darf, wer in der Ebene der Phase schreibt
+  const canEditPhase = (id: string): boolean => canEdit && access.write.includes(layerOfPhase(id)!);
   // ── Phasen-Notizen: frei verschiebbares Fenster mit Reiter je Phase ────
   const notesWin = document.createElement("div");
   notesWin.className = "notes-win ws-palette";
@@ -121,7 +124,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
   }, { passive: false, signal: sig });
   const nEdit = notesWin.querySelector<HTMLTextAreaElement>(".notes-edit")!;
   if (canEdit) {
-    attachMdToolbar(nEdit, { projectId: projectId ?? undefined, isBuilder: isMB });
+    attachMdToolbar(nEdit, { projectId: projectId ?? undefined });
     // Umschalter der Formatierleiste in die Werkzeugzeile über dem Text
     const tg = notesWin.querySelector<HTMLElement>(".mdtb-toggle");
     if (tg) {
@@ -175,47 +178,81 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     const same = s0 != null && e0 != null && new Date(s0).toDateString() === new Date(e0).toDateString();
     const range = s0 != null ? `${dt(s0)}${e0 != null ? ` – ${same ? tm(e0) : dt(e0)}` : ""}` : "";
     const fixed = !!(ph.start_at || ph.end_at);
-    nName.textContent = `${isNotesPhase(ph) ? "⚑ " : ""}${ph.name}`;
-    const plane = (ph.plane ?? "player") === "builder" ? t("mb.builder") : t("mb.player");
+    nName.textContent = ph.name;
     nMeta.innerHTML =
-      `<span>${esc(plane)}</span>` +
+      `<span>${esc(layerLabel(ph.plane))}</span>` +
       (range ? `<span class="np-time">${icon("clock", 13)} ${range}</span>` : "") +
-      (isNotesPhase(ph) ? "" : `<span title="${t(fixed ? "tip.ph.times" : "tip.ph.auto")}">${t(fixed ? "notes.fixed" : "notes.auto")}</span>`) +
-      (ph.plane === "builder" && ph.player_released ? `<span class="np-tag">${icon("check", 12)} ${t("mb.player")}</span>` : "") +
-      (ph.plane === "builder" && ph.zeus_released ? `<span class="np-tag">${icon("check", 12)} Zeus</span>` : "");
+      (fixed ? "" : `<span title="${t("tip.ph.auto")}">${t("notes.auto")}</span>`);
   };
   ctx.ui.repaintNotesTimes = () => {
     if (!notesWin.hidden) renderNotesTimes();
   };
 
-  const flushNotes = () => {
+  // Eigene, noch nicht gespeicherte Texte und der Stand, auf dem sie beruhen (je Phase): Weicht der Server
+  // davon ab, hat inzwischen jemand anderes geschrieben.
+  const drafts = new Map<string, string>();
+  const bases = new Map<string, string>();
+  const saving = new Set<string>();
+  const saveNotes = async (id: string): Promise<void> => {
+    window.clearTimeout(saveTimers.get(id));
+    saveTimers.delete(id);
+    const mine = drafts.get(id);
+    if (mine === undefined || saving.has(id)) return; // läuft schon: danach geht es mit dem neuen Text weiter
+    saving.add(id);
+    let again = false;
+    const done = (text: string) => {
+      bases.set(id, text);
+      const ph = phases.find((p) => p.id === id);
+      if (drafts.get(id) === mine) {
+        drafts.delete(id);
+        if (ph) ph.notes = text;
+        setStatus("notes.saved");
+      } else again = true;
+    };
+    try {
+      await api.patchPhase(planId, id, { notes: mine, expected_notes: bases.get(id) ?? "" });
+      done(mine);
+    } catch (err) {
+      setStatus("notes.saveFailed");
+      const c = conflictOf(err);
+      if (!c || sig.aborted) toastError(err);
+      else {
+        const pick = await askConflict(c);
+        if (pick === "mine") {
+          bases.set(id, c.notes ?? "");
+          again = true;
+        } else if (pick === "theirs") {
+          drafts.delete(id);
+          bases.set(id, c.notes ?? "");
+          const ph = phases.find((p) => p.id === id);
+          if (ph) ph.notes = c.notes ?? "";
+          if (notesTabId === id) paintNotes();
+          setStatus("notes.autosave");
+        }
+      }
+    } finally {
+      saving.delete(id);
+    }
+    if (again) await saveNotes(id);
+  };
+  /** Offenen Text der gezeigten Phase sofort speichern (Phasenwechsel, Feld verlassen). */
+  const flushNotes = () => void saveNotes(notesTabId);
+  const editNotes = () => {
     const ph = phases.find((p) => p.id === notesTabId);
-    if (!ph || !canEdit) return;
-    if (ph.notes === nEdit.value) return;
+    if (!ph || !canEditPhase(ph.id)) return;
+    const id = ph.id;
     ph.notes = nEdit.value;
-    // Timer je Phase: schneller Phasenwechsel darf die ausstehende Speicherung der vorigen nicht verwerfen
-    window.clearTimeout(saveTimers.get(ph.id));
-    saveTimers.set(
-      ph.id,
-      window.setTimeout(() => {
-        saveTimers.delete(ph.id);
-        void api
-          .updatePhaseNotes(planId, ph.id, ph.notes)
-          .then(() => setStatus("notes.saved"))
-          .catch((err) => {
-            setStatus("notes.saveFailed");
-            toastError(err);
-          });
-      }, 600),
-    );
+    drafts.set(id, nEdit.value);
+    window.clearTimeout(saveTimers.get(id));
+    saveTimers.set(id, window.setTimeout(() => void saveNotes(id), 600));
     setStatus("notes.saving");
   };
   const paintNotes = () => {
-    const ph = phases.find((p) => p.id === notesTabId) ?? phases[0];
+    const shown = viewLayers().map((l) => ({ layer: l, list: layerPhases(l) })).filter((g) => g.list.length);
+    const ph = shown.flatMap((g) => g.list).find((p) => p.id === notesTabId) ?? shown[0]?.list[0];
     if (!ph) return;
     notesTabId = ph.id;
-    const playerP = phases.filter((p) => (p.plane ?? "player") !== "builder");
-    const builderP = phases.filter((p) => (p.plane ?? "player") === "builder" && !isNotesPhase(p));
+    nEdit.readOnly = !canEditPhase(ph.id);
     const spans = ctx.ui.computeSpans();
     const row = (p: (typeof phases)[number]) => {
       const on = p.id === notesTabId;
@@ -223,13 +260,13 @@ export function initPhaseNotes(ctx: PlanCtx): void {
       return (
         `<button type="button" class="nr-row ${on ? "active" : ""}" data-nt="${p.id}" ${on ? 'aria-current="true"' : ""}>` +
         `<span class="nr-dot ${has ? "on" : ""}" title="${t(has ? "notes.hasNote" : "notes.noNote")}"></span>` +
-        `<span class="nr-name">${isNotesPhase(p) ? "⚑ " : ""}${esc(p.name)}</span>` +
+        `<span class="nr-name">${esc(p.name)}</span>` +
         `<span class="nr-time">${timeOf(spans.get(p.id)?.s)}</span></button>`
       );
     };
     const grp = (label: string, list: typeof phases) =>
       `<div class="nr-grp" role="group" aria-label="${esc(label)}"><div class="nr-h"><span>${esc(label)}</span></div><div class="nr-list">${list.map(row).join("")}</div></div>`;
-    nRail.innerHTML = grp(t("mb.player"), playerP) + (builderP.length ? grp(t("mb.builder"), builderP) : "");
+    nRail.innerHTML = shown.map((g) => grp(layerLabel(g.layer), g.list)).join("");
     nRail.querySelectorAll<HTMLButtonElement>("[data-nt]").forEach((b) =>
       b.addEventListener("click", () => {
         flushNotes();
@@ -238,7 +275,11 @@ export function initPhaseNotes(ctx: PlanCtx): void {
       }),
     );
     nRail.querySelector(".nr-row.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    nEdit.value = ph.notes ?? "";
+    // Nach dem Neuladen des Plans bleibt ein eigener, noch nicht gespeicherter Text stehen
+    const draft = drafts.get(ph.id);
+    if (draft === undefined) bases.set(ph.id, ph.notes ?? "");
+    else ph.notes = draft;
+    if (nEdit.value !== (ph.notes ?? "")) nEdit.value = ph.notes ?? "";
     nView.innerHTML = (ph.notes ?? "").trim() ? renderMarkdown(ph.notes ?? "") : `<p class="muted notes-empty">${t("notes.emptyView")}</p>`;
     wireNoteImageRefs(nView);
     wireRefs(nView);
@@ -246,7 +287,7 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     applyMode();
   };
   nEdit.addEventListener("input", () => {
-    flushNotes();
+    editNotes();
     nRail.querySelector(".nr-row.active .nr-dot")?.classList.toggle("on", !!nEdit.value.trim());
     nView.innerHTML = renderMarkdown(nEdit.value);
     wireNoteImageRefs(nView);
@@ -263,10 +304,12 @@ export function initPhaseNotes(ctx: PlanCtx): void {
     nEdit.focus();
   });
   nEdit.addEventListener("blur", flushNotes);
-  // Phasenwechsel → Reiter dieser Phase aktiv machen
+  // Phasenwechsel → Reiter dieser Phase aktiv machen. Beim bloßen Neuladen des Plans bleibt der gewählte Reiter
+  // stehen, sonst landet das Weitergeschriebene in der falschen Phase.
+  let followed = ctx.currentPhaseId;
   phaseListeners.push(() => {
     flushNotes();
-    notesTabId = ctx.currentPhaseId;
+    if (followed !== ctx.currentPhaseId) notesTabId = followed = ctx.currentPhaseId;
     paintNotes();
   });
   notesWin.querySelector(".notes-x")!.addEventListener("click", () => (notesWin.hidden = true));

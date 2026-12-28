@@ -36,11 +36,13 @@ import {
 import type { ModifierOption } from "./catalog";
 import { layerSelectHtml, phaseMultiHtml, readPhaseMulti, type TplCtx } from "./layerui";
 import { iconSrc } from "./symbol";
+import { extrasHtml, loadAmplifiers, readExtras, type Extras } from "./amplifiers";
 
 export interface MarkerTemplate {
   sidc: string;
   unit_text: string;
   ai_text: string;
+  extras?: Extras;
   channel?: string;
   layer_id?: string | null;
   phase_id?: string | null;
@@ -106,6 +108,7 @@ export async function openWizard(
     loadQuickMenu(),
     loadModifiers(),
     loadTranslations(),
+    loadAmplifiers(),
   ]);
   if (!cats) {
     toast(t("wiz.noCatalog"), { kind: "error" });
@@ -123,7 +126,8 @@ export async function openWizard(
         ? { ...c, entries: [{ ...frameBase, name: t("wz.emptyFrame") }, ...c.entries] }
         : c,
     );
-  const frameSidc = (digit: string) => `100${digit}10000000000000000000000000`;
+  // Leerer Rahmen in der Symbolversion des Katalogs (APP-6E = 16)
+  const frameSidc = (digit: string) => `${frameBase?.sidc.slice(0, 2) ?? "16"}0${digit}10000000000000000000000000`;
 
   const last = loadLast();
   // ── Zustand ───────────────────────────────────────────────────────────
@@ -229,6 +233,7 @@ export async function openWizard(
           </section>
         </div>
         ${editPaneOpen("wze", "gen", false)}
+          <section class="mke-sec" data-ampwrap></section>
           <section class="mke-sec">
             <h3>${t("mke.sec.look")}</h3>
             <div class="mke-f"><label>${t("marker.color")}</label>
@@ -360,8 +365,16 @@ export async function openWizard(
     }
   };
   /** Neues Symbol gewählt (QuickMenü, Katalog oder SIDC-Nummer). */
+  // Zusatzfelder passend zum gewählten Symbol; Getipptes bleibt beim Wechsel erhalten
+  let ampValues: Extras = {};
   const setEntry = (e: CatalogEntry | null, btn: QuickMenuButton | null = null) => {
     const changed = e !== entry;
+    if (changed) {
+      const wrap = dlg.querySelector<HTMLElement>("[data-ampwrap]")!;
+      ampValues = readExtras(wrap, ampValues);
+      wrap.innerHTML = e && !ctx.edit ? extrasHtml(e.sidc, ampValues) : "";
+      wrap.hidden = !wrap.innerHTML;
+    }
     entry = e;
     quickBtn = btn;
     if (e) picking = false;
@@ -549,6 +562,7 @@ export async function openWizard(
       sidc: buildSidc(),
       unit_text: q<HTMLInputElement>("[data-unit]").value,
       ai_text: q<HTMLInputElement>("[data-ai]").value,
+      extras: readExtras(q<HTMLElement>("[data-ampwrap]")),
       layer_id: dlg.querySelector<HTMLSelectElement>("[data-layer]")?.value || null,
       phase_id: dlg.querySelector<HTMLSelectElement>("[data-phase]")?.value || ctx.phaseId || null,
       extra_phase_ids: readPhaseMulti(dlg, "data-xphases"),

@@ -8,8 +8,9 @@
 //  - Funktionen, die ein Modul anderen bereitstellt, hängen an `ctx.ui` und werden IMMER als
 //    `ctx.ui.<name>()` aufgerufen (Standard: No-op, bis das Modul initialisiert ist).
 //  - Werkzeuge melden ihren Karten-Klick in `ctx.tools[mode]` an (siehe interaction.ts).
+import type { Extras } from "../sidc/amplifiers";
 import type * as maplibregl from "maplibre-gl";
-import type { ImagePlacement, Me, Orbat, PlanImage, PlanItem } from "../api";
+import type { Access, ImagePlacement, Layer, Me, Orbat, Phase, PlanImage, View } from "../api";
 import type { ModifierCatalog, PhaseLineStyle } from "../sidc/catalog";
 import type { Calibration } from "../sidc/sidc";
 import type { MarkerTemplate } from "../sidc/wizard";
@@ -23,6 +24,7 @@ export interface Marker {
   sidc: string;
   unit_text: string;
   ai_text: string;
+  extras?: Extras;
   channel?: string;
   author?: string;
   locked: boolean;
@@ -37,6 +39,8 @@ export interface Marker {
   orbat_node_id?: string | null;
   orbat_strength?: number;
   released?: boolean;
+  /** aus einem anderen Plan geerbt: Ebene, unter der es erscheint */
+  inherited?: Layer;
   linked_group_id: number;
   point_index: number;
   line_color: number;
@@ -68,10 +72,9 @@ export interface Stroke {
   ai_text?: string;
   /** Ersteller (Anzeigename), vom Server angereichert */
   author?: string | null;
+  inherited?: Layer;
 }
 export type Mode = "move" | "markermove" | "point" | "line" | "dot" | "erase" | "place" | "measure" | "text" | "ref" | "area";
-/** Standardfrist für Zeus-Freigaben (Phasen und Missionsbau-Notizen), in Stunden. */
-export const ZEUS_DEFAULT_H = 72;
 /** Stern-Pin auf der Karte (Farbe per CSS: gelb = für alle, pink = nur Missionsbau). */
 export const STAR_SVG =
   '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2.2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>';
@@ -92,10 +95,10 @@ export interface Annot {
   height?: number;
   scale_fixed?: boolean;
   ref_zoom?: number;
-  zeus_released?: boolean; // Einzelfreigabe für Zeus (Karten-Notizen)
-  zeus_until?: string | null;
+  inherited?: Layer;
   area?: AnnotArea | null; // Bereich um den Pin
   color?: string; // eigene Stern-Farbe "#rrggbb" (leer = Standard)
+  placed?: string[]; // freigegebene Projektinhalte ("doc:<id>" …), schreibt nur der Server
 }
 /** Bereich um einen Pin: offene Linie oder (closed) schraffierte Fläche, Punkte als [lng, lat]. */
 export interface AnnotArea {
@@ -114,24 +117,8 @@ export const AREA_COL = { mb: "#ff2d95", all: "#ffc21a" };
 export const AREA_CLOSE_PX = 12; // so nah am Startpunkt = Fläche schließen
 export const AREA_MAX_POINTS = 200; // wie im Backend
 
-// Phasen / Zeitstrahl (+ Missionsbau-Parallelebene)
-export interface PhaseT {
-  id: string;
-  name: string;
-  ordering: number;
-  notes: string;
-  plane?: "player" | "builder";
-  parent_id?: string | null;
-  sub_ordering?: number;
-  start_at?: string | null;
-  end_at?: string | null;
-  locked?: boolean;
-  zeus_released?: boolean;
-  zeus_until?: string | null;
-  player_released?: boolean;
-  role?: string | null; // "notes" = feste Ebene „Karten-Notizen“ (Projekt-Pläne)
-}
-export type ActAs = "player" | "builder" | "zeus";
+// Phasen / Zeitstrahl: jede Phase gehört zu genau einer Ebene (Spieler, Missionsbau, Zeus, Planung, Global)
+export type PhaseT = Phase;
 
 // ── Taktische Layer: Auto-Layer nach Identität + eigene Layer pro Plan ──
 export interface TacLayer {
@@ -195,12 +182,11 @@ export interface PlanUi {
   renderTimeline: () => void;
   applyPhase: () => void;
   selectPhase: (id: string) => void;
-  selectPlayerPhase: (pid: string) => void;
   stepPhase: (dir: number) => void;
   startPresent: () => void;
-  addPlayerPhase: () => Promise<void>;
-  addSubPhase: (parentId: string) => Promise<void>;
-  patchPhaseTimes: (id: string, s: number | null, e: number | null) => void;
+  /** Plan-Ansicht mit der gewählten Ansicht neu aufbauen (Karte bleibt). */
+  switchView: () => Promise<void>;
+  patchPhaseTimes: (id: string, s: number, e: number) => void;
   computeSpans: () => Map<string, Span>;
   // phaseNotes.ts
   toggleNotesWin: () => void;
@@ -216,6 +202,9 @@ export interface PlanUi {
   showTacLayer: (key: string) => void;
   // orbatPanel.ts
   ensureOrbatCache: () => Promise<void>;
+  /** Fenster „Einheit bearbeiten“ aus dem ORBAT (nur Missionsplaner/Admin) */
+  /** false = Einheit ist nicht (mehr) in diesem Plan */
+  editOrbatNode: (nodeId: string, extra?: { label: string; run: () => void }) => Promise<boolean>;
   // grid.ts
   updateGrid: () => void;
   // toolbar.ts
@@ -251,7 +240,7 @@ export interface PlanUi {
   renderAnnots: () => void;
   positionAnnots: () => void;
   openAnnotEditor: (id: string, isNew?: boolean) => void;
-  annotVisHtml: (a: Pick<Annot, "phase_id" | "extra_phase_ids" | "zeus_released" | "zeus_until"> & { mb?: boolean }, mke?: boolean) => string;
+  annotVisHtml: (a: Pick<Annot, "phase_id" | "extra_phase_ids">, mke?: boolean) => string;
   wireAnnotVis: (host: HTMLElement) => void;
   readAnnotVis: (host: HTMLElement, a: Annot | null) => Record<string, unknown>;
   starColorHtml: (cur: string) => string;
@@ -296,11 +285,9 @@ export function createUi(): PlanUi {
     renderTimeline: noop,
     applyPhase: noop,
     selectPhase: noop,
-    selectPlayerPhase: noop,
     stepPhase: noop,
     startPresent: noop,
-    addPlayerPhase: noopAsync,
-    addSubPhase: noopAsync,
+    switchView: noopAsync,
     patchPhaseTimes: noop,
     computeSpans: () => new Map(),
     toggleNotesWin: noop,
@@ -311,6 +298,7 @@ export function createUi(): PlanUi {
     placeNextToTool: noop,
     showTacLayer: noop,
     ensureOrbatCache: noopAsync,
+    editOrbatNode: async () => false,
     updateGrid: noop,
     setMode: noop,
     modeCursor: () => "",
@@ -358,6 +346,13 @@ export function createUi(): PlanUi {
 
 export type LineColor = PhaseLineStyle["colors"][number];
 
+export interface InheritedSource {
+  layer: Layer;
+  phase_id: string;
+  phase_name: string;
+  plan_name: string;
+}
+
 export interface PlanCtx {
   // ── feste Werte ──
   root: HTMLElement;
@@ -375,12 +370,21 @@ export interface PlanCtx {
   /** Phasen-Liste — wird nur in place verändert (push/splice/sort), nie neu zugewiesen. */
   phases: PhaseT[];
   projectId: string | null;
-  myPlan: PlanItem | undefined;
-  /** Gesetzt, wenn die Ansicht über einen öffentlichen Link (mit Bearbeiten-Recht) läuft */
-  pub: { token: string; rights: { edit: boolean; builder: boolean } } | null;
+  /** Rechte in diesem Plan (bei Änderungen lädt die Ansicht neu) */
+  /** Rechte in der gewählten Ansicht */
+  access: Access;
+  /** Rechte laut Server, unabhängig von der Ansicht */
+  serverAccess: Access;
+  /** Gesetzt, wenn die Ansicht über einen öffentlichen Link läuft */
+  pub: { token: string } | null;
   canEdit: boolean;
-  isMB: boolean;
-  canZeus: boolean;
+  /** phase_id → Ebene für geerbte Inhalte (deren Phasen liegen in anderen Plänen) */
+  inheritedPhases: Map<string, Layer>;
+  /** Herkunft geerbter Phasen (nur Planer/Admin) und die gewählte Zielphase für Neues ("" = aktuelle Phase). */
+  /** ORBAT-Einheiten, deren Marker man verschieben (nicht ändern) darf */
+  movableNodes: Set<string>;
+  inheritedSources: InheritedSource[];
+  originTarget: string;
   caps: { place: boolean; move: boolean; delete: boolean; draw: boolean };
   lineColors: LineColor[];
   lineWidths: { width: number; isDefault: boolean }[];
@@ -401,8 +405,7 @@ export interface PlanCtx {
   baseLayerVisible: Record<string, boolean>;
   /** Terrain-/Enfusion-Overlays müssen UNTER "strokes" liegen → warten, bis render.ts den Layer angelegt hat. */
   strokesLayer: { ready: Promise<void>; done: () => void };
-  /** Stern-Dialog: Zeus-Freigabe bzw. „Danach Bereich zeichnen“ je cid, bis der Server den Pin bestätigt. */
-  pendingStarZeus: Map<string, Record<string, unknown>>;
+  /** Stern-Dialog: „Danach Bereich zeichnen“ je cid, bis der Server den Pin bestätigt. */
   pendingStarArea: Set<string>;
   /** Marker-Anlege-cids, nach denen gleich ein Bereich gezeichnet werden soll */
   pendingMarkerArea: Set<string>;
@@ -415,11 +418,15 @@ export interface PlanCtx {
   pending: MarkerTemplate | null;
   is3D: boolean;
   currentPhaseId: string;
-  actAs: ActAs;
+  /** Ansicht: Spieler / Missionsbau / Zeus / Planer */
+  view: View;
+  /** Aufnahme des Vorschaubilds läuft: die Karte zeichnet so lange die Spieler-Ansicht, die Oberfläche bleibt */
+  shot: boolean;
   lineColor: number;
   lineWidth: number;
   outOpacity: number;
-  crossOpacity: number;
+  /** Sichtbarkeit fremder Ebenen in % */
+  layerOpacity: Record<Layer, number>;
   personalScale: number;
   textScale: number;
   showUnitAiLabels: boolean;

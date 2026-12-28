@@ -12,7 +12,7 @@ BOT = {"Authorization": "Bearer bridge-test-token"}
 
 
 def _user(admin, name):
-    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "role": "user"})
+    r = admin.post("/api/admin/users", json={"username": name, "password": PW, "roles": ["planner"]})  # Projekte: nur Planer/Admin
     assert r.status_code == 201, r.text
     c = TestClient(app)
     assert c.post("/auth/login", json={"username": name, "password": PW}).status_code == 200
@@ -26,8 +26,9 @@ def test_bridge_roundtrip(admin, monkeypatch):
     assert a.get("/bridge/me").json()["enabled"] is True
     assert TestClient(app).get("/bridge/outbox", params={"provider": "discord"}).status_code == 401
 
+    assert admin.patch(f"/api/admin/users/{aid}", json={"roles": ["admin", "planner"]}).status_code == 200
     g = a.post("/chat/conversations", json={"kind": "group", "name": "Bruecke", "member_ids": [bid]}).json()
-    assert b.post("/bridge/code", json={"kind": "conv", "conversation_id": g["id"]}).status_code == 403  # nur Ersteller
+    assert b.post("/bridge/code", json={"kind": "conv", "conversation_id": g["id"]}).status_code == 403  # nur Admin
     code = a.post("/bridge/code", json={"kind": "conv", "conversation_id": g["id"]}).json()["code"]
 
     bot = TestClient(app)
@@ -127,16 +128,15 @@ def test_discord_dm_channel_and_access_notifications(admin, monkeypatch):
     other, oid = _user(admin, f"br{k}g")
     assert admin.put(f"/bridge/admin/identities/{oid}", json={"external_id": "123456789012345678"}).status_code == 409
 
-    # Projekt-Mitglied wird hinzugefügt -> Benachrichtigung -> DM in der Outbox
+    # Benachrichtigung ohne Antwortziel -> DM in der Outbox
     pid = admin.post("/projects", json={"name": f"DMProj{k}"}).json()["id"]
-    r = admin.put(f"/projects/{pid}/members", json=[
-        {"subject_type": "user", "subject_id": ownid, "role": "owner"},
-        {"subject_type": "user", "subject_id": uid, "role": "viewer"}])
-    assert r.status_code == 200, r.text
-    note = u.get("/chat/notifications").json()[0]
-    assert note["kind"] == "project_added"
     from app.db import SessionLocal
-    from app.services import dispatcher
+    from app.models import User
+    from app.services import dispatcher, notify
+    with SessionLocal() as db:
+        notify.send(db, [uid], "plan_shared", actor=db.get(User, ownid), title=f"DMProj{k}", project_id=pid)
+        db.commit()
+    assert u.get("/chat/notifications").json()[0]["kind"] == "plan_shared"
     with SessionLocal() as db:
         dispatcher.dispatch_pending(db)
     bot = TestClient(app)

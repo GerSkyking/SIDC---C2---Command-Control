@@ -15,37 +15,68 @@ from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from .. import audit
-from ..deps import CurrentUser, DbDep
+from ..deps import CurrentUser, DbDep, require_open
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
-from ..permissions import effective_level, effective_mission_builder, rank
-from ..services.realtime import broadcast_from_thread
-from ..sidc_status import sidc_with_affiliation, sidc_with_status
+from ..rights import access_for, is_manager, level_of, roles_of
+from ..sidc_status import AFFIL_DIGIT, OWN_SIDE, sidc_with_affiliation, sidc_with_status
 
 router = APIRouter(prefix="/api/orbats", tags=["orbat"])
 plan_orbat_router = APIRouter(prefix="/plans/{plan_id}/orbats", tags=["orbat"])
 
-_AFFIL = {"friend", "hostile", "neutral", "unknown"}
+_AFFIL = set(AFFIL_DIGIT)
 _STATUS = {"active", "damaged", "destroyed"}
 
 
 # ─── Rechte ────────────────────────────────────────────────────────────────
 
+# Freigaben gehen an Rollen, Gruppen oder einzelne Personen; jede Freigabe erlaubt Lesen, wahlweise Bewegen.
+# Planer und Admin brauchen keine Freigabe und fehlen deshalb in der Auswahl.
+SHARE_ROLES = ("player", "hq", "mb", "mb_lead", "zeus", "zeus_lead")
+
+
 def _subjects(db, user) -> set[tuple[str, str]]:
     gids = db.scalars(select(GroupMember.group_id).where(GroupMember.user_id == user.id))
-    return {("user", user.id), *(("group", g) for g in gids)}
+    return {("user", user.id), *(("group", g) for g in gids), *(("role", r) for r in roles_of(user))}
+
+
+def _shares(db, user, orbat_id: str) -> list[OrbatACL]:
+    subs = _subjects(db, user)
+    return [a for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
+            if (a.subject_type, a.subject_id) in subs]
 
 
 def _acl_level(db, user, orbat: Orbat) -> str | None:
-    if user.is_admin or orbat.created_by == user.id:
+    """Ändern dürfen nur Missionsplaner und Admin; alle anderen lesen höchstens."""
+    if is_manager(user):
         return "editor"
+    if orbat.created_by == user.id or _shares(db, user, orbat.id):
+        return "viewer"
+    return None
+
+
+def has_any_orbat(db, user) -> bool:
+    """Braucht diese Person den ORBAT-Bereich in der Seitenleiste?"""
     subs = _subjects(db, user)
-    best: str | None = None
-    for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat.id)):
-        if (a.subject_type, a.subject_id) in subs:
-            if a.level == "editor":
-                return "editor"
-            best = best or "viewer"
-    return best
+    return is_manager(user) or any(
+        (a.subject_type, a.subject_id) in subs for a in db.scalars(select(OrbatACL)))
+
+
+def can_move_node(db, user, node_id: str) -> bool:
+    """Darf die Person Marker dieser Einheit verschieben (Ebenenrechte gelten zusätzlich)?"""
+    n = db.get(OrbatNode, node_id)
+    return n is not None and (is_manager(user) or any(a.can_move for a in _shares(db, user, n.orbat_id)))
+
+
+def movable_nodes(db, user, plan_id: str) -> list[str]:
+    ids = [oid for oid in db.scalars(select(PlanOrbat.orbat_id).where(PlanOrbat.plan_id == plan_id))
+           if any(a.can_move for a in _shares(db, user, oid))]
+    return list(db.scalars(select(OrbatNode.id).where(OrbatNode.orbat_id.in_(ids)))) if ids else []
+
+
+def _not_archived(o: Orbat) -> None:
+    """Archivkopien gehören ihrem archivierten Plan und bleiben, wie sie sind."""
+    if o.archive_plan_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Dieses ORBAT gehört zu einem archivierten Plan")
 
 
 def _load(orbat_id: str, db, user, need: str) -> Orbat:
@@ -55,13 +86,15 @@ def _load(orbat_id: str, db, user, need: str) -> Orbat:
     lvl = _acl_level(db, user, o)
     if lvl is None or (need == "editor" and lvl != "editor"):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
-    if need == "editor" and not effective_mission_builder(db, user):
+    if need == "editor" and not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
+    if need == "editor":
+        _not_archived(o)
     return o
 
 
 def _is_owner(db, user, o: Orbat) -> bool:
-    return user.is_admin or o.created_by == user.id
+    return is_manager(user) or o.created_by == user.id
 
 
 # ─── Schemas ───────────────────────────────────────────────────────────────
@@ -137,10 +170,10 @@ def _orbat_out(db, user, o: Orbat, with_nodes: bool = False) -> dict:
 
 @router.get("")
 def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
-    if not effective_mission_builder(db, user):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
+    if not has_any_orbat(db, user):  # ohne eine einzige Freigabe gibt es keine Bibliothek
+        raise HTTPException(status.HTTP_403_FORBIDDEN)
     out = []
-    for o in db.scalars(select(Orbat).order_by(Orbat.name)):
+    for o in db.scalars(select(Orbat).where(Orbat.archive_plan_id.is_(None)).order_by(Orbat.name)):
         if _acl_level(db, user, o) is not None:
             out.append(_orbat_out(db, user, o))
     return out
@@ -148,7 +181,7 @@ def list_orbats(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_orbat(body: OrbatIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
-    if not effective_mission_builder(db, user):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     aff = body.affiliation if body.affiliation in _AFFIL else "friend"
     o = Orbat(name=body.name.strip() or "ORBAT", affiliation=aff, notes=body.notes, created_by=user.id)
@@ -187,7 +220,7 @@ def patch_orbat(orbat_id: str, body: OrbatPatch, user: CurrentUser, db: DbDep) -
 
 def _propagate_affiliation(db, o: Orbat) -> None:
     """ORBAT-Zugehörigkeit → Identitätsstelle aller Knoten-SIDC und verknüpften Marker."""
-    from .live import _author_of, _marker_out, _phase_is_builder
+    from .live import _author_of, _marker_out, push_from_thread
 
     nodes = list(db.scalars(select(OrbatNode).where(OrbatNode.orbat_id == o.id)))
     node_ids = [n.id for n in nodes]
@@ -203,10 +236,7 @@ def _propagate_affiliation(db, o: Orbat) -> None:
                 touched.append(m)
     db.commit()
     for m in touched:
-        broadcast_from_thread(
-            m.plan_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))},
-            builder_only=_phase_is_builder(m.plan_id, m.phase_id),
-        )
+        push_from_thread(db, m.phase_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))})
 
 
 @router.delete("/{orbat_id}")
@@ -216,6 +246,7 @@ def delete_orbat(orbat_id: str, request: Request, user: CurrentUser, db: DbDep) 
         return {"ok": True}
     if not _is_owner(db, user, o):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur Ersteller/Admin")
+    _not_archived(o)
     audit.record(db, "orbat.delete", user_id=user.id, target_type="orbat", target_id=orbat_id,
                  request=request, name=o.name)
     db.delete(o)
@@ -283,7 +314,7 @@ def export_orbat(orbat_id: str, user: CurrentUser, db: DbDep) -> dict:
 @router.post("/import", status_code=status.HTTP_201_CREATED)
 def import_orbat(body: OrbatImportIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
     """Legt aus einer Exportdatei ein NEUES ORBAT an (neue IDs, Ersteller = importierende Person)."""
-    if not effective_mission_builder(db, user):
+    if not is_manager(user):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missionsbau-Rolle erforderlich")
     if body.format != EXPORT_FORMAT:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Keine ORBAT-Datei")
@@ -446,18 +477,39 @@ def patch_node(
     if data.get("sidc"):
         data["sidc"] = sidc_with_affiliation(data["sidc"], db.get(Orbat, orbat_id).affiliation)
     status_changed = "status" in data and data["status"] != n.status
+    old_sidc = n.sidc if data.get("sidc") and data["sidc"] != n.sidc else ""
     for k, v in data.items():
         setattr(n, k, v)
     db.commit()
+    if old_sidc:
+        _propagate_node_symbol(db, n, old_sidc)
     if status_changed:
         _propagate_node_status(db, n)
     return _node_out(n)
 
 
+def _propagate_node_symbol(db, n: OrbatNode, old_sidc: str) -> None:
+    """Neues Symbol der Einheit auf ihre Marker übertragen. Marker, die man auf der Karte schon
+    selbst auf ein anderes Symbol gestellt hat, bleiben; die Statusstelle zählt beim Vergleich nicht."""
+    from .live import _author_of, _marker_out, push_from_thread
+
+    plain = sidc_with_status(old_sidc, "active")
+    touched = [m for m in db.scalars(select(Marker).where(Marker.orbat_node_id == n.id))
+               if sidc_with_status(m.sidc, "active") == plain]
+    for m in touched:
+        kept = (m.sidc or "").ljust(30, "0")[6]
+        new = n.sidc.ljust(30, "0")[:30]
+        m.sidc = new[:6] + kept + new[7:]
+    if touched:
+        db.commit()
+    for m in touched:
+        push_from_thread(db, m.phase_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))})
+
+
 def _propagate_node_status(db, n: OrbatNode) -> None:
     """Knoten-Status → SIDC-Statusstelle aller verknüpften Marker; live an alle
     Pläne, in denen das ORBAT hängt."""
-    from .live import _phase_is_builder, _marker_out, _author_of
+    from .live import _author_of, _marker_out, push_from_thread
 
     linked = list(db.scalars(select(Marker).where(Marker.orbat_node_id == n.id)))
     if not linked:
@@ -471,10 +523,7 @@ def _propagate_node_status(db, n: OrbatNode) -> None:
     if touched:
         db.commit()
     for m in touched:
-        broadcast_from_thread(
-            m.plan_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))},
-            builder_only=_phase_is_builder(m.plan_id, m.phase_id),
-        )
+        push_from_thread(db, m.phase_id, {"type": "marker.upsert", "marker": _marker_out(m, _author_of(db, m))})
 
 
 @router.delete("/{orbat_id}/nodes/{node_id}")
@@ -511,11 +560,13 @@ def get_orbat_acl(orbat_id: str, user: CurrentUser, db: DbDep) -> dict:
             for a in db.scalars(select(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
         ],
         "candidates": [
+            {"subject_type": "role", "subject_id": r, "name": r} for r in SHARE_ROLES
+        ] + [
+            {"subject_type": "group", "subject_id": g.id, "name": g.name}
+            for g in db.scalars(select(Group).order_by(Group.name))
+        ] + [
             {"subject_type": "user", "subject_id": u.id, "name": u.username}
             for u in db.scalars(select(User).where(User.is_active.is_(True)).order_by(User.username))
-        ] + [
-            {"subject_type": "group", "subject_id": g.id, "name": f"Gruppe: {g.name}"}
-            for g in db.scalars(select(Group).order_by(Group.name))
         ],
     }
 
@@ -525,8 +576,11 @@ def put_orbat_acl(orbat_id: str, entries: list[OrbatACLEntry], user: CurrentUser
     o = db.get(Orbat, orbat_id)
     if o is None or not _is_owner(db, user, o):
         raise HTTPException(status.HTTP_403_FORBIDDEN)
+    _not_archived(o)
     db.execute(sa_delete(OrbatACL).where(OrbatACL.orbat_id == orbat_id))
-    for e in entries:
+    for e in {(x.subject_type, x.subject_id): x for x in entries}.values():  # doppelte Einträge: der letzte gilt
+        if e.subject_type not in ("role", "group", "user") or (e.subject_type == "role" and e.subject_id not in SHARE_ROLES):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Unbekannter Empfänger")
         db.add(OrbatACL(
             orbat_id=orbat_id, subject_type=e.subject_type, subject_id=e.subject_id,
             level="editor" if e.level == "editor" else "viewer",
@@ -542,30 +596,36 @@ def _plan_editor(plan_id: str, user, db) -> Plan:
     plan = db.get(Plan, plan_id)
     if plan is None or plan.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if rank(effective_level(db, user, plan)) < rank("editor"):
+    if not is_manager(user):  # ORBAT in Pläne holen: nur Missionsplaner und Admin
         raise HTTPException(status.HTTP_403_FORBIDDEN)
+    require_open(plan)
     return plan
 
 
 @plan_orbat_router.get("")
-def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbDep) -> list[dict]:
+def list_plan_orbats(plan_id: Annotated[str, Path()], user: CurrentUser, db: DbDep,
+                     view: str = "") -> list[dict]:
     plan = db.get(Plan, plan_id)
     if plan is None or plan.deleted_at is not None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    if effective_level(db, user, plan) is None:
+    if level_of(user, plan) is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN)
-    mb = effective_mission_builder(db, user, plan.project_id)
+    # Missionsbau und Zeus sehen die volle Stärke; die Ansicht „Spieler“ schränkt nur ein
+    mb = view != "player" and "mb" in access_for(user, plan).read
     ids = list(db.scalars(select(PlanOrbat.orbat_id).where(PlanOrbat.plan_id == plan_id)))
     out = []
     for oid in ids:
         o = db.get(Orbat, oid)
         if o is None:
             continue
-        full = mb and _acl_level(db, user, o) is not None
-        # Eigene Seite (friend): Spieler sehen die ganze Struktur (nur lesen).
+        shares = _shares(db, user, oid)
+        # Freigabe zum Lesen: volle Stärke auch ohne Missionsbau (Planer sehen in „Spieler“ die Spielersicht)
+        full = mb or (bool(shares) and not is_manager(user))
+        # Eigene Seite (friend, assumed): Spieler sehen die ganze Struktur (nur lesen).
         # Gegner/neutral/unbekannt: nur, was der Missionsbau per Freigabe zeigt.
-        own = o.affiliation == "friend"
-        d = {"id": o.id, "name": o.name, "affiliation": o.affiliation, "released": not full}
+        own = o.affiliation in OWN_SIDE
+        d = {"id": o.id, "name": o.name, "affiliation": o.affiliation, "released": not full,
+             "can_move": is_manager(user) or any(a.can_move for a in shares)}
         nodes = db.scalars(select(OrbatNode).where(OrbatNode.orbat_id == oid).order_by(OrbatNode.ordering))
         d["nodes"] = [
             _node_out(n) if (full or own) else _released_node(n)
@@ -598,7 +658,7 @@ def add_plan_orbat(plan_id: Annotated[str, Path()], body: dict, user: CurrentUse
     _plan_editor(plan_id, user, db)
     oid = str(body.get("orbat_id") or "")
     o = db.get(Orbat, oid)
-    if o is None or _acl_level(db, user, o) is None:
+    if o is None or o.archive_plan_id or _acl_level(db, user, o) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "ORBAT unbekannt")
     if db.get(PlanOrbat, (plan_id, oid)) is None:
         db.add(PlanOrbat(plan_id=plan_id, orbat_id=oid, added_by=user.id))

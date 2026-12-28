@@ -157,11 +157,11 @@ const HEADINGS = [1, 2, 3, 4];
 const CALLOUTS = ["note", "info", "tip", "success", "question", "warning", "danger", "quote"];
 
 /** Verknüpfung per Einfügen-Fenster an der Cursorposition einsetzen. */
-async function insertRef(ta: HTMLTextAreaElement, projectId: string, isBuilder: boolean): Promise<void> {
+async function insertRef(ta: HTMLTextAreaElement, projectId: string): Promise<void> {
   const s = ta.selectionStart;
   const e = ta.selectionEnd;
   const { openRefPicker } = await import("./refPicker");
-  const code = await openRefPicker({ projectId, mode: "insert", isBuilder });
+  const code = await openRefPicker({ projectId, mode: "insert" });
   if (code) replaceRange(ta, s, e, code, s + code.length, s + code.length);
   else ta.focus();
 }
@@ -170,7 +170,7 @@ async function insertRef(ta: HTMLTextAreaElement, projectId: string, isBuilder: 
 /** `opts.timeline` blendet „Zeitpunkt" ein: Uhrzeit/Tag wählen und als Überschrift setzen, die in die Zeitleiste einsortiert wird. */
 export function attachMdToolbar(
   ta: HTMLTextAreaElement,
-  opts: { projectId?: string; isBuilder?: boolean; timeline?: boolean } = {},
+  opts: { projectId?: string; timeline?: boolean } = {},
 ): void {
   if (ta.readOnly || ta.dataset.mdtb) return;
   ta.dataset.mdtb = "1";
@@ -252,7 +252,7 @@ export function attachMdToolbar(
     ins.title = t("md.insertRefHint");
     ins.setAttribute("aria-haspopup", "dialog");
     ins.innerHTML = `${icon("link", 13)} ${t("md.insertRef")}`;
-    ins.addEventListener("click", () => void insertRef(ta, pid, !!opts.isBuilder));
+    ins.addEventListener("click", () => void insertRef(ta, pid));
     bar.append(ins);
   }
 

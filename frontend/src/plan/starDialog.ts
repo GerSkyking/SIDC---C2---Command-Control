@@ -17,8 +17,8 @@ import { cid } from "../ws";
 import { STAR_SVG, type PlanCtx } from "./ctx";
 
 export function initStarDialog(ctx: PlanCtx): void {
-  const { map, socket, planId, projectId, isMB, caps, pendingStarZeus, pendingStarArea } = ctx;
-  const { wireRefs } = ctx.model;
+  const { map, socket, planId, projectId, caps, pendingStarArea } = ctx;
+  const { wireRefs, currentLayer, writeBlocked } = ctx.model;
   /** Referenz-Pin: Annotation, deren Text nur den Verknüpfungs-Code enthält (Ebene = aktive Phase). */
   // ── Stern-Pin: „Ort markieren" → Was ist hier / was soll hier passieren? ──
   // Der Stern steht sofort auf der Karte (Entwurf), danach legt der Dialog wahlweise eine Aufgabe,
@@ -27,7 +27,7 @@ export function initStarDialog(ctx: PlanCtx): void {
   async function openStarDialog(pos: [number, number]): Promise<void> {
     if (!projectId) return;
     const pid = projectId;
-    const mbDefault = isMB;
+    const mbDefault = currentLayer() === "mb";
     const draftEl = document.createElement("div");
     draftEl.className = `star-pin star-draft ${mbDefault ? "star-mb" : ""}`;
     draftEl.innerHTML = STAR_SVG;
@@ -36,15 +36,14 @@ export function initStarDialog(ctx: PlanCtx): void {
       api.project(pid).catch(() => null),
       api.projectAssignees(pid).catch((): { user_id: string; label: string }[] => []),
     ]);
-    const canProj = !!proj && !proj.archived && (proj.role === "editor" || proj.role === "owner");
-    // Warum nichts Neues angelegt werden kann: kein Projekt-Mitglied (Plan nur per Plan-Freigabe), nur Betrachter, archiviert
-    const whyNot = canProj ? "" : !proj ? t("star.notMember") : proj.archived ? t("star.archived") : t("star.noProjectRole");
-    const docSpace: "builder" | "public" = proj?.is_builder ? "builder" : "public";
+    const canProj = !!proj && !proj.archived && ctx.serverAccess.manage;
+    // Warum nichts Neues angelegt werden kann: keine Projektrechte oder archiviert
+    const whyNot = canProj ? "" : proj?.archived ? t("star.archived") : t("star.noProject");
     type Kind = "task" | "note" | "doc" | "link" | "text";
     // Neu im Verzeichnis: dieselben Kategorien wie im Projekt-Reiter „Verzeichnis“ (Ort vorausgewählt)
     const DIR_KINDS: DocType[] = ["place", "character", "faction", "scene", "mission", "opord", "briefing", ""];
     let docType: DocType = "place";
-    // Ohne Projekt-Mitgliedschaft liefert auch die Projektsuche nichts: dann bleibt nur die Kartennotiz
+    // Ohne Projektrechte liefert auch die Projektsuche nichts: dann bleibt nur die Kartennotiz
     let kind: Kind = canProj ? "doc" : proj ? "link" : "text";
     let linkCode = "";
     const back = document.createElement("div");
@@ -98,7 +97,7 @@ export function initStarDialog(ctx: PlanCtx): void {
           ${ctx.ui.starColorMke("")}
           <label class="chk mke-lock"><input type="checkbox" class="sw" role="switch" data-sarea/> <span>${t("area.afterCreate")}</span></label>
         </section>
-        <section class="mke-sec">${ctx.ui.annotVisHtml({ phase_id: ctx.currentPhaseId || null, extra_phase_ids: [], zeus_released: false, zeus_until: null, mb: mbDefault }, true)}</section>
+        <section class="mke-sec">${ctx.ui.annotVisHtml({ phase_id: ctx.currentPhaseId || null, extra_phase_ids: [] }, true)}</section>
       </div>
       </div>
       <div class="mke-foot">
@@ -109,11 +108,11 @@ export function initStarDialog(ctx: PlanCtx): void {
     </div>`;
     document.body.appendChild(back);
     back.querySelector("[data-intro]")!.replaceWith(hoverHint(t("star.intro")));
-    back.querySelector("[data-kdoc]")!.replaceWith(hoverHint(t(docSpace === "builder" ? "star.docBuilder" : "star.docPublic")));
+    back.querySelector("[data-kdoc]")!.replaceWith(hoverHint(t("star.docPublic")));
     wireEditTabs(back);
     const titleIn = back.querySelector<HTMLInputElement>("[data-stitle]")!;
     const descIn = back.querySelector<HTMLTextAreaElement>("[data-sdesc]")!;
-    attachMdToolbar(descIn, { projectId: pid, isBuilder: isMB });
+    attachMdToolbar(descIn, { projectId: pid });
     ctx.ui.wireAnnotVis(back);
     ctx.ui.wireStarColor(back);
     // Entwurfs-Stern zeigt die gewählte Farbe sofort
@@ -124,9 +123,9 @@ export function initStarDialog(ctx: PlanCtx): void {
     };
     scol?.addEventListener("input", paintDraft);
     back.querySelector("[data-scol-reset]")?.addEventListener("click", paintDraft);
-    // Entwurfs-Stern färbt sich mit der gewählten Sichtbarkeit
-    back.querySelectorAll<HTMLButtonElement>("[data-avis] [data-v]").forEach((b) =>
-      b.addEventListener("click", () => draftEl.classList.toggle("star-mb", b.dataset.v === "mb")),
+    // Entwurfs-Stern färbt sich mit der Ebene der gewählten Phase (Missionsbau = pink)
+    back.querySelector<HTMLSelectElement>("[data-aphase]")?.addEventListener("change", (e) =>
+      draftEl.classList.toggle("star-mb", ctx.model.layerOfPhase((e.target as HTMLSelectElement).value) === "mb"),
     );
     const showKind = (): void => {
       back
@@ -149,7 +148,7 @@ export function initStarDialog(ctx: PlanCtx): void {
       }),
     );
     const pick = async (): Promise<void> => {
-      const code = await openRefPicker({ projectId: pid, mode: "insert", isBuilder: isMB });
+      const code = await openRefPicker({ projectId: pid, mode: "insert" });
       if (!code) return;
       linkCode = code;
       const sp = back.querySelector<HTMLElement>("[data-picked]")!;
@@ -188,7 +187,7 @@ export function initStarDialog(ctx: PlanCtx): void {
         return;
       }
       const vis = ctx.ui.readAnnotVis(back, null);
-      const mb = vis.mb_layer === true;
+      const mb = ctx.model.layerOfPhase(String(vis.phase_id ?? "")) === "mb";
       saveBtn.disabled = true;
       let text = "";
       try {
@@ -215,7 +214,7 @@ export function initStarDialog(ctx: PlanCtx): void {
           const ty = docType;
           const content =
             templateContent(ty, title).trimEnd() + (desc ? `\n\n${desc}` : "") + `\n\n---\n${t("star.docOnMap")} {{plan:${planId}}}\n`;
-          const d = await api.createProjectDoc(pid, { space: docSpace, kind: "doc", name: title, content, doc_type: ty });
+          const d = await api.createProjectDoc(pid, { kind: "doc", name: title, content, doc_type: ty });
           text = `{{doc:${d.id}}}`;
         } else if (kind === "link") {
           text = [linkCode, title ? `**${title}**` : "", desc].filter(Boolean).join("\n\n");
@@ -228,7 +227,6 @@ export function initStarDialog(ctx: PlanCtx): void {
         return;
       }
       const ac = cid();
-      const { zeus_released: zRel, zeus_hours: zH, ...visCreate } = vis;
       socket.send({
         type: "annotation.create",
         cid: ac,
@@ -239,11 +237,9 @@ export function initStarDialog(ctx: PlanCtx): void {
           width: kind === "text" ? 240 : 160,
           ref_zoom: map.getZoom(),
           color: ctx.ui.readStarColor(back),
-          ...visCreate,
+          ...vis,
         },
       });
-      // Zeus-Freigabe ist ein Feld von annotation.modify: nach dem Anlegen nachreichen
-      if (mb && zRel) pendingStarZeus.set(ac, { zeus_released: true, zeus_hours: zH });
       // „Danach Bereich zeichnen": sobald der Server den Pin bestätigt, startet das Zeichnen um ihn herum
       if (back.querySelector<HTMLInputElement>("[data-sarea]")?.checked) pendingStarArea.add(ac);
       close();
@@ -254,7 +250,7 @@ export function initStarDialog(ctx: PlanCtx): void {
   ctx.tools.ref = {
     click: (e) => {
       ctx.ui.setMode("move");
-      if (caps.place && projectId) void openStarDialog([e.lngLat.lng, e.lngLat.lat]);
+      if (caps.place && projectId && !writeBlocked()) void openStarDialog([e.lngLat.lng, e.lngLat.lat]);
     },
   };
 }

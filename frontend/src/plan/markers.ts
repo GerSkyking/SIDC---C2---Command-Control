@@ -1,5 +1,6 @@
 // Marker: setzen (Position → Wizard, Favoriten/Vorlagen, Mehrpunkt-Ketten), Hover-Info mit Aktions-Icons,
 // Ziehen (Werkzeug „Marker verschieben“ / mittlere Maustaste) und das Marker-Bearbeiten-Panel.
+import { extrasHtml, loadAmplifiers, readExtras } from "../sidc/amplifiers";
 import * as maplibregl from "maplibre-gl";
 import { api } from "../api";
 import { esc } from "../esc";
@@ -17,16 +18,17 @@ import { wireEditTabs } from "./editTabs";
 import { markerChain, type Marker, type PlanCtx } from "./ctx";
 
 export function initMarkers(ctx: PlanCtx): void {
-  const { map, socket, root, markers, caps, isMB, sig } = ctx;
-  const { zeusBlocked, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
+  const { map, socket, root, markers, caps, sig } = ctx;
+  const { writeBlocked, canWriteObj, canMoveObj, tplCtx, phaseOpacity, markerLabel, markerInfoText, phaseNameOf, selectablePhases, samePlanePhases } = ctx.model;
   function placeMarker(pos: [number, number], tpl: MarkerTemplate): void {
-    if (zeusBlocked()) return;
+    if (writeBlocked()) return;
     const data: Record<string, unknown> = {
       sidc: tpl.sidc,
       world_x: pos[0],
       world_y: pos[1],
       unit_text: tpl.unit_text,
       ai_text: tpl.ai_text,
+      extras: tpl.extras ?? {},
       locked: tpl.locked,
       timestamp_visible: tpl.timestamp_visible,
       rotation_degrees: tpl.rotation_degrees,
@@ -57,7 +59,7 @@ export function initMarkers(ctx: PlanCtx): void {
   /** Geklonte Marker-Linie (Phase Line) als Ganzes setzen: neue Gruppe, alle Punkte um den Klickpunkt. */
   function placeChainClone(pos: [number, number], tpl: MarkerTemplate): void {
     const cc = tpl.clone_chain;
-    if (!cc || zeusBlocked()) return;
+    if (!cc || writeBlocked()) return;
     const group = Math.floor(Math.random() * 1e9);
     cc.points.forEach((pt, i) => {
       const data: Record<string, unknown> = {
@@ -66,6 +68,7 @@ export function initMarkers(ctx: PlanCtx): void {
         world_y: pos[1] + pt.dy,
         unit_text: tpl.unit_text,
         ai_text: tpl.ai_text,
+        extras: tpl.extras ?? {},
         locked: tpl.locked,
         timestamp_visible: tpl.timestamp_visible,
         rotation_degrees: tpl.rotation_degrees,
@@ -93,7 +96,7 @@ export function initMarkers(ctx: PlanCtx): void {
   let suppressClick = false;
   // Touch: ein Tipp auf einen Marker wählt ihn in jedem Modus aus (Menü mit den runden Knöpfen)
   let lastTouchAt = 0;
-  map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true });
+  map.getCanvas().addEventListener("touchstart", () => (lastTouchAt = Date.now()), { passive: true, signal: sig });
   const isTouchTap = () => Date.now() - lastTouchAt < 1000;
   // Anklickbare Teile eines Markers: unsichtbare Trefferfläche, Symbol, Punkt, Nur-Text und die
   // Beschriftungen (bei der Phase Line z. B. „PL“ und „A“). Liegen mehrere übereinander, feuert
@@ -112,7 +115,7 @@ export function initMarkers(ctx: PlanCtx): void {
   const hitMarkerAt = (pt: maplibregl.PointLike): Marker | undefined => {
     for (const f of map.queryRenderedFeatures(pt, { layers: HIT_LAYERS })) {
       const m = markers.get(f.properties?.id as string);
-      if (m && phaseOpacity(m) > 0) return m;
+      if (m && phaseOpacity(m, true) > 0) return m;
     }
     return undefined;
   };
@@ -122,7 +125,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const id = e.features?.[0]?.properties?.id as string;
     const m = markers.get(id);
     if (!m) return; // z. B. Flächen-Symbol (nur Anzeige): Klick geht an die Karte durch
-    if (phaseOpacity(m) <= 0) return;
+    if (phaseOpacity(m, true) <= 0) return;
     if (ctx.mode !== "move" && ctx.mode !== "markermove" && !isTouchTap()) return;
     e.preventDefault();
     selectMarker(m.id);
@@ -193,7 +196,7 @@ export function initMarkers(ctx: PlanCtx): void {
     inf.addEventListener("blur", () => setInfo(false));
     acts.append(inf);
     tip.append(acts);
-    if (!m.released) {
+    if (!m.released && canWriteObj(m)) {
       const del = mkBtn("trash", t("common.delete"), caps.delete && !m.locked, "mk-act-del");
       const ed = mkBtn("settings", t("common.edit"), caps.move);
       del.addEventListener("click", async () => {
@@ -203,7 +206,7 @@ export function initMarkers(ctx: PlanCtx): void {
       });
       ed.addEventListener("click", () => {
         selectMarker(null);
-        void openEditPanel(m);
+        void editMarker(m);
       });
       acts.append(ed, del);
     }
@@ -244,7 +247,7 @@ export function initMarkers(ctx: PlanCtx): void {
   map.on("sourcedata", (e) => {
     if (!selId || e.sourceId !== "markers" || ctx.dragId) return;
     const m = markers.get(selId);
-    if (!m || phaseOpacity(m) <= 0) selectMarker(null);
+    if (!m || phaseOpacity(m, true) <= 0) selectMarker(null);
     else {
       selPopup.setLngLat([m.world_x, m.world_y]);
       placeRing(m);
@@ -266,7 +269,7 @@ export function initMarkers(ctx: PlanCtx): void {
       if (ctx.dragId) return;
       const id = e.features?.[0]?.properties?.id as string | undefined;
       const m = id ? markers.get(id) : undefined;
-      if (!m || phaseOpacity(m) <= 0) return;
+      if (!m || phaseOpacity(m, true) <= 0) return;
       ctx.hoverMarkerId = m.id;
       map.getCanvas().style.cursor = "pointer";
     });
@@ -292,7 +295,7 @@ export function initMarkers(ctx: PlanCtx): void {
     const wantDrag = caps.move && (ctx.mode === "markermove" || (ctx.mode === "move" && (midBtn || leftOnSel)));
     if (!wantDrag) return;
     const m = id ? markers.get(id) : undefined;
-    if (!m || m.locked) return;
+    if (!m || m.locked || !canMoveObj(m)) return;
     e.preventDefault();
     e.originalEvent.preventDefault(); // Mittelklick-Autoscroll unterdrücken
     const dragFromX = m.world_x;
@@ -355,7 +358,7 @@ export function initMarkers(ctx: PlanCtx): void {
     if (e.originalEvent.button !== 2 || !caps.move || ctx.mode !== "move" || onLineOnly(e)) return;
     const id = e.features?.[0]?.properties?.id as string;
     const m = id ? markers.get(id) : undefined;
-    if (!m || m.locked) return;
+    if (!m || m.locked || !canWriteObj(m)) return;
     e.preventDefault();
     const c = map.project([m.world_x, m.world_y]);
     const rect = map.getCanvas().getBoundingClientRect();
@@ -401,11 +404,11 @@ export function initMarkers(ctx: PlanCtx): void {
     const h = onePerEvent(onMarkerRotateDown);
     for (const ly of HIT_LAYERS) map.on("mousedown", ly, h);
   }
-  map.getCanvas().addEventListener("contextmenu", (ev) => suppressCtx && ev.preventDefault());
+  map.getCanvas().addEventListener("contextmenu", (ev) => suppressCtx && ev.preventDefault(), { signal: sig });
   // Mittelklick auf dem Canvas nie als Browser-Autoscroll interpretieren
   map.getCanvas().addEventListener("mousedown", (ev) => {
     if (ev.button === 1) ev.preventDefault();
-  });
+  }, { signal: sig });
   // Mittlere Maustaste ziehen = Karte schieben, auch wenn das Werkzeug die Karte fixiert
   // (Zeigen, Linie, Lineal, Radierer …). Im Karten-Werkzeug wird so ein Marker gezogen — dort nicht.
   map.getCanvas().addEventListener("mousedown", (ev) => {
@@ -423,7 +426,7 @@ export function initMarkers(ctx: PlanCtx): void {
     };
     document.addEventListener("mousemove", onMove, { signal: sig });
     document.addEventListener("mouseup", onUp, { signal: sig });
-  });
+  }, { signal: sig });
   // Marker-Wizard an einer bereits gewählten Position öffnen (Klick im Platzier-Modus / Rechtsklick-Menü)
   function startPlaceAt(pos: [number, number]): void {
     ctx.awaitingPos = false;
@@ -447,15 +450,25 @@ export function initMarkers(ctx: PlanCtx): void {
   const chainOf = (m: Marker): Marker[] => markerChain(markers, m);
   /** Felder, die für eine ganze Marker-Linie gelten (Beschriftung, Darstellung, Zuordnung) —
    * Position und Icon-Drehung bleiben je Punkt. */
-  const CHAIN_SHARED = ["unit_text", "ai_text", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
+  const CHAIN_SHARED = ["unit_text", "ai_text", "extras", "phase_id", "extra_phase_ids", "layer_id", "scale", "tint", "line_color", "sidc", "timestamp_visible"] as const;
+
+  /** Zahnrad: ORBAT-Marker öffnen dasselbe Einheiten-Fenster wie das ORBAT-Menü; die Einstellungen
+   * nur dieses Markers (Ebene, Phase, Größe …) liegen dort hinter einem eigenen Knopf. */
+  async function editMarker(m: Marker): Promise<void> {
+    if (m.orbat_node_id && ctx.access.orbat && !ctx.pub
+      && (await ctx.ui.editOrbatNode(m.orbat_node_id, { label: t("orbat.markerSettings"), run: () => void openEditPanel(m) }))) return;
+    await openEditPanel(m);
+  }
 
   async function openEditPanel(m: Marker): Promise<void> {
+    await loadAmplifiers();
     root.querySelector("#editModal")?.remove();
-    if (isMB) await ctx.ui.ensureOrbatCache();
+    const orbatOk = !ctx.pub && !!ctx.access.orbat && canWriteObj(m);
+    if (orbatOk) await ctx.ui.ensureOrbatCache();
     root.querySelector("#editModal")?.remove(); // Doppelklick: zweiter Aufruf ist während des await dazugekommen
     const m0 = { ...m }; // Stand beim Öffnen des Formulars
     // ORBAT-Verknüpfung nur bei Einheiten-/Gerätesymbolen; bestehende Verknüpfung bleibt lösbar
-    const showOrbat = isMB && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
+    const showOrbat = orbatOk && (isForceSymbol(m.sidc) || !!m.orbat_node_id);
     const orbatNodeOpts = showOrbat
       ? ctx.planOrbatCache
           .flatMap((o) => (o.nodes ?? []).map((n) => ({ id: n.id, label: `${o.name} · ${n.name}` })))
@@ -504,6 +517,7 @@ export function initMarkers(ctx: PlanCtx): void {
           <div class="mke-f"><label>${t("marker.unitText")}</label><input data-unit value="${esc(m.unit_text)}" aria-label="${t("marker.unitText")}" title="${t("tip.mk.unit")}" /></div>
           <div class="mke-f"><label>${t("marker.aiText")}</label><input data-ai value="${esc(m.ai_text)}" aria-label="${t("marker.aiText")}" title="${t("tip.mk.ai")}" /></div>
         </div>
+        ${extrasHtml(m.sidc, m.extras)}
       </section>
       <section class="mke-sec">
         <h3>${t("mke.sec.look")}</h3>
@@ -530,7 +544,7 @@ export function initMarkers(ctx: PlanCtx): void {
               ${selectablePhases()
                 .map(
                   (ph) =>
-                    `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${ph.plane === "builder" ? "⚑ " : ""}${esc(ph.name)}</option>`,
+                    `<option value="${esc(ph.id)}" ${ph.id === m.phase_id ? "selected" : ""}>${esc(ctx.model.phaseLabel(ph))}</option>`,
                 )
                 .join("")}
             </select></div>
@@ -548,7 +562,8 @@ export function initMarkers(ctx: PlanCtx): void {
                        .map((o) => `<option value="${esc(o.id)}" ${o.id === m.orbat_node_id ? "selected" : ""}>${esc(o.label)}</option>`)
                        .join("")}
                    </select></div>
-                 <div class="mke-f" data-ostr-f ${m.orbat_node_id ? "" : "hidden"}><label>${t("orbat.markerStrength")}</label>
+                 <button type="button" data-onode-edit ${m.orbat_node_id ? "" : "hidden"}>${icon("settings", 14)} ${t("orbat.editNode")}</button>
+               <div class="mke-f" data-ostr-f ${m.orbat_node_id ? "" : "hidden"}><label>${t("orbat.markerStrength")}</label>
                    <input data-ostr type="number" min="1" value="${m.orbat_strength ?? 1}" aria-label="${t("orbat.markerStrength")}" aria-describedby="mke-ostr-hint" title="${t("tip.mk.ostr")}" /></div>
                </div>
                <p class="mke-hint" id="mke-ostr-hint" data-ostr-hint ${m.orbat_node_id ? "" : "hidden"}>${t("orbat.strengthHint")}</p>`
@@ -620,6 +635,13 @@ export function initMarkers(ctx: PlanCtx): void {
     {
       wireEditTabs(p); // Allgemein | Zuordnung, Höhe bleibt beim Wechsel gleich
     }
+    p.querySelector("[data-onode-edit]")?.addEventListener("click", () => {
+      const id = p.querySelector<HTMLSelectElement>("[data-onode]")!.value;
+      if (id) void ctx.ui.editOrbatNode(id);
+    });
+    p.querySelector("[data-onode]")?.addEventListener("change", (e) => {
+      p.querySelector<HTMLElement>("[data-onode-edit]")!.hidden = !(e.target as HTMLSelectElement).value;
+    });
     {
       // Stärke erst zeigen, wenn ein ORBAT-Knoten gewählt ist
       const on = p.querySelector<HTMLSelectElement>("[data-onode]");
@@ -664,6 +686,7 @@ export function initMarkers(ctx: PlanCtx): void {
       const data: Record<string, unknown> = {
         unit_text: p.querySelector<HTMLInputElement>("[data-unit]")!.value,
         ai_text: p.querySelector<HTMLInputElement>("[data-ai]")!.value,
+        extras: readExtras(p, m.extras),
         icon_rotation: Number(p.querySelector<HTMLInputElement>("[data-rot]")!.value) || 0,
         phase_id: p.querySelector<HTMLSelectElement>("[data-phase]")!.value || ctx.currentPhaseId || null,
         layer_id: p.querySelector<HTMLSelectElement>("[data-layer]")
@@ -748,6 +771,7 @@ export function initMarkers(ctx: PlanCtx): void {
         sidc: m.sidc,
         unit_text: m.unit_text,
         ai_text: m.ai_text,
+        extras: m.extras,
         layer_id: m.layer_id,
         extra_phase_ids: m.extra_phase_ids ?? [],
         locked: m.locked,

@@ -48,8 +48,8 @@ def _can_link(db, user: User, cid: str) -> Conversation:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unterhaltung nicht gefunden")
     if conv.kind != "group":
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nur Gruppen-Chats lassen sich verbinden")
-    if conv.created_by != user.id and not user.is_admin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur der Ersteller (oder ein Admin) darf den Chat verbinden")
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Nur ein Admin darf Chats mit Discord verbinden")
     return conv
 
 

@@ -9,7 +9,10 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("conversation_members", sa.Column("hidden_at", sa.DateTime(timezone=True), nullable=True))
+    # Auf frischen Datenbanken bringt die Baseline (Modelle) die Spalte schon mit.
+    cols = {c["name"] for c in sa.inspect(op.get_bind()).get_columns("conversation_members")}
+    if "hidden_at" not in cols:
+        op.add_column("conversation_members", sa.Column("hidden_at", sa.DateTime(timezone=True), nullable=True))
 
 
 def downgrade() -> None:

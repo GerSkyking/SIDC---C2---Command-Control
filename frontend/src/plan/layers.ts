@@ -17,6 +17,7 @@ import { getLang, t } from "../i18n";
 import { makeMovable } from "../movable";
 import { getMapPrefs, registerSettingsSection, saveMapPrefs } from "../settings";
 import type { PlaceInfo, PlanCtx } from "./ctx";
+import { buildMapCheck } from "./mapCheck";
 
 // Tooltips für Basis-Ebenen, deren Name allein wenig sagt (übrige Ebenen erklären sich selbst)
 const BASE_TIPS: Record<string, string> = {
@@ -148,12 +149,12 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     for (const o of [...ctx.annots.values(), ...ctx.markers.values()]) {
       const ar = o.area;
       if (!ar?.closed || ar.pts.length < 3 || ar.fill === false) continue;
-      const op = "text" in o ? ctx.model.annotOpacity(o) : ctx.model.phaseOpacity(o);
+      const op = "text" in o ? ctx.model.annotOpacity(o, true) : ctx.model.phaseOpacity(o, true);
       if (op > 0.05) polys.push([ring(ar.pts)]);
     }
     for (const s of ctx.strokes.values()) {
       if (!s.closed || s.points.length < 3 || s.fill === false || s.kind === "dot" || s.kind === "measure") continue;
-      const op = Math.max(ctx.model.phaseOpacityOf(s.phase_id), ...(s.extra_phase_ids ?? []).map((x) => ctx.model.phaseOpacityOf(x)));
+      const op = ctx.model.multiPhaseOpacity(s.phase_id, s.extra_phase_ids, true);
       if (op > 0.05) polys.push([ring(s.points)]);
     }
     return polys;
@@ -302,7 +303,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     buildMapLangSelector();
   });
   const unregisterMapSettings = registerSettingsSection("map", (host) => renderMapSettings(host));
-  window.addEventListener("hashchange", unregisterMapSettings, { once: true });
+  ctx.sig.addEventListener("abort", unregisterMapSettings);
 
   // Hoehenlinien + dominante Hoehenpunkte (aus dem Mappack, pipeline/terrain_features.py).
   // Standardmaessig aus — Umschalten ueber das Ebenen-Panel.
@@ -403,7 +404,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   Object.assign(ctx.ui, { belowTopbar, placeNextToTool });
   const layersPanel = root.querySelector<HTMLDivElement>("#layersPanel")!;
   const layersBtn = root.querySelector<HTMLButtonElement>("#layersBtn")!;
-  const mvLayers = makeMovable(layersPanel, { plan: planId, key: "layers", pinnable: true });
+  const mvLayers = makeMovable(layersPanel, { signal: ctx.sig, plan: planId, key: "layers", pinnable: true });
   layersBtn.addEventListener("click", () => {
     layersPanel.hidden = !layersPanel.hidden;
     if (!layersPanel.hidden) {
@@ -438,6 +439,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
       );
     }
     layersPanel.innerHTML = rows.join("");
+    layersPanel.appendChild(buildMapCheck(map)); // Zoomstufen + 3D-Verfügbarkeit der Karte
     layersPanel.querySelectorAll<HTMLInputElement>("[data-base]").forEach((cb) =>
       cb.addEventListener("change", () => {
         const name = cb.dataset.base!;

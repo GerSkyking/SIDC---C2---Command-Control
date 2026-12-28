@@ -49,7 +49,16 @@ class Settings(BaseSettings):
     road_color_path: str = "#8c8c8c"
 
     # Audit-Log-Aufbewahrung (Tage). 0 = deaktiviert (Log wächst unbegrenzt).
-    audit_log_retention_days: int = 180
+    audit_log_retention_days: int = 90
+
+    # Rollen, die ohne Weiteres Pläne erstellen dürfen (kommagetrennt: player,hq,mb,zeus,planner,admin …).
+    # Zusätzlich lässt sich das Recht je Konto von Hand setzen.
+    create_plan_roles: str = "hq,planner,admin"
+
+    # Freie Angaben für Briefings (PDF): Name der Einheit, Webadresse, Logo (URL).
+    unit_name: str = ""
+    unit_url: str = ""
+    unit_logo_url: str = ""
 
     # Externe Benachrichtigungen (Discord, ntfy, Matrix, Web-Push, E-Mail …) – siehe services/channels.py
     public_url: str = ""  # z. B. https://c2.example.org – für Links in Benachrichtigungen
@@ -78,12 +87,11 @@ class Settings(BaseSettings):
     oidc_required_groups: str = ""
     # Rechtegruppen je Recht (kommagetrennt). Leer = Recht ist nicht angebunden und wird von Hand
     # gepflegt; gesetzt = jeder OIDC-Login setzt das Recht genau nach den Gruppen (AUTH-R-007/-008).
-    oidc_admin_groups: str = ""
+    # Admin und Missionsplaner werden nie über die Anmeldung vergeben.
+    oidc_hq_groups: str = ""
     oidc_mission_builder_groups: str = ""
     oidc_zeus_groups: str = ""
-    oidc_create_plans_groups: str = ""
     oidc_technician_groups: str = ""
-    oidc_manage_maps_groups: str = ""
     # Anzeigename bei jedem OIDC-Login aus dem Token übernehmen (AUTH-R-005).
     oidc_sync_display_name: bool = False
     # Name des Anmeldedienstes, wie ihn die Nutzer kennen; steht auf dem Anmeldeknopf und in den
@@ -102,8 +110,8 @@ class Settings(BaseSettings):
         return value
 
     @field_validator(
-        "oidc_required_groups", "oidc_admin_groups", "oidc_mission_builder_groups", "oidc_zeus_groups",
-        "oidc_create_plans_groups", "oidc_technician_groups", "oidc_manage_maps_groups",
+        "oidc_required_groups", "oidc_hq_groups", "oidc_mission_builder_groups", "oidc_zeus_groups",
+        "oidc_technician_groups",
     )
     @classmethod
     def _group_list_names_a_group(cls, value: str, info):

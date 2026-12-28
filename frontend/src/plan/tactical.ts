@@ -10,12 +10,12 @@ import type { WsMessage } from "../ws";
 import { TAC_AUTO, type PlanCtx, type TacAuto, type TacLayer } from "./ctx";
 
 export function initTactical(ctx: PlanCtx): void {
-  const { socket, root, planId, markers, strokes, isMB, projectId, tacKey, tacState, layerListeners } = ctx;
+  const { socket, root, planId, markers, strokes, tacKey, tacState, layerListeners } = ctx;
   const canEdit = ctx.canEdit && !ctx.pub; // Layer anlegen/löschen nur angemeldet
   // ── Taktische Layer (Auto-Layer nach Identität + eigene Layer) ────────
   const tacPanel = root.querySelector<HTMLDivElement>("#tacPanel")!;
   const tacBtn = root.querySelector<HTMLButtonElement>("#tacBtn")!;
-  const mvTac = makeMovable(tacPanel, { plan: planId, key: "tactical", pinnable: true });
+  const mvTac = makeMovable(tacPanel, { signal: ctx.sig, plan: planId, key: "tactical", pinnable: true });
   const applyTac = (): void => {
     void ctx.ui.refreshMarkers();
     ctx.ui.refreshStrokes();
@@ -53,7 +53,6 @@ export function initTactical(ctx: PlanCtx): void {
       TAC_AUTO.map((k) => row("auto:" + k, auto[k], false)).join("") +
       (ctx.tacLayers.length || canEdit ? `<div class="tac-sep">${t("tac.custom")}</div>` : "") +
       ctx.tacLayers.map((l) => row(l.id, l.name, canEdit)).join("") +
-      (isMB && projectId ? `<div class="tac-sep">${t("mb.builder")}</div>` + row("mbnotes", t("tac.mbNotes"), false) : "") +
       (canEdit
         ? `<div class="tac-new"><input id="tacNewName" maxlength="40" placeholder="${t("tac.new")}"/><button id="tacNewBtn" title="${t("tip.tac.add")}">${t("tac.add")}</button></div>`
         : "");

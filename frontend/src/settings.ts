@@ -287,8 +287,10 @@ document.addEventListener("click", (e) => {
 export function openSettings(tab: SettingsTab): void {
   const back = document.createElement("div");
   back.className = "edit-modal";
-  // Öffentlicher Link (ohne Konto): nur die Karteneinstellungen
-  const tabs = TABS.filter((x) => (isPublic() ? x.id === "map" : x.id !== "map" || sections.size > 0));
+  // Öffentlicher Link (ohne Konto): alles, was im Browser bleibt – kein Konto, keine Benachrichtigungen
+  const guest = isPublic();
+  const tabs = TABS.filter((x) =>
+    (x.id !== "map" || sections.size > 0) && !(guest && (x.id === "account" || x.id === "notify")));
   const active = tabs.find((x) => x.id === tab)?.id ?? tabs[0]?.id ?? "display";
 
   const LABEL = hotLabels();
@@ -320,6 +322,7 @@ export function openSettings(tab: SettingsTab): void {
             placeholder="${esc(currentMe?.username ?? "")}" style="width:100%" ${currentMe?.name_locked ? 'disabled title="' + t("settings.displayNameLocked") + '"' : ""} />
           <p class="muted set-hint">${t("settings.displayNameHint")}</p>
           <div id="set-links"></div>
+          <div ${currentMe?.roles?.some((r) => r !== "player") ? "" : "hidden"}>
           <h4>${t("tok.title")}</h4>
           <p class="muted set-hint">${t("tok.hint")}</p>
           <div id="tokBox"></div>
@@ -332,6 +335,7 @@ export function openSettings(tab: SettingsTab): void {
               <option value="365">365 ${t("tok.days")}</option>
             </select>
             <button id="tok-create">${t("tok.create")}</button>
+          </div>
           </div>
           <div class="set-danger">
             <h4>${t("settings.myData")}</h4>
@@ -402,7 +406,7 @@ export function openSettings(tab: SettingsTab): void {
   select(active);
   back.querySelector<HTMLSelectElement>("#set-lang")!.addEventListener("change", (e) =>
     setLang((e.target as HTMLSelectElement).value as Lang));
-  mountAccountLinks(back.querySelector<HTMLElement>("#set-links")!);
+  if (!guest) mountAccountLinks(back.querySelector<HTMLElement>("#set-links")!);
 
   const close = () => {
     cancelGrab?.();
@@ -567,8 +571,10 @@ export function openSettings(tab: SettingsTab): void {
     }
   });
 
-  wireTokens(back);
-  mountNotifySettings(back.querySelector<HTMLElement>("#notifyBox")!);
+  if (!guest) {
+    if (currentMe?.roles?.some((r) => r !== "player")) wireTokens(back);
+    mountNotifySettings(back.querySelector<HTMLElement>("#notifyBox")!);
+  }
 
   document.addEventListener("keydown", onEsc, true);
   document.body.appendChild(back);

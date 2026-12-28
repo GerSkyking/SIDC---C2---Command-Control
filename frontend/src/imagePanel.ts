@@ -1,9 +1,10 @@
 // Gemeinsame Typen für Plan-Bilder (Bild-Dialog auf der Karte und Bildleiste).
+import type { Layer } from "./api";
 
 export interface ImgPanelPhase {
   id: string;
   name: string;
-  plane?: "player" | "builder";
+  plane?: Layer;
 }
 
 export interface PlacementLike {

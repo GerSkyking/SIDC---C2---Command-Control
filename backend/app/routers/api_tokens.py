@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from .. import audit
 from ..deps import CurrentUser, DbDep
 from ..models import ApiToken, now
+from ..rights import can_use_api
 from ..tokens import ALL_SCOPES, MAX_TOKENS_PER_USER, TOKEN_PREFIX, hash_token, new_raw_token
 
 router = APIRouter(prefix="/api/tokens", tags=["tokens"])
@@ -60,6 +61,8 @@ def list_tokens(user: CurrentUser, db: DbDep) -> list[dict]:
 
 @router.post("", response_model=TokenCreatedOut, status_code=status.HTTP_201_CREATED)
 def create_token(body: TokenCreateIn, request: Request, user: CurrentUser, db: DbDep) -> dict:
+    if not can_use_api(user):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "API-Schlüssel gibt es nicht für reine Spieler")
     name = "".join(c for c in body.name.strip() if c.isprintable())[:64]
     if not name:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Name fehlt")

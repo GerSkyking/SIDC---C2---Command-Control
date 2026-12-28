@@ -19,23 +19,23 @@ export function initToolbar(ctx: PlanCtx): void {
   registerViewPanel(
     "toolbar",
     toolbar,
-    makeMovable(toolbar, { plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
+    makeMovable(toolbar, { signal: ctx.sig, plan: planId, key: "toolbar", docks: { left: 48, top: 28 }, defaultDock: "left", dockStack: -1 }),
   );
   const lineStylePanel = root.querySelector<HTMLDivElement>("#lineStyle")!;
   // Werkzeug-Panels fest am Knopf (nicht verschiebbar), öffnen mit Zoom aus dem Knopf (toolPanels.ts)
-  const mvLine = makeMovable(lineStylePanel, { plan: planId, key: "linestyle", noDrag: true });
+  const mvLine = makeMovable(lineStylePanel, { signal: ctx.sig, plan: planId, key: "linestyle", noDrag: true });
   // Punkt-Menü: Farbe/Größe/Text/Phase/Layer für neue Punkte (wie das Linien-Menü)
   const dotStylePanel = root.querySelector<HTMLDivElement>("#dotStyle")!;
-  const mvDot = makeMovable(dotStylePanel, { plan: planId, key: "dotstyle", noDrag: true });
+  const mvDot = makeMovable(dotStylePanel, { signal: ctx.sig, plan: planId, key: "dotstyle", noDrag: true });
   const eraserPanel = root.querySelector<HTMLDivElement>("#eraserPanel")!;
-  const mvEraser = makeMovable(eraserPanel, { plan: planId, key: "eraser", noDrag: true });
+  const mvEraser = makeMovable(eraserPanel, { signal: ctx.sig, plan: planId, key: "eraser", noDrag: true });
   for (const [panel, mode] of [
     [lineStylePanel, "line"],
     [dotStylePanel, "dot"],
     [eraserPanel, "erase"],
   ] as const) {
     const btn = toolbar.querySelector<HTMLElement>(`[data-mode="${mode}"]`);
-    if (btn) anchorToolPanel(panel, btn, toolbar);
+    if (btn) anchorToolPanel(panel, btn, toolbar, sig);
   }
   const eraserRing = root.querySelector<HTMLDivElement>("#eraserRing")!;
   const modeCursor = (m: Mode = ctx.mode): string =>
@@ -64,13 +64,13 @@ export function initToolbar(ctx: PlanCtx): void {
     (e) => {
       if (e.touches.length >= 2) map.dragPan.enable();
     },
-    { passive: true },
+    { passive: true, signal: sig },
   );
   const reFix = (e: TouchEvent) => {
     if (e.touches.length === 0 && !ctx.vertTouchDrag) syncDragPan();
   };
-  map.getCanvas().addEventListener("touchend", reFix, { passive: true });
-  map.getCanvas().addEventListener("touchcancel", reFix, { passive: true });
+  map.getCanvas().addEventListener("touchend", reFix, { passive: true, signal: sig });
+  map.getCanvas().addEventListener("touchcancel", reFix, { passive: true, signal: sig });
   const setMode = (m: Mode) => {
     ctx.mode = m;
     toolbar.querySelectorAll("[data-mode]").forEach((b) =>
@@ -187,6 +187,7 @@ export function initToolbar(ctx: PlanCtx): void {
     sidc: m.sidc,
     unit_text: m.unit_text,
     ai_text: m.ai_text,
+    extras: m.extras,
     layer_id: m.layer_id,
     extra_phase_ids: m.extra_phase_ids ?? [],
     locked: false,
@@ -248,7 +249,7 @@ export function initToolbar(ctx: PlanCtx): void {
         if (!m || m.released) return;
         clipboardMarker = markerToTpl(m);
         // Ausschneiden nur mit Löschrecht und ohne Sperre, sonst bleibt es beim Kopieren
-        const cut = a === "cut" && caps.delete && !m.locked;
+        const cut = a === "cut" && caps.delete && !m.locked && ctx.model.canWriteObj(m);
         const msg = cut ? "hot.cutDone" : a === "cut" ? "hot.cutLocked" : "hot.copyDone";
         toast(t(msg), { kind: a === "cut" && !cut ? "info" : "success", timeout: a === "cut" && !cut ? 2500 : 1200 });
         // Marker-Linie (Phase Line): Ausschneiden entfernt alle Punkte

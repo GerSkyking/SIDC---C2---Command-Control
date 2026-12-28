@@ -3,9 +3,19 @@ import { pubMode } from "./pubmode";
 // Dünne fetch-Hülle. Session läuft über das HttpOnly-Cookie, daher nur credentials:"include".
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public detail?: unknown) {
     super(message);
   }
+}
+
+export interface PlacedRef {
+  type: string;
+  id: string;
+  label: string;
+}
+export interface PlacedItem extends PlacedRef {
+  text: string;
+  image: string;
 }
 
 export async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -16,32 +26,80 @@ export async function req<T>(method: string, path: string, body?: unknown): Prom
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail: any = res.statusText;
     try {
       detail = (await res.json()).detail ?? detail;
     } catch {
       /* kein JSON */
     }
-    throw new ApiError(res.status, detail);
+    const message = typeof detail === "string" ? detail : detail?.message ?? res.statusText;
+    throw new ApiError(res.status, message, detail);
   }
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
+// ─── Rechte (siehe backend/app/rights.py, der Server ist maßgeblich) ───
+export type Layer = "player" | "mb" | "zeus" | "planning" | "global";
+export type View = "player" | "mb" | "zeus" | "planning";
+export type Release = "player" | "mb" | "zeus";
+export type Role = "player" | "hq" | "mb" | "mb_lead" | "zeus" | "zeus_lead" | "planner" | "admin" | "technician" | "local_admin";
+/** Was die angemeldete Person (oder ein Link) in einem Plan darf. */
+export interface Access {
+  roles: Role[];
+  read: Layer[];
+  write: Layer[];
+  phase_create: Layer[];
+  manage: boolean;
+  owner: boolean;
+  can_link: boolean;
+  /** Rollenfamilien, für die man den Plan freigeben darf */
+  release: Release[];
+  views: View[];
+  /** ORBAT ändern und platzieren: nur in der Planer-Ansicht (nur im Browser gesetzt) */
+  orbat?: boolean;
+  /** Ansicht „Spieler“ bei Planer/Admin: alles nur lesen (nur im Browser gesetzt) */
+}
 export interface Me {
   id: string;
   username: string;
   display_name?: string;
-  role: string;
-  can_create_plans_effective: boolean;
-  is_mission_builder_effective: boolean;
-  is_zeus_effective?: boolean;
-  is_staff?: boolean; // Admin oder Techniker
-  is_technician_effective?: boolean;
-  can_manage_maps_effective?: boolean;
-  can_grant_rights?: boolean; // lokaler Admin
+  roles: Role[];
+  can_create_plans: boolean;
+  is_manager: boolean; // Missionsplaner oder Admin
+  is_admin: boolean;
+  is_local_admin: boolean;
+  has_orbats?: boolean;
+  can_manage_settings: boolean; // Admin oder Techniker
+  grantable_roles: Role[];
   name_locked?: boolean; // Anzeigename kommt aus OIDC
   ui_settings?: Record<string, unknown>;
 }
+export interface MapInventoryItem {
+  key: string;
+  kind: "tiles" | "geojson" | "json";
+  present: boolean;
+  bytes?: number;
+  error?: string;
+  empty?: boolean;
+  // Kacheln
+  zooms?: Record<string, number>;
+  tiles?: number;
+  minzoom?: number;
+  maxzoom?: number;
+  gaps?: number[];
+  meta_mismatch?: boolean;
+  dlc?: number[];
+  bounds?: string;
+  // GeoJSON / JSON
+  features?: number;
+  groups?: { label: string; count: number }[];
+}
+export interface MapInventory {
+  exists: boolean;
+  items: MapInventoryItem[];
+  has_3d: boolean;
+}
+
 export interface MapItem {
   id: string;
   name: string;
@@ -83,6 +141,12 @@ export interface PlanItem {
   ordering: number;
   level: "viewer" | "editor" | "owner";
   project_id?: string | null;
+  released?: Release[];
+  archived_at?: string | null;
+  created_by?: string | null;
+  /** nur in Planlisten: Rollen, für die man freigeben darf, und ob man Links erstellen darf */
+  release?: Release[];
+  can_link?: boolean;
 }
 export interface ProjectPlanItem extends PlanItem {
   project_name: string;
@@ -112,16 +176,27 @@ export interface Phase {
   name: string;
   ordering: number;
   notes: string;
-  plane?: "player" | "builder";
-  parent_id?: string | null;
-  sub_ordering?: number;
+  plane: Layer;
+  /** feste Kopie einer geerbten Phase (Archiv oder gelöschter Ursprung) */
+  copy?: boolean;
   start_at?: string | null;
   end_at?: string | null;
-  locked?: boolean;
-  zeus_released?: boolean;
-  zeus_until?: string | null;
-  player_released?: boolean;
-  role?: string | null;
+}
+export type NewPhase = Phase & { suggest_link?: { token: string; label: string } | null };
+export type TrashedPhase = Phase & { deleted_at: string };
+export interface InheritSource {
+  phase_id: string;
+  phase_name: string;
+  plan_id: string;
+  plan_name: string;
+  layer: Layer;
+  shown_as: Layer;
+  counts: Record<string, number>;
+}
+export type InheritLinkRow = InheritSource & { id: string };
+export interface InheritOutgoing {
+  phases: (InheritSource & { heirs: { link_id: string; plan_id: string; plan_name: string }[] })[];
+  targets: { id: string; name: string }[];
 }
 export interface PlanLayer {
   id: string;
@@ -137,17 +212,19 @@ export interface PlanVersionRow {
   author: string;
   marker_count: number;
   stroke_count: number;
+  /** Version enthält OPORD/Briefing */
+  has_briefings: boolean;
 }
 export interface AdminUser {
   id: string;
   username: string;
   display_name?: string;
-  role: string;
+  /** von Hand vergebene Rollen */
+  roles: Role[];
+  /** Rollen aus der Anmeldung (OIDC), hier nicht änderbar */
+  oidc_roles: Role[];
   can_create_plans: boolean;
-  is_mission_builder: boolean;
-  is_zeus?: boolean;
-  is_technician?: boolean;
-  can_manage_maps?: boolean;
+  can_create_plans_effective: boolean;
   is_active: boolean;
   is_local: boolean;
   protected?: boolean;
@@ -155,8 +232,6 @@ export interface AdminUser {
   has_oidc?: boolean;
   /** Start-Admin: lokaler Notfallzugang, lässt sich nicht verbinden. */
   is_bootstrap?: boolean;
-  /** Rechte, die bei diesem Konto aus der Anmeldung kommen und hier gesperrt sind (AUTH-R-008). */
-  managed_fields?: string[];
 }
 export interface PlanImage {
   id: string;
@@ -170,6 +245,7 @@ export interface PlanImage {
   caption: string;
   note: string;
   author?: string | null;
+  inherited?: Layer;
 }
 /** Eine Platzierung eines PlanImage auf der Karte — ein Bild kann beliebig oft
  * (auch in mehreren Phasen) platziert werden. */
@@ -187,19 +263,27 @@ export interface ImagePlacement {
   extra_phase_ids?: string[];
   /** wer das Bild auf die Karte gesetzt hat (Anzeigename; Gäste mit „(Gast)“) */
   author?: string | null;
+  inherited?: Layer;
 }
-// ─── Missionsbau-Projekte (docs/PROJEKTE.md) ──────────────────────────────
-export type ProjectRole = "viewer" | "editor" | "owner";
-export type ProjectSpace = "public" | "builder";
+// ─── Projekte (docs/PROJEKTE.md) ──────────────────────────────
 export type TaskStatus = "open" | "doing" | "review" | "done";
 export type TaskPriority = "low" | "normal" | "high";
 export type NoteColor = "yellow" | "green" | "blue" | "pink" | "orange" | "gray";
+/** Was beim Zurückholen eines archivierten Plans zur Wahl steht. */
+export interface ArchiveInfo {
+  archived: boolean;
+  can_relink: boolean;
+  links: number;
+  orbats: number;
+  contents: number;
+  /** Phasen, deren Vorlage es nicht mehr gibt */
+  lost: string[];
+}
 export interface ProjectItem {
   id: string;
   name: string;
   description: string;
   archived: boolean;
-  role: ProjectRole;
   plan_count: number;
   open_tasks: number;
   my_open_tasks: number;
@@ -218,23 +302,25 @@ export interface ProjectDetail {
   name: string;
   description: string;
   archived: boolean;
-  role: ProjectRole;
-  is_builder: boolean;
   /** Projektstatus (Phase 2): draft | review | test | release; fehlt bei älteren Backends */
   stage?: string;
 }
-export interface ProjectMember {
-  subject_type: "user" | "group";
-  subject_id: string;
-  role: ProjectRole;
-  /** Missionsbau-Recht nur in diesem Projekt (vergibt nur ein globaler Missionsbauer) */
-  is_builder?: boolean;
-  name?: string;
+/** Was am Projekt hängt: Rückfrage vor dem Löschen. */
+export interface ProjectUsage {
+  plans: number;
+  placed: number;
+  placed_plans: string[];
 }
-export interface ProjectCandidate {
-  subject_type: "user" | "group";
-  subject_id: string;
+export interface TrashedProject extends ProjectUsage {
+  id: string;
   name: string;
+  deleted_at: string | null;
+  deleted_by: string | null;
+}
+/** Wer eine Aufgabe übernehmen kann. */
+export interface ProjectPerson {
+  user_id: string;
+  label: string;
 }
 export interface ProjectDocNode {
   id: string;
@@ -249,7 +335,6 @@ export interface ProjectDocNode {
 }
 export interface ProjectDoc extends ProjectDocNode {
   content: string;
-  space?: ProjectSpace;
 }
 export interface ProjectImage {
   id: string;
@@ -303,7 +388,7 @@ export interface ChatConversation {
   id: string;
   kind: "dm" | "group";
   name: string;
-  source_type: "group" | "project" | null;
+  source_type: "group" | "project" | "role" | null;
   source_id: string | null;
   other_user_id: string | null;
   member_count: number;
@@ -344,7 +429,7 @@ export interface NotifyType {
   form: boolean;
   available: boolean;
 }
-export type NotifyKind = "task_mention" | "chat_mention" | "assigned" | "plan_shared" | "project_added" | "feedback_new" | "doc_mention";
+export type NotifyKind = "task_mention" | "chat_mention" | "assigned" | "plan_shared" | "doc_mention";
 export interface NotifyChannel {
   id: string;
   type: string;
@@ -372,11 +457,12 @@ export interface ChatNotification {
 }
 export interface ChatPeople {
   users: { id: string; label: string; username: string }[];
+  roles: Role[];
   groups: { id: string; name: string }[];
   projects: { id: string; name: string }[];
 }
 export interface Mentionable {
-  type: "user" | "group" | "project";
+  type: "user" | "role" | "group" | "project";
   id: string;
   handle: string;
   label: string;
@@ -414,7 +500,7 @@ export interface ProjectOverview {
   open_by_assignee: { user_id: string | null; label: string; open: number; doing: number; review: number }[];
   due_soon: ProjectTask[];
   overdue: ProjectTask[];
-  recent_docs: { id: string; name: string; space?: ProjectSpace; kind?: string; updated_at: string; updated_by?: string | null }[];
+  recent_docs: { id: string; name: string; kind?: string; updated_at: string; updated_by?: string | null }[];
   recent_plans: { id: string; name: string; updated_at?: string | null }[];
   counts: { docs: number; images: number; plans: number; tasks_open: number };
 }
@@ -446,23 +532,8 @@ export interface MapStorageRow {
 export interface AdminGroup {
   id: string;
   name: string;
-  can_create_plans: boolean;
-  is_mission_builder: boolean;
-  is_zeus?: boolean;
-  is_technician?: boolean;
-  can_manage_maps?: boolean;
   is_system?: boolean;
   member_ids: string[];
-}
-export interface AclEntry {
-  id: string;
-  subject_type: "user" | "group";
-  subject_id: string;
-  level: "viewer" | "editor" | "owner";
-  can_place: boolean;
-  can_move: boolean;
-  can_delete: boolean;
-  can_draw: boolean;
 }
 export interface AclCandidate {
   subject_type: "user" | "group";
@@ -487,7 +558,7 @@ export interface OrbatNode {
 export interface Orbat {
   id: string;
   name: string;
-  affiliation: "friend" | "hostile" | "neutral" | "unknown";
+  affiliation: "friend" | "assumed" | "neutral" | "unknown" | "pending" | "suspect" | "hostile";
   notes?: string;
   level?: "viewer" | "editor" | null;
   is_owner?: boolean;
@@ -496,28 +567,74 @@ export interface Orbat {
 }
 export interface ShareOpts {
   label?: string;
+  layers?: Release[];
+  phase_ids?: string[];
+  all_phases?: boolean;
+  write_layers?: Release[];
+  until_archive?: boolean;
   expires_days?: number;
-  include_builder?: boolean;
-  can_point?: boolean;
-  can_edit?: boolean;
-  can_move?: boolean;
-  phase_ids?: string[];
-  date_from?: string | null;
-  date_to?: string | null;
 }
-export interface PublicShareRow {
+export type LinkState =
+  | "active" | "revoked" | "expired" | "deleted" | "archived" | "unreleased" | "no_access" | "phases_gone";
+export interface ShareLink {
   token: string;
+  plan_id: string;
   label: string;
-  revoked: boolean;
-  include_builder?: boolean;
-  can_point?: boolean;
-  can_edit?: boolean;
-  can_move?: boolean;
-  phase_ids?: string[];
-  date_from?: string | null;
-  date_to?: string | null;
+  layers: Release[];
+  phase_ids: string[];
+  all_phases: boolean;
+  can_write: boolean;
+  write_layers: Release[];
+  until_archive: boolean;
+  state: LinkState;
+  state_by: string;
+  created_by: string | null;
+  creator: string;
   created_at: string;
   expires_at: string | null;
+  plan_name?: string;
+}
+export interface HomePlan {
+  plan_id: string;
+  name: string;
+  map_id: string;
+  project: string;
+  folder: string;
+  released: Release[];
+  updated_at: string;
+  at?: string | null;
+  roles?: Role[];
+}
+export interface HomeData {
+  recent: HomePlan[];
+  shared: HomePlan[];
+  links: { token: string; label: string; name: string; state: LinkState; state_by: string; at: string }[];
+  stale: HomePlan[];
+}
+export type BriefingKind = "opord" | "mb" | "zeus";
+export interface BriefingBlock {
+  type: "heading" | "text" | "field" | "auto" | "image" | "page";
+  title: string;
+  text: string;
+  source: string;
+  image_id: string;
+}
+export interface BriefingTemplate {
+  id: string;
+  name: string;
+  blocks: BriefingBlock[];
+  created_by: string;
+  updated_at: string;
+  can_change: boolean;
+}
+export interface BriefingDoc {
+  kind: BriefingKind;
+  blocks: BriefingBlock[];
+  saved: boolean;
+  can_write: boolean;
+  updated_at: string | null;
+  updated_by: string;
+  unit: { name: string; url: string; logo_url: string };
 }
 export interface AuditRow {
   ts: string;
@@ -573,6 +690,7 @@ export const api = {
     req<{ ok: boolean; valid: boolean; account: string | null; owner_session: boolean }>("POST", "/auth/oidc/link", { code }),
 
   maps: () => req<MapItem[]>("GET", "/api/maps"),
+  mapInventory: (id: string) => req<MapInventory>("GET", `/api/maps/${id}/inventory`),
   mapImportMethods: () => req<Record<string, string>>("GET", "/api/maps/import-methods"),
   importMap: (id: string, name: string, url: string) =>
     req<MapItem>("POST", "/api/maps", { id, name, url }),
@@ -673,17 +791,16 @@ export const api = {
   deleteFavorite: (id: string) => req<void>("DELETE", `/api/favorites/${id}`),
 
   adminUsers: () => req<AdminUser[]>("GET", "/api/admin/users"),
-  createUser: (b: { username: string; password: string; role: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean; display_name?: string }) =>
+  createUser: (b: { username: string; password: string; display_name?: string; roles: Role[]; can_create_plans: boolean }) =>
     req<AdminUser>("POST", "/api/admin/users", b),
-  patchUser: (id: string, b: Partial<{ role: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus: boolean; is_technician: boolean; can_manage_maps: boolean; is_active: boolean; password: string; display_name: string }>) =>
+  patchUser: (id: string, b: Partial<{ roles: Role[]; can_create_plans: boolean; is_active: boolean; password: string; display_name: string }>) =>
     req<AdminUser>("PATCH", `/api/admin/users/${id}`, b),
   deleteUser: (id: string) => req<void>("DELETE", `/api/admin/users/${id}`),
   adminOidcLink: (id: string) =>
     req<{ code: string; path: string; expires_at: string }>("POST", `/api/admin/users/${id}/oidc-link`),
   adminGroups: () => req<AdminGroup[]>("GET", "/api/admin/groups"),
-  createGroup: (b: { name: string; can_create_plans: boolean; is_mission_builder?: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean }) => req<AdminGroup>("POST", "/api/admin/groups", b),
-  patchGroup: (id: string, b: { name: string; can_create_plans: boolean; is_mission_builder: boolean; is_zeus?: boolean; is_technician?: boolean; can_manage_maps?: boolean }) =>
-    req<AdminGroup>("PATCH", `/api/admin/groups/${id}`, b),
+  createGroup: (name: string) => req<AdminGroup>("POST", "/api/admin/groups", { name }),
+  patchGroup: (id: string, name: string) => req<AdminGroup>("PATCH", `/api/admin/groups/${id}`, { name }),
 
   orbats: () => req<Orbat[]>("GET", "/api/orbats"),
   createOrbat: (b: { name: string; affiliation: string; notes?: string }) =>
@@ -703,7 +820,9 @@ export const api = {
   orbatAcl: (id: string) =>
     req<{ entries: any[]; candidates: AclCandidate[] }>("GET", `/api/orbats/${id}/acl`),
   putOrbatAcl: (id: string, entries: any[]) => req<any>("PUT", `/api/orbats/${id}/acl`, entries),
-  planOrbats: (planId: string) => req<Orbat[]>("GET", `/plans/${planId}/orbats`),
+  // player: die Ansicht „Spieler“ zeigt nur die freigegebene Stärke
+  planOrbats: (planId: string, player = false) =>
+    req<Orbat[]>("GET", `/plans/${planId}/orbats${player ? "?view=player" : ""}`),
   addPlanOrbat: (planId: string, orbat_id: string) =>
     req<void>("POST", `/plans/${planId}/orbats`, { orbat_id }),
   removePlanOrbat: (planId: string, orbatId: string) =>
@@ -718,9 +837,29 @@ export const api = {
 
   plans: () => req<PlanItem[]>("GET", "/plans"),
   plansInProjects: () => req<ProjectPlanItem[]>("GET", "/plans/in-projects"),
-  createPlan: (name: string, map_id: string, folder_id: string | null = null, acl?: Omit<AclEntry, "id">[], project_id?: string) =>
-    req<PlanItem>("POST", "/plans", { name, map_id, folder_id, acl, project_id }),
-  createPlanAclCandidates: () => req<AclCandidate[]>("GET", "/plans/acl-candidates"),
+  createPlan: (name: string, map_id: string, folder_id: string | null = null, released: Release[] = [], project_id?: string) =>
+    req<PlanItem>("POST", "/plans", { name, map_id, folder_id, released, project_id }),
+  setRelease: (planId: string, released: Release[]) => req<PlanItem>("PUT", `/plans/${planId}/release`, { released }),
+  archivedPlans: () => req<PlanItem[]>("GET", "/plans?archived=true"),
+  archiveInfo: (planId: string) => req<ArchiveInfo>("GET", `/plans/${planId}/archive`),
+  archivePlan: (planId: string) => req<PlanItem>("POST", `/plans/${planId}/archive`),
+  unarchivePlan: (planId: string, relink: boolean) => req<PlanItem>("POST", `/plans/${planId}/unarchive`, { relink }),
+  startPlan: (planId: string, at: string) => req<Phase[]>("POST", `/plans/${planId}/start`, { at }),
+  home: () => req<HomeData>("GET", "/home"),
+  myLinks: () => req<ShareLink[]>("GET", "/shares/mine"),
+  revokeMyLink: (token: string) => req<{ ok: boolean }>("DELETE", `/shares/${token}`),
+  briefings: (planId: string) => req<{ kind: BriefingKind; can_write: boolean }[]>("GET", `/plans/${planId}/briefings`),
+  briefing: (planId: string, kind: BriefingKind, lang: string) => req<BriefingDoc>("GET", `/plans/${planId}/briefings/${kind}?lang=${lang}`),
+  saveBriefing: (planId: string, kind: BriefingKind, blocks: BriefingBlock[], expected_updated_at?: string | null) =>
+    req<BriefingDoc>("PUT", `/plans/${planId}/briefings/${kind}`, { blocks, ...(expected_updated_at === undefined ? {} : { expected_updated_at }) }),
+  resetBriefing: (planId: string, kind: BriefingKind, lang: string) =>
+    req<BriefingDoc>("DELETE", `/plans/${planId}/briefings/${kind}?lang=${lang}`),
+  briefingTemplates: (planId: string, kind: BriefingKind) =>
+    req<BriefingTemplate[]>("GET", `/plans/${planId}/briefings/${kind}/templates`),
+  saveBriefingTemplate: (planId: string, kind: BriefingKind, name: string, blocks: BriefingBlock[], replace = false) =>
+    req<BriefingTemplate>("POST", `/plans/${planId}/briefings/${kind}/templates?replace=${replace}`, { name, blocks }),
+  deleteBriefingTemplate: (planId: string, kind: BriefingKind, id: string) =>
+    req<{ ok: boolean }>("DELETE", `/plans/${planId}/briefings/${kind}/templates/${id}`),
   snapshot: (planId: string) => req<any>("GET", `/plans/${planId}/snapshot`),
   renamePlan: (planId: string, name: string) => req<PlanItem>("PATCH", `/plans/${planId}`, { name }),
   deletePlan: (planId: string) => req<void>("DELETE", `/plans/${planId}`),
@@ -764,21 +903,21 @@ export const api = {
   createLayer: (planId: string, name: string) => req<PlanLayer>("POST", `/plans/${planId}/layers`, { name }),
   deleteLayer: (planId: string, layerId: string) => req<void>("DELETE", `/plans/${planId}/layers/${layerId}`),
   planPhases: (planId: string) => req<Phase[]>("GET", `/plans/${planId}/phases`),
-  createPhase: (planId: string, name: string, opts: { plane?: string; parent_id?: string } = {}) =>
-    req<Phase>("POST", `/plans/${planId}/phases`, { name, ...opts }),
-  renamePhase: (planId: string, phaseId: string, name: string) =>
-    req<Phase>("PATCH", `/plans/${planId}/phases/${phaseId}`, { name }),
-  updatePhaseNotes: (planId: string, phaseId: string, notes: string) =>
-    req<Phase>("PATCH", `/plans/${planId}/phases/${phaseId}`, { notes }),
-  patchPhase: (
-    planId: string,
-    phaseId: string,
-    body: { start_at?: string | null; end_at?: string | null; name?: string; zeus_released?: boolean; zeus_hours?: number | null; player_released?: boolean },
-  ) => req<Phase>("PATCH", `/plans/${planId}/phases/${phaseId}`, body),
+  createPhase: (planId: string, body: { name?: string; plane: Layer; start_at?: string; end_at?: string }) =>
+    req<NewPhase>("POST", `/plans/${planId}/phases`, body),
+  patchPhase: (planId: string, phaseId: string, body: { name?: string; notes?: string; expected_notes?: string; start_at?: string; end_at?: string }) =>
+    req<Phase>("PATCH", `/plans/${planId}/phases/${phaseId}`, body),
+  phaseTrash: (planId: string) => req<TrashedPhase[]>("GET", `/plans/${planId}/phases-trash`),
+  restorePhase: (planId: string, phaseId: string) => req<Phase>("POST", `/plans/${planId}/phases/${phaseId}/restore`),
+  purgePhase: (planId: string, phaseId: string) => req<{ ok: boolean }>("DELETE", `/plans/${planId}/phases/${phaseId}/purge`),
+  inherited: (planId: string) => req<InheritLinkRow[]>("GET", `/plans/${planId}/inherit`),
+  inheritOutgoing: (planId: string) => req<InheritOutgoing>("GET", `/plans/${planId}/inherit/outgoing`),
+  addInherit: (planId: string, phase_ids: string[]) => req<InheritLinkRow[]>("POST", `/plans/${planId}/inherit`, { phase_ids }),
+  removeInherit: (planId: string, linkId: string) => req<{ ok: boolean }>("DELETE", `/plans/${planId}/inherit/${linkId}`),
+  inheritAffected: (planId: string, phaseId: string) =>
+    req<{ source: string; count: number; plans: string[] }>("GET", `/plans/${planId}/inherit/affected/${phaseId}`),
   patchPlan: (planId: string, body: { name?: string; h_hour?: string | null }) =>
     req<PlanItem>("PATCH", `/plans/${planId}`, body),
-  phases: (planId: string) =>
-    req<{ id: string; name: string; plane: string; parent_id: string | null; ordering: number }[]>("GET", `/plans/${planId}/phases`),
   copyPhase: (planId: string, phaseId: string, body: { target_plan_id: string; target_phase_id?: string | null; new_phase_name?: string }) =>
     req<{ plan_id: string; phase_id: string; markers: number; strokes: number; annotations: number; images: number }>(
       "POST",
@@ -787,20 +926,21 @@ export const api = {
     ),
   deletePhase: (planId: string, phaseId: string) =>
     req<void>("DELETE", `/plans/${planId}/phases/${phaseId}`),
-  planAcl: (planId: string) => req<AclEntry[]>("GET", `/plans/${planId}/acl`),
-  planAclCandidates: (planId: string) => req<AclCandidate[]>("GET", `/plans/${planId}/acl/candidates`),
-  putPlanAcl: (planId: string, entries: Omit<AclEntry, "id">[]) =>
-    req<AclEntry[]>("PUT", `/plans/${planId}/acl`, entries),
-  planShares: (planId: string) => req<PublicShareRow[]>("GET", `/plans/${planId}/shares`),
-  createShare: (planId: string, opts: ShareOpts) =>
-    req<PublicShareRow>("POST", `/plans/${planId}/shares`, opts),
+  planShares: (planId: string) => req<ShareLink[]>("GET", `/plans/${planId}/shares`),
+  createShare: (planId: string, opts: ShareOpts) => req<ShareLink>("POST", `/plans/${planId}/shares`, opts),
   patchShare: (planId: string, token: string, opts: ShareOpts) =>
-    req<PublicShareRow>("PATCH", `/plans/${planId}/shares/${token}`, opts),
-  revokeShare: (planId: string, token: string) =>
-    req<void>("DELETE", `/plans/${planId}/shares/${token}`),
+    req<ShareLink>("PATCH", `/plans/${planId}/shares/${token}`, opts),
+  addSharePhase: (planId: string, token: string, phase_id: string) =>
+    req<ShareLink>("POST", `/plans/${planId}/shares/${token}/phases`, { phase_id }),
+  revokeShare: (planId: string, token: string) => req<{ ok: boolean }>("DELETE", `/plans/${planId}/shares/${token}`),
   publicSnapshot: (token: string) => req<any>("GET", `/public/plans/${token}`),
-  clonePlan: (planId: string, name: string, copy_acl: boolean, folder_id: string | null = null) =>
-    req<PlanItem>("POST", `/plans/${planId}/clone`, { name, copy_acl, folder_id }),
+  // Platzierte Projektinhalte, mit token über einen öffentlichen Link
+  placedList: (planId: string, token?: string) =>
+    req<PlacedRef[]>("GET", token ? `/public/plans/${token}/content` : `/plans/${planId}/content`),
+  placedItem: (planId: string, type: string, id: string, token?: string) =>
+    req<PlacedItem>("GET", `${token ? `/public/plans/${token}` : `/plans/${planId}`}/content/${type}/${encodeURIComponent(id)}`),
+  clonePlan: (planId: string, name: string, copy_release: boolean, folder_id: string | null = null, copy_briefings = true) =>
+    req<PlanItem>("POST", `/plans/${planId}/clone`, { name, copy_release, folder_id, copy_briefings }),
   movePlan: (planId: string, folder_id: string | null) =>
     req<PlanItem>("POST", `/plans/${planId}/move`, { folder_id }),
   saveVersion: (planId: string, label: string) =>
@@ -808,8 +948,8 @@ export const api = {
   planVersions: (planId: string) => req<PlanVersionRow[]>("GET", `/plans/${planId}/versions`),
   deleteVersion: (planId: string, versionId: string) =>
     req<void>("DELETE", `/plans/${planId}/versions/${versionId}`),
-  restoreVersion: (planId: string, versionId: string) =>
-    req<void>("POST", `/plans/${planId}/restore/${versionId}`),
+  restoreVersion: (planId: string, versionId: string, briefings = false) =>
+    req<void>("POST", `/plans/${planId}/restore/${versionId}`, { briefings }),
 
   folders: () => req<PlanFolder[]>("GET", "/folders"),
   createFolder: (name: string, parent_id: string | null = null) =>
@@ -835,16 +975,12 @@ export const api = {
   patchProject: (id: string, b: Partial<{ name: string; description: string; archived: boolean; folder_id: string | null }>) =>
     req<ProjectDetail>("PATCH", `/projects/${id}`, b),
   deleteProject: (id: string) => req<void>("DELETE", `/projects/${id}`),
-  projectMembers: (id: string) => req<ProjectMember[]>("GET", `/projects/${id}/members`),
-  putProjectMembers: (id: string, m: ProjectMember[]) =>
-    req<ProjectMember[]>(
-      "PUT",
-      `/projects/${id}/members`,
-      m.map(({ subject_type, subject_id, role, is_builder }) => ({ subject_type, subject_id, role, is_builder: !!is_builder })),
-    ),
-  /** Nutzer mit Projektzugriff (direkt oder über Gruppe) – Auswahl für Aufgaben-Zuständige. */
-  projectAssignees: (id: string) => req<{ user_id: string; label: string }[]>("GET", `/projects/${id}/assignees`),
-  projectCandidates: (id: string) => req<ProjectCandidate[]>("GET", `/projects/${id}/members/candidates`),
+  projectUsage: (id: string) => req<ProjectUsage>("GET", `/projects/${id}/usage`),
+  projectTrash: () => req<TrashedProject[]>("GET", "/projects/trash"),
+  undeleteProject: (id: string) => req<unknown>("POST", `/projects/${id}/undelete`),
+  purgeProject: (id: string) => req<unknown>("DELETE", `/projects/${id}/purge`),
+  /** Nutzer mit Projektzugriff – Auswahl für Aufgaben-Zuständige. */
+  projectAssignees: (id: string) => req<ProjectPerson[]>("GET", `/projects/${id}/assignees`),
   projectActivity: (id: string, q: { task_id?: string; limit?: number; before?: string } = {}) => {
     const qs = new URLSearchParams();
     if (q.task_id) qs.set("task_id", q.task_id);
@@ -856,7 +992,7 @@ export const api = {
   chatConversations: () => req<ChatConversation[]>("GET", "/chat/conversations"),
   chatUnread: () => req<{ chats: number; notifications: number; total: number }>("GET", "/chat/unread"),
   chatUsers: () => req<ChatPeople>("GET", "/chat/users"),
-  createChat: (b: { kind: "dm" | "group"; user_id?: string; name?: string; member_ids?: string[]; source_type?: "group" | "project"; source_id?: string }) =>
+  createChat: (b: { kind: "dm" | "group"; user_id?: string; name?: string; member_ids?: string[]; source_type?: "group" | "project" | "role"; source_id?: string }) =>
     req<ChatConversation>("POST", "/chat/conversations", b),
   chatRename: (id: string, name: string) => req<ChatConversation>("PATCH", `/chat/conversations/${id}`, { name }),
   chatMembers: (id: string) => req<{ user_id: string; label: string; is_owner: boolean }[]>("GET", `/chat/conversations/${id}/members`),
@@ -866,7 +1002,8 @@ export const api = {
   chatDelete: (id: string) => req<{ ok: boolean }>("DELETE", `/chat/conversations/${id}`),
   chatRead: (id: string) => req<void>("POST", `/chat/conversations/${id}/read`),
   chatMentionables: (id: string) => req<Mentionable[]>("GET", `/chat/conversations/${id}/mentionables`),
-  chatMessages: (id: string) => req<ChatMessage[]>("GET", `/chat/conversations/${id}/messages`),
+  chatMessages: (id: string, before?: string) =>
+    req<ChatMessage[]>("GET", `/chat/conversations/${id}/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   postChatMessage: (id: string, text: string) => req<ChatMessage>("POST", `/chat/conversations/${id}/messages`, { text }),
   patchChatMessage: (id: string, mid: string, text: string) =>
     req<ChatMessage>("PATCH", `/chat/conversations/${id}/messages/${mid}`, { text }),
@@ -911,10 +1048,10 @@ export const api = {
   projectActivitySummary: (id: string, days = 7) =>
     req<ActivitySummaryRow[]>("GET", `/projects/${id}/activity/summary?days=${days}`),
   projectOverview: (id: string) => req<ProjectOverview>("GET", `/projects/${id}/overview`),
-  projectDocs: (id: string, space: ProjectSpace) => req<ProjectDocNode[]>("GET", `/projects/${id}/docs?space=${space}`),
+  projectDocs: (id: string) => req<ProjectDocNode[]>("GET", `/projects/${id}/docs`),
   createProjectDoc: (
     id: string,
-    b: { space: ProjectSpace; parent_id?: string | null; kind: "folder" | "doc"; name: string; content?: string; doc_type?: string },
+    b: { parent_id?: string | null; kind: "folder" | "doc"; name: string; content?: string; doc_type?: string },
   ) => req<ProjectDoc>("POST", `/projects/${id}/docs`, b),
   projectDoc: (id: string, docId: string) => req<ProjectDoc>("GET", `/projects/${id}/docs/${docId}`),
   patchProjectDoc: (
@@ -923,7 +1060,7 @@ export const api = {
     b: { name?: string; content?: string; parent_id?: string | null; expected_updated_at?: string; doc_type?: string },
   ) => req<ProjectDoc>("PATCH", `/projects/${id}/docs/${docId}`, b),
   deleteProjectDoc: (id: string, docId: string) => req<void>("DELETE", `/projects/${id}/docs/${docId}`),
-  projectImages: (id: string, space: ProjectSpace) => req<ProjectImage[]>("GET", `/projects/${id}/images?space=${space}`),
+  projectImages: (id: string) => req<ProjectImage[]>("GET", `/projects/${id}/images`),
   patchProjectImage: (id: string, imageId: string, b: { caption?: string; note?: string }) =>
     req<ProjectImage>("PATCH", `/projects/${id}/images/${imageId}`, b),
   deleteProjectImage: (id: string, imageId: string) => req<void>("DELETE", `/projects/${id}/images/${imageId}`),
@@ -950,8 +1087,8 @@ export const api = {
     req<ProjectTask>("POST", `/projects/${id}/tasks/${tid}/move`, { status, ordering }),
   projectPlans: (id: string) => req<PlanItem[]>("GET", `/projects/${id}/plans`),
   projectFolders: (id: string) => req<PlanFolder[]>("GET", `/folders?project_id=${id}`),
-  setPlanProject: (planId: string, project_id: string | null) =>
-    req<PlanItem>("POST", `/plans/${planId}/project`, { project_id }),
+  setPlanProject: (planId: string, project_id: string | null, folder_id: string | null = null) =>
+    req<PlanItem>("POST", `/plans/${planId}/project`, { project_id, folder_id }),
   createPlanIn: (name: string, map_id: string, folder_id: string | null, project_id: string) =>
     req<PlanItem>("POST", "/plans", { name, map_id, folder_id, project_id }),
   createFolderIn: (name: string, parent_id: string | null, project_id: string) =>

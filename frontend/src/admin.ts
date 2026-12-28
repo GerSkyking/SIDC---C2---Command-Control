@@ -16,25 +16,25 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
   const route = location.hash;
   const me = await api.me().catch(() => null);
   if (location.hash !== route) return;
-  const staff = !!me && navAdmin(me).isStaff;
-  const fullAdmin = me?.role === "admin";
-  const canGrant = !!me?.can_grant_rights;
-  const canMaps = !!me?.can_manage_maps_effective; // Admin oder Recht „Karten verwalten“ — Techniker allein nicht
-  // Ansichten je Rolle: Benutzer/Speicher = Staff, Log = Admin, Konfiguration (Karten) = Kartenverwalter
-  if ((section === "users" || section === "storage") && !staff) section = "config";
-  if (section === "log" && !fullAdmin) section = staff ? "users" : "config";
+  if (!me) return;
+  const nav = navAdmin(me);
+  const staff = nav.settings; // Admin und Techniker: Einstellungen und Karten
+  // Ansichten je Rolle: Benutzer = wer Rollen vergeben darf, Log/Speicher = Admin, Konfiguration = Admin/Techniker
+  if (section === "users" && !nav.users) section = "config";
+  if ((section === "log" || section === "storage") && !nav.admin) section = staff ? "config" : "users";
+  if (section === "config" && !staff) section = "users";
   const shell = (body: string, title: string) => `
    <div class="shell workspace-shell">
-    ${sidebar(section as NavSection, { ...navAdmin(me ?? { role: "user" }), username: me?.display_name || me?.username || "", isMissionBuilder: !!me?.is_mission_builder_effective })}
+    ${sidebar(section as NavSection, { ...nav, username: me.display_name || me.username })}
     <div class="shell-main">
     <div class="topbar"><strong>${title}</strong><span class="grow"></span>
-      ${me ? `${userMenu(me)}` : ""}</div>
+      ${userMenu(me)}</div>
     ${body}
     </div>
    </div>`;
 
   if (section === "config") {
-    const current = staff ? configTab : "maps";
+    const current = configTab;
     const tabs = [
       { id: "maps", label: "admin.maps", symbol: "map", href: "#/admin/config" },
       { id: "catalogs", label: "admin.catalog", symbol: "layers", href: "#/admin/config/catalogs" },
@@ -42,10 +42,10 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
     ];
     app.innerHTML = shell(`<main class="plan-workspace admin-workspace" aria-labelledby="adminTitle">
       <header class="plan-workspace-heading"><h1 id="adminTitle">${t("common.overview")}</h1></header>
-      ${staff ? `<nav class="proj-tabs" aria-label="${t("admin.config")}">
+      <nav class="proj-tabs" aria-label="${t("admin.config")}">
         ${tabs.map((tab) => `<a href="${tab.href}" class="proj-tab${tab.id === current ? " active" : ""}"
           ${tab.id === current ? 'aria-current="page"' : ""}>${icon(tab.symbol, 16)} ${t(tab.label)}</a>`).join("")}
-      </nav>` : ""}
+      </nav>
       <div class="list stack admin-config-panel"><p class="muted" role="status" data-delayed-loading>${t("common.loading")}</p></div>
     </main>`, t("admin.config"));
     postShell(app);
@@ -54,10 +54,10 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
     if (current === "maps") {
       const [maps, sources, methods] = await Promise.all([
         api.maps().catch(() => []),
-        canMaps ? api.mapSources().catch(() => []) : Promise.resolve([]),
+        staff ? api.mapSources().catch(() => []) : Promise.resolve([]),
         api.mapImportMethods().catch(() => ({})),
       ]);
-      content = configMapsHtml(maps, sources, methods, canMaps);
+      content = configMapsHtml(maps, sources, methods, staff);
     } else if (current === "catalogs") {
       const status = await api.catalogStatus().catch(() => ({}));
       content = configCatalogsHtml(status);
@@ -91,7 +91,7 @@ export async function renderAdmin(app: HTMLElement, section: AdminSection = "use
   }
 
   // section === "users"
-  const ctx = { staff, canGrant };
+  const ctx = { me };
   app.innerHTML = shell(usersPageHtml(ctx), t("admin.usersGroups"));
   postShell(app);
   await mountUsersPage(app, ctx);

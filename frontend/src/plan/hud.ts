@@ -89,7 +89,7 @@ export function initHud(ctx: PlanCtx): void {
   const DOCK_BOTTOM = 36;
   // Koordinaten: unten oder oben mittig (oben nur, wenn die Werkzeugleiste nicht oben eingerastet ist) oder links direkt in der
   // Ecke; die Anzeigegröße (Rang 1) und das Layer-Panel (Rang 2) stapeln sich dann weiter zur Mitte
-  const mvHud = makeMovable(hud, {
+  const mvHud = makeMovable(hud, { signal: ctx.sig,
     plan: planId,
     key: "hud",
     docks: { bottom: DOCK_BOTTOM, top: 28, bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },
@@ -102,7 +102,7 @@ export function initHud(ctx: PlanCtx): void {
   const hudY = hud.querySelector<HTMLElement>('[data-hud="y"]')!;
   const hudH = hud.querySelector<HTMLElement>('[data-hud="h"]')!;
   const mkScaleEl = root.querySelector<HTMLDivElement>("#mkScale")!;
-  const mvScale = makeMovable(mkScaleEl, {
+  const mvScale = makeMovable(mkScaleEl, { signal: ctx.sig,
     plan: planId,
     key: "mkscale",
     docks: { bottomLeft: { left: 48, bottom: DOCK_BOTTOM }, topLeft: { left: 48, top: 28 } },

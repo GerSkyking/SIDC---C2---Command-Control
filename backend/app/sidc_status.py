@@ -24,7 +24,10 @@ def sidc_with_status(sidc: str, status: str) -> str:
 
 # ─── Zugehörigkeit (APP6-D Identitätsstelle, 0-indexiert 3) ─────────────────
 
-AFFIL_DIGIT = {"friend": "3", "hostile": "6", "neutral": "4", "unknown": "1"}
+# Schlüssel höchstens 12 Zeichen (Spalte Orbat.affiliation)
+AFFIL_DIGIT = {"pending": "0", "unknown": "1", "assumed": "2", "friend": "3", "neutral": "4", "suspect": "5", "hostile": "6"}
+# Eigene Seite: Spieler sehen die ganze Gliederung; alle anderen nur, was freigegeben ist
+OWN_SIDE = {"friend", "assumed"}
 
 
 def sidc_with_affiliation(sidc: str, affiliation: str) -> str:
