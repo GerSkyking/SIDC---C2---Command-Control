@@ -1,6 +1,6 @@
 # Rework: neues Rechtesystem
 
-Arbeitsstand auf dem Branch `Rework`. Die Spezifikation wird noch verändert, deshalb ist der Bau
+Arbeitsstand auf dem Branch `dev`. Die Spezifikation wird noch verändert, deshalb ist der Bau
 auf Austauschbarkeit ausgelegt.
 
 ## Ziel
@@ -39,7 +39,7 @@ Briefing. Die vorhandene Oberfläche bleibt, Neues sieht genauso aus.
 - **Vorher die Datenbank sichern** (`deploy/backup.sh`). Die Migration `0056_rights_v2` lässt sich nicht zurückdrehen;
   zurück geht es nur über das Backup.
 - Am besten zuerst mit einer **Kopie** der Daten oder einer leeren Installation testen.
-- Image: `ghcr.io/<repo>:Rework` (baut der Workflow bei jedem Push auf `Rework`).
+- Image: `ghcr.io/<repo>:dev` (baut der Workflow bei jedem Push auf `dev`).
 - Nach dem Start im Log nach `Alembic-Migration fehlgeschlagen` suchen. Kommt die Zeile vor, nicht weiterarbeiten.
 - `.env` anpassen: `OIDC_ADMIN_GROUPS`, `OIDC_CREATE_PLANS_GROUPS` und `OIDC_MANAGE_MAPS_GROUPS` gibt es nicht mehr;
   neu sind `OIDC_HQ_GROUPS`, `CREATE_PLAN_ROLES`, `UNIT_NAME`, `UNIT_URL`, `UNIT_LOGO_URL`.

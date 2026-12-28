@@ -2,9 +2,13 @@ name: build
 
 on:
   push:
-    branches: [main, Rework, review-2026-12]  # Rework, review-2026-12: Test-Images mit Branch-Tag, ohne Release
+    branches: [main, dev]  # dev: Test-Image :dev, ohne Release
     tags: ["v*"]
   pull_request:
+
+# Standard für alle Jobs: nur lesen. image und release setzen eigene Rechte.
+permissions:
+  contents: read
 
 jobs:
   version:
