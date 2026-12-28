@@ -9,7 +9,7 @@ export type EnfusionKey = (typeof ENFUSION_KEYS)[number];
 interface Def {
   spec: Record<string, unknown>;
   /** Paint-Eigenschaft, die der Deckkraft-Regler steuert */
-  prop: string;
+  prop: "fill-opacity" | "line-opacity" | "circle-opacity";
   /** Basis-Deckkraft (Regler = Faktor darauf) */
   base: number;
 }
