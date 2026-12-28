@@ -19,6 +19,7 @@ export default defineConfig({
     },
   },
   build: {
+    target: "es2022", // MapLibre 6 ist dafür geschrieben; auf ältere Ziele übersetzt läuft sein Worker nicht
     outDir: "dist",
     emptyOutDir: true,
     chunkSizeWarningLimit: 2200,

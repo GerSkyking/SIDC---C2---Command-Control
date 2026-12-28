@@ -1,7 +1,7 @@
 import { mapAssetUrl } from "../pubmode";
 // Ebenen: Basiskarte-Layer (Sat/Grid/…), Höhenlinien/Höhenpunkte, Enfusion-Vektor-Layer, Orte (Map-Locations)
 // mit Sprache, Ebenen-Panel und der Abschnitt „Karte“ im Einstellungs-Menü (Sat-Anpassung, Straßenfarben, Orte-Gruppen).
-import type { GeoJSONSource } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
 import { api } from "../api";
 import {
   addEnfusionLayers,
@@ -131,7 +131,8 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
   // für Ortsnamen, Höhenpunkte und Höhenlinien (nicht für die Satellitenkarte). Pro Ebene ein "-dim"-Zwilling,
   // der nur innerhalb der Flächen zeichnet (``within``), das Original zeichnet nur außerhalb.
   const DIM_FACTOR = 0.5;
-  const DIM_LAYERS: Record<string, string[]> = {
+  type DimProp = "line-opacity" | "text-opacity" | "circle-opacity" | "circle-stroke-opacity";
+  const DIM_LAYERS: Record<string, DimProp[]> = {
     "contours-line": ["line-opacity"],
     "contours-label": ["text-opacity"],
     "peaks-sym": ["text-opacity"],
@@ -165,7 +166,7 @@ export async function initLayers(ctx: PlanCtx): Promise<void> {
     if (!map.getLayer(twin)) return;
     for (const prop of DIM_LAYERS[base]) {
       const v = map.getPaintProperty(base, prop);
-      map.setPaintProperty(twin, prop, ["*", DIM_FACTOR, v ?? 1]);
+      map.setPaintProperty(twin, prop, ["*", DIM_FACTOR, (v ?? 1) as number | ExpressionSpecification]);
     }
   }
   function refreshMapDim(): void {

@@ -225,3 +225,29 @@ def test_symbol_code_only_plain_characters(admin):
     assert fav.json()["sidc"] == ""
     assert _clean_marker_fields({"sidc": evil})["sidc"] == ""
     assert _clean_marker_fields({"sidc": "SFGPUCI----*---"})["sidc"] == "SFGPUCI----*---"
+
+
+def test_tiles_survive_parallel_requests(admin):
+    """Threads teilen sich die MBTiles-Verbindung: jede Kachel muss trotzdem ihre eigenen Daten liefern."""
+    import sqlite3
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.routers import tiles
+    from app.services.maps_import import map_dir
+
+    folder = map_dir("parallel") / "mbtiles"
+    folder.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(folder / "sat.mbtiles")
+    con.execute("CREATE TABLE metadata (name TEXT, value TEXT)")
+    con.execute("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)")
+    con.executemany("INSERT INTO metadata VALUES (?, ?)", [("maxzoom", "6")] + [(f"k{i}", str(i)) for i in range(10)])
+    con.executemany("INSERT INTO tiles VALUES (6, ?, ?, ?)", [(x, 63 - y, f"{x}/{y}".encode()) for x in range(64) for y in range(64)])
+    con.commit()
+    con.close()
+    try:
+        jobs = [(x, y) for x in range(64) for y in range(64)]
+        with ThreadPoolExecutor(16) as pool:
+            got = list(pool.map(lambda j: tiles.read_tile("parallel", "sat", 6, *j), jobs))
+        assert got == [f"{x}/{y}".encode() for x, y in jobs]
+    finally:
+        tiles.invalidate_map("parallel")

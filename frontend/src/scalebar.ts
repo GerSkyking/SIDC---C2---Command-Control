@@ -1,9 +1,15 @@
 // Kartenmaßstab: Balken mit abwechselnd schwarzen und weißen Abschnitten und Entfernungsangabe (ersetzt die
 // MapLibre-ScaleControl). Länge = „runde“ Entfernung (1/2/5 × 10^n), die höchstens MAX_PX breit ist.
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 
 const MAX_PX = 150;
 const SEGMENTS = 4;
+
+/** Maßstab in der Bildmitte, aus der Zoomstufe: Bildpunkte neben der Karte liefern im 3D keine brauchbaren Orte. */
+function metersPerPixel(map: maplibregl.Map): number {
+  const EARTH_M = 2 * Math.PI * 6371008.8; // gleicher Erdradius wie LngLat.distanceTo
+  return (EARTH_M * Math.cos((map.getCenter().lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+}
 
 export function mountScaleBar(map: maplibregl.Map, host: HTMLElement): void {
   const el = document.createElement("div");
@@ -16,11 +22,7 @@ export function mountScaleBar(map: maplibregl.Map, host: HTMLElement): void {
   const label = el.querySelector<HTMLElement>(".scale-bar-label")!;
   const track = el.querySelector<HTMLElement>(".scale-bar-track")!;
   const update = () => {
-    const c = map.getContainer();
-    const y = c.clientHeight / 2;
-    const left = map.unproject([0, y]);
-    const right = map.unproject([MAX_PX, y]);
-    const maxM = left.distanceTo(right);
+    const maxM = metersPerPixel(map) * MAX_PX;
     if (!(maxM > 0)) return;
     const pow = Math.pow(10, Math.floor(Math.log10(maxM)));
     const d = maxM / pow;

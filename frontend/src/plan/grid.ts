@@ -15,6 +15,9 @@ export function initGrid(ctx: PlanCtx): void {
   const GRID_MAX_LINES = 400;
   type GridLine = { axis: "x" | "y"; value: number; major: boolean; p0: [number, number]; p1: [number, number] };
   let gridLines: GridLine[] = [];
+  const EDGE_STEP_PX = 16;
+  let tiltStep: { minor: number; major: number } | null = null; // Rasterweite für die gekippte Ansicht
+  let mapBounds: [number, number, number, number] | null = null; // West, Süd, Ost, Nord der Kartenkacheln
 
   const gridOn = () => baseLayerVisible.grid !== false;
 
@@ -136,6 +139,53 @@ export function initGrid(ctx: PlanCtx): void {
     return best;
   }
 
+  function readMapBounds(): [number, number, number, number] | null {
+    const src = map.getStyle()?.sources as Record<string, { bounds?: [number, number, number, number] }> | undefined;
+    return src?.sat?.bounds ?? src?.grid?.bounds ?? null;
+  }
+
+  /** Ort unter einem Bildpunkt — nur wenn er auf der Karte liegt. Daneben und im Himmel liefert unproject Unsinn. */
+  function gameOnMap(px: number, py: number): [number, number] | null {
+    const ll = map.unproject([px, py]);
+    const b = mapBounds;
+    if (!isFinite(ll.lng) || !isFinite(ll.lat)) return null;
+    if (b && (ll.lng < b[0] || ll.lng > b[2] || ll.lat < b[1] || ll.lat > b[3])) return null;
+    const back = map.project(ll);
+    if (Math.hypot(back.x - px, back.y - py) > 3) return null;
+    return lngLatToWorld(cal, ll.lng, ll.lat);
+  }
+
+  /** Gekippte Ansicht: Bildränder ablaufen und dort beschriften, wo eine Rasterlinie den Rand kreuzt. */
+  function drawTiltedLabels(w: number, h: number, minor: number, major: number): void {
+    const spacing = minor >= 100 ? minor : major;
+    const edges: [string, [number, number], [number, number]][] = [
+      ["top", [0, 0], [w, 0]],
+      ["bottom", [0, h - 1], [w, h - 1]],
+      ["left", [0, 0], [0, h - 1]],
+      ["right", [w - 1, 0], [w - 1, h - 1]],
+    ];
+    for (const [edge, from, to] of edges) {
+      const n = Math.ceil(Math.hypot(to[0] - from[0], to[1] - from[1]) / EDGE_STEP_PX);
+      let prev: [number, number] | null = null;
+      for (let i = 0; i <= n; i++) {
+        const at = (k: number): [number, number] => [from[0] + ((to[0] - from[0]) * k) / n, from[1] + ((to[1] - from[1]) * k) / n];
+        const cur = gameOnMap(...at(i));
+        if (prev && cur)
+          for (const axis of [0, 1] as const) {
+            const a = prev[axis] / spacing;
+            const b = cur[axis] / spacing;
+            const line = Math.floor(Math.max(a, b));
+            // genau eine Linie zwischen zwei Messpunkten; mehrere heißt Geländesprung oder zu dicht
+            if (line - Math.floor(Math.min(a, b)) !== 1) continue;
+            const value = line * spacing;
+            const label = (axis === 0 ? "X " : "Y ") + Math.round(value);
+            drawEdgeLabel(label, at(i - 1 + (line - a) / (b - a)), edge, Math.abs(value % major) < 1e-6);
+          }
+        prev = cur;
+      }
+    }
+  }
+
   function updateGrid(): void {
     if (map.getLayer("grid")) {
       map.setLayoutProperty("grid", "visibility", gridOn() ? "visible" : "none");
@@ -149,8 +199,9 @@ export function initGrid(ctx: PlanCtx): void {
     const h = map.getContainer().clientHeight;
     if (!w || !h) return;
 
-    const c0 = map.unproject([w / 2, h / 2]);
-    const c1 = map.unproject([w / 2 + 1, h / 2]);
+    // Bildmitte und ein Pixel daneben aus Kartenmitte und Zoom: unproject träfe im 3D das Gelände
+    const c0 = map.getCenter();
+    const c1 = { lng: c0.lng + 360 / (512 * 2 ** map.getZoom()), lat: c0.lat };
     const g0 = lngLatToWorld(cal, c0.lng, c0.lat);
     const g1 = lngLatToWorld(cal, c1.lng, c1.lat);
     const mpp = Math.hypot(g1[0] - g0[0], g1[1] - g0[1]) || 1;
@@ -160,6 +211,13 @@ export function initGrid(ctx: PlanCtx): void {
     const minor = GRID_LEVELS[mi];
     const major = GRID_LEVELS[Math.min(mi + 1, GRID_LEVELS.length - 1)];
     const labelMinor = minor >= 100;
+    tiltStep = { minor, major };
+    if (map.getPitch() > 0) {
+      mapBounds ??= readMapBounds();
+      gridLines = [];
+      drawGridLabels();
+      return;
+    }
 
     const center: [number, number, number, number] = [g0[0], g0[1], w / 2, h / 2];
     const maxDist = Math.max(minor * 200, 5000);
@@ -208,7 +266,11 @@ export function initGrid(ctx: PlanCtx): void {
     const h = gridCanvas.clientHeight;
     if (!w || !h) return;
     gctx.clearRect(0, 0, w, h);
-    if (!gridOn() || !gridLines.length) return;
+    if (!gridOn()) return;
+    if (cal && tiltStep && map.getPitch() > 0) {
+      drawTiltedLabels(w, h, tiltStep.minor, tiltStep.major);
+      return;
+    }
     for (const line of gridLines) {
       const s0 = map.project(line.p0);
       const s1 = map.project(line.p1);
@@ -224,6 +286,11 @@ export function initGrid(ctx: PlanCtx): void {
 
   let gridRaf = 0;
   const scheduleGridLabels = () => {
+    if (map.getPitch() > 0) {
+      // Gekippt ist das Abtasten der Ränder zu teuer für jedes Bild: erst wieder beschriften, wenn die Karte steht
+      gctx.clearRect(0, 0, gridCanvas.clientWidth, gridCanvas.clientHeight);
+      return;
+    }
     if (gridRaf) return;
     gridRaf = requestAnimationFrame(() => {
       gridRaf = 0;
@@ -247,5 +314,8 @@ export function initGrid(ctx: PlanCtx): void {
   );
   map.on("style.load", updateGrid);
   map.once("idle", updateGrid);
+  map.on("idle", () => {
+    if (map.getPitch() > 0) drawGridLabels(); // Gelände kann nach dem Bewegen noch nachladen
+  });
   ctx.ui.updateGrid = updateGrid;
 }

@@ -5,6 +5,7 @@
 // die Feature-Module unter plan/ in fester Reihenfolge (die Reihenfolge bestimmt, in welcher Reihenfolge
 // Karten-/Dokument-Listener registriert werden — siehe Kommentare bei den init-Aufrufen).
 import * as maplibregl from "maplibre-gl";
+import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { openLinks, openRelease } from "./acl";
 import { api, type Access, type ImagePlacement, type Layer, type Me, type PlanImage, type View } from "./api";
 import { loadAllMarkers, loadModifiers, loadPhaseLineStyle, loadTranslations, translate } from "./sidc/catalog";
@@ -475,6 +476,7 @@ export async function openPlanView(root: HTMLElement, planIdArg: string, meArg: 
     <canvas class="grid-canvas" id="gridCanvas"></canvas>`;
 
   if (keptMap) root.querySelector("#map")!.replaceWith(keptMap);
+  maplibregl.setWorkerUrl(mapWorkerUrl); // ab MapLibre 6 eigene Datei, die Vite mitliefert
   const host = remount?.host ?? createMapHost(new maplibregl.Map({
     container: "map",
     style: mapAssetUrl(mapId, "style.json"),
