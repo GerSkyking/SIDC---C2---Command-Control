@@ -7,6 +7,7 @@ Raum gespeichert (Klick-`lngLat`).
 from __future__ import annotations
 
 import sqlite3
+import threading
 
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import JSONResponse
@@ -21,9 +22,17 @@ _LAYERS = ("sat", "terrain", "grid")
 # key → (mtime_ns, Connection). Wird eine .mbtiles-Datei ersetzt (Reimport) oder gelöscht,
 # ändert sich der mtime bzw. sie fehlt → alte Verbindung wird verworfen.
 _conn_cache: dict[str, tuple[int, sqlite3.Connection]] = {}
+# Die Routen laufen in mehreren Threads und teilen sich die Verbindungen. Ohne Sperre mischen sich gleichzeitige
+# Abfragen: Fehler 500 oder die Daten einer anderen Kachel. RLock, weil _meta/_tile die Verbindung darin holen.
+_conn_lock = threading.RLock()
 
 
 def _open_cached(key: str, path) -> sqlite3.Connection | None:
+    with _conn_lock:
+        return _open_locked(key, path)
+
+
+def _open_locked(key: str, path) -> sqlite3.Connection | None:
     try:
         mt = path.stat().st_mtime_ns
     except OSError:
@@ -46,12 +55,13 @@ def _open_cached(key: str, path) -> sqlite3.Connection | None:
 
 def invalidate_map(map_id: str) -> None:
     """Verbindungen und abgeleitete Kachel-Caches einer Karte verwerfen (Löschen/Reimport)."""
-    for key in [k for k in _conn_cache if k.split(":", 1)[0] == map_id]:
-        _, con = _conn_cache.pop(key)
-        try:
-            con.close()
-        except sqlite3.Error:
-            pass
+    with _conn_lock:
+        for key in [k for k in _conn_cache if k.split(":", 1)[0] == map_id]:
+            _, con = _conn_cache.pop(key)
+            try:
+                con.close()
+            except sqlite3.Error:
+                pass
     for k in [k for k in _simple_cache if k[0] == map_id]:
         _simple_cache.pop(k, None)
 
@@ -61,10 +71,11 @@ def _conn(map_id: str, layer: str) -> sqlite3.Connection | None:
 
 
 def _meta(map_id: str, layer: str) -> dict:
-    con = _conn(map_id, layer)
-    if con is None:
-        return {}
-    return dict(con.execute("SELECT name, value FROM metadata").fetchall())
+    with _conn_lock:
+        con = _conn(map_id, layer)
+        if con is None:
+            return {}
+        return dict(con.execute("SELECT name, value FROM metadata").fetchall())
 
 
 def _dlc_conn(map_id: str, layer: str, zoom: int) -> sqlite3.Connection | None:
@@ -74,14 +85,15 @@ def _dlc_conn(map_id: str, layer: str, zoom: int) -> sqlite3.Connection | None:
 
 
 def _tile(map_id: str, layer: str, z: int, x: int, y: int, base_maxzoom: int) -> bytes | None:
-    con = _conn(map_id, layer) if z <= base_maxzoom else _dlc_conn(map_id, layer, z)
-    if con is None:
-        return None
     tms_y = (2 ** z - 1) - y  # MBTiles speichert TMS-Reihenfolge
-    row = con.execute(
-        "SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",
-        (z, x, tms_y),
-    ).fetchone()
+    with _conn_lock:
+        con = _conn(map_id, layer) if z <= base_maxzoom else _dlc_conn(map_id, layer, z)
+        if con is None:
+            return None
+        row = con.execute(
+            "SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?",
+            (z, x, tms_y),
+        ).fetchone()
     return row[0] if row else None
 
 
