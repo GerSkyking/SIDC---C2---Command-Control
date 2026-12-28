@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [main, dev]  # dev: Test-Image :dev, ohne Release
+    branches: [main, dev, maplibre-6]  # dev: Test-Image :dev, ohne Release; maplibre-6 nur zum Testen, vor dem Merge entfernen
     tags: ["v*"]
   pull_request:
 
