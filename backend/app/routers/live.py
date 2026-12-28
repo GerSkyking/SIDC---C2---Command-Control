@@ -30,7 +30,7 @@ from ..services import refs as refs_svc
 from ..services import scene
 from ..services.realtime import hub, broadcast_from_thread
 from ..services import marker_extras
-from ..sidc_status import status_from_sidc
+from ..sidc_status import plain_sidc, status_from_sidc
 from .orbat import can_move_node
 
 log = logging.getLogger("sidc.live")
@@ -58,7 +58,9 @@ _TYPES = {
 
 
 def _clean_marker_fields(fields: dict) -> dict:
-    """Farbwert auf "#rrggbb" oder "" normalisieren (kommt ungeprüft vom Client)."""
+    """Symbolcode, Farbwert ("#rrggbb" oder "") usw. normalisieren (kommt ungeprüft vom Client)."""
+    if "sidc" in fields:
+        fields["sidc"] = plain_sidc(fields["sidc"])[:64]
     if "extra_phase_ids" in fields:
         fields["extra_phase_ids"] = _clean_ids(fields["extra_phase_ids"])
     if "tint" in fields:

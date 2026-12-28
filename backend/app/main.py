@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -203,8 +204,8 @@ if FRONTEND_DIST.is_dir():
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str) -> FileResponse:
         if full_path:
-            candidate = (_DIST_ROOT / full_path).resolve()
+            candidate = os.path.realpath(os.path.join(_DIST_ROOT, full_path))
             # Kein Ausbruch aus dem Static-Verzeichnis (z. B. via %2e%2e%2f -> ../).
-            if candidate.is_file() and candidate.is_relative_to(_DIST_ROOT):
+            if candidate.startswith(str(_DIST_ROOT) + os.sep) and os.path.isfile(candidate):
                 return FileResponse(candidate)
         return FileResponse(_DIST_ROOT / "index.html")

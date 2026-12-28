@@ -45,7 +45,8 @@ export function withModifiers(base: string, m: SidcModifiers): string {
 const ICON_REV = "3";
 /** Der Server setzt das Symbol aus den APP-6E-Ebenen zusammen (ältere APP-6D-Codes: vorhandenes Bild). */
 export function iconUrl(sidc: string): string {
-  return `/api/symbols/${sidc}.png?r=${ICON_REV}`;
+  // Codes stammen auch aus Einträgen anderer Nutzer: für Adresse und HTML unschädlich machen
+  return `/api/symbols/${encodeURIComponent(sidc)}.png?r=${ICON_REV}`;
 }
 export function arrowUrl(icon: string): string {
   return `/assets/arrows/${icon}`;

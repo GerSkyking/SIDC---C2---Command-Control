@@ -18,7 +18,7 @@ from .. import audit
 from ..deps import CurrentUser, DbDep, require_open
 from ..models import GroupMember, Marker, Orbat, OrbatACL, OrbatNode, Plan, PlanOrbat
 from ..rights import access_for, is_manager, level_of, roles_of
-from ..sidc_status import AFFIL_DIGIT, OWN_SIDE, sidc_with_affiliation, sidc_with_status
+from ..sidc_status import AFFIL_DIGIT, OWN_SIDE, SidcStr, sidc_with_affiliation, sidc_with_status
 
 router = APIRouter(prefix="/api/orbats", tags=["orbat"])
 plan_orbat_router = APIRouter(prefix="/plans/{plan_id}/orbats", tags=["orbat"])
@@ -116,7 +116,7 @@ _QTY_MAX = 1_000_000
 
 class NodeIn(BaseModel):
     name: str = Field(default="Einheit", max_length=128)
-    sidc: str = Field(default="", max_length=64)
+    sidc: SidcStr = ""
     parent_id: str | None = None
     qty_planned: int = Field(default=1, le=_QTY_MAX)
     qty_current: int | None = Field(default=None, le=_QTY_MAX)
@@ -130,7 +130,7 @@ class NodeIn(BaseModel):
 
 class NodePatch(BaseModel):
     name: str | None = Field(default=None, max_length=128)
-    sidc: str | None = Field(default=None, max_length=64)
+    sidc: SidcStr | None = None
     parent_id: str | None = None
     qty_planned: int | None = Field(default=None, le=_QTY_MAX)
     qty_current: int | None = Field(default=None, le=_QTY_MAX)
@@ -265,7 +265,7 @@ class OrbatImportNode(BaseModel):
     ref: str = Field(max_length=64)  # Schlüssel innerhalb der Datei (nicht die DB-ID)
     parent: str | None = Field(default=None, max_length=64)
     name: str = Field(default="Einheit", max_length=128)
-    sidc: str = Field(default="", max_length=64)
+    sidc: SidcStr = ""
     qty_planned: int = Field(default=1, ge=0, le=_QTY_MAX)
     qty_current: int | None = Field(default=None, ge=0, le=_QTY_MAX)
     status: str = Field(default="active", max_length=12)

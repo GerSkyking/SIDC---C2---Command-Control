@@ -4,11 +4,26 @@
 """
 from __future__ import annotations
 
+import re
+from typing import Annotated
+
+from pydantic import AfterValidator, Field
+
+_SIDC_CHARS = re.compile(r"[A-Za-z0-9*\-]*")
+
 _DIGIT_TO_STATUS = {"3": "damaged", "4": "destroyed"}
 _STATUS_TO_DIGIT = {"active": "0", "damaged": "3", "destroyed": "4"}
 
 # Fallback-Symbol für Spieler, wenn der Typ nicht freigegeben ist: Hostile, unbekannt.
 GENERIC_HOSTILE_SIDC = "100600000000000000000000000000"
+
+
+def plain_sidc(v) -> str:
+    """Nur Zeichen, die in einem Symbolcode vorkommen; sonst "" (der Code landet in Bildadressen)."""
+    return v if isinstance(v, str) and _SIDC_CHARS.fullmatch(v) else ""
+
+
+SidcStr = Annotated[str, Field(max_length=64), AfterValidator(plain_sidc)]
 
 
 def status_from_sidc(sidc: str) -> str:

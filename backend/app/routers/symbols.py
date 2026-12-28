@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/symbols", tags=["symbols"])
 
 # Ältere Bilder (APP-6D) aus dem Frontend-Build; sie behalten für Bestandscodes den Vorrang
 _OLD = Path(__file__).resolve().parent.parent / "static" / "assets" / "app6d-icons"
-_SIDC = re.compile(r"\d{20,30}")
+_SIDC = re.compile(r"[0-9]{20,30}")
 _TINT = re.compile(r"[0-9a-fA-F]{6}")
 
 

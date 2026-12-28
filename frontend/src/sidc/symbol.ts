@@ -101,7 +101,7 @@ export function iconSrc(sidc: string, size = 28, tint?: string): string {
   let src = iconUrl(sidc);
   // APP-6E zeichnet milsymbol nur teilweise: auch mit eigener Farbe liefert der Server das Bild
   if (tint && sidc.startsWith("16")) {
-    src += `&tint=${tint.replace("#", "")}`;
+    src += `&tint=${encodeURIComponent(tint.replace("#", ""))}`;
     srcCache.set(key, src);
     return src;
   }
