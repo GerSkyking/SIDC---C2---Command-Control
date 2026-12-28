@@ -9,13 +9,14 @@ from sqlalchemy import func, select
 
 from ..deps import CurrentUser, DbDep
 from ..models import Favorite
+from ..sidc_status import SidcStr
 
 router = APIRouter(prefix="/api/favorites", tags=["favorites"])
 
 
 class FavoriteIn(BaseModel):
     label: str = Field(max_length=128)
-    sidc: str = Field(max_length=64)
+    sidc: SidcStr
     rotation_degrees: int = Field(default=-1, ge=-1, le=360)
     unit_text: str = Field(default="", max_length=255)
     ai_text: str = Field(default="", max_length=255)

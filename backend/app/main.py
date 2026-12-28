@@ -205,6 +205,6 @@ if FRONTEND_DIST.is_dir():
         if full_path:
             candidate = (_DIST_ROOT / full_path).resolve()
             # Kein Ausbruch aus dem Static-Verzeichnis (z. B. via %2e%2e%2f -> ../).
-            if candidate.is_file() and candidate.is_relative_to(_DIST_ROOT):
+            if candidate.is_relative_to(_DIST_ROOT) and candidate.is_file():
                 return FileResponse(candidate)
         return FileResponse(_DIST_ROOT / "index.html")

@@ -6,14 +6,23 @@ ausgeliefert wird. Nur lesend; ein Fehler in einer Datei macht diese Zeile zu �
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from pathlib import Path
 
 from .maps_import import map_dir
 
+log = logging.getLogger("sidc.maps")
+
 _TILE_LAYERS = ("sat", "terrain", "grid")
 _GEOJSON = ("topo", "contours", "peaks", "buildings", "roads", "water", "powerlines", "trees")
 _JSON_PARSE_LIMIT = 60 * 1024 * 1024  # größere GeoJSON nicht komplett einlesen (nur Größe melden)
+
+
+def _broken(path: Path, exc: Exception) -> str:
+    """Kurzer Text für die Oberfläche; der genaue Fehler (kann Pfade enthalten) steht nur im Server-Log."""
+    log.warning("Kartendatei %s nicht lesbar: %s", path, exc)
+    return "Datei nicht lesbar, Details im Server-Log"
 
 
 def _tiles(path: Path, dlc: Path, name: str) -> dict:
@@ -29,7 +38,7 @@ def _tiles(path: Path, dlc: Path, name: str) -> dict:
         finally:
             con.close()
     except sqlite3.Error as exc:
-        out["error"] = str(exc)[:200]
+        out["error"] = _broken(path, exc)
         return out
     zooms = sorted(int(z) for z in counts)
     out["zooms"] = {str(z): int(counts[z]) for z in zooms}
@@ -68,7 +77,7 @@ def _geojson(path: Path, name: str) -> dict:
         if out["features"] == 0:
             out["empty"] = True
     except (ValueError, OSError) as exc:
-        out["error"] = str(exc)[:200]
+        out["error"] = _broken(path, exc)
     return out
 
 
@@ -84,7 +93,7 @@ def _json_file(path: Path, name: str) -> dict:
                     for g in doc.get("groups", [])
                 ]
         except (ValueError, OSError) as exc:
-            out["error"] = str(exc)[:200]
+            out["error"] = _broken(path, exc)
     return out
 
 

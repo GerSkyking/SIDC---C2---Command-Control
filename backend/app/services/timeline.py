@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from ..models import ProjectDoc, ProjectTimelineEntry
 
-_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*$")
+_HEADING = re.compile(r" {0,3}(#{1,6})[ \t]")  # nur der Anfang: der Rest geht ohne Regex, damit lange Leerzeichen-Folgen nicht bremsen
 _FENCE = re.compile(r"^ {0,3}(```|~~~)")
 _SEP = r"[ \t]*[·\-–—:|,]?[ \t]*"
 _REL = re.compile(r"^[th][ \t]*\+[ \t]*(\d{1,4})(?::(\d{2}))?(?!\d)" + _SEP + r"(.*)$", re.I)
@@ -71,7 +71,11 @@ def parse(content: str) -> list[dict]:
         h = _HEADING.match(line)
         if not h:
             continue
-        title = re.sub(r"[ \t]+#+$", "", h.group(2)).strip()
+        title = line[h.end():].strip(" \t")
+        open_title = title.rstrip("#")
+        if open_title != title and open_title.endswith((" ", "\t")):  # schließende Rauten („## Titel ##“)
+            title = open_title
+        title = title.strip()
         parsed = _parse_title(title)
         if parsed is None:
             continue

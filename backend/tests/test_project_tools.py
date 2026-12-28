@@ -275,3 +275,17 @@ def test_timeline_parser_variants():
     assert one("## Anmarsch 06:30") is None  # Zeit nur am Anfang
     assert one("Text 06:30") is None
     assert one("    ## 06:30 eingerückt") is None
+
+
+def test_timeline_closing_hashes_and_long_whitespace():
+    import time
+
+    from app.services.timeline import parse
+
+    assert parse("## 06:30 Anmarsch ##")[0]["heading"] == "Anmarsch"
+    assert parse("## 06:30 Weg#")[0]["heading"] == "Weg#"  # ohne Leerzeichen gehört die Raute zum Titel
+    assert parse("#   \t ") == []
+    start = time.perf_counter()
+    for filler in (" ", "\t", " #"):
+        parse("# 06:30 a" + filler * 100_000 + "x")
+    assert time.perf_counter() - start < 2  # früher quadratisch

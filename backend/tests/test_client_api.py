@@ -200,3 +200,28 @@ def test_map_inventory_lists_present_and_missing_data(admin):
     assert items["contours"]["present"] and items["contours"]["empty"]  # vorhanden, aber ohne Objekte
     assert not items["trees"]["present"]
     assert admin.get("/api/maps/gibtsnicht/inventory").status_code == 404
+
+
+def test_map_inventory_hides_error_details(admin):
+    from app.services.maps_import import map_dir
+
+    _make_map(admin)
+    path = map_dir("arland") / "contours.geojson"
+    before = path.read_bytes()
+    try:
+        path.write_text("{kaputt", encoding="utf-8")
+        items = {i["key"]: i for i in admin.get("/api/maps/arland/inventory").json()["items"]}
+        assert items["contours"]["error"] == "Datei nicht lesbar, Details im Server-Log"
+    finally:
+        path.write_bytes(before)
+
+
+def test_symbol_code_only_plain_characters(admin):
+    from app.routers.live import _clean_marker_fields
+
+    evil = 'x" onerror="alert(1)'
+    fav = admin.post("/api/favorites", json={"label": "f", "sidc": evil})
+    assert fav.status_code in (200, 201), fav.text
+    assert fav.json()["sidc"] == ""
+    assert _clean_marker_fields({"sidc": evil})["sidc"] == ""
+    assert _clean_marker_fields({"sidc": "SFGPUCI----*---"})["sidc"] == "SFGPUCI----*---"
