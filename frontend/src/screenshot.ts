@@ -158,6 +158,7 @@ export async function renderMapCanvas(map: MlMap, opts: ShotOpts): Promise<HTMLC
   if (opts.res !== "current") {
     const [tw, th] = opts.res === "custom" ? [opts.customW, opts.customH] : RES_PX[opts.res];
     const prev = container.style.cssText;
+    const view = { center: map.getCenter(), zoom: map.getZoom() }; // das große Format kann den Zoom anheben (Kartengrenzen)
     Object.assign(container.style, {
       position: "fixed",
       left: "-99999px",
@@ -170,6 +171,7 @@ export async function renderMapCanvas(map: MlMap, opts: ShotOpts): Promise<HTMLC
     restore = () => {
       container.style.cssText = prev;
       map.resize();
+      map.jumpTo(view);
     };
   }
 
