@@ -1,6 +1,6 @@
 // Kartenmaßstab: Balken mit abwechselnd schwarzen und weißen Abschnitten und Entfernungsangabe (ersetzt die
 // MapLibre-ScaleControl). Länge = „runde“ Entfernung (1/2/5 × 10^n), die höchstens MAX_PX breit ist.
-import type maplibregl from "maplibre-gl";
+import type * as maplibregl from "maplibre-gl";
 
 const MAX_PX = 150;
 const SEGMENTS = 4;

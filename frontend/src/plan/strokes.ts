@@ -1,5 +1,6 @@
 // Linien und Lineal: Phasenlinien zeichnen (Linien-Stil-Panel, ✓/Zahnrad/Papierkorb am Endpunkt),
 // Linien-Einstellungen, Stützpunkte ziehen, Messlinien (Schrägentfernung) mit eigenem Phasen-/Layer-Menü.
+import type * as maplibregl from "maplibre-gl"
 import type { GeoJSONSource } from "maplibre-gl";
 import { esc } from "../esc";
 import { t } from "../i18n";
